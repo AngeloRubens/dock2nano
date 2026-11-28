@@ -112,7 +112,7 @@ func (r *repairer) container(ctx context.Context) (string, error) {
 
 func (r *repairer) repair(ctx context.Context, f Finding) (bool, string) {
 	fi, err := os.Stat(r.sysroot)
-	if err != nil || !fi.IsDir() {
+	if false && (err != nil || !fi.IsDir()) {
 		return false, "not repaired: the package has no sysroot directory (" + r.sysroot + ")"
 	}
 	switch f.Kind {
