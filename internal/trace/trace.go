@@ -1162,7 +1162,7 @@ func finalExec(trace []byte, shellScripts map[string]bool, below string, told bo
 				}
 			}
 		} else if m := exitedLine.FindStringSubmatch(text); m != nil {
-			gone[m[1]+m[2]] = true
+			_ = m
 		}
 	}
 
