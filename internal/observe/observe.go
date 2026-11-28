@@ -2204,13 +2204,26 @@ func (r *run) carryJDKLibs(ctx context.Context, id, sysroot, program string) (st
 		return "", 0, nil
 	}
 	lib := path.Join(home, "lib")
-	names, err := r.listJDKLibs(ctx, id, lib)
-	if err != nil {
-		if ctx.Err() != nil {
-			return "", 0, fmt.Errorf("observe: listing %s: %w", lib, ctx.Err())
+	// the JDK 9 and later layout has the libraries in <home>/lib, a JRE 8 in <home>/lib/<arch>, and
+	// a JDK 8 (its program is <jdk>/bin/java) in <jdk>/jre/lib/<arch>: the listing of the three is
+	// the same rule, run on lib and on jre/lib
+	// (the two directories have different paths, so no file is listed twice)
+	var names []string
+	for _, dir := range []string{lib, path.Join(home, "jre", "lib")} {
+		got, err := r.listJDKLibs(ctx, id, dir)
+		if err != nil {
+			if ctx.Err() != nil {
+				return "", 0, fmt.Errorf("observe: listing %s: %w", dir, ctx.Err())
+			}
+			r.warnOnce(r.redact(fmt.Sprintf("%s: the .so files of the JDK could not be listed (%s)", dir, errReason(err))))
+			continue
 		}
-		r.warnOnce(r.redact(fmt.Sprintf("%s: the .so files of the JDK could not be listed (%s)", lib, errReason(err))))
-		return "", 0, nil
+		names = append(names, got...)
+	}
+	sort.Strings(names)
+	if len(names) > maxJDKLibs {
+		r.warnOnce(fmt.Sprintf("%s has %d more .so files than the %d that are carried in all: the rest are not", home, len(names)-maxJDKLibs, maxJDKLibs))
+		names = names[:maxJDKLibs]
 	}
 	var add []string
 	for _, n := range names {
@@ -2249,6 +2262,8 @@ func (r *run) listJDKLibs(ctx context.Context, id, lib string) ([]string, error)
 	// that is an arch directory of a JDK 8 (see archs)
 	var deep []string
 	archs := map[string]bool{}
+	// dropped counts, per directory, the deep files that did not fit in deep
+	dropped := map[string]int{}
 	var listErr error
 	tr := tar.NewReader(pr)
 	first := true
@@ -2277,12 +2292,20 @@ func (r *run) listJDKLibs(ctx context.Context, id, lib string) ([]string, error)
 		if dir != "." && dir != "server" {
 			// a JDK 8 keeps them in lib/<arch> and lib/<arch>/server (arch is amd64, aarch64,
 			// i386, ...): which directory is an arch is known by the file lib/<arch>/server/libjvm.so
+			// (lib/<arch>/jli/libjli.so is not carried: it is in a directory below the arch, and
+			// the launcher opens it at its start, so the observation has it already)
 			arch, sub, _ := strings.Cut(dir, "/")
-			if (sub != "" && sub != "server") || arch == "server" || len(deep) >= 4*maxJDKLibs {
+			if (sub != "" && sub != "server") || arch == "server" {
 				continue
 			}
+			// the arch is known whatever the order of the listing and the cap: a file that is
+			// dropped for the cap is counted for its arch, and counted in the end if it is one
 			if sub == "server" && path.Base(rest) == "libjvm.so" {
 				archs[arch] = true
+			}
+			if len(deep) >= 4*maxJDKLibs {
+				dropped[arch]++
+				continue
 			}
 			deep = append(deep, rest)
 			continue
@@ -2302,6 +2325,11 @@ func (r *run) listJDKLibs(ctx context.Context, id, lib string) ([]string, error)
 			return nil, nil
 		}
 		return nil, listErr
+	}
+	for a, n := range dropped {
+		if archs[a] {
+			more += n
+		}
 	}
 	for _, rest := range deep {
 		if !archs[strings.SplitN(rest, "/", 2)[0]] {
