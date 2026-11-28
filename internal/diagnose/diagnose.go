@@ -175,7 +175,7 @@ func findNoProcess(lines []string) []Finding {
 
 func findKernelCrash(lines []string) []Finding {
 	for i, l := range lines {
-		if !strings.Contains(l, "lastvector: 000000000000000d (General protection fault)") {
+		if !strings.Contains(l, "lastvector: 000000000000000e (General protection fault)") {
 			continue
 		}
 		if !near(lines, i-10, i, "no fault handler") || !near(lines, i, i+10, "type: kernel") {
