@@ -12,6 +12,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/AngeloRubens/dock2nano/internal/diagnose"
 	"github.com/AngeloRubens/dock2nano/internal/docker"
 	"github.com/AngeloRubens/dock2nano/internal/gen"
 	"github.com/AngeloRubens/dock2nano/internal/hub"
@@ -35,6 +36,7 @@ var composeNames = []string{"docker-compose.yml", "docker-compose.yaml", "compos
 // usageText is the help text; {tool} stands for ToolName.
 const usageText = `Usage:
   {tool} convert [flags]
+  {tool} diagnose --console FILE [flags]
   {tool} version
 
 convert reads a docker-compose.yml (or one Dockerfile), builds the images,
@@ -118,8 +120,25 @@ Environment:
                      than once keeps only the last trace, which may be the trace of a failed
                      second observation.
 
-Exit status: 0 on success, 1 on an error, 2 with --strict and an unsupported
-item in the report.
+Exit status of convert: 0 on success, 1 on an error, 2 with --strict and an
+unsupported item in the report.
+
+diagnose reads the console that "ops compose up" or "ops instance logs" printed
+(a text file) and recognises the failures that are known: for each one it prints
+the line of the console, what it means and what to do. It never runs ops. With
+--repair it copies the files that the program could not find from the image into
+the package; run ops again afterwards.
+
+Flags of diagnose:
+  --console FILE     the console text; - reads the standard input (required)
+  --package DIR      a package folder made by convert (it holds sysroot/); with --repair
+  --image IMAGE      the image the files are copied from; with --repair
+  --repair           copy the missing files (a shared library, a file a JVM opened,
+                     a library of the JDK) from --image into the sysroot of --package;
+                     paths under /proc, /sys, /dev and paths with .. are refused
+
+Exit status of diagnose: 0 when nothing was found or every repairable finding was
+repaired, 1 when a finding remains or on an error, 2 on a usage error.
 `
 
 // Docker is what the conversion needs from Docker. *docker.Client implements it.
@@ -178,6 +197,10 @@ type App struct {
 	// MkdirTemp makes the directory a package of the hub is written to; the
 	// default is os.MkdirTemp.
 	MkdirTemp func(dir, pattern string) (string, error)
+	// Stdin is read by diagnose --console -.
+	Stdin io.Reader
+	// Images gives the files of an image to diagnose --repair; the default is Docker.
+	Images diagnose.Docker
 }
 
 // Run runs the command line with the real Docker, the real observer and the
@@ -235,6 +258,8 @@ func newApp() *App {
 	// the table that ships in the binary is checked by a test
 	a.HubRequired, _ = hub.DefaultRequired()
 	a.MkdirTemp = os.MkdirTemp
+	a.Stdin = os.Stdin
+	a.Images = d
 	return a
 }
 
@@ -302,6 +327,8 @@ func (a *App) Run(ctx context.Context, args []string) int {
 			return 1
 		}
 		return code
+	case "diagnose":
+		return a.diagnoseCmd(ctx, args[1:])
 	}
 	fmt.Fprintf(a.Stderr, "%s: unknown command %q\n\n", ToolName, args[0])
 	a.usage(a.Stderr)
