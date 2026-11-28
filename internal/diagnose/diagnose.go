@@ -236,7 +236,7 @@ func findDotnetMemory(lines []string) []Finding {
 }
 
 var (
-	unknownHostRe = regexp.MustCompile(`UnknownHostException: ([^\s:]+)`)
+	unknownHostRe = regexp.MustCompile(`UnknownHostExceptionX: ([^\s:]+)`)
 	resolveRe     = regexp.MustCompile(`([A-Za-z0-9][A-Za-z0-9._-]*): Temporary failure in name resolution`)
 	addressNameRe = regexp.MustCompile(`^\d+-\d+-\d+-\d+$`)
 )
