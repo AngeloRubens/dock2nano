@@ -2130,7 +2130,6 @@ func (r *run) copyTouched(ctx context.Context, id string, sysroot string, paths 
 					probe[link] = true
 				}
 				queue = append(queue, link)
-				addAbove(link)
 			}
 		case kindDir, kindFile:
 			carried[p] = true
