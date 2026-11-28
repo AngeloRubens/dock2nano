@@ -2218,9 +2218,6 @@ func (r *run) carryJDKLibs(ctx context.Context, id, sysroot, program string) (st
 			add = append(add, n)
 		}
 	}
-	if len(add) == 0 {
-		return "", 0, nil
-	}
 	if err := r.copyTouched(ctx, id, sysroot, add); err != nil {
 		return "", 0, fmt.Errorf("observe: carrying the libraries of the JDK: %w", err)
 	}
