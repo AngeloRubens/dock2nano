@@ -1,0 +1,4 @@
+Failed to load System.Private.CoreLib.dll (error code 0x8007000E)
+Path: /usr/share/dotnet/shared/Microsoft.NETCore.App/9.0.23/System.Private.CoreLib.dll
+Error message: Out Of Memory
+Failed to create CoreCLR, HRESULT: 0x8007000E

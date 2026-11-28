@@ -314,7 +314,7 @@ func TestUsageErrors(t *testing.T) {
 func TestNoArgsAndHelpAndVersion(t *testing.T) {
 	h := newHarness(t)
 	h.mustRun(1)
-	if !strings.Contains(h.stderr.String(), "Usage:\n  "+ToolName+" convert [flags]\n  "+ToolName+" version\n") {
+	if !strings.Contains(h.stderr.String(), "Usage:\n  "+ToolName+" convert [flags]\n  "+ToolName+" diagnose --console FILE [flags]\n  "+ToolName+" version\n") {
 		t.Errorf("no usage: %q", h.stderr)
 	}
 	h = newHarness(t)

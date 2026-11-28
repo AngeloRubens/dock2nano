@@ -1,0 +1,84 @@
+# dock2nano diagnose
+
+Reads the console that "ops compose up" or "ops instance logs" printed and recognises the failures that are known. For each one it prints the line of the console, what it means and what to do. With --repair it copies the files that the program could not find from the image into the package.
+
+The command never runs ops. It reads a text file and, with --repair, asks docker for files of an image (docker create, docker cp, and one docker run of find for a library that is named without a path). After a repair the user runs ops again; the command does not know whether the repair is enough.
+
+## Usage
+
+    dock2nano diagnose --console FILE [--package DIR --image IMAGE --repair]
+
+- --console FILE: the text of the console. A single - reads the standard input. Required.
+- --package DIR: a package folder made by convert (the one that holds sysroot/). Only with --repair.
+- --image IMAGE: the image the files are copied from. Only with --repair.
+- --repair: copy the missing files. It needs --package and --image; --package and --image without --repair are a usage error, so that nothing is ignored in silence.
+
+Output is plain text: one block per finding (kind, the line of the console exactly as it is, the path it names, the meaning, the advice and, for a kind that can be repaired, the result of the repair), and a final line with the number of findings, how many were repaired and how many remain. A failure that the console shows many times is one finding, at its first line.
+
+Exit status: 0 when no known failure was found or every finding that can be repaired was repaired; 1 when something remains (a finding that cannot be repaired, a repair that did not work, or a repairable finding with no --repair) or when the console cannot be read; 2 for a usage error.
+
+## What --repair does and does not do
+
+It copies a regular file of the image to the same path of pkg/sysroot. A link of the image is followed (at most 8 links) and the file it leads to is written under the name asked for. A path is refused, with the reason printed, when it is not absolute, has a .. element, is under /proc, /sys or /dev, is /etc/hosts, /etc/hostname or /etc/resolv.conf (the runtime writes them; the conversion writes its own), or leads out of the sysroot through a link of the sysroot. These are the checks that the observation uses for the same purpose (the guards of internal/trace).
+
+A file that is in the package already is left as it is (the finding counts as repaired, "already in the package"), so the command can be run again. A file is written to a temporary file of its directory and renamed, so a failed copy leaves nothing half written. A file larger than 1 GiB is not copied.
+
+A shared library is named in the console without a path. The command runs find in a container of the image under /lib, /usr/lib and /opt, down to depth 8, for a file or link of that exact name; each match (at most 8) is copied to its own path. With no match, or more than 8, nothing is copied and the finding stays. The image needs a find command.
+
+It does not decide which copy a program reads, does not run the program, and does not change the manifest or the configuration of the package.
+
+## Catalog
+
+| kind | what the console shows | repairable | where it is described |
+| --- | --- | --- | --- |
+| sharedlib | "error while loading shared libraries: NAME: cannot open shared object file: No such file or directory" | yes, when the image has the library under /lib, /usr/lib or /opt | limits.md, "A directory that is a link" |
+| missingfile | java.nio.file.NoSuchFileException: /path, or java.io.FileNotFoundException: /path (No such file or directory) | yes, when the image has the path | limits.md, "Code never run during the observation" |
+| jdklib | java.lang.UnsatisfiedLinkError: no NAME in system library path: DIR (the file is DIR/libNAME.so) | yes, when the image has the file | limits.md, "A page of the JDK library that is loaded late (halo)" |
+| noprocess | "posix_spawn failed, error: 38 (Function not implemented)", "OSError: [Errno 38] Function not implemented", or "Cannot run program" | no | limits.md, "No fork", "SonarQube starts a child process", "A JVM that only starts the program" |
+| kernelcrash | "no fault handler", "lastvector: 000000000000000d (General protection fault)" and "type: kernel", close together | no | limits.md, "A program that is a shell script" |
+| signal11 | "*** signal 11 received" with "(Page fault)" and no "Now listening" anywhere in the console | no | limits.md, ".NET program stops with signal 11" |
+| dotnetmemory | "Failed to load System.Private.CoreLib.dll" followed by "Out Of Memory" | no | limits.md, ".NET program stops with signal 11" |
+| hostname | java.net.UnknownHostException: HOST, or "HOST: Temporary failure in name resolution" | no | limits.md, "The name of the machine", "ops-dns answers only .service names" |
+| noboot | the "ip timeout" line of ops and nothing else but other lines of ops (spawning instance.., ip link show ..., no sysroot in package) | no | limits.md, "ip timeout from ops" |
+
+The wordings come from real consoles of CI runs; the fixtures of the tests (internal/diagnose/testdata) are copies, trimmed to at most 40 lines. One wording has no console on disk: "OSError: [Errno 38] Function not implemented" is taken from the text of docs/top30.md (httpbin, run 45432518617), and its test uses that line alone.
+
+What a kind does not claim:
+- noprocess: the advice lists what the tool knows (the --command of convert, the single-process commands for django, uvicorn, gunicorn and apache2, the table of JVM launchers, the single_process table for nginx); SonarQube has none, and its limit is open.
+- kernelcrash: the cause of the fault is not known; that the program was a shell script is a hypothesis to check in the report, not something the console shows.
+- signal11 and dotnetmemory: the causes are not known; the advice is a thing to try, not a measured fix.
+- noboot: only a console with no line of the guest is reported. When the guest printed something, the other kinds read it.
+
+## Worked example: payara
+
+The console of the row payara-a (image payara/server-full, whose JAVA_HOME /usr/lib/jvm/zulu21 is a link; the package kept it as a real directory) is one line:
+
+    : error while loading shared libraries: libjli.so: cannot open shared object file: No such file or directory
+
+Without --repair:
+
+    $ dock2nano diagnose --console console.txt
+    finding 1: sharedlib
+      evidence (line 1): : error while loading shared libraries: libjli.so: cannot open shared object file: No such file or directory
+      path: libjli.so
+      meaning: the program started and the dynamic loader of the guest did not find the shared library libjli.so in the package.
+      advice: Give --package and --image with --repair to copy the library from the image to the same path in the package, then run ops again. The directory of the library may be a link (JAVA_HOME as /usr/lib/jvm/zulu21 -> zulu21-ca-amd64): the program then reads its libraries beside the real directory, and a copy under the name of the link is not found. See docs/limits.md, section "A directory that is a link"; a package made by a tool that carries the link is the real fix.
+      repair: not tried (give --repair with --package and --image)
+
+    1 finding, 0 repaired, 1 remaining
+
+The exit status is 1. With the package and the image:
+
+    $ dock2nano diagnose --console console.txt --package out/payara --image payara/server-full --repair
+
+the block ends with a line of the form "repair: copied PATH" for each match of libjli.so that find printed, and the last lines are of the form "1 finding, 1 repaired (sharedlib libjli.so), 0 remaining" and "dock2nano did not run ops: run ops again to see whether the repair is enough." The exit status is 0. The output of this second command is shown by its format only: it was not run against the payara image for this text, and the path that find prints for that image (it should be under /usr/lib/jvm/zulu21-ca-amd64) was not measured here. The tests run the same code with a fake docker.
+
+For this image the better fix is the one of the conversion itself, which now asks for the directories above each carried path and keeps a link as a link (limits.md, "A directory that is a link"); diagnose is for a package that was made before that, or by hand.
+
+## What it does not do
+
+- It never runs ops, qemu or the program, and never starts the image (the one container it starts is a find, only for a library name).
+- It does not know whether a repair is enough: a file copied may be followed by the next missing file. Run ops again and diagnose again.
+- It does not read the package to judge the advice (for example whether etc/hostname is there): the advice says what to check.
+- It does not recognise a failure that is not in the catalog; "no known failure found" says that the console shows none of the above, not that the program works.
+- It does not change the report or the compose.yaml of the conversion.
