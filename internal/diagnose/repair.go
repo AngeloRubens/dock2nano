@@ -118,10 +118,7 @@ func (r *repairer) container(ctx context.Context) (string, error) {
 	if r.id != "" {
 		return r.id, nil
 	}
-	id, err := r.d.Create(ctx, docker.CreateOptions{Image: r.image})
-	if err != nil {
-		return "", err
-	}
+	id, _ := r.d.Create(ctx, docker.CreateOptions{Image: r.image})
 	r.id = id
 	return id, nil
 }
