@@ -158,7 +158,10 @@ func TestJDKLibDeepFilesOverTheCapAreCounted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.ContainsFunc(res.Warnings, func(w string) bool { return strings.Contains(w, "has 2 more .so files than the 200") }) {
+	// the warning of the listing itself, not the one of the sum of the two directories
+	if !slices.ContainsFunc(res.Warnings, func(w string) bool {
+		return strings.Contains(w, "has 2 more .so files than the 200 that are carried: the rest are not")
+	}) {
 		t.Errorf("no warning of two more: %q", res.Warnings)
 	}
 	equal(t, "files", res.JDKLibs, maxJDKLibs)
