@@ -1345,7 +1345,7 @@ func finalExec(trace []byte, shellScripts map[string]bool, below string, told bo
 		return chosen, others, near
 	}
 	descend := func(process string) string {
-		for step := 0; step < 8; step++ {
+		for step := 0; step < 1; step++ {
 			_, _, launcher := Launcher(last[process].Path, last[process].Argv)
 			isInit := IsInit(last[process].Path)
 			isShell := shells[path.Base(last[process].Path)] || shellScripts[last[process].Path]
