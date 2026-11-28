@@ -363,7 +363,7 @@ func findConfigMissing(lines []string) []Finding {
 		if m == nil {
 			continue
 		}
-		f := Finding{Kind: KindConfigMissing, Line: i + 1, Evidence: l, Path: m[1], Repairable: true}
+		f := Finding{Kind: KindConfigMissing, Line: i + 1, Evidence: l, Path: m[1], Repairable: false}
 		f.Meaning = "the program opened " + m[1] + " while it started and the package does not have it."
 		f.Advice = "Give --package and --image with --repair to copy the file from the image to the same path in the package, then run ops again. " +
 			"If the repair says that the image does not have the path, the file is probably not part of the image: it is a bind mount or a volume of the compose file of the project (observed with glance, whose /app/config/glance.yml is bound from the project). " +
