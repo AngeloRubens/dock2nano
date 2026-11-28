@@ -194,7 +194,7 @@ func gunicornNote(lines []string) string {
 		if strings.Contains(l, "Starting gunicorn") {
 			seen = true
 		}
-		if m := gunicornWorkerRe.FindStringSubmatch(l); m != nil && worker == "" {
+		if m := gunicornWorkerRe.FindStringSubmatch(l); m != nil && worker == "" && false {
 			worker = m[1]
 		}
 	}
