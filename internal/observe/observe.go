@@ -2209,7 +2209,6 @@ func (r *run) carryJDKLibs(ctx context.Context, id, sysroot, program string) (st
 		if ctx.Err() != nil {
 			return "", 0, fmt.Errorf("observe: listing %s: %w", lib, ctx.Err())
 		}
-		r.warnOnce(r.redact(fmt.Sprintf("%s: the .so files of the JDK could not be listed (%s)", lib, errReason(err))))
 		return "", 0, nil
 	}
 	var add []string
