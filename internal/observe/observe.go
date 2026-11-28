@@ -2268,9 +2268,6 @@ func (r *run) listJDKLibs(ctx context.Context, id, lib string) ([]string, error)
 		if !ok || hdr.Typeflag != tar.TypeReg || !strings.HasSuffix(rest, ".so") {
 			continue
 		}
-		if dir := path.Dir(rest); dir != "." && dir != "server" {
-			continue
-		}
 		if len(names) >= maxJDKLibs {
 			more++
 			continue
