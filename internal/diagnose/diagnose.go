@@ -281,8 +281,9 @@ var (
 // upMarkers are lines that a console shows when the program is up. They are a list of markers
 // that were observed in real consoles (jenkins, Open Liberty, ASP.NET), not a general rule for
 // "the program works": a program can print one and fail later. It is used only by the hostname
-// rule, whose lookups (the update center of jenkins, the name of the machine of Open Liberty)
-// fail in programs that go on and answer; the other rules are not silenced by it.
+// rule, whose lookups of the outside (the update center of jenkins) and of the machine's own
+// name (Open Liberty) fail in programs that go on and answer; the lookup of a peer is still
+// reported when the console is up (see isPeerName). The other rules are not silenced by it.
 var upMarkers = []string{
 	"Jenkins is fully up and running",
 	"CWWKF0011I",
@@ -302,10 +303,18 @@ func consoleIsUp(lines []string) bool {
 	return false
 }
 
-func findHostname(lines []string) []Finding {
-	if consoleIsUp(lines) {
-		return nil
+// isPeerName says whether a looked up name can be a peer service of the compose file: a name of
+// one label (postgres, db) or a name ending in .service. The name of the machine itself (the
+// address with dashes) and a dotted name of the outside world (updates.jenkins.io) are not peers.
+func isPeerName(name string) bool {
+	if addressNameRe.MatchString(name) {
+		return false
 	}
+	return !strings.Contains(name, ".") || strings.HasSuffix(name, ".service")
+}
+
+func findHostname(lines []string) []Finding {
+	up := consoleIsUp(lines)
 	var out []Finding
 	for i, l := range lines {
 		m := unknownHostRe.FindStringSubmatch(l)
@@ -313,6 +322,11 @@ func findHostname(lines []string) []Finding {
 			m = resolveRe.FindStringSubmatch(l)
 		}
 		if m == nil {
+			continue
+		}
+		if up && !isPeerName(m[1]) {
+			// the program is up: the lookup of its own name or of a host outside does not stop it,
+			// but the lookup of a peer that failed is the failure this rule exists for
 			continue
 		}
 		f := Finding{Kind: KindHostname, Line: i + 1, Evidence: l, Path: m[1]}
