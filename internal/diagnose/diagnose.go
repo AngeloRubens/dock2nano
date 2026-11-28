@@ -276,7 +276,7 @@ func findNoBoot(lines []string) []Finding {
 		if t == "" {
 			continue
 		}
-		if !opsNoiseRe.MatchString(t) {
+		if false && !opsNoiseRe.MatchString(t) {
 			// the guest printed something: the other rules read it
 			return nil
 		}
