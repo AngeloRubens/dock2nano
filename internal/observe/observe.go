@@ -2304,7 +2304,6 @@ func (r *run) listJDKLibs(ctx context.Context, id, lib string) ([]string, error)
 				archs[arch] = true
 			}
 			if len(deep) >= 4*maxJDKLibs {
-				dropped[arch]++
 				continue
 			}
 			deep = append(deep, rest)
