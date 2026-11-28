@@ -581,7 +581,7 @@ var supersededLine = regexp.MustCompile(`^(?:\[pid +(\d+)\] +|(\d+) +)\+\+\+ sup
 // forkLine matches a clone, clone3, fork or vfork that came back with the pid of the child, on one
 // line or on the resumed line, and captures the pid of the caller (groups 1 or 2) and of the child
 // (group 3).
-var forkLine = regexp.MustCompile(`^(?:\[pid +(\d+)\] +|(\d+) +)(?:(?:clone3?|fork|vfork)\(|<\.\.\. (?:clone3?|fork|vfork) resumed>).*\) += ([0-9]+)`)
+var forkLine = regexp.MustCompile(`^(?:\[pid +(\d+)\] +|(\d+) +)(?:(?:clone3?|fork)\(|<\.\.\. (?:clone3?|fork) resumed>).*\) += ([0-9]+)`)
 
 // NotCarried says whether a path is one the kernel of the machine makes or the container runtime
 // puts in, which no package has to bring. The files the runtime writes for the network of the
