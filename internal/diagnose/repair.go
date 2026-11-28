@@ -397,7 +397,7 @@ func removeStaleTemps(dir string) {
 		return
 	}
 	for _, e := range entries {
-		if !staleTempRe.MatchString(e.Name()) || !e.Type().IsRegular() {
+		if !staleTempRe.MatchString(e.Name()) {
 			continue
 		}
 		if fi, err := e.Info(); err != nil || tempClock().Sub(fi.ModTime()) < staleTempAge {
