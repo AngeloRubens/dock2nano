@@ -401,7 +401,6 @@ func writeFile(sysroot, dst string, data io.Reader, perm os.FileMode) error {
 	if fi, err := os.Lstat(target); err == nil && fi.IsDir() {
 		return errors.New("the package has a directory under that name")
 	}
-	removeStaleTemps(dir)
 	tmp, err := os.CreateTemp(dir, tempPrefix+"*")
 	if err != nil {
 		return err
