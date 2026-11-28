@@ -2228,7 +2228,8 @@ func (r *run) carryJDKLibs(ctx context.Context, id, sysroot, program string) (st
 }
 
 // listJDKLibs gives the paths of the regular files named *.so in the directory lib and in lib/server
-// of the image, sorted, at most maxJDKLibs of them (a warning says when there are more). It reads the
+// of the image (and, for the layout of a JDK 8, in lib/<arch> and lib/<arch>/server, where <arch> is
+// a directory that has server/libjvm.so), sorted, at most maxJDKLibs of them (a warning says when there are more). It reads the
 // tar of docker cp of the directory up to its end (which is the size of the lib directory, the
 // "modules" file of the JDK included), and writes nothing. lib must be a directory itself: a link
 // is not followed. A directory that is not there gives no names and no error.
@@ -2244,6 +2245,10 @@ func (r *run) listJDKLibs(ctx context.Context, id, lib string) ([]string, error)
 	}()
 	var names []string
 	more := 0
+	// deep holds the .so files of lib/<dir> and lib/<dir>/server, which are kept only for a <dir>
+	// that is an arch directory of a JDK 8 (see archs)
+	var deep []string
+	archs := map[string]bool{}
 	var listErr error
 	tr := tar.NewReader(pr)
 	first := true
@@ -2268,7 +2273,18 @@ func (r *run) listJDKLibs(ctx context.Context, id, lib string) ([]string, error)
 		if !ok || hdr.Typeflag != tar.TypeReg || !strings.HasSuffix(rest, ".so") {
 			continue
 		}
-		if dir := path.Dir(rest); dir != "." && dir != "server" {
+		dir := path.Dir(rest)
+		if dir != "." && dir != "server" {
+			// a JDK 8 keeps them in lib/<arch> and lib/<arch>/server (arch is amd64, aarch64,
+			// i386, ...): which directory is an arch is known by the file lib/<arch>/server/libjvm.so
+			arch, sub, _ := strings.Cut(dir, "/")
+			if (sub != "" && sub != "server") || arch == "server" || len(deep) >= 4*maxJDKLibs {
+				continue
+			}
+			if sub == "server" && path.Base(rest) == "libjvm.so" {
+				archs[arch] = true
+			}
+			deep = append(deep, rest)
 			continue
 		}
 		if len(names) >= maxJDKLibs {
@@ -2286,6 +2302,16 @@ func (r *run) listJDKLibs(ctx context.Context, id, lib string) ([]string, error)
 			return nil, nil
 		}
 		return nil, listErr
+	}
+	for _, rest := range deep {
+		if !archs[strings.SplitN(rest, "/", 2)[0]] {
+			continue
+		}
+		if len(names) >= maxJDKLibs {
+			more++
+			continue
+		}
+		names = append(names, path.Join(lib, rest))
 	}
 	if more > 0 {
 		r.warnOnce(fmt.Sprintf("%s has %d more .so files than the %d that are carried: the rest are not", lib, more, maxJDKLibs))
