@@ -2102,7 +2102,7 @@ func (r *run) copyTouched(ctx context.Context, id string, sysroot string, paths 
 				continue
 			}
 			r.links[p] = link
-			if !strings.HasPrefix(got.link, "/") {
+			if strings.HasPrefix(got.link, "/") {
 				relative[p] = got.link
 			}
 			names := append([]string{p}, aliases[p]...)
