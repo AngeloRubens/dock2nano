@@ -90,9 +90,6 @@ func (a *App) readConsole(name string) (string, error) {
 	} else {
 		// the file is read through a limit, so that a file larger than maxConsole is never held whole
 		var f io.ReadCloser
-		if a.OpenFile == nil {
-			return "", errors.New("no way to open a file")
-		}
 		f, err = a.OpenFile(name)
 		if err == nil {
 			data, err = io.ReadAll(io.LimitReader(f, maxConsole+1))
