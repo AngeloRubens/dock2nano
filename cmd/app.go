@@ -336,7 +336,7 @@ func (a *App) parseConvert(args []string) (*options, error) {
 	set.BoolVar(&o.shortNames, "short-names", false, "")
 	set.BoolVar(&o.noHub, "no-hub", false, "")
 	set.BoolVar(&o.noWith, "no-with", false, "")
-	set.BoolVar(&o.noJDKLibs, "no-jdk-libs", false, "")
+	set.BoolVar(new(bool), "no-jdk-libs", false, "")
 	set.Func("with", "", func(v string) error {
 		if v == "" {
 			return errors.New("the service of --with is empty")
