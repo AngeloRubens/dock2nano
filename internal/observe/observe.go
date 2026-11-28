@@ -2303,7 +2303,7 @@ func (r *run) listJDKLibs(ctx context.Context, id, lib string) ([]string, error)
 			if sub == "server" && path.Base(rest) == "libjvm.so" {
 				archs[arch] = true
 			}
-			if len(deep) >= 4*maxJDKLibs {
+			if len(deep) >= 5*maxJDKLibs {
 				dropped[arch]++
 				continue
 			}
