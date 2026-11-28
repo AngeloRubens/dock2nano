@@ -1286,7 +1286,7 @@ func finalExec(trace []byte, shellScripts map[string]bool, below string) (Exec, 
 			interp, _ := interpreterOf(e.Path, e.Argv)
 			c.isShell = shells[interp]
 			c.supervisor = Supervisor(e.Path, e.Argv) != ""
-			c.notProgram = c.isShell || waiters[name] || copiers[name] || name == "busybox" || name == "ps"
+			c.notProgram = c.isShell || copiers[name] || name == "busybox" || name == "ps"
 			for _, up := range c.chain {
 				if up != shell && Supervisor(last[up].Path, last[up].Argv) != "" {
 					c.under = true
