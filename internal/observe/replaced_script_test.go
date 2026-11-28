@@ -180,6 +180,11 @@ func TestShellOfShebang(t *testing.T) {
 		{[]string{"/usr/bin/env", "-S FOO=1 -i dash", "/app/run.sh"}, "dash"},
 		{[]string{"/usr/bin/env", "-S python3 -u", "/app/run.py"}, ""},
 		{[]string{"/usr/bin/env", "-S", "/app/run.sh"}, ""},
+		{[]string{"/usr/bin/env", "-S -u NAME bash -e", "/app/run.sh"}, "bash"},
+		{[]string{"/usr/bin/env", "-S -C /srv -P /bin sh", "/app/run.sh"}, "sh"},
+		{[]string{"/usr/bin/env", "-S -u sh python3", "/app/run.py"}, ""},
+		{[]string{"/bin/busybox", "sh", "/app/run.sh"}, "/bin/busybox sh"},
+		{[]string{"/bin/busybox", "python3", "/app/run.py"}, ""},
 		{[]string{"/usr/bin/python3", "/app/run.py"}, ""},
 	}
 	for _, tt := range tests {

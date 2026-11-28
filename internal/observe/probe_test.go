@@ -2,6 +2,7 @@ package observe
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -183,4 +184,48 @@ func TestProbesAreAskedAfterTheKnownPaths(t *testing.T) {
 	if last < 0 || probe < 0 || probe < last {
 		t.Errorf("/a was asked for at %d, before the path /b/g at %d: %v", probe, last, s.d.copied)
 	}
+}
+
+// A probe that fails for a reason other than a missing path (docker cp refused for a moment) is
+// asked one more time by the next call, and not a third time.
+func TestAProbeThatFailedOnceIsAskedOneMoreTime(t *testing.T) {
+	s := newScene(t)
+	s.d.files["/usr/bin/app"] = entry{data: "#!/usr/bin/sh\necho hi\n", mode: 0755}
+	s.d.files["/usr/bin/sh"] = entry{data: "sh", mode: 0755}
+	s.d.cpErr = map[string]error{"/usr": errors.New("docker cp: exit status 1: Error response from daemon: busy")}
+	s.d.onTar = func(p string) {
+		if p == "/usr" && len(s.d.cpErr) > 0 && countOf(s.d.copied, "/usr") > 1 {
+			delete(s.d.cpErr, "/usr")
+		}
+	}
+	if _, err := s.observe(t, context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if n := countOf(s.d.copied, "/usr"); n != 2 {
+		t.Errorf("/usr was asked for %d times, want 2 (the second answer stays); copied = %v", n, s.d.copied)
+	}
+}
+
+// A probe that fails every time is asked once more and then left: not a third time.
+func TestAProbeThatFailsTwiceIsNotAskedAThirdTime(t *testing.T) {
+	s := newScene(t)
+	s.d.files["/usr/bin/app"] = entry{data: "#!/usr/bin/sh\necho hi\n", mode: 0755}
+	s.d.files["/usr/bin/sh"] = entry{data: "sh", mode: 0755}
+	s.d.cpErr = map[string]error{"/usr": errors.New("docker cp: exit status 1: Error response from daemon: busy")}
+	if _, err := s.observe(t, context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if n := countOf(s.d.copied, "/usr"); n != 2 {
+		t.Errorf("/usr was asked for %d times, want 2; copied = %v", n, s.d.copied)
+	}
+}
+
+func countOf(list []string, want string) int {
+	n := 0
+	for _, c := range list {
+		if c == want {
+			n++
+		}
+	}
+	return n
 }

@@ -355,6 +355,9 @@ type run struct {
 	// notProbed holds those that were left out because maxProbes was reached.
 	probes    int
 	notProbed map[string]bool
+	// probeFailed holds the probes that failed once for a reason other than a missing path: they
+	// are asked one more time.
+	probeFailed map[string]bool
 
 	stopped    bool
 	exitCode   int
@@ -576,7 +579,7 @@ func Observe(ctx context.Context, d Docker, o Options) (res *Result, err error) 
 	if err := checkBinds(o.Binds); err != nil {
 		return nil, err
 	}
-	r := &run{d: d, o: o, once: map[string]bool{}, created: map[string]bool{}, gone: map[string]bool{}, links: map[string]string{}, probed: map[string]bool{}, notProbed: map[string]bool{}}
+	r := &run{d: d, o: o, once: map[string]bool{}, created: map[string]bool{}, gone: map[string]bool{}, links: map[string]string{}, probed: map[string]bool{}, notProbed: map[string]bool{}, probeFailed: map[string]bool{}}
 
 	sysroot, err := os.MkdirTemp("", "dock2nano-sysroot-")
 	if err != nil {
@@ -921,7 +924,7 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 			}
 			break
 		}
-		replaced = append(replaced, r.redact(fmt.Sprintf("the program started was the shell script %s (interpreter %s); the process it ran, %s, is taken instead", program, shebangShell, next.Path)))
+		replaced = append(replaced, r.redact(fmt.Sprintf("the program started was the shell script %s (interpreter %s); the process it ran, %s, is taken instead; what the script ran besides it is not run", program, shebangShell, next.Path)))
 		// what the first choice passed over and left beside the program stays so
 		next.PassedOver = append(slices.Clone(final.PassedOver), next.PassedOver...)
 		next.Beside = append(slices.Clone(final.Beside), next.Beside...)
@@ -2067,6 +2070,12 @@ func (r *run) copyTouched(ctx context.Context, id string, sysroot string, paths 
 				return fmt.Errorf("observe: copying %s out of the container: %w", p, ctx.Err())
 			}
 			if probe[p] {
+				// a failure that is not "not found" may be a moment's one: the next call asks once
+				// more (counted against maxProbes), and then the answer stays
+				if !isNotFound(err) && !r.probeFailed[p] {
+					r.probeFailed[p] = true
+					delete(r.probed, p)
+				}
 				continue
 			}
 			if r.created[p] && isNotFound(err) {
@@ -2434,28 +2443,51 @@ func trimEmpty(list []string) []string {
 // shellOfShebang returns the interpreter of a command line that startedThroughShebang accepted
 // when it is a shell (sh, bash, dash, ash, zsh, ksh, mksh; through env when the first element is
 // env and the second the shell, or, after env -S, the first word of the second that is not an
-// option or a NAME=value), and "" when it is another interpreter.
+// option, the value of -u, -C or -P, or a NAME=value; or busybox with the shell as its argument,
+// which is returned as "busybox-path shell"), and "" when it is another interpreter.
 func shellOfShebang(proc []string) string {
 	if len(proc) == 0 {
 		return ""
 	}
+	isShell := func(p string) bool {
+		switch path.Base(p) {
+		case "sh", "bash", "dash", "ash", "zsh", "ksh", "mksh":
+			return true
+		}
+		return false
+	}
 	interp := proc[0]
+	if path.Base(interp) == "busybox" && len(proc) > 1 {
+		// "#!/bin/busybox sh": the applet is the argument
+		if isShell(proc[1]) {
+			return interp + " " + proc[1]
+		}
+		return ""
+	}
 	if path.Base(interp) == "env" && len(proc) > 1 {
 		interp = proc[1]
 		// "#!/usr/bin/env -S bash -e": the kernel gives the rest of the line as one argument, and env
-		// splits it. The interpreter is the first word that is not an option or a NAME=value.
+		// splits it. The interpreter is the first word that is not an option (with the value of -u,
+		// -C and -P, which is the next word) or a NAME=value.
 		if strings.HasPrefix(interp, "-") {
 			interp = ""
-			for _, word := range strings.Fields(proc[1]) {
-				if !strings.HasPrefix(word, "-") && !strings.Contains(word, "=") {
+			words := strings.Fields(proc[1])
+			for i := 0; i < len(words); i++ {
+				word := words[i]
+				switch {
+				case word == "-u" || word == "-C" || word == "-P" || word == "--unset" || word == "--chdir" || word == "--path":
+					i++
+				case strings.HasPrefix(word, "-") || strings.Contains(word, "="):
+				default:
 					interp = word
+				}
+				if interp != "" {
 					break
 				}
 			}
 		}
 	}
-	switch path.Base(interp) {
-	case "sh", "bash", "dash", "ash", "zsh", "ksh", "mksh":
+	if isShell(interp) {
 		return interp
 	}
 	return ""

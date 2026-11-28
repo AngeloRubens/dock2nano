@@ -692,7 +692,7 @@ func TestObserveShellScriptProgramIsReplacedByItsChild(t *testing.T) {
 	}
 	equal(t, "program", res.Program, "/usr/bin/java")
 	equal(t, "argv", res.Argv, []string{"java", "-jar", "x.jar"})
-	note := "the program started was the shell script /app/run.sh (interpreter /bin/bash); the process it ran, /usr/bin/java, is taken instead"
+	note := "the program started was the shell script /app/run.sh (interpreter /bin/bash); the process it ran, /usr/bin/java, is taken instead; what the script ran besides it is not run"
 	if !slices.Contains(res.Warnings, note) {
 		t.Errorf("warnings %q lack %q", res.Warnings, note)
 	}
