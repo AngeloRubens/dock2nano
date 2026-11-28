@@ -233,6 +233,6 @@ func TestNoBootNeedsAnEmptyConsole(t *testing.T) {
 func TestCRLFConsole(t *testing.T) {
 	got := Analyze(strings.ReplaceAll(fixture(t, "sharedlib_payara.txt"), "\n", "\r\n"))
 	if len(got) != 1 || strings.Contains(got[0].Evidence, "\r") {
-		t.Errorf("%q", got)
+		t.Errorf("%+v", got)
 	}
 }
