@@ -2197,7 +2197,7 @@ func (r *run) carryJDKLibs(ctx context.Context, id, sysroot, program string) (st
 	if r.o.NoJDKLibs {
 		return "", 0, nil
 	}
-	exe := r.endOfLinks(path.Clean(program))
+	exe := path.Clean(program)
 	bin := path.Dir(exe)
 	home := path.Dir(bin)
 	if path.Base(exe) != "java" || path.Base(bin) != "bin" || home == "/" || home == "/usr" {
