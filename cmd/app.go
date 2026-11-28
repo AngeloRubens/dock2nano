@@ -144,9 +144,7 @@ Flags of diagnose:
                      paths under /proc, /sys, /dev and paths with .. are refused
 
 Exit status of diagnose: 0 when no known failure was found or every finding was repaired
-(a file that was in the package already is not a repair); 1 when something remains (a finding
-that cannot be repaired, a repair that did not work, or a repairable finding without --repair)
-or when the console cannot be read; 2 for a usage error.
+(a file that was in the package already is not a repair); 1 when a finding remains or on an error, 2 on a usage error.
 `
 
 // Docker is what the conversion needs from Docker. *docker.Client implements it.
