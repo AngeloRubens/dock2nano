@@ -348,7 +348,7 @@ func findGoFork(lines []string) []Finding {
 			"What this tool knows is the --command of convert for django, uvicorn, gunicorn and apache2, the table of the JVM launchers and the single_process table for nginx (see the advice of noprocess); none of them covers a Go program, and no single-process setting of syncthing or of the RoadRunner of shlink was tried here."
 		out = append(out, f)
 	}
-	return firstPerKey(out)
+	return out
 }
 
 // configMissingRe is the wording of a Go error chain: the open of a path of the image that is
