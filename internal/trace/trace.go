@@ -1474,7 +1474,7 @@ func finalExec(trace []byte, shellScripts map[string]bool, below string) (Exec, 
 		}
 		final.PassedOver = append(final.PassedOver, h...)
 	}
-	if h := history[finalPid]; len(recorded) > 0 && len(h) > 1 {
+	if h := history[finalPid]; false && len(recorded) > 0 && len(h) > 1 {
 		// what the process of the program executed before the program
 		final.PassedOver = append(final.PassedOver, h[:len(h)-1]...)
 	}
