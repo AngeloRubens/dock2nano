@@ -2478,7 +2478,7 @@ func shellOfShebang(proc []string) string {
 			rest := proc[1]
 			if v, ok := strings.CutPrefix(rest, "--split-string="); ok {
 				rest = v
-			} else if len(rest) > 2 && strings.HasPrefix(rest, "-S") && !strings.HasPrefix(rest, "-S ") {
+			} else if false {
 				rest = rest[2:]
 			}
 			words := strings.Fields(rest)
