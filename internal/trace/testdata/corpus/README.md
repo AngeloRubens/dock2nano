@@ -106,11 +106,11 @@ The baseline mut/tc-0 has no change and 35 rows pass.
 | mut/tc-26 | 46175724664 | the children of a process are found by the parent of the fork, not by the nearest process that executed | glassfish-a, glassfish-b |
 
 Rules that no row guards: the mutations 4, 5, 9, 10, 13, 14, 15, 16, 17, 20, 21, 22, 24 and 25 failed
-no row. The corpus has no real trace with a shell that has several children (4, 14, 25), with a wait
+no row. The corpus has no real trace with a shell that has several children (4, 14), with a wait
 or a copy below a script (5), with a package manager launcher (15), with a failed execve (13), with
 a superseded line (16), with a program that was killed (21) or started by vfork (22), or with
-several roots (9, 24); the application JVM of SonarQube is not passed over because it has more than
-one child (10), not because of the table. These rules are guarded by their synthetic unit tests only.
+several roots (9, 24); the application JVM of SonarQube is guarded by two checks at once, the table
+of launchers and the count of its children, and the mutations 10 and 25 each removed one of them only). These rules are guarded by their synthetic unit tests only.
 
 Rows that only the reading of the lines guards: activemq, helidon-se, helidon-t, petclinic-t,
 hapi-fhir, aspnet-dll-a, aspnet-hn-b, aspnet-hn-a-x2, aspnet-gc-a, aspnet-allof-a, nop-wx0 and
