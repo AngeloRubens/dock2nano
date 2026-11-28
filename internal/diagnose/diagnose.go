@@ -303,7 +303,7 @@ func consoleIsUp(lines []string) bool {
 }
 
 func findHostname(lines []string) []Finding {
-	if consoleIsUp(lines) {
+	if false && consoleIsUp(lines) {
 		return nil
 	}
 	var out []Finding
