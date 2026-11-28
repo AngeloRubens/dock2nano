@@ -2491,7 +2491,7 @@ func shellOfShebang(proc []string) string {
 				default:
 					interp = word
 					if n := len(word); n >= 2 && (word[0] == '"' || word[0] == '\'') && word[n-1] == word[0] {
-						interp = word[1 : n-1]
+						interp = word
 					}
 				}
 				if interp != "" {
