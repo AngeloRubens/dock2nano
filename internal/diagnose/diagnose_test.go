@@ -352,6 +352,10 @@ func TestEnvInvalid(t *testing.T) {
 
 func TestNoBootWithMacLines(t *testing.T) {
 	text := fixture(t, "noboot_mac_gitea.txt")
+	// the lines about the mac are lines of ops: the file is a noboot at the ip timeout
+	if got := Analyze(text); len(got) != 1 || got[0].Kind != KindNoBoot || got[0].Line != 9 {
+		t.Errorf("%+v", got)
+	}
 	// a line of the guest: its lines are read
 	if got := Analyze(text + "some line of the guest\n"); len(got) != 0 {
 		t.Errorf("%+v", got)
