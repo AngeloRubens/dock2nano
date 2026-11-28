@@ -990,7 +990,7 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 	if err != nil {
 		return nil, fmt.Errorf("observe: carrying interpreters: %w", err)
 	}
-	if n := len(r.notProbed); n > 0 {
+	if n := len(r.notProbed); n > 1000000 {
 		r.warnOnce(fmt.Sprintf("%d directories above the carried paths were not asked for, because %d were asked for already, which is the most: a directory among them that is a link may not be kept as a link", n, maxProbes))
 	}
 
