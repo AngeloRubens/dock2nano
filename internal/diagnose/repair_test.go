@@ -485,3 +485,30 @@ func (h *headerOnly) CopyTar(ctx context.Context, id, p string, w io.Writer) err
 	_, err := w.Write(h.raw)
 	return err
 }
+
+func TestRepairConfigMissing(t *testing.T) {
+	found := Analyze(fixture(t, "configmissing_glance.txt"))
+	if len(found) != 1 || found[0].Kind != KindConfigMissing {
+		t.Fatalf("%+v", found)
+	}
+	// the image has the file: it is copied
+	pkg, sys := newPackage(t)
+	img := &fakeImage{files: map[string]imgEntry{"/app/config/glance.yml": {data: "pages: []"}}}
+	res := Repair(context.Background(), img, "glance:1", pkg, found)
+	if len(res) != 1 || !res[0].Repaired {
+		t.Fatalf("%+v", res)
+	}
+	if got := readSys(t, sys, "/app/config/glance.yml"); got != "pages: []" {
+		t.Errorf("content %q", got)
+	}
+	// the image does not have it (a bind mount of the compose file): nothing is copied and the
+	// finding stays
+	pkg, sys = newPackage(t)
+	res = Repair(context.Background(), &fakeImage{files: map[string]imgEntry{}}, "glance:1", pkg, found)
+	if len(res) != 1 || res[0].Repaired || !strings.Contains(res[0].Detail, "not repaired") {
+		t.Fatalf("%+v", res)
+	}
+	if _, err := os.Stat(filepath.Join(sys, "app/config/glance.yml")); err == nil {
+		t.Error("a file was written")
+	}
+}

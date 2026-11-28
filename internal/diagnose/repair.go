@@ -116,7 +116,7 @@ func (r *repairer) repair(ctx context.Context, f Finding) (bool, string) {
 		return false, "not repaired: the package has no sysroot directory (" + r.sysroot + ")"
 	}
 	switch f.Kind {
-	case KindMissingFile, KindJDKLib:
+	case KindMissingFile, KindJDKLib, KindConfigMissing:
 		return r.copyOne(ctx, f.Path)
 	case KindSharedLib:
 		return r.copyLibrary(ctx, f.Path)

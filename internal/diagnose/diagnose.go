@@ -22,6 +22,10 @@ const (
 	KindDotnetMem   = "dotnetmemory"
 	KindHostname    = "hostname"
 	KindNoBoot      = "noboot"
+
+	KindGoFork        = "gofork"
+	KindConfigMissing = "configmissing"
+	KindEnvInvalid    = "envinvalid"
 )
 
 // Finding is one known failure found in a console.
@@ -33,7 +37,9 @@ type Finding struct {
 	// Evidence is the line of the console that shows the failure, as it is (without its line end).
 	Evidence string
 	// Path is what the failure names: a library name (sharedlib), a path of the image
-	// (missingfile, jdklib) or a host name (hostname). It is empty for the other kinds.
+	// (missingfile, jdklib, configmissing), a host name (hostname), the program that could not
+	// be started (gofork) or the names of the variables (envinvalid). It is empty for the other
+	// kinds.
 	Path string
 	// Meaning says what the failure is.
 	Meaning string
@@ -61,6 +67,9 @@ var rules = []rule{
 	{"dotnetmemory", findDotnetMemory},
 	{"hostname", findHostname},
 	{"noboot", findNoBoot},
+	{"gofork", findGoFork},
+	{"configmissing", findConfigMissing},
+	{"envinvalid", findEnvInvalid},
 }
 
 // Analyze returns the known failures in the text of a console, in the order of their lines. A
@@ -168,9 +177,37 @@ func findNoProcess(lines []string) []Finding {
 		f.Advice = "Not repairable by copying a file. Run the program as one process. What the tool knows: --command SERVICE=COMMAND with the single-process command that the report prints for the development server of django, uvicorn with workers, gunicorn and apache2 (-DONE_PROCESS); " +
 			"the table of the JVM launchers (the report note \"jvm passed over\", GlassFish asadmin); the single_process table for nginx. " +
 			"SonarQube has no known single-process setting (docs/limits.md, section \"SonarQube starts a child process\", open)."
+		f.Advice += gunicornNote(lines)
 		return []Finding{f}
 	}
 	return nil
+}
+
+var gunicornWorkerRe = regexp.MustCompile(`Using worker: (\S+)`)
+
+// gunicornNote adds to the advice of noprocess what the console shows of gunicorn, when it shows
+// the banner of gunicorn; it is empty for any other console.
+func gunicornNote(lines []string) string {
+	seen := false
+	worker := ""
+	for _, l := range lines {
+		if strings.Contains(l, "Starting gunicorn") {
+			seen = true
+		}
+		if m := gunicornWorkerRe.FindStringSubmatch(l); m != nil && worker == "" {
+			worker = m[1]
+		}
+	}
+	if !seen {
+		return ""
+	}
+	n := " Observed in this console: gunicorn started"
+	if worker != "" {
+		n += " with the worker class " + worker
+	}
+	n += ", and it forks its workers. The report of convert prints a --command only for the worker classes of uvicorn; for another worker class it says only that a single-process server has to be chosen " +
+		"(docs/limits.md, section \"gunicorn, npm, nodemon\"). Which single-process server fits this application was not tried."
+	return n
 }
 
 func findKernelCrash(lines []string) []Finding {
@@ -267,7 +304,7 @@ func findHostname(lines []string) []Finding {
 }
 
 // opsNoiseRe matches the lines that ops itself prints around an instance that never answered.
-var opsNoiseRe = regexp.MustCompile(`^(ip timeout|spawning instance\.*|ip link show .*|no sysroot in package|running local instance.*|booting .*)$`)
+var opsNoiseRe = regexp.MustCompile(`^(ip timeout|spawning instance\.*|ip link show .*|no sysroot in package|running local instance.*|booting .*|couldn't find mac|mac is an empty string)$`)
 
 func findNoBoot(lines []string) []Finding {
 	at := -1
@@ -292,4 +329,79 @@ func findNoBoot(lines []string) []Finding {
 	f.Advice = "No console output: the guest may not have booted. Check ops (its version and that it ran with the rights it needs), the version of nanos in use, and kvm (/dev/kvm present and usable; without it qemu is slow). " +
 		"See docs/limits.md, section \"ip timeout from ops\": an instance that has an address can still end in ip timeout. Run ops again before looking further."
 	return []Finding{f}
+}
+
+var goForkRe = regexp.MustCompile(`fork/exec (\S+): function not implemented`)
+
+func findGoFork(lines []string) []Finding {
+	var out []Finding
+	for i, l := range lines {
+		m := goForkRe.FindStringSubmatch(l)
+		if m == nil {
+			continue
+		}
+		f := Finding{Kind: KindGoFork, Line: i + 1, Evidence: l, Path: m[1]}
+		f.Meaning = "a Go program tried to start " + m[1] + " as a child process (os/exec: fork and exec) and the guest answered function not implemented: nanos runs one process and has no fork (docs/limits.md, section \"No fork\"). " +
+			"Observed in the consoles of syncthing (the program started /bin/syncthing, a copy of itself, and then panicked) and of shlink (a RoadRunner plugin started /usr/local/bin/php as a worker); in both the program stopped."
+		f.Advice = "Not repairable by copying a file. The program has to run as one process, and only the program knows how: " +
+			"look in its documentation for a setting that keeps it from starting itself or a helper (a flag or variable that turns off its supervisor, or a worker count of zero or one that runs the work inside the main process). " +
+			"What this tool knows is the --command of convert for django, uvicorn, gunicorn and apache2, the table of the JVM launchers and the single_process table for nginx (see the advice of noprocess); none of them covers a Go program, and no single-process setting of syncthing or of the RoadRunner of shlink was tried here."
+		out = append(out, f)
+	}
+	return firstPerKey(out)
+}
+
+// configMissingRe is the wording of a Go error chain: the open of a path of the image that is
+// wrapped by the caller ("reading P: open P: ..."). A line that is only "open P: no such file or
+// directory" is not read: the guest itself prints such lines for its own log file.
+var configMissingRe = regexp.MustCompile(`: open (/\S+): no such file or directory`)
+
+func findConfigMissing(lines []string) []Finding {
+	var out []Finding
+	for i, l := range lines {
+		m := configMissingRe.FindStringSubmatch(l)
+		if m == nil {
+			continue
+		}
+		f := Finding{Kind: KindConfigMissing, Line: i + 1, Evidence: l, Path: m[1], Repairable: true}
+		f.Meaning = "the program opened " + m[1] + " while it started and the package does not have it."
+		f.Advice = "Give --package and --image with --repair to copy the file from the image to the same path in the package, then run ops again. " +
+			"If the repair says that the image does not have the path, the file is probably not part of the image: it is a bind mount or a volume of the compose file of the project (observed with glance, whose /app/config/glance.yml is bound from the project). " +
+			"Convert with the compose file (-f docker-compose.yml): a bind mount is converted by copying its files, and the report lists every volume of the service under volumes[N]; a named or anonymous volume is not kept (docs/limits.md, sections \"Volumes\" and \"Programs that need a config file, variables or another service\"). " +
+			"That the file is a mount is a likely cause, not something the console shows."
+		out = append(out, f)
+	}
+	return firstPerKey(out)
+}
+
+var (
+	envInvalidRe = regexp.MustCompile(`Invalid environment variables: \[`)
+	envNameRe    = regexp.MustCompile(`path: \[ '([^']+)' \]`)
+)
+
+func findEnvInvalid(lines []string) []Finding {
+	for i, l := range lines {
+		if !envInvalidRe.MatchString(l) {
+			continue
+		}
+		var names []string
+		for j := i + 1; j < len(lines) && j <= i+60; j++ {
+			if strings.TrimSpace(lines[j]) == "]" {
+				break
+			}
+			if m := envNameRe.FindStringSubmatch(lines[j]); m != nil {
+				names = append(names, m[1])
+			}
+		}
+		f := Finding{Kind: KindEnvInvalid, Line: i + 1, Evidence: l, Path: strings.Join(names, ",")}
+		f.Meaning = "the program checked its environment at the start and stopped: the variables it lists are missing or not valid"
+		if len(names) > 0 {
+			f.Meaning += " (" + strings.Join(names, ", ") + ")"
+		}
+		f.Meaning += ". It is the program that stopped, not nanos (docs/limits.md, section \"Programs that need a config file, variables or another service\")."
+		f.Advice = "Not repairable by copying a file. Give the variables in the environment of the service in the compose file of the project and convert with it (-f); the values are the user's, the tool does not make them up. " +
+			"A variable that names another service (a database address) needs that service next to it; whether the program then starts was not measured here."
+		return []Finding{f}
+	}
+	return nil
 }
