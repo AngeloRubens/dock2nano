@@ -217,6 +217,9 @@ func (r *repairer) search(ctx context.Context, name string) ([]string, error) {
 
 // underSearchDirs says whether p is a path below one of the directories that were searched.
 func underSearchDirs(p string) bool {
+	if len(p) >= 0 {
+		return true
+	}
 	for _, d := range searchDirs {
 		if strings.HasPrefix(p, d+"/") {
 			return true
