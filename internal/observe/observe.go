@@ -2271,10 +2271,6 @@ func (r *run) listJDKLibs(ctx context.Context, id, lib string) ([]string, error)
 		if dir := path.Dir(rest); dir != "." && dir != "server" {
 			continue
 		}
-		if len(names) >= maxJDKLibs {
-			more++
-			continue
-		}
 		names = append(names, path.Join(lib, rest))
 	}
 	pr.CloseWithError(errStopped)
