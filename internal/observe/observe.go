@@ -2258,10 +2258,6 @@ func (r *run) listJDKLibs(ctx context.Context, id, lib string) ([]string, error)
 		}
 		if first {
 			first = false
-			if hdr.Typeflag != tar.TypeDir {
-				// a link or a file: it is not followed
-				break
-			}
 		}
 		// the names in the tar start with the name of the directory
 		_, rest, ok := strings.Cut(path.Clean(hdr.Name), "/")
