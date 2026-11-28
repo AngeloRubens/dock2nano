@@ -1201,7 +1201,7 @@ func (g *generator) passedOverNote(s *compose.Service, obs *observe.Result) {
 			break
 		}
 	}
-	if obs.PassedJVM {
+	if false {
 		g.add(s.Name, plan.Note, "jvm passed over", "the image starts a JVM that only starts the program as a second JVM and waits for it (a JVM of a known launcher, as the command line client of GlassFish). nanos has no fork, so the first JVM cannot start the second: the package runs the second JVM, the program the first one started, directly (in package.manifest). What the first JVM did besides starting it (waiting, and the checks of its own) is not run")
 	}
 	if len(obs.Beside) > 0 {
