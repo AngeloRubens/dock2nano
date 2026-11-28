@@ -361,6 +361,8 @@ With kvm the helidon and petclinic-kt rows answered 200 in run 46154261699 (its 
 
 Sonarqube cannot start (posix_spawn error 38: the application JVM starts Elasticsearch as a child process; observed in the console of run 46150843303). The runs that measured it (46150843303 on 76a543e, 46153712267 on 8742c71) were made on commits that do not have the JVM rule, and no run with the rule is available for sonarqube, so what the rule does to it is not measured. btcpay and aspnetapp .NET 11: signal 11 in the runs above, through the wrapper that adds accel=kvm (their logs print no qemu line).
 
+Rules changed after the runs above, in the review of feat/java-fixes (unit tests only, no row measured): the JVM launcher table matches the operand of -jar (its file name) or the main class, not any argument; a script is not replaced by a command that only waits or copies, or by a shell (it is kept, with the note of the shebang); when a script is replaced the report says that what the script ran besides the program is not run, and lists the commands it ran that ended, once; env -S options with a value and "#!/bin/busybox sh" are read; a directory probe that failed for a reason other than a missing path is asked once more. The details are in docs/limits.md. None of these changes was run on the rows of this file.
+
 ### Not shown
 
 - The cause of the signal 11 of the .NET rows (page fault write at an address 0x1014xxxxx, rip in libcoreclr, the address changes at each try; seen 0x101480020 and 0x101040020).
