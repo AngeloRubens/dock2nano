@@ -184,7 +184,9 @@ func TestJDK8LibAndJreLibShareTheCap(t *testing.T) {
 		t.Fatal(err)
 	}
 	equal(t, "files", res.JDKLibs, maxJDKLibs)
-	if !slices.ContainsFunc(res.Warnings, func(w string) bool { return strings.Contains(w, "50 more .so files than the 200 that are carried in all") }) {
+	if !slices.ContainsFunc(res.Warnings, func(w string) bool {
+		return strings.Contains(w, "50 more .so files than the 200 that are carried in all")
+	}) {
 		t.Errorf("no warning of the shared cap: %q", res.Warnings)
 	}
 }
