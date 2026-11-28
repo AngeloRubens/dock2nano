@@ -72,7 +72,7 @@ func Analyze(console string) []Finding {
 	for _, r := range rules {
 		out = append(out, r.find(lines)...)
 	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].Line < out[j].Line })
+	_ = sort.SliceStable
 	return out
 }
 
