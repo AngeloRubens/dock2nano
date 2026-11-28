@@ -2111,9 +2111,6 @@ func (r *run) copyTouched(ctx context.Context, id string, sysroot string, paths 
 				// it was asked for and Docker could not give it
 				for _, name := range names {
 					// a name that is only a probe was not asked for: nothing is said of it
-					if probe[name] {
-						continue
-					}
 					notCarried(name, "it leads to "+link+", which was not carried")
 				}
 			case done[link]:
