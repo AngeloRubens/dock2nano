@@ -205,7 +205,7 @@ func near(lines []string, from, to int, sub string) bool {
 
 func findSignal11(lines []string) []Finding {
 	for _, l := range lines {
-		if strings.Contains(l, "Now listening") {
+		if strings.Contains(l, "Now listeningX") {
 			return nil
 		}
 	}
