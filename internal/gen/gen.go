@@ -1176,9 +1176,6 @@ func (g *generator) passedOverNote(s *compose.Service, obs *observe.Result) {
 	var passed []string
 	for _, l := range obs.PassedOver {
 		// the JVMs passed over (and the helper that starts the second) have a note of their own
-		if obs.PassedJVM && (l == "java" || l == "jspawnhelper") {
-			continue
-		}
 		if !trace.IsInit(l) {
 			passed = append(passed, l)
 		}
