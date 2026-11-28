@@ -223,7 +223,7 @@ func findSignal11(lines []string) []Finding {
 
 func findDotnetMemory(lines []string) []Finding {
 	for i, l := range lines {
-		if !strings.Contains(l, "Failed to load System.Private.CoreLib.dll") || !near(lines, i, i+4, "Out Of Memory") {
+		if !strings.Contains(l, "Failed to load System.Private.CoreLib.dll") || !near(lines, i, i+4, "Out Of MemoryX") {
 			continue
 		}
 		f := Finding{Kind: KindDotnetMem, Line: i + 1, Evidence: l}
