@@ -101,6 +101,11 @@ Flags of convert:
                      depends_on to add (nothing is changed in the output). With --no-with a stop
                      with an error of a service whose depends_on were not started does not read
                      the hub
+  --no-jdk-libs      carry only the .so files of the JDK that the observation opened. Without
+                     this flag, when the program is the java of a JDK (<home>/bin/java), every
+                     .so file of <home>/lib and <home>/lib/server is carried, because a code path
+                     that the observation did not run can load another one (libextnet.so, which
+                     Netty loads on nanos and not on docker); the report says how many files
   --service NAME     convert only this service (can be repeated)
   --no-hub           never read the hub of ops packages (https://repo.ops.city). Without this
                      flag the hub is read only for a program that did not start as one process
@@ -278,6 +283,7 @@ type options struct {
 	shortNames    bool
 	noHub         bool
 	noWith        bool
+	noJDKLibs     bool
 	exercise      []string
 	exerciseCmd   []string
 	exerciseHosts []exerciseHost
@@ -357,6 +363,7 @@ func (a *App) parseConvert(args []string) (*options, error) {
 	set.BoolVar(&o.shortNames, "short-names", false, "")
 	set.BoolVar(&o.noHub, "no-hub", false, "")
 	set.BoolVar(&o.noWith, "no-with", false, "")
+	set.BoolVar(&o.noJDKLibs, "no-jdk-libs", false, "")
 	set.Func("with", "", func(v string) error {
 		if v == "" {
 			return errors.New("the service of --with is empty")

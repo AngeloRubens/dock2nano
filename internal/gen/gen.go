@@ -930,6 +930,9 @@ func (g *generator) observed(s *compose.Service, obs *observe.Result, pkg string
 	}
 	launcher := g.launcherNote(s, obs)
 	g.passedOverNote(s, obs)
+	if obs.JDKLibs > 0 {
+		g.add(s.Name, plan.Note, "jdk native libraries", fmt.Sprintf("the observation opened only some of the .so files of the JDK (%s); all of them (%d files) are carried because a code path that the observation did not run can load another one (measured: libextnet.so with Netty on Halo). --no-jdk-libs carries only the ones that were opened", obs.JDKLibDir, obs.JDKLibs))
+	}
 	supervisor := g.supervisorNote(s, obs)
 	if trace.IsInit(obs.Program) {
 		g.add(s.Name, plan.Unsupported, "init kept", fmt.Sprintf("the program is an init (%s): the observation kept it as the program: it found no single program that the init had started and that was still running (the container may have stopped, or the init started none or several). An init starts its program as a child process, which nanos cannot do, so the package may not start. Run the program the init starts directly: command: in the compose file, or --command SERVICE=CMD with the entrypoint of the image removed (entrypoint: [] in the compose file)", path.Base(obs.Program)))

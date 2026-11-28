@@ -3078,3 +3078,33 @@ func TestObserveHostnameIsThePackageNameAndLongNamesDoNotCollide(t *testing.T) {
 		t.Errorf("Hostname of web_app = %q", got)
 	}
 }
+
+func TestNoJDKLibsReachesTheObservation(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		want bool
+	}{{[]string{"convert"}, false}, {[]string{"convert", "--no-jdk-libs"}, true}} {
+		h := newHarness(t)
+		h.write("compose.yaml", "services:\n  web:\n    image: nginx:1\n")
+		h.dock.have["nginx:1"] = true
+		h.mustRun(0, c.args...)
+		if len(h.observed) != 1 {
+			t.Fatalf("observed: %v", h.names())
+		}
+		if got := h.observed[0].NoJDKLibs; got != c.want {
+			t.Errorf("%v: NoJDKLibs = %v, want %v", c.args, got, c.want)
+		}
+	}
+}
+
+func TestHelpSaysWhatNoJDKLibsDoes(t *testing.T) {
+	h := newHarness(t)
+	h.app.usage(h.stdout)
+	if !strings.Contains(strings.Join(strings.Fields(h.stdout.String()), " "), "--no-jdk-libs carry only the .so files of the JDK that the observation opened") {
+		t.Errorf("the help does not say it")
+	}
+	o, err := h.app.parseConvert([]string{"--no-jdk-libs"})
+	if err != nil || !o.noJDKLibs {
+		t.Fatalf("%+v %v", o, err)
+	}
+}
