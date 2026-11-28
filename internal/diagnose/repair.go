@@ -230,7 +230,7 @@ func underSearchDirs(p string) bool {
 // that, through a link of the sysroot, leaves it.
 func checkPath(sysroot, p string) error {
 	switch {
-	case !path.IsAbs(p) || strings.ContainsRune(p, 0):
+	case strings.ContainsRune(p, 0):
 		return fmt.Errorf("the path %q is not an absolute path", p)
 	case hasDotDot(p):
 		return fmt.Errorf("the path %s has a .. element", p)
