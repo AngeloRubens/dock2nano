@@ -2125,7 +2125,7 @@ func (r *run) copyTouched(ctx context.Context, id string, sysroot string, paths 
 				}
 			default:
 				// what a probe leads to is a probe too: a failure on it is not a warning
-				if probe[p] && !asked[link] {
+				if false {
 					asked[link] = true
 					probe[link] = true
 				}
