@@ -193,6 +193,8 @@ type App struct {
 	Stat func(string) (fs.FileInfo, error)
 	// ReadFile reads a file, for env_file.
 	ReadFile func(string) ([]byte, error)
+	// OpenFile opens a file to read it in part, for the console of diagnose.
+	OpenFile func(string) (io.ReadCloser, error)
 	// UserHomeDir returns the home folder of the user.
 	UserHomeDir func() (string, error)
 	// RemoveAll removes the sysroots that are not used any more.
@@ -260,6 +262,7 @@ func newApp() *App {
 	a.Getwd = os.Getwd
 	a.Stat = os.Stat
 	a.ReadFile = os.ReadFile
+	a.OpenFile = func(name string) (io.ReadCloser, error) { return os.Open(name) }
 	a.UserHomeDir = os.UserHomeDir
 	a.RemoveAll = os.RemoveAll
 	a.Hub = hub.NewClient(ToolName)

@@ -8,7 +8,7 @@ The command never runs ops. It reads a text file and, with --repair, asks docker
 
     dock2nano diagnose --console FILE [--package DIR --image IMAGE --repair]
 
-- --console FILE: the text of the console. A single - reads the standard input. Required.
+- --console FILE: the text of the console. A single - reads the standard input. Required. At most 64 MiB are read; a larger console is an error (the file is read through that limit, not whole).
 - --package DIR: a package folder made by convert (the one that holds sysroot/). Only with --repair.
 - --image IMAGE: the image the files are copied from. Only with --repair.
 - --repair: copy the missing files. It needs --package and --image; --package and --image without --repair are a usage error, so that nothing is ignored in silence.
@@ -21,7 +21,7 @@ Exit status: 0 when no known failure was found or every finding was repaired (a 
 
 It copies a regular file of the image to the same path of pkg/sysroot. A link of the image is followed (at most 8 links) and the file it leads to is written under the name asked for. A path is refused, with the reason printed, when it is not absolute, has a .. element, is under /proc, /sys or /dev, is /etc/hosts, /etc/hostname or /etc/resolv.conf (the runtime writes them; the conversion writes its own), or leads out of the sysroot through a link of the sysroot. These are the checks that the observation uses for the same purpose (the guards of internal/trace).
 
-A file that is in the package already is left as it is. Nothing was written, so the finding is not repaired: the output says "already in the package, so the failure is not a missing file; the cause is elsewhere" and the exit status is 1. This is what a second run on a console made after a repair shows when the failure is still there (for a library under a directory that is a link see limits.md, "A directory that is a link"). When a library has several matches, the finding is repaired when at least one match was written and none failed. A file is written to a temporary file of its directory and renamed, so a failed copy leaves nothing half written. A file larger than 1 GiB is not copied.
+A file that is in the package already is left as it is. Nothing was written, so the finding is not repaired: the output says "already in the package, so the failure is not a missing file; the cause is elsewhere" and the exit status is 1. This is what a second run on a console made after a repair shows when the failure is still there (for a library under a directory that is a link see limits.md, "A directory that is a link"). When a library has several matches, the finding is repaired when at least one match was written and none failed. A file is written to a temporary file of its directory and renamed, so a failed copy leaves nothing half written. A temporary file (.diagnose- and digits) that a run killed in the middle left in the directory of the destination is removed by the next write there, so that it does not ship in the next image. A file larger than 1 GiB is not copied.
 
 A shared library is named in the console without a path. The command runs find in a container of the image under /lib, /usr/lib and /opt, down to depth 8, for a file or link of that exact name; each match (at most 8) is copied to its own path. With no match, or more than 8, nothing is copied and the finding stays. The image needs a find command.
 

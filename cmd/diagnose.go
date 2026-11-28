@@ -88,7 +88,16 @@ func (a *App) readConsole(name string) (string, error) {
 		}
 		data, err = io.ReadAll(io.LimitReader(a.Stdin, maxConsole+1))
 	} else {
-		data, err = a.ReadFile(name)
+		// the file is read through a limit, so that a file larger than maxConsole is never held whole
+		var f io.ReadCloser
+		if a.OpenFile == nil {
+			return "", errors.New("no way to open a file")
+		}
+		f, err = a.OpenFile(name)
+		if err == nil {
+			data, err = io.ReadAll(io.LimitReader(f, maxConsole+1))
+			f.Close()
+		}
 	}
 	if err != nil {
 		return "", fmt.Errorf("reading the console: %w", err)

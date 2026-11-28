@@ -1,6 +1,8 @@
 package cmd
 
 import (
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -41,5 +43,37 @@ func TestSecondRepairOfTheSameFailureExitsOne(t *testing.T) {
 	out := h.stdout.String()
 	if code != 1 || strings.Contains(out, "copied") || !strings.Contains(out, "0 repaired, 1 remaining") {
 		t.Errorf("exit %d with the file already in the package and the failure still in the console:\n%s", code, out)
+	}
+}
+
+// zeros is a file that never ends; it counts what was read from it.
+type zeros struct{ n int64 }
+
+func (z *zeros) Read(p []byte) (int, error) {
+	for i := range p {
+		p[i] = 'a'
+	}
+	z.n += int64(len(p))
+	return len(p), nil
+}
+
+func (z *zeros) Close() error { return nil }
+
+// A console file larger than the limit is refused after maxConsole+1 bytes were read: the file is
+// not read whole before the size is checked.
+func TestDiagnoseConsoleFileIsReadThroughALimit(t *testing.T) {
+	h := newHarness(t)
+	z := &zeros{}
+	h.app.OpenFile = func(string) (io.ReadCloser, error) { return z, nil }
+	h.app.ReadFile = func(string) ([]byte, error) {
+		t.Error("the console was read whole with ReadFile")
+		return nil, errors.New("no")
+	}
+	code := h.run("diagnose", "--console", "huge.txt")
+	if code != 1 || !strings.Contains(h.stderr.String(), "larger than") {
+		t.Errorf("exit %d, stderr %q", code, h.stderr.String())
+	}
+	if z.n > maxConsole+1 {
+		t.Errorf("%d bytes were read, the limit is %d", z.n, maxConsole)
 	}
 }

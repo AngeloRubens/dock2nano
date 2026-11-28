@@ -363,6 +363,29 @@ func (r *repairer) fetchEntry(ctx context.Context, id, src, dst string) (string,
 	return "", errors.New("it is not a file or a link in the image")
 }
 
+// tempPrefix starts the name of the temporary file of writeFile.
+const tempPrefix = ".diagnose-"
+
+// staleTempRe is the name that os.CreateTemp gives to the temporary file (the prefix and digits).
+var staleTempRe = regexp.MustCompile(`^\.diagnose-[0-9]+$`)
+
+// removeStaleTemps removes from dir the temporary files that an earlier run left when it was
+// killed between the creation of the file and its rename: such a file would ship in the next
+// image. Only a regular file with exactly that name is removed. The errors are ignored: a file
+// that stays does no harm other than its size.
+func removeStaleTemps(dir string) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if !staleTempRe.MatchString(e.Name()) || !e.Type().IsRegular() {
+			continue
+		}
+		os.Remove(filepath.Join(dir, e.Name()))
+	}
+}
+
 // writeFile writes the data to dst of the sysroot (checked by checkPath before) through a temporary file of the same directory
 // that is renamed into place, so that a failed copy leaves nothing half written.
 func writeFile(sysroot, dst string, data io.Reader, perm os.FileMode) error {
@@ -378,7 +401,8 @@ func writeFile(sysroot, dst string, data io.Reader, perm os.FileMode) error {
 	if fi, err := os.Lstat(target); err == nil && fi.IsDir() {
 		return errors.New("the package has a directory under that name")
 	}
-	tmp, err := os.CreateTemp(dir, ".diagnose-*")
+	removeStaleTemps(dir)
+	tmp, err := os.CreateTemp(dir, tempPrefix+"*")
 	if err != nil {
 		return err
 	}

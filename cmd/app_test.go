@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -208,6 +209,7 @@ func newHarness(t *testing.T) *harness {
 	h.app.Getwd = func() (string, error) { return h.dir, nil }
 	h.app.Stat = os.Stat
 	h.app.ReadFile = os.ReadFile
+	h.app.OpenFile = func(name string) (io.ReadCloser, error) { return os.Open(name) }
 	h.app.UserHomeDir = func() (string, error) { return "/home/u", nil }
 	h.app.RemoveAll = func(p string) error {
 		h.removed = append(h.removed, p)

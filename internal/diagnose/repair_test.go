@@ -537,3 +537,31 @@ func TestRepairConfigMissing(t *testing.T) {
 		t.Error("a file was written")
 	}
 }
+
+// A temporary file that a killed run left in the directory of the destination would ship in the
+// next image: the next write removes it. A directory or a file of another name is left alone.
+func TestRepairRemovesStaleTemporaryFiles(t *testing.T) {
+	pkg, sys := newPackage(t)
+	dir := filepath.Join(sys, "opt/x")
+	if err := os.MkdirAll(filepath.Join(dir, ".diagnose-9"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{".diagnose-123456", ".diagnose-abc", ".diagnosed-1", "a.diagnose-1"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("old"), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	img := &fakeImage{files: map[string]imgEntry{"/opt/x/a": {data: "v1"}}}
+	res := Repair(context.Background(), img, "i", pkg, []Finding{missing("/opt/x/a")})
+	if len(res) != 1 || !res[0].Repaired {
+		t.Fatalf("%+v", res)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, ".diagnose-123456")); err == nil {
+		t.Error("the stale temporary file is still there")
+	}
+	for _, name := range []string{".diagnose-abc", ".diagnosed-1", "a.diagnose-1", ".diagnose-9"} {
+		if _, err := os.Lstat(filepath.Join(dir, name)); err != nil {
+			t.Errorf("%s was removed: %v", name, err)
+		}
+	}
+}
