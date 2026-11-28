@@ -154,7 +154,7 @@ The texts below are shortened; the full wording is in internal/gen/gen.go and in
 | note dockerfile: X holds a variable; the value in the package is the one observed | a variable in FROM, ENV, ARG, LABEL is not interpolated by the tool; check the observed value |
 | note volumes (image): the VOLUME paths of the image are not kept as volumes | data written there is not kept |
 | note jvm passed over | the first JVM only starts the program as a second JVM (GlassFish asadmin); the package runs the second directly; what the first did besides is not run |
-| note jdk native libraries: the observation opened only some of the .so files of the JDK (DIR); all of them (N files) are carried ... | nothing to do; --no-jdk-libs turns it off |
+| note jdk native libraries: the .so files of the JDK that the observation did not open are carried too (DIR; N files in all) ... | nothing to do; --no-jdk-libs turns it off |
 | note launcher passed over: the commands passed over were A, then B (outermost first), and the package runs the command they started | read the original commands in the CMD or ENTRYPOINT of the Dockerfile; what the commands passed over did is not run |
 | note init passed over | an init (tini, dumb-init) was replaced by the program it started; signals it forwarded are not forwarded |
 | note hub ..., approximated hub, unsupported hub result | the hub of ops packages was consulted because the program started child processes; see "hub notes" below |
@@ -344,7 +344,7 @@ Details and evidence in docs/limits.md.
 
 ## 10. Programs tried
 
-From docs/top30.md, "Java and .NET again, with kvm and the fixes", the section "The 33 rows with kvm on the final code" and the section on the rows with a build before docker build (rows, outcome and run id as written there or read in the job logs of the run; no rate added). Most rows are one or two runs, so these are outcomes, not rates. A green means the strict probe; 403 and 404 are not green. Several rows needed work before docker build (a build of the project, an archive downloaded, a compose file with build arguments); the table of docs/top30.md says which.
+From docs/top30.md, "Java and .NET again, with kvm and the fixes", the section "The 33 rows with kvm on the code of a437109" and the section on the rows with a build before docker build (rows, outcome and run id as written there or read in the job logs of the run; no rate added). Most rows are one or two runs, so these are outcomes, not rates. A green means the strict probe; 403 and 404 are not green. Several rows needed work before docker build (a build of the project, an archive downloaded, a compose file with build arguments); the table of docs/top30.md says which.
 
 | row | outcome | run id |
 | --- | --- | --- |

@@ -12,7 +12,7 @@ func TestJDKLibsAreSaidInANote(t *testing.T) {
 	in := passedOverInput(t)
 	in.Services["web"].Observed.JDKLibDir = "/opt/java/openjdk/lib"
 	in.Services["web"].Observed.JDKLibs = 27
-	want1(t, mustGen(t, in), "web", plan.Note, "jdk native libraries", "the observation opened only some of the .so files of the JDK (/opt/java/openjdk/lib); all of them (27 files) are carried because a code path that the observation did not run can load another one (measured: libextnet.so with Netty on Halo). --no-jdk-libs carries only the ones that were opened")
+	want1(t, mustGen(t, in), "web", plan.Note, "jdk native libraries", "the .so files of the JDK that the observation did not open are carried too (/opt/java/openjdk/lib; 27 files in all) because a code path that the observation did not run can load another one (measured: libextnet.so with Netty on Halo). --no-jdk-libs carries only the ones that were opened")
 }
 
 func TestNoJDKLibsNoteWhenNothingWasAdded(t *testing.T) {

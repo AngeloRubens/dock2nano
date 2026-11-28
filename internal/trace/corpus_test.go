@@ -3,6 +3,8 @@ package trace
 import (
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -94,6 +96,10 @@ func TestCorpus(t *testing.T) {
 				if !replaced {
 					t.Fatalf("round %d: nothing runs below the script %s (pid %s), the choice would keep it", round, script, final.Pid)
 				}
+				// observe merges what the earlier choice passed over into the next one (its lines
+				// "what the first choice passed over and left beside the program stays so"), and
+				// asks the next round with the merged list: the same is done here
+				next.PassedOver = append(slices.Clone(final.PassedOver), next.PassedOver...)
 				final = next
 			}
 			var argv0 string
@@ -104,5 +110,34 @@ func TestCorpus(t *testing.T) {
 				t.Errorf("the choice is pid %s, path %s, argv[0] %q (argv %q); expected pid %s, path %s, argv[0] %q", final.Pid, final.Path, argv0, final.Argv, row.pid, row.path, row.argv0)
 			}
 		})
+	}
+}
+
+// TestCorpusFilesAndRowsAgree fails on a trace in testdata/corpus that has no row in the table
+// and on a row that has no trace, so that a file added or removed is not left out of TestCorpus
+// in silence. The README of the directory counts 35.
+func TestCorpusFilesAndRowsAgree(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join("testdata", "corpus", "*.strace"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	onDisk := map[string]bool{}
+	for _, f := range files {
+		onDisk[strings.TrimSuffix(filepath.Base(f), ".strace")] = true
+	}
+	inTable := map[string]bool{}
+	for _, row := range corpus {
+		if inTable[row.name] {
+			t.Errorf("the row %s is twice in the table", row.name)
+		}
+		inTable[row.name] = true
+		if !onDisk[row.name] {
+			t.Errorf("the row %s has no file %s.strace", row.name, row.name)
+		}
+	}
+	for name := range onDisk {
+		if !inTable[name] {
+			t.Errorf("the trace %s.strace has no row in the table", name)
+		}
 	}
 }
