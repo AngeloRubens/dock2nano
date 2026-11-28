@@ -285,7 +285,6 @@ var (
 // name (Open Liberty) fail in programs that go on and answer; the lookup of a peer is still
 // reported when the console is up (see isPeerName). The other rules are not silenced by it.
 var upMarkers = []string{
-	"Jenkins is fully up and running",
 	"CWWKF0011I",
 	"is ready to run a smarter planet",
 	"Now listening on",
