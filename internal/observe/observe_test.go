@@ -4519,14 +4519,12 @@ func TestObserveDirectoryThatIsALinkIsKeptAsALink(t *testing.T) {
 // A link of a directory that leads out of the package is not made, as before: the directory stays
 // as the files opened through it left it, and the link is said.
 func TestObserveDirectoryLinkOutOfThePackageIsNotMade(t *testing.T) {
-	// the sysroot is made in TMPDIR, and the link goes four levels up, to a directory that is there
+	// the sysroot is made in the temporary directory of the scene, and the link goes four levels up, to a directory that is there
 	// beside the sysroot: only the check that the target is inside the package refuses it
-	tmp := t.TempDir()
-	t.Setenv("TMPDIR", tmp)
-	if err := os.Mkdir(filepath.Join(tmp, "outside"), 0755); err != nil {
+	s := newScene(t)
+	if err := os.Mkdir(filepath.Join(s.tmp, "outside"), 0755); err != nil {
 		t.Fatal(err)
 	}
-	s := newScene(t)
 	s.d.traceTxt += `11 openat(AT_FDCWD, "/usr/lib/jvm/app/bin/prog", O_RDONLY) = 8` + "\n"
 	s.d.files["/usr/lib/jvm/app"] = entry{link: "../../../../outside"}
 	s.d.files["/outside"] = entry{dir: true}
