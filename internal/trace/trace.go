@@ -1070,10 +1070,7 @@ func FinalExecScripts(trace []byte, shellScripts map[string]bool) (Exec, bool) {
 // launcher in front of the script), told is false and nothing of the process is lost.
 // shellScripts must hold the exec path of the script.
 func FinalExecBelow(trace []byte, pid string, shellScripts map[string]bool, told bool) (Exec, bool) {
-	if pid == "" {
-		return Exec{Line: -1}, false
-	}
-	return finalExec(trace, shellScripts, pid, told)
+	return Exec{Line: -1}, false
 }
 
 // finalExec is the work of FinalExecScripts and FinalExecBelow: below is empty for the choice among
