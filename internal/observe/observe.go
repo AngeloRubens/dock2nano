@@ -2194,9 +2194,6 @@ func (r *run) copyTouched(ctx context.Context, id string, sysroot string, paths 
 // the number of .so files it has when some were added, and nothing when the program is not a java
 // launcher, nothing was added or the option is off. A directory that cannot be listed is a warning.
 func (r *run) carryJDKLibs(ctx context.Context, id, sysroot, program string) (string, int, error) {
-	if r.o.NoJDKLibs {
-		return "", 0, nil
-	}
 	exe := r.endOfLinks(path.Clean(program))
 	bin := path.Dir(exe)
 	home := path.Dir(bin)
