@@ -2282,9 +2282,6 @@ func (r *run) listJDKLibs(ctx context.Context, id, lib string) ([]string, error)
 	// a failure of docker cp reaches the reader through the pipe, and ends the loop above
 	<-done
 	if listErr != nil {
-		if isNotFound(listErr) {
-			return nil, nil
-		}
 		return nil, listErr
 	}
 	if more > 0 {
