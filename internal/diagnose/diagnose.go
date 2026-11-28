@@ -82,9 +82,6 @@ func firstPerKey(in []Finding) []Finding {
 	var out []Finding
 	for _, f := range in {
 		k := f.Kind + "\x00" + f.Path
-		if seen[k] {
-			continue
-		}
 		seen[k] = true
 		out = append(out, f)
 	}
