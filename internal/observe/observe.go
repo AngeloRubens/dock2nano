@@ -924,7 +924,7 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 			}
 			break
 		}
-		replaced = append(replaced, r.redact(fmt.Sprintf("the program started was the shell script %s (interpreter %s); the process it ran, %s, is taken instead; what the script ran besides it is not run", program, shebangShell, next.Path)))
+		replaced = append(replaced, r.redact(fmt.Sprintf("the program started was the shell script %s (interpreter %s); the process it ran, %s, is taken instead", program, shebangShell, next.Path)))
 		// what the first choice passed over and left beside the program stays so
 		next.PassedOver = append(slices.Clone(final.PassedOver), next.PassedOver...)
 		next.Beside = append(slices.Clone(final.Beside), next.Beside...)
