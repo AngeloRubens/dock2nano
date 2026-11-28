@@ -1324,7 +1324,7 @@ func finalExec(trace []byte, shellScripts map[string]bool, below string) (Exec, 
 		for step := 0; step < 8; step++ {
 			_, _, launcher := Launcher(last[process].Path, last[process].Argv)
 			isInit := IsInit(last[process].Path)
-			isShell := shells[path.Base(last[process].Path)] || shellScripts[last[process].Path]
+			isShell := shells[path.Base(last[process].Path)] || shellScripts[last[process].Path] || strings.HasSuffix(last[process].Path, ".sh")
 			isJVM := path.Base(last[process].Path) == "java"
 			if !launcher && !isInit && !isShell && !isJVM {
 				break
