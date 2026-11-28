@@ -236,3 +236,10 @@ func TestCRLFConsole(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 }
+
+func TestFindingsAreInLineOrder(t *testing.T) {
+	got := Analyze("Cannot run program \"x\"\njava.nio.file.NoSuchFileException: /a\n")
+	if len(got) != 2 || got[0].Kind != KindNoProcess || got[1].Kind != KindMissingFile {
+		t.Fatalf("%+v", got)
+	}
+}
