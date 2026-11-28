@@ -1383,7 +1383,7 @@ func finalExec(trace []byte, shellScripts map[string]bool, below string, told bo
 			// own binary, a reloader) is not.
 			jvm := isJVM && !launcher && !isInit && !isShell
 			if jvm {
-				if !jvmLauncherArgv(last[process].Argv) || path.Base(last[children[0]].Path) != "java" {
+				if path.Base(last[children[0]].Path) != "java" {
 					break
 				}
 				jvmLauncher = true
