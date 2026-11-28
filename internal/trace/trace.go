@@ -1215,7 +1215,7 @@ func finalExec(trace []byte, shellScripts map[string]bool, below string, told bo
 	}
 	var roots []string
 	for _, process := range running {
-		if up := starter(process); up == "" || !isRunning[up] {
+		if up := starter(process); up == "" {
 			roots = append(roots, process)
 		}
 	}
