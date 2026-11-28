@@ -840,6 +840,7 @@ func (a *App) prepare(ctx context.Context, o *options, p *compose.Project, dir s
 	oo.Binds, bindNotes = rs.mountBinds(ba, s.Name, ba.binds(s, dir))
 	oo.Binds = append(oo.Binds, hiddenVolumes(s)...)
 	oo.Seconds = o.seconds
+	oo.NoJDKLibs = o.noJDKLibs
 	// DOCK2NANO_KEEP_TRACE names a directory where the raw strace output of each service is kept
 	// (one file per service, named from the service name made safe for a file name), to read what the
 	// observation saw.
