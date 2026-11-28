@@ -69,7 +69,6 @@ var rules = []rule{
 	{"noboot", findNoBoot},
 	{"gofork", findGoFork},
 	{"configmissing", findConfigMissing},
-	{"envinvalid", findEnvInvalid},
 }
 
 // Analyze returns the known failures in the text of a console, in the order of their lines. A
