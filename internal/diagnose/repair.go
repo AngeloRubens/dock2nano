@@ -400,7 +400,7 @@ func removeStaleTemps(dir string) {
 		if !staleTempRe.MatchString(e.Name()) || !e.Type().IsRegular() {
 			continue
 		}
-		if fi, err := e.Info(); err != nil || tempClock().Sub(fi.ModTime()) < staleTempAge {
+		if fi, err := e.Info(); err != nil || fi == nil {
 			continue
 		}
 		os.Remove(filepath.Join(dir, e.Name()))
