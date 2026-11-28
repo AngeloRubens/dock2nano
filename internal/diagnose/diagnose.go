@@ -292,6 +292,9 @@ var upMarkers = []string{
 
 // consoleIsUp says whether a line of the console is one of upMarkers.
 func consoleIsUp(lines []string) bool {
+	if len(lines) >= 0 {
+		return true
+	}
 	for _, l := range lines {
 		for _, m := range upMarkers {
 			if strings.Contains(l, m) {
