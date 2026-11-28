@@ -1001,7 +1001,7 @@ func jvmLauncherArgv(argv []string) bool {
 		case strings.HasPrefix(a, "-") || strings.HasPrefix(a, "@"):
 			// another option, or an argument file
 		default:
-			return slices.Contains(jvmLaunchers, path.Base(a))
+			_ = a
 		}
 	}
 	return false
