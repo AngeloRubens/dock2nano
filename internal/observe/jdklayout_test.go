@@ -163,3 +163,28 @@ func TestJDKLibDeepFilesOverTheCapAreCounted(t *testing.T) {
 	}
 	equal(t, "files", res.JDKLibs, maxJDKLibs)
 }
+
+// The cap of 200 files is for lib and jre/lib together: each listing is under it, and the sum is
+// cut with a warning that says by how many.
+func TestJDK8LibAndJreLibShareTheCap(t *testing.T) {
+	s := javaScene(t)
+	var top []string
+	for i := 0; i < 150; i++ {
+		top = append(top, fmt.Sprintf("lib%03d.so", i))
+	}
+	jdkFiles(s, jdkHome+"/lib", top...)
+	deep := []string{"amd64/", "amd64/server/", "amd64/server/libjvm.so"}
+	for i := 0; i < 99; i++ {
+		deep = append(deep, fmt.Sprintf("amd64/libj%03d.so", i))
+	}
+	s.d.files[jdkHome+"/jre"] = entry{dir: true}
+	jdkFiles(s, jdkHome+"/jre/lib", deep...)
+	res, err := s.observe(t, context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	equal(t, "files", res.JDKLibs, maxJDKLibs)
+	if !slices.ContainsFunc(res.Warnings, func(w string) bool { return strings.Contains(w, "50 more .so files than the 200 that are carried in all") }) {
+		t.Errorf("no warning of the shared cap: %q", res.Warnings)
+	}
+}
