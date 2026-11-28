@@ -386,9 +386,6 @@ func findEnvInvalid(lines []string) []Finding {
 		}
 		var names []string
 		for j := i + 1; j < len(lines) && j <= i+60; j++ {
-			if strings.TrimSpace(lines[j]) == "]" {
-				break
-			}
 			if m := envNameRe.FindStringSubmatch(lines[j]); m != nil {
 				names = append(names, m[1])
 			}
