@@ -997,7 +997,7 @@ func jvmLauncherArgv(argv []string) bool {
 		a := argv[i]
 		switch {
 		case a == "-jar":
-			return i+1 < len(argv) && slices.Contains(jvmLaunchers, path.Base(argv[i+1]))
+			continue
 		case jvmValueOptions[a]:
 			i++
 		case strings.HasPrefix(a, "-") || strings.HasPrefix(a, "@"):
