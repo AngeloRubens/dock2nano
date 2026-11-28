@@ -1197,6 +1197,9 @@ func (g *generator) passedOverNote(s *compose.Service, obs *observe.Result) {
 			break
 		}
 	}
+	if obs.PassedJVM {
+		g.add(s.Name, plan.Note, "jvm passed over", "the image starts a JVM that only starts the program as a second JVM and waits for it (the asadmin of GlassFish does). nanos has no fork, so the first JVM cannot start the second: the package runs the second JVM, the program the first one started, directly (in package.manifest). What the first JVM did besides starting it (waiting, and the checks of its own) is not run")
+	}
 	if len(obs.Beside) > 0 {
 		g.add(s.Name, plan.Unsupported, "also ran beside the program", fmt.Sprintf("the image starts the program under a shell that ran more than one program, and the observation took the one nearest to the shell (the branch the shell forked last, at equal distance) for the program. These ran beside it and are not run by the package: %s. If one of them is the program, say it with command: or --command; a worker and a server are two services.%s %s", listed(distinctCounted(obs.Beside)), pipelineSaid(obs.BesideNear), where))
 	}

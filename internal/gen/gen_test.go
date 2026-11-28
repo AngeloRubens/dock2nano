@@ -2975,3 +2975,13 @@ func TestBareValueOfDifferingPackageNameIsListed(t *testing.T) {
 		}
 	}
 }
+
+func TestPassedOverAJVMIsNamedAndExplained(t *testing.T) {
+	in := passedOverInput(t, "java")
+	in.Services["web"].Observed.PassedJVM = true
+	want1(t, mustGen(t, in), "web", plan.Note, "jvm passed over", "a JVM that only starts the program")
+}
+
+func TestPassedOverWithNoJVMHasNoJVMNote(t *testing.T) {
+	wantNone(t, mustGen(t, passedOverInput(t, "java")), "web", plan.Note, "jvm passed over")
+}

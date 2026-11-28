@@ -347,6 +347,7 @@ func ApplyHubWhole(u HubUse, obs *observe.Result) []plan.Item {
 	beside := obs.Beside
 	obs.PassedOver, obs.NotRun, obs.ChildLaunchers, obs.Beside = nil, nil, nil, nil
 	obs.BesideNear, obs.BeforeWaiter = false, nil
+	obs.PassedJVM = false
 	obs.StoppedEarly = false
 	obs.ConfigurationFiles, obs.CreatedAtRuntime, obs.MachineFiles = nil, nil, nil
 	obs.TmpMade = false

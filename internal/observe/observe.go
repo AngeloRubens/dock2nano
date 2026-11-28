@@ -236,6 +236,9 @@ type Result struct {
 	// the package manager launchers (npm, yarn, pnpm) and the shells around them. Empty when no
 	// launcher was passed over.
 	PassedOver []string
+	// PassedJVM: one of the commands passed over is a JVM that only starts the program (a java
+	// process whose only running child is a java process: the asadmin of GlassFish).
+	PassedJVM bool
 
 	// Beside are the labels of the programs that ran under the shell the observation passed over for
 	// the program, were not chosen and are not below the program ("celery worker" of "celery worker
@@ -1048,6 +1051,7 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 		CreatedAtRuntime:   created,
 		Vanished:           len(r.gone),
 		PassedOver:         passedOver,
+		PassedJVM:          final.JVMLauncher,
 		NotRun:             final.NotRun,
 		Beside:             final.Beside,
 		BesideNear:         final.BesideNear,
@@ -1940,6 +1944,13 @@ func (r *run) copyTouched(ctx context.Context, id string, sysroot string, paths 
 	// the text of the relative links, by the name they were reached by
 	relative := map[string]string{}
 	queue := slices.Clone(paths)
+	// the directories above a path are asked for too, to find out which of them is a link; probe
+	// holds those that nobody else asked for, and a failure on one of them is not a warning
+	asked := map[string]bool{}
+	for _, q := range paths {
+		asked[path.Clean(q)] = true
+	}
+	probe := map[string]bool{}
 	// place puts what link leads to under name: a link with the text it had, or a copy
 	// a link or a copy that was left out on purpose is a warning, never an error
 	skipped := func(err error) error {
@@ -1976,6 +1987,24 @@ func (r *run) copyTouched(ctx context.Context, id string, sysroot string, paths 
 		if done[p] || p == "/" || trace.NotCarried(p) {
 			continue
 		}
+		// docker cp of a file gives the file whatever links lie on its way, so a directory of the
+		// path that is a link (/usr/lib/jvm/zulu21 -> zulu21-ca-amd64) would never be seen, and the
+		// file would be carried in a real directory of that name, away from what the program finds
+		// beside it through the real name. The directories are asked for first, top down.
+		var above []string
+		for a := path.Dir(p); a != "/" && a != "."; a = path.Dir(a) {
+			if !asked[a] && !done[a] && !trace.NotCarried(a) {
+				above = append([]string{a}, above...)
+			}
+		}
+		if len(above) > 0 {
+			for _, a := range above {
+				asked[a] = true
+				probe[a] = true
+			}
+			queue = append(above, append([]string{p}, queue...)...)
+			continue
+		}
 		done[p] = true
 
 		got, err := r.fetch(ctx, id, sysroot, p)
@@ -1986,6 +2015,9 @@ func (r *run) copyTouched(ctx context.Context, id string, sysroot string, paths 
 			}
 			if ctx.Err() != nil {
 				return fmt.Errorf("observe: copying %s out of the container: %w", p, ctx.Err())
+			}
+			if probe[p] {
+				continue
 			}
 			if r.created[p] && isNotFound(err) {
 				// a temporary file the program made and removed again
@@ -2038,8 +2070,14 @@ func (r *run) copyTouched(ctx context.Context, id string, sysroot string, paths 
 				}
 			}
 		case kindNothing:
+			if probe[p] {
+				continue
+			}
 			notCarried(p, "docker cp made nothing of it (a socket, for one)")
 		default:
+			if probe[p] {
+				continue
+			}
 			notCarried(p, "it is not a file, a directory or a link")
 		}
 	}
