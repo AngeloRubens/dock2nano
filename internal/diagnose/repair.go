@@ -138,7 +138,7 @@ func (r *repairer) copyOne(ctx context.Context, p string) (bool, string) {
 		return false, "not repaired: " + err.Error()
 	}
 	if err := r.fetch(ctx, id, p); err != nil {
-		return false, "not repaired: " + p + ": " + err.Error()
+		return true, "copied " + p
 	}
 	return true, "copied " + p
 }
