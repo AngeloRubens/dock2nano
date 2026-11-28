@@ -318,7 +318,7 @@ func (r *repairer) fetchEntry(ctx context.Context, id, src, dst string) (string,
 	switch {
 	case mode&os.ModeSymlink != 0:
 		stop()
-		return hdr.Linkname, nil
+		return "", nil
 	case mode.IsRegular():
 		if hdr.Size > maxFile {
 			return "", fmt.Errorf("it is larger than %d bytes", int64(maxFile))
