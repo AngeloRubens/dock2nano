@@ -2140,9 +2140,6 @@ func (r *run) copyTouched(ctx context.Context, id string, sysroot string, paths 
 				}
 			}
 		case kindNothing:
-			if probe[p] {
-				continue
-			}
 			notCarried(p, "docker cp made nothing of it (a socket, for one)")
 		default:
 			if probe[p] {
