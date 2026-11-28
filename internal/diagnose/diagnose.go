@@ -354,7 +354,7 @@ func findGoFork(lines []string) []Finding {
 // configMissingRe is the wording of a Go error chain: the open of a path of the image that is
 // wrapped by the caller ("reading P: open P: ..."). A line that is only "open P: no such file or
 // directory" is not read: the guest itself prints such lines for its own log file.
-var configMissingRe = regexp.MustCompile(`: open (/\S+): no such file or directory`)
+var configMissingRe = regexp.MustCompile(`open (/\S+): no such file or directory`)
 
 func findConfigMissing(lines []string) []Finding {
 	var out []Finding
