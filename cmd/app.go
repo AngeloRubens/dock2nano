@@ -36,7 +36,6 @@ var composeNames = []string{"docker-compose.yml", "docker-compose.yaml", "compos
 // usageText is the help text; {tool} stands for ToolName.
 const usageText = `Usage:
   {tool} convert [flags]
-  {tool} diagnose --console FILE [flags]
   {tool} version
 
 convert reads a docker-compose.yml (or one Dockerfile), builds the images,
