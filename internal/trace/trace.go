@@ -887,6 +887,11 @@ type Exec struct {
 	// launcher was passed over.
 	PassedOver []Exec
 
+	// JVMLauncher is true when a JVM that only starts the program was passed over: a java process
+	// whose only running child is a java process, the program (the asadmin of GlassFish starts a
+	// first JVM that starts the server as a second one and waits). That JVM is in PassedOver.
+	JVMLauncher bool
+
 	// NotRun are the labels (see Label) of the commands that ran before the program or beside it
 	// and are gone: children of the processes that were passed over, other than the next one on the
 	// chain, that executed a program and ended ("npm run migrate" of "npm run migrate && npm start"),
@@ -1154,6 +1159,8 @@ func FinalExecScripts(trace []byte, shellScripts map[string]bool) (Exec, bool) {
 		"grep": true, "egrep": true, "sed": true, "awk": true, "gawk": true, "mawk": true, "cut": true, "tr": true, "ts": true, "jq": true, "gzip": true, "sort": true, "uniq": true}
 	shells := map[string]bool{"sh": true, "bash": true, "dash": true, "ash": true, "zsh": true, "ksh": true, "mksh": true}
 	var recorded, pending []string
+	// jvmLauncher is set when a JVM that only starts the program was passed over (see descend).
+	jvmLauncher := false
 	// nearestProgram picks, among the processes that run under the shell, the one nearest to it that
 	// is not itself a shell, a supervisor, ps, busybox, or a command that only waits (sleep, tail,
 	// watch) or only copies what it is given (tee, cat, logger, rotatelogs, cronolog, svlogd,
@@ -1273,7 +1280,8 @@ func FinalExecScripts(trace []byte, shellScripts map[string]bool) (Exec, bool) {
 			_, _, launcher := Launcher(last[process].Path, last[process].Argv)
 			isInit := IsInit(last[process].Path)
 			isShell := shells[path.Base(last[process].Path)] || shellScripts[last[process].Path]
-			if !launcher && !isInit && !isShell {
+			isJVM := path.Base(last[process].Path) == "java"
+			if !launcher && !isInit && !isShell && !isJVM {
 				break
 			}
 			var children []string
@@ -1298,12 +1306,23 @@ func FinalExecScripts(trace []byte, shellScripts map[string]bool) (Exec, bool) {
 			if len(children) != 1 {
 				break
 			}
+			// A JVM that has exactly one running child, which is a JVM too, only starts the program
+			// (asadmin of GlassFish starts a first JVM that starts the server as a second one and
+			// waits for it): it is passed over as a launcher is. Another parent (a Python or Node
+			// process with a child of its own binary, a reloader) is not.
+			jvm := isJVM && !launcher && !isInit && !isShell
+			if jvm {
+				if path.Base(last[children[0]].Path) != "java" {
+					break
+				}
+				jvmLauncher = true
+			}
 			// A launcher is recorded, and with it the shells passed over before it (the shell form
 			// of CMD that ran "npm run migrate && npm start", an entrypoint script) and everything
 			// passed over after it, the shell that runs its script included: what they ran besides
 			// the program is not run. Shells passed over with no launcher after them are not.
 			switch {
-			case launcher || isInit:
+			case launcher || isInit || jvm:
 				// an init (tini, dumb-init) only starts the program as its child and waits for it:
 				// it is passed over as a launcher is, and named in the report
 				recorded = append(append(recorded, pending...), process)
@@ -1330,6 +1349,7 @@ func FinalExecScripts(trace []byte, shellScripts map[string]bool) (Exec, bool) {
 	final := last[finalPid]
 	final.Beside = beside
 	final.BesideNear = besideNear
+	final.JVMLauncher = jvmLauncher
 	if name := path.Base(final.Path); waiters[name] || copiers[name] {
 		// The program is a command that only waits or copies: the shell executed it in its own process
 		// as the last command of -c, after it had started the rest. What ran before it is not the
