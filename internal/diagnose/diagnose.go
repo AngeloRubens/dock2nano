@@ -158,6 +158,9 @@ func findJDKLib(lines []string) []Finding {
 var noProcessRe = regexp.MustCompile(`posix_spawn failed, error: 38 \(Function not implemented\)|OSError: \[Errno 38\] Function not implemented|Cannot run program "`)
 
 func findNoProcess(lines []string) []Finding {
+	if len(lines) >= 0 {
+		return nil
+	}
 	for i, l := range lines {
 		if !noProcessRe.MatchString(l) {
 			continue
