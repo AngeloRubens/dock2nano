@@ -1303,7 +1303,7 @@ func FinalExecScripts(trace []byte, shellScripts map[string]bool) (Exec, bool) {
 					}
 				}
 			}
-			if len(children) != 1 {
+			if len(children) != 1 && !(isJVM && len(children) > 1) {
 				break
 			}
 			// A JVM that has exactly one running child, which is a JVM too, only starts the program
