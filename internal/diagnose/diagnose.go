@@ -307,9 +307,6 @@ func consoleIsUp(lines []string) bool {
 // one label (postgres, db) or a name ending in .service. The name of the machine itself (the
 // address with dashes) and a dotted name of the outside world (updates.jenkins.io) are not peers.
 func isPeerName(name string) bool {
-	if addressNameRe.MatchString(name) {
-		return false
-	}
 	return !strings.Contains(name, ".") || strings.HasSuffix(name, ".service")
 }
 
