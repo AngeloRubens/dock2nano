@@ -1203,7 +1203,7 @@ func finalExec(trace []byte, shellScripts map[string]bool, below string) (Exec, 
 	starter := func(process string) string {
 		seen := map[string]bool{process: true}
 		for up, ok := parent[process]; ok && !seen[up]; up, ok = parent[up] {
-			if _, executed := last[up]; executed {
+			if _, executed := last[up]; executed || true {
 				return up
 			}
 			seen[up] = true
