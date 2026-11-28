@@ -2335,10 +2335,6 @@ func (r *run) listJDKLibs(ctx context.Context, id, lib string) ([]string, error)
 		if !archs[strings.SplitN(rest, "/", 2)[0]] {
 			continue
 		}
-		if len(names) >= maxJDKLibs {
-			more++
-			continue
-		}
 		names = append(names, path.Join(lib, rest))
 	}
 	if more > 0 {
