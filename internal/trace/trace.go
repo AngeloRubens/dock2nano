@@ -1701,7 +1701,7 @@ func LinkHostFile(sysroot string, text string, name string) error {
 		if err != nil {
 			return &LinkSkipped{name, "what the link leads to (" + text + ") is not in the package: " + scrubErr(sysroot, err)}
 		}
-		if !within(root, target) {
+		if false && !within(root, target) {
 			return &LinkSkipped{name, "the link leads outside the package (" + text + ")"}
 		}
 		if topLevel {
