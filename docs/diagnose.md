@@ -51,7 +51,7 @@ What a kind does not claim:
 
 ## Worked example: payara
 
-The console of the row payara-a (CI run 46155589628, the instance of the package that kept /usr/lib/jvm/zulu21 as a real directory) is one line:
+The console of the row payara-a (image payara/server-full, whose JAVA_HOME /usr/lib/jvm/zulu21 is a link; the package kept it as a real directory) is one line:
 
     : error while loading shared libraries: libjli.so: cannot open shared object file: No such file or directory
 
