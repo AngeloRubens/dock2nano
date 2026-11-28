@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/AngeloRubens/dock2nano/internal/docker"
 )
@@ -539,15 +540,36 @@ func TestRepairConfigMissing(t *testing.T) {
 }
 
 // A temporary file that a killed run left in the directory of the destination would ship in the
-// next image: the next write removes it. A directory or a file of another name is left alone.
+// next image: the next write removes it when it is older than staleTempAge. A younger one (it may
+// be the file of a repair that runs now), a directory, a link and a file of another name are left
+// alone.
 func TestRepairRemovesStaleTemporaryFiles(t *testing.T) {
+	// the clock is an hour ahead, so the link, whose own time is the real now, counts as old too
+	now := time.Now().Add(time.Hour)
+	old := tempClock
+	tempClock = func() time.Time { return now }
+	t.Cleanup(func() { tempClock = old })
 	pkg, sys := newPackage(t)
 	dir := filepath.Join(sys, "opt/x")
 	if err := os.MkdirAll(filepath.Join(dir, ".diagnose-9"), 0755); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{".diagnose-123456", ".diagnose-abc", ".diagnosed-1", "a.diagnose-1"} {
+	outside := filepath.Join(t.TempDir(), "outside")
+	if err := os.WriteFile(outside, []byte("keep"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(dir, ".diagnose-55")); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{".diagnose-123456", ".diagnose-777", ".diagnose-abc", ".diagnosed-1", "a.diagnose-1"} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("old"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		age := time.Hour
+		if name == ".diagnose-777" {
+			age = staleTempAge / 2
+		}
+		if err := os.Chtimes(filepath.Join(dir, name), now.Add(-age), now.Add(-age)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -559,9 +581,38 @@ func TestRepairRemovesStaleTemporaryFiles(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(dir, ".diagnose-123456")); err == nil {
 		t.Error("the stale temporary file is still there")
 	}
-	for _, name := range []string{".diagnose-abc", ".diagnosed-1", "a.diagnose-1", ".diagnose-9"} {
+	for _, name := range []string{".diagnose-777", ".diagnose-abc", ".diagnosed-1", "a.diagnose-1", ".diagnose-9", ".diagnose-55"} {
 		if _, err := os.Lstat(filepath.Join(dir, name)); err != nil {
 			t.Errorf("%s was removed: %v", name, err)
 		}
+	}
+	if b, err := os.ReadFile(outside); err != nil || string(b) != "keep" {
+		t.Errorf("the target of the link changed: %q %v", b, err)
+	}
+}
+
+// Two findings that name the same file are written once and both are repaired: the second is not
+// reported as already in the package, which would say that the cause is elsewhere.
+func TestRepairTwoFindingsOfTheSameFileWriteItOnce(t *testing.T) {
+	cfg := Finding{Kind: KindConfigMissing, Path: "/opt/x/a", Repairable: true}
+	pkg, sys := newPackage(t)
+	img := &fakeImage{files: map[string]imgEntry{"/opt/x/a": {data: "v1"}}}
+	res := Repair(context.Background(), img, "i", pkg, []Finding{missing("/opt/x/a"), cfg})
+	if len(res) != 2 || !res[0].Repaired || !res[1].Repaired || res[1].Present {
+		t.Fatalf("%+v", res)
+	}
+	if len(img.copies) != 1 {
+		t.Errorf("the file was fetched %d times: %q", len(img.copies), img.copies)
+	}
+	if b, err := os.ReadFile(filepath.Join(sys, "opt/x/a")); err != nil || string(b) != "v1" {
+		t.Errorf("%q %v", b, err)
+	}
+	// a library found at the path that a missingfile names
+	pkg, _ = newPackage(t)
+	img = &fakeImage{files: map[string]imgEntry{"/usr/lib/libz.so": {data: "z"}}}
+	lib := Finding{Kind: KindSharedLib, Path: "libz.so", Repairable: true}
+	res = Repair(context.Background(), img, "i", pkg, []Finding{lib, missing("/usr/lib/libz.so")})
+	if len(res) != 2 || !res[0].Repaired || !res[1].Repaired || res[1].Present {
+		t.Fatalf("library and file: %+v", res)
 	}
 }
