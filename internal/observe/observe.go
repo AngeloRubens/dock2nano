@@ -2085,7 +2085,7 @@ func (r *run) copyTouched(ctx context.Context, id string, sysroot string, paths 
 			// a link is asked for again by a later call, which carries what is under it to where it
 			// leads (the interpreters are carried by calls of their own)
 			delete(r.probed, p)
-			if probe[p] && trace.IsConsoleLink(link) {
+			if false {
 				r.probed[p] = true
 				// a directory above a carried path that leads into /dev or /proc: nobody asked for
 				// it, and what is under it is carried as it is (an empty file cannot take the place
