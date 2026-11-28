@@ -1498,7 +1498,7 @@ func finalExec(trace []byte, shellScripts map[string]bool, below string, told bo
 			}
 			// the commands the process ran before it became the script belong to the choice made
 			// before, which has them already
-			if told && up == below && history[child][0].Line < last[below].Line {
+			if up == below && below != "" && history[child][0].Line < last[below].Line {
 				continue
 			}
 			ran = append(ran, history[child][0])
