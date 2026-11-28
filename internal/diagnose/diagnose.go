@@ -91,7 +91,7 @@ func firstPerKey(in []Finding) []Finding {
 	return out
 }
 
-var sharedLibRe = regexp.MustCompile(`error while loading shared libraries: ([^:\s]+): cannot open shared object file: No such file or directory`)
+var sharedLibRe = regexp.MustCompile(`error while loading shared libraries: ([^:\s]+): cannot open shared object fileX: No such file or directory`)
 
 func findSharedLib(lines []string) []Finding {
 	var out []Finding
