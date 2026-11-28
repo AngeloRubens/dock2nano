@@ -19,8 +19,7 @@ generic)": "error sending request for uri (https://www.reddit.com/auth/v2/oauth/
 (Connect)". It never prints "Starting Redlib..." and nmap of ports 1-10000 saw no open port. The same image under docker
 prints "Got an invalid response from reddit ... 403 Forbidden", then "Starting Redlib...", "Running Redlib v0.40.0 on
 [::]:8080!" (docker run in the same job). So the program in the unikernel could not connect to reddit.com and does not
-start its server; under docker it connects (and is refused with 403) and starts. The diagnose step was not reached in
-the way this was read: the answer to the cause is the console above. No second attempt was made for this row: nothing
+start its server; under docker it connects (and is refused with 403) and starts. The log of the job has no "ROW diagnose" output (the lines of the diagnose step are not in it), so no diagnose result is reported. No second attempt was made for this row: nothing
 in the project documents a step that gives a nanos instance an outbound connection.
 
 Does the project document it
