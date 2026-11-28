@@ -324,7 +324,7 @@ func findHostname(lines []string) []Finding {
 		if m == nil {
 			continue
 		}
-		if up && !isPeerName(m[1]) {
+		if up {
 			// the program is up: the lookup of its own name or of a host outside does not stop it,
 			// but the lookup of a peer that failed is the failure this rule exists for
 			continue
