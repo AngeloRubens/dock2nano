@@ -1410,7 +1410,7 @@ func finalExec(trace []byte, shellScripts map[string]bool, below string) (Exec, 
 		if !isRunning[below] {
 			return Exec{Line: -1}, false
 		}
-		finalPid = descend(below)
+		finalPid = descend(newest(roots))
 		if finalPid == below {
 			return Exec{Line: -1}, false
 		}
