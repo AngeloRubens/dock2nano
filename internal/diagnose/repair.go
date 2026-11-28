@@ -68,9 +68,6 @@ func Repair(ctx context.Context, d Docker, image, pkg string, findings []Finding
 	r := &repairer{d: d, image: image, sysroot: sysroot}
 	defer r.close()
 	for _, f := range findings {
-		if !f.Repairable {
-			continue
-		}
 		res := Result{Finding: f}
 		res.Repaired, res.Detail = r.repair(ctx, f)
 		out = append(out, res)
