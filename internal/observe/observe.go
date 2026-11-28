@@ -2012,7 +2012,7 @@ func (r *run) copyTouched(ctx context.Context, id string, sysroot string, paths 
 			}
 			r.probes++
 			probe[a] = true
-			queue = append(queue, a)
+			queue = append([]string{a}, queue...)
 		}
 	}
 	for _, q := range paths {
