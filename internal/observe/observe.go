@@ -2295,7 +2295,7 @@ func (r *run) listJDKLibs(ctx context.Context, id, lib string) ([]string, error)
 			// (lib/<arch>/jli/libjli.so is not carried: it is in a directory below the arch, and
 			// the launcher opens it at its start, so the observation has it already)
 			arch, sub, _ := strings.Cut(dir, "/")
-			if (sub != "" && sub != "server") || arch == "server" {
+			if arch == "server" {
 				continue
 			}
 			// the arch is known whatever the order of the listing and the cap: a file that is
