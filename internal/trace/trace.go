@@ -982,10 +982,11 @@ func IsInit(p string) bool { return initName.MatchString(path.Base(p)) }
 var jvmLaunchers = []string{"appserver-cli.jar", "com.sun.enterprise.admin.cli.AdminMain"}
 
 // jvmValueOptions are the JVM options whose value is the next argument, so that value is not the
-// main class: the class path and the module options.
+// main class: the class path and the module options. The contents of an @argfile are not read: an
+// option or the class inside one is not seen.
 var jvmValueOptions = map[string]bool{"-cp": true, "-classpath": true, "--class-path": true, "-p": true, "--module-path": true,
 	"--upgrade-module-path": true, "--add-modules": true, "--add-opens": true, "--add-exports": true, "--add-reads": true,
-	"--limit-modules": true, "--patch-module": true}
+	"--limit-modules": true, "--patch-module": true, "--enable-native-access": true}
 
 // jvmLauncherArgv tells whether a JVM command line starts one of jvmLaunchers: the first argument
 // that is not an option (and not the value of one) is the operand of -jar, a file whose name is the
@@ -1052,7 +1053,7 @@ func FinalExec(trace []byte) (Exec, bool) {
 // the one chosen, and only then is it passed over for what it ran. A caller that wants the
 // replacement of a script it has chosen already uses FinalExecBelow.
 func FinalExecScripts(trace []byte, shellScripts map[string]bool) (Exec, bool) {
-	return finalExec(trace, shellScripts, "")
+	return finalExec(trace, shellScripts, "", false)
 }
 
 // FinalExecBelow is the choice again for a program that is a shell script (see FinalExecScripts):
@@ -1062,18 +1063,22 @@ func FinalExecScripts(trace []byte, shellScripts map[string]bool) (Exec, bool) {
 // the caller keeps the script. It is also not found when what the script ran last is a command that
 // only waits or copies, or a shell: the script is then kept, not replaced by the wait. The script is
 // recorded as a launcher is: it is in PassedOver, and the commands it ran that ended are in NotRun.
-// What the process of the script ran before it became the script is not in the result: the choice
-// made before has it. shellScripts must hold the exec path of the script.
-func FinalExecBelow(trace []byte, pid string, shellScripts map[string]bool) (Exec, bool) {
+// What the process of the script ran before it became the script (the shell that executed it, the
+// commands that shell ran) is in the result only when told is false. told is true when the choice
+// made before recorded the processes in front of the script (its PassedOver was not empty): it has
+// those already, and they are not counted twice. When that choice recorded nothing (no init or
+// launcher in front of the script), told is false and nothing of the process is lost.
+// shellScripts must hold the exec path of the script.
+func FinalExecBelow(trace []byte, pid string, shellScripts map[string]bool, told bool) (Exec, bool) {
 	if pid == "" {
 		return Exec{Line: -1}, false
 	}
-	return finalExec(trace, shellScripts, pid)
+	return finalExec(trace, shellScripts, pid, told)
 }
 
 // finalExec is the work of FinalExecScripts and FinalExecBelow: below is empty for the choice among
 // all the running processes, and the pid of a process for the descent from it.
-func finalExec(trace []byte, shellScripts map[string]bool, below string) (Exec, bool) {
+func finalExec(trace []byte, shellScripts map[string]bool, below string, told bool) (Exec, bool) {
 	type before struct {
 		previous    Exec
 		hadPrevious bool
@@ -1465,9 +1470,9 @@ func finalExec(trace []byte, shellScripts map[string]bool, below string) (Exec, 
 		onChain[process] = true
 		// every program the process executed, not only the one it ended as; of the script that is
 		// passed over again, only the script: what the process executed before it is the business of
-		// the choice made before (round 0 has them already)
+		// the choice made before (round 0 has them already, when it recorded anything: told)
 		h := history[process]
-		if below != "" && process == below && len(h) > 1 {
+		if told && process == below && len(h) > 1 {
 			h = h[len(h)-1:]
 		}
 		final.PassedOver = append(final.PassedOver, h...)
@@ -1493,7 +1498,7 @@ func finalExec(trace []byte, shellScripts map[string]bool, below string) (Exec, 
 			}
 			// the commands the process ran before it became the script belong to the choice made
 			// before, which has them already
-			if below != "" && up == below && history[child][0].Line < last[below].Line {
+			if told && up == below && history[child][0].Line < last[below].Line {
 				continue
 			}
 			ran = append(ran, history[child][0])

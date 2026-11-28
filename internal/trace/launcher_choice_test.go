@@ -62,7 +62,7 @@ func TestFinalExecChoosesTheScriptBesideAWorkerFirst(t *testing.T) {
 }
 
 func TestFinalExecBelowTakesWhatTheScriptRan(t *testing.T) {
-	got, found := FinalExecBelow([]byte(scriptBesideAWorker), "11", map[string]bool{"/app/helper.sh": true})
+	got, found := FinalExecBelow([]byte(scriptBesideAWorker), "11", map[string]bool{"/app/helper.sh": true}, true)
 	if !found || got.Pid != "12" || got.Path != "/usr/bin/java" {
 		t.Errorf("FinalExecBelow = %+v, %v; want java, process 12", got, found)
 	}
@@ -77,17 +77,17 @@ func TestFinalExecBelowFindsNothingWhenNothingRunsBelowTheScript(t *testing.T) {
 10 clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|SIGCHLD, child_tidptr=0x7f00) = 11
 11 execve("/app/helper.sh", ["/app/helper.sh"], 0x7ffd /* 5 vars */) = 0
 `
-	if got, found := FinalExecBelow([]byte(trace), "11", map[string]bool{"/app/helper.sh": true}); found {
+	if got, found := FinalExecBelow([]byte(trace), "11", map[string]bool{"/app/helper.sh": true}, true); found {
 		t.Errorf("FinalExecBelow = %+v, true; want not found", got)
 	}
 }
 
 func TestFinalExecBelowFindsNothingForAProcessThatIsNotRunning(t *testing.T) {
 	trace := scriptBesideAWorker + "11 +++ exited with 0 +++\n"
-	if got, found := FinalExecBelow([]byte(trace), "11", map[string]bool{"/app/helper.sh": true}); found {
+	if got, found := FinalExecBelow([]byte(trace), "11", map[string]bool{"/app/helper.sh": true}, true); found {
 		t.Errorf("FinalExecBelow = %+v, true; want not found", got)
 	}
-	if got, found := FinalExecBelow([]byte(scriptBesideAWorker), "99", map[string]bool{"/app/helper.sh": true}); found {
+	if got, found := FinalExecBelow([]byte(scriptBesideAWorker), "99", map[string]bool{"/app/helper.sh": true}, true); found {
 		t.Errorf("FinalExecBelow of an unknown pid = %+v, true; want not found", got)
 	}
 }

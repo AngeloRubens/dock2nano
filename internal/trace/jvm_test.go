@@ -10,6 +10,9 @@ const (
 	jvmMain  = `["/opt/java/openjdk/bin/java", "-cp", "/opt/glassfish7/glassfish/modules/glassfish.jar", "com.sun.enterprise.glassfish.bootstrap.GlassFishMain", "-upgrade", "false"]`
 )
 
+// The subtests "two running JVM children", "a Python parent with one Python child" and "a Node
+// parent with one Node child" guard the behaviour of the base (a process that is not a launcher
+// stays the program); no change of this branch is tested by them, so they have no mutation.
 func TestFinalExecPassesOverAJVMThatOnlyStartsTheProgram(t *testing.T) {
 	parent := Exec{Pid: "9", Path: "/opt/java/openjdk/bin/java", Argv: []string{"/opt/java/openjdk/bin/java", "-jar", "/opt/glassfish7/glassfish/lib/client/appserver-cli.jar", "start-domain", "--verbose"}, Line: 0}
 	child := Exec{Pid: "10", Path: "/opt/java/openjdk/bin/java", Argv: []string{"/opt/java/openjdk/bin/java", "-cp", "/opt/glassfish7/glassfish/modules/glassfish.jar", "com.sun.enterprise.glassfish.bootstrap.GlassFishMain", "-upgrade", "false"}, Line: 2}

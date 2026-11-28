@@ -28,6 +28,9 @@ func TestAClassPathValueIsNotTheLauncherJar(t *testing.T) {
 	if jvmLauncherArgv([]string{"java", "-jar", "/app/app.jar", "appserver-cli.jar"}) {
 		t.Errorf("an argument of the program was taken for the launcher jar")
 	}
+	if jvmLauncherArgv([]string{"java", "--enable-native-access", "appserver-cli.jar", "org.example.Main"}) {
+		t.Errorf("the value of --enable-native-access was taken for the launcher jar")
+	}
 	if !jvmLauncherArgv([]string{"java", "-Xmx1g", "-Dx=y", "-jar", "/g/lib/appserver-cli.jar", "start-domain"}) {
 		t.Errorf("the jar of the launcher after other options was not found")
 	}
@@ -49,7 +52,7 @@ func TestFinalExecBelowDoesNotTakeAWaiterACopierOrAShell(t *testing.T) {
 11 clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|SIGCHLD, child_tidptr=0x7f00) = 12
 12 execve("` + path + `", ` + c.exec + `, 0x7ffd1 /* 5 vars */) = 0
 `
-		if got, found := FinalExecBelow([]byte(trace), "11", map[string]bool{"/app/entry.sh": true}); found {
+		if got, found := FinalExecBelow([]byte(trace), "11", map[string]bool{"/app/entry.sh": true}, true); found {
 			t.Errorf("%s: FinalExecBelow = %+v, true; want not found", c.name, got)
 		}
 	}
@@ -69,7 +72,7 @@ func TestFinalExecBelowSaysWhatTheScriptRan(t *testing.T) {
 10 clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|SIGCHLD, child_tidptr=0x7f00) = 13
 13 execve("/usr/bin/java", ["java", "-jar", "x.jar"], 0x7ffd1 /* 3 vars */) = 0
 `
-	got, found := FinalExecBelow([]byte(trace), "10", map[string]bool{"/app/entry.sh": true})
+	got, found := FinalExecBelow([]byte(trace), "10", map[string]bool{"/app/entry.sh": true}, true)
 	if !found || got.Pid != "13" {
 		t.Fatalf("FinalExecBelow = %+v, %v; want java, process 13", got, found)
 	}
@@ -85,5 +88,45 @@ func TestFinalExecBelowSaysWhatTheScriptRan(t *testing.T) {
 	}
 	if len(passed) != 1 || passed[0] != "entry.sh" {
 		t.Errorf("PassedOver = %q, want only the script", passed)
+	}
+}
+
+// What the script ran is another script that is already known (its path is in shellScripts): the
+// script is kept, the next round looks at that one.
+func TestFinalExecBelowDoesNotTakeAnotherKnownScript(t *testing.T) {
+	trace := `11 execve("/app/entry.sh", ["/app/entry.sh"], 0x7ffd1 /* 5 vars */) = 0
+11 clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|SIGCHLD, child_tidptr=0x7f00) = 12
+12 execve("/app/inner.sh", ["/app/inner.sh"], 0x7ffd1 /* 5 vars */) = 0
+`
+	known := map[string]bool{"/app/entry.sh": true, "/app/inner.sh": true}
+	if got, found := FinalExecBelow([]byte(trace), "11", known, true); found {
+		t.Errorf("FinalExecBelow = %+v, true; want not found", got)
+	}
+}
+
+// When the choice made before recorded nothing (told is false: no init or launcher in front of the
+// script), the shell that became the script and what it ran before are kept.
+func TestFinalExecBelowKeepsWhatTheProcessRanBeforeWhenNothingWasToldBefore(t *testing.T) {
+	trace := `10 execve("/bin/sh", ["sh", "-c", "mkdir -p /x && exec /app/entry.sh"], 0x7ffd1 /* 5 vars */) = 0
+10 clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|SIGCHLD, child_tidptr=0x7f00) = 9
+9 execve("/bin/mkdir", ["mkdir", "-p", "/x"], 0x7ffd1 /* 5 vars */) = 0
+9 +++ exited with 0 +++
+10 execve("/app/entry.sh", ["/app/entry.sh"], 0x7ffd1 /* 5 vars */) = 0
+10 clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|SIGCHLD, child_tidptr=0x7f00) = 13
+13 execve("/usr/bin/java", ["java", "-jar", "x.jar"], 0x7ffd1 /* 3 vars */) = 0
+`
+	got, found := FinalExecBelow([]byte(trace), "10", map[string]bool{"/app/entry.sh": true}, false)
+	if !found || got.Pid != "13" {
+		t.Fatalf("FinalExecBelow = %+v, %v; want java, process 13", got, found)
+	}
+	var passed []string
+	for _, e := range got.PassedOver {
+		passed = append(passed, Label(e.Path, e.Argv))
+	}
+	if len(passed) != 2 || passed[0] != "sh -c" || passed[1] != "entry.sh" {
+		t.Errorf("PassedOver = %q, want the shell and the script", passed)
+	}
+	if len(got.NotRun) != 1 || !strings.HasPrefix(got.NotRun[0], "mkdir") {
+		t.Errorf("NotRun = %q, want the mkdir", got.NotRun)
 	}
 }

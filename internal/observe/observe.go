@@ -356,7 +356,7 @@ type run struct {
 	probes    int
 	notProbed map[string]bool
 	// probeFailed holds the probes that failed once for a reason other than a missing path: they
-	// are asked one more time.
+	// are asked again only if a later copyTouched call (an interpreter) carries a path below them.
 	probeFailed map[string]bool
 
 	stopped    bool
@@ -910,7 +910,7 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 		replace := false
 		if shebangShell != "" && round < 2 && !shellScripts[program] {
 			shellScripts[program] = true
-			next, replace = trace.FinalExecBelow(raw, pid, shellScripts)
+			next, replace = trace.FinalExecBelow(raw, pid, shellScripts, len(final.PassedOver) > 0)
 		}
 		if !replace {
 			if shebangWarning != "" {
@@ -2444,7 +2444,11 @@ func trimEmpty(list []string) []string {
 // when it is a shell (sh, bash, dash, ash, zsh, ksh, mksh; through env when the first element is
 // env and the second the shell, or, after env -S, the first word of the second that is not an
 // option, the value of -u, -C or -P, or a NAME=value; or busybox with the shell as its argument,
-// which is returned as "busybox-path shell"), and "" when it is another interpreter.
+// which is returned as "busybox-path shell"), and "" when it is another interpreter. The value of
+// -S may be attached ("-Sbash", "--split-string=bash -e") and the interpreter word may be quoted.
+// The env branch is a fallback: a kernel passes the rest of a line as one argument, so a busybox
+// applet line with options ("#!/bin/busybox sh -x") cannot run (the applet is named "sh -x", which
+// does not exist) and is not taken for a shell here either.
 func shellOfShebang(proc []string) string {
 	if len(proc) == 0 {
 		return ""
@@ -2471,7 +2475,13 @@ func shellOfShebang(proc []string) string {
 		// -C and -P, which is the next word) or a NAME=value.
 		if strings.HasPrefix(interp, "-") {
 			interp = ""
-			words := strings.Fields(proc[1])
+			rest := proc[1]
+			if v, ok := strings.CutPrefix(rest, "--split-string="); ok {
+				rest = v
+			} else if len(rest) > 2 && strings.HasPrefix(rest, "-S") && !strings.HasPrefix(rest, "-S ") {
+				rest = rest[2:]
+			}
+			words := strings.Fields(rest)
 			for i := 0; i < len(words); i++ {
 				word := words[i]
 				switch {
@@ -2480,6 +2490,9 @@ func shellOfShebang(proc []string) string {
 				case strings.HasPrefix(word, "-") || strings.Contains(word, "="):
 				default:
 					interp = word
+					if n := len(word); n >= 2 && (word[0] == '"' || word[0] == '\'') && word[n-1] == word[0] {
+						interp = word[1 : n-1]
+					}
 				}
 				if interp != "" {
 					break
