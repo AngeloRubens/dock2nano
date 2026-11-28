@@ -998,7 +998,7 @@ func jvmLauncherArgv(argv []string) bool {
 		switch {
 		case jvmValueOptions[a]:
 			i++
-		case strings.HasPrefix(a, "-") || strings.HasPrefix(a, "@"):
+		case strings.HasPrefix(a, "@"):
 			// another option, or an argument file
 		default:
 			return slices.Contains(jvmLaunchers, path.Base(a))
