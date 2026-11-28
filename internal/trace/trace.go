@@ -981,12 +981,29 @@ func IsInit(p string) bool { return initName.MatchString(path.Base(p)) }
 // application JVM of SonarQube, which starts Elasticsearch first) is not passed over.
 var jvmLaunchers = []string{"appserver-cli.jar", "com.sun.enterprise.admin.cli.AdminMain"}
 
-// jvmLauncherArgv tells whether a JVM command line names one of jvmLaunchers: an argument that is
-// the class, or a file whose name is the jar.
+// jvmValueOptions are the JVM options whose value is the next argument, so that value is not the
+// main class: the class path and the module options.
+var jvmValueOptions = map[string]bool{"-cp": true, "-classpath": true, "--class-path": true, "-p": true, "--module-path": true,
+	"--upgrade-module-path": true, "--add-modules": true, "--add-opens": true, "--add-exports": true, "--add-reads": true,
+	"--limit-modules": true, "--patch-module": true}
+
+// jvmLauncherArgv tells whether a JVM command line starts one of jvmLaunchers: the operand of -jar
+// is a file whose name is the jar, or the first argument that is not an option (and not the value
+// of one) is the main class. An option whose value ends with the name (-Dtools.cli=/x/appserver-cli.jar)
+// or an argument of the program does not make it a launcher. The class name has no slash, so the
+// base name of it is the name itself and one test serves for the jar and the class.
 func jvmLauncherArgv(argv []string) bool {
-	for _, a := range argv {
-		if slices.Contains(jvmLaunchers, a) || slices.Contains(jvmLaunchers, path.Base(a)) {
-			return true
+	for i := 1; i < len(argv); i++ {
+		a := argv[i]
+		switch {
+		case a == "-jar":
+			return i+1 < len(argv) && slices.Contains(jvmLaunchers, path.Base(argv[i+1]))
+		case jvmValueOptions[a]:
+			i++
+		case strings.HasPrefix(a, "-") || strings.HasPrefix(a, "@"):
+			// another option, or an argument file
+		default:
+			return slices.Contains(jvmLaunchers, path.Base(a))
 		}
 	}
 	return false
@@ -1044,7 +1061,11 @@ func FinalExecScripts(trace []byte, shellScripts map[string]bool) (Exec, bool) {
 // the descent starts at the process pid, the script, and goes through what runs below it. The
 // choice among the processes of an outer shell is not made again, so the result is always a process
 // that the script ran: found is false when the script is not running or nothing runs below it, and
-// the caller keeps the script. shellScripts must hold the exec path of the script.
+// the caller keeps the script. It is also not found when what the script ran last is a command that
+// only waits or copies, or a shell: the script is then kept, not replaced by the wait. The script is
+// recorded as a launcher is: it is in PassedOver, and the commands it ran that ended are in NotRun.
+// What the process of the script ran before it became the script is not in the result: the choice
+// made before has it. shellScripts must hold the exec path of the script.
 func FinalExecBelow(trace []byte, pid string, shellScripts map[string]bool) (Exec, bool) {
 	if pid == "" {
 		return Exec{Line: -1}, false
@@ -1369,7 +1390,7 @@ func finalExec(trace []byte, shellScripts map[string]bool, below string) (Exec, 
 			// passed over after it, the shell that runs its script included: what they ran besides
 			// the program is not run. Shells passed over with no launcher after them are not.
 			switch {
-			case launcher || isInit || jvm:
+			case launcher || isInit || jvm || (below != "" && process == below):
 				// an init (tini, dumb-init) only starts the program as its child and waits for it:
 				// it is passed over as a launcher is, and named in the report
 				recorded = append(append(recorded, pending...), process)
@@ -1391,6 +1412,12 @@ func finalExec(trace []byte, shellScripts map[string]bool, below string) (Exec, 
 		}
 		finalPid = descend(below)
 		if finalPid == below {
+			return Exec{Line: -1}, false
+		}
+		// What the script ran is a command that only waits or copies, or a shell that did not go on
+		// (an image that starts a daemon and then waits with "tail -f /dev/null"): that is not the
+		// program the script stood for, and the script is kept.
+		if p := last[finalPid].Path; waiters[path.Base(p)] || copiers[path.Base(p)] || shells[path.Base(p)] || shellScripts[p] {
 			return Exec{Line: -1}, false
 		}
 	case len(roots) == 0:
@@ -1438,8 +1465,14 @@ func finalExec(trace []byte, shellScripts map[string]bool, below string) (Exec, 
 	onChain := map[string]bool{finalPid: true}
 	for _, process := range recorded {
 		onChain[process] = true
-		// every program the process executed, not only the one it ended as
-		final.PassedOver = append(final.PassedOver, history[process]...)
+		// every program the process executed, not only the one it ended as; of the script that is
+		// passed over again, only the script: what the process executed before it is the business of
+		// the choice made before (round 0 has them already)
+		h := history[process]
+		if below != "" && process == below && len(h) > 1 {
+			h = h[len(h)-1:]
+		}
+		final.PassedOver = append(final.PassedOver, h...)
 	}
 	if h := history[finalPid]; len(recorded) > 0 && len(h) > 1 {
 		// what the process of the program executed before the program
@@ -1458,6 +1491,11 @@ func finalExec(trace []byte, shellScripts map[string]bool, below string) (Exec, 
 				continue
 			}
 			if up == finalPid && history[child][0].Line > final.Line {
+				continue
+			}
+			// the commands the process ran before it became the script belong to the choice made
+			// before, which has them already
+			if below != "" && up == below && history[child][0].Line < last[below].Line {
 				continue
 			}
 			ran = append(ran, history[child][0])
