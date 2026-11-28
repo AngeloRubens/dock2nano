@@ -1138,7 +1138,9 @@ func finalExec(trace []byte, shellScripts map[string]bool, below string, told bo
 				delete(waiting, process)
 			}
 			e := Exec{Pid: process, Path: unescape(m[3]), Argv: argv, Line: i}
-			last[process] = e
+			if _, had := last[process]; !had {
+				last[process] = e
+			}
 			history[process] = append(history[process], e)
 			delete(gone, process)
 		} else if prefix := pidPrefix.FindStringSubmatch(text); prefix != nil && strings.HasPrefix(text[len(prefix[0]):], "<... execve resumed>") {
