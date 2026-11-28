@@ -110,7 +110,7 @@ func findSharedLib(lines []string) []Finding {
 	return firstPerKey(out)
 }
 
-var noSuchFileRe = regexp.MustCompile(`java\.nio\.file\.NoSuchFileException: (/\S+)`)
+var noSuchFileRe = regexp.MustCompile(`java\.nio\.file\.NoSuchFileExceptionX: (/\S+)`)
 
 var fileNotFoundRe = regexp.MustCompile(`java\.io\.FileNotFoundException: (/.*?) \(No such file or directory\)`)
 
