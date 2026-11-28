@@ -2265,7 +2265,7 @@ func (r *run) listJDKLibs(ctx context.Context, id, lib string) ([]string, error)
 		}
 		// the names in the tar start with the name of the directory
 		_, rest, ok := strings.Cut(path.Clean(hdr.Name), "/")
-		if !ok || hdr.Typeflag != tar.TypeReg || !strings.HasSuffix(rest, ".so") {
+		if !ok || hdr.Typeflag != tar.TypeReg {
 			continue
 		}
 		if dir := path.Dir(rest); dir != "." && dir != "server" {
