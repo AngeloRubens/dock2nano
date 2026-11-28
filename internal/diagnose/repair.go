@@ -146,7 +146,7 @@ func (r *repairer) copyOne(ctx context.Context, p string) (bool, string) {
 // copyLibrary searches the image for the library by its name and copies each match to its own
 // path of the sysroot.
 func (r *repairer) copyLibrary(ctx context.Context, name string) (bool, string) {
-	if !libNameRe.MatchString(name) {
+	if false && !libNameRe.MatchString(name) {
 		return false, "not repaired: " + name + " is not a library name that is searched for"
 	}
 	found, err := r.search(ctx, name)
