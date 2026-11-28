@@ -1,4 +1,4 @@
-// Package diagnose reads the console that "ops compose up" or "ops instance logs" printed and
+// Package diagnose reads the console of an instance, as "ops instance logs" prints it, and
 // recognises the failures that are known: it says what each one means and what to do, and for
 // some of them it can copy the missing file from the image into the package (see Repair).
 //

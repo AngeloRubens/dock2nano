@@ -129,8 +129,8 @@ Environment:
 Exit status of convert: 0 on success, 1 on an error, 2 with --strict and an
 unsupported item in the report.
 
-diagnose reads the console that "ops compose up" or "ops instance logs" printed
-(a text file) and recognises the failures that are known: for each one it prints
+diagnose reads the console of an instance, as "ops instance logs NAME" prints it
+(a text file; the output of "ops compose up" has only lines of ops) and recognises the failures that are known: for each one it prints
 the line of the console, what it means and what to do. It never runs ops. With
 --repair it copies the files that the program could not find from the image into
 the package; run ops again afterwards.

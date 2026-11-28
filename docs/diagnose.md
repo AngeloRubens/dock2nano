@@ -1,6 +1,6 @@
 # dock2nano diagnose
 
-Reads the console that "ops compose up" or "ops instance logs" printed and recognises the failures that are known. For each one it prints the line of the console, what it means and what to do. With --repair it copies the files that the program could not find from the image into the package.
+Reads the console of an instance, as "ops instance logs NAME" prints it (the output of "ops compose up" has only lines of ops), and recognises the failures that are known. For each one it prints the line of the console, what it means and what to do. With --repair it copies the files that the program could not find from the image into the package.
 
 The command never runs ops. It reads a text file and, with --repair, asks docker for files of an image (docker create, docker cp, and one docker run of find for a library that is named without a path). After a repair the user runs ops again; the command does not know whether the repair is enough.
 
