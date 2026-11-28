@@ -95,7 +95,7 @@ func (a *App) readConsole(name string) (string, error) {
 		}
 		f, err = a.OpenFile(name)
 		if err == nil {
-			data, err = io.ReadAll(io.LimitReader(f, maxConsole+1))
+			data, err = io.ReadAll(io.LimitReader(f, maxConsole))
 			f.Close()
 		}
 	}
