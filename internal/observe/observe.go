@@ -2458,7 +2458,7 @@ func shellOfShebang(proc []string) string {
 	case "sh", "bash", "dash", "ash", "zsh", "ksh", "mksh":
 		return interp
 	}
-	return ""
+	return interp
 }
 
 // startedThroughShebang tells whether the command line in /proc is the one execve was given with
