@@ -514,8 +514,8 @@ func TestObserveSuccess(t *testing.T) {
 
 	// only the files of the trace after the final program started, plus the interpreter
 	equal(t, "copied", s.d.copied, []string{
-		"/app/rel.txt", "/etc/app.conf", "/lib/libc.so", "/usr/bin/app", "/var/log/app.log",
-		"/lib/libc.so.6", "/bin/sh",
+		"/app", "/app/rel.txt", "/etc", "/etc/app.conf", "/lib", "/lib/libc.so", "/usr", "/usr/bin", "/usr/bin/app",
+		"/var", "/var/log", "/var/log/app.log", "/lib/libc.so.6", "/bin", "/bin/sh",
 	})
 	equal(t, "sysroot files", tree(t, res.Sysroot), []string{
 		"app/rel.txt", "bin/sh", "etc/app.conf", "etc/hostname", "etc/hosts", "lib/libc.so", "lib/libc.so.6", "usr/bin/app", "var/log/app.log",
@@ -4478,4 +4478,64 @@ func TestObserveCarriesWhatRanUnderAWaiterThatIsTheProgram(t *testing.T) {
 	}
 	equal(t, "program", res.Program, "/usr/bin/tail")
 	equal(t, "before the waiter", res.BeforeWaiter, []string{"app"})
+}
+
+// docker cp of a file gives the file whatever links lie on its way, so a directory of the path that
+// is a link is only seen when it is asked for (payara, run 46155589628: /usr/lib/jvm/zulu21 is a
+// link to zulu21-ca-amd64, and the JVM finds libjli.so through the real name).
+func TestObserveDirectoryThatIsALinkIsKeptAsALink(t *testing.T) {
+	s := newScene(t)
+	s.d.traceTxt += `11 openat(AT_FDCWD, "/usr/lib/jvm/app/bin/prog", O_RDONLY) = 8` + "\n" +
+		`11 openat(AT_FDCWD, "/usr/lib/jvm/app-real/lib/libx.so", O_RDONLY) = 9` + "\n"
+	s.d.files["/usr/lib/jvm/app"] = entry{link: "app-real"}
+	s.d.files["/usr/lib/jvm/app-real"] = entry{dir: true}
+	s.d.files["/usr/lib/jvm/app/bin"] = entry{dir: true}
+	s.d.files["/usr/lib/jvm/app/bin/prog"] = entry{data: "prog", mode: 0755}
+	s.d.files["/usr/lib/jvm/app-real/lib/libx.so"] = entry{data: "libx"}
+	res, err := s.observe(t, context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(res.Sysroot, "usr/lib/jvm/app")
+	if text, err := os.Readlink(link); err != nil || text != "app-real" {
+		t.Errorf("usr/lib/jvm/app is not a link to app-real: %q %v", text, err)
+	}
+	for _, name := range []string{"usr/lib/jvm/app-real/lib/libx.so", "usr/lib/jvm/app-real/bin/prog", "usr/lib/jvm/app/bin/prog"} {
+		if _, err := os.Stat(filepath.Join(res.Sysroot, name)); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// the directories that were asked for to find the link are not warnings
+	equal(t, "warnings", res.Warnings, []string(nil))
+}
+
+// A link of a directory that leads out of the package is not made, as before: the directory stays
+// as the files opened through it left it, and the link is said.
+func TestObserveDirectoryLinkOutOfThePackageIsNotMade(t *testing.T) {
+	s := newScene(t)
+	s.d.traceTxt += `11 openat(AT_FDCWD, "/usr/lib/jvm/app/bin/prog", O_RDONLY) = 8` + "\n"
+	s.d.files["/usr/lib/jvm/app"] = entry{link: "../../../../outside"}
+	s.d.files["/outside"] = entry{dir: true}
+	s.d.files["/usr/lib/jvm/app/bin"] = entry{dir: true}
+	s.d.files["/usr/lib/jvm/app/bin/prog"] = entry{data: "prog", mode: 0755}
+	res, err := s.observe(t, context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := os.Lstat(filepath.Join(res.Sysroot, "usr/lib/jvm/app"))
+	if err != nil || st.Mode()&os.ModeSymlink != 0 || !st.IsDir() {
+		t.Errorf("usr/lib/jvm/app should stay a directory: %v %v", st, err)
+	}
+	if _, err := os.Stat(filepath.Join(res.Sysroot, "usr/lib/jvm/app/bin/prog")); err != nil {
+		t.Errorf("prog: %v", err)
+	}
+	said := false
+	for _, w := range res.Warnings {
+		if strings.Contains(w, "usr/lib/jvm/app") && strings.Contains(w, NoteNotCarried) {
+			said = true
+		}
+	}
+	if !said {
+		t.Errorf("no warning about the link: %q", res.Warnings)
+	}
 }
