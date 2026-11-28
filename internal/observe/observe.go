@@ -2145,9 +2145,6 @@ func (r *run) copyTouched(ctx context.Context, id string, sysroot string, paths 
 			}
 			notCarried(p, "docker cp made nothing of it (a socket, for one)")
 		default:
-			if probe[p] {
-				continue
-			}
 			notCarried(p, "it is not a file, a directory or a link")
 		}
 	}
