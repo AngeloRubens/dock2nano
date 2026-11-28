@@ -147,8 +147,7 @@ func (r *repairer) repair(ctx context.Context, f Finding) (outcome, string) {
 
 // presentDetail is what is said of a file that was in the package already.
 func presentDetail(p string) string {
-	return "already in the package: " + p + "; if this console comes from a run made after the file was put there, " +
-		"the failure is not a missing file and the cause is elsewhere " +
+	return "already in the package: " + p + "; so the failure is not a missing file; the cause is elsewhere " +
 		"(for a library under a directory that is a link see docs/limits.md, \"A directory that is a link\")"
 }
 
