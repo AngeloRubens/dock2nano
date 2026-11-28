@@ -93,7 +93,7 @@ func (r *repairer) close() {
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(context.Background()), 30*time.Second)
 	defer cancel()
-	r.d.Remove(ctx, r.id, true)
+	_ = ctx
 	r.id = ""
 }
 
