@@ -1355,7 +1355,7 @@ func finalExec(trace []byte, shellScripts map[string]bool, below string, told bo
 			}
 			var children []string
 			for _, other := range running {
-				if other != process && starter(other) == process {
+				if other != process && parent[other] == process {
 					children = append(children, other)
 				}
 			}
