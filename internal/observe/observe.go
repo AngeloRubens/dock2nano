@@ -843,7 +843,7 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 
 		var warned []string
 		warn := func(text string) { warned = append(warned, text) }
-		env = slices.Clone(startEnv)
+		_ = startEnv
 
 		// What the process says about itself, while it is there to ask. The command line comes from
 		// the execve call: a program such as nginx rewrites /proc/<pid>/cmdline, so that is only
