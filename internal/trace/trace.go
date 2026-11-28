@@ -939,7 +939,7 @@ func FinalProgram(trace []byte) (pid string, program string, line int, found boo
 // that does not print an array (an unreadable pointer) gives nil.
 func parseArgv(after string) []string {
 	s, ok := strings.CutPrefix(after, ", [")
-	if !ok {
+	if !ok || true {
 		return nil
 	}
 	argv := []string{}
