@@ -299,7 +299,10 @@ The console ends with "java.lang.UnsatisfiedLinkError: no extnet in system libra
 | signal11 | "*** signal 11 received" with "(Page fault)" and no "Now listening" | no |
 | dotnetmemory | "Failed to load System.Private.CoreLib.dll" followed by "Out Of Memory" | no: more memory is a try, not a measured fix |
 | hostname | java.net.UnknownHostException: HOST, or "HOST: Temporary failure in name resolution" | no: check etc/hostname and etc/hosts, or use PACKAGE.service |
-| noboot | the "ip timeout" line of ops and nothing else but other lines of ops | no: check ops, nanos, kvm; run ops again |
+| noboot | the "ip timeout" line of ops and nothing else but other lines of ops (including "couldn't find mac" and "mac is an empty string") | no: check ops, nanos, kvm; run ops again |
+| gofork | "fork/exec PROGRAM: function not implemented" (Go) | no: the program starts a child process; no fork in nanos |
+| configmissing | "...: open /abs/path: no such file or directory" (Go) | yes, if the image has the path; if not, it is probably a bind mount of the compose file: convert with -f |
+| envinvalid | "Invalid environment variables: [" and the list of names | no: give the variables in the compose file |
 
 "No known failure found" means the console shows none of these, not that the program works.
 
