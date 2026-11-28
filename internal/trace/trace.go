@@ -979,7 +979,7 @@ func IsInit(p string) bool { return initName.MatchString(path.Base(p)) }
 // starting its child cannot be read from it: the table is the list of what was seen, to be
 // extended with cases that were measured. A JVM with one JVM child that is not in it (the
 // application JVM of SonarQube, which starts Elasticsearch first) is not passed over.
-var jvmLaunchers = []string{"appserver-cli.jar", "com.sun.enterprise.admin.cli.AdminMain"}
+var jvmLaunchers = []string{}
 
 // jvmValueOptions are the JVM options whose value is the next argument, so that value is not the
 // main class: the class path and the module options. The contents of an @argfile are not read: an
