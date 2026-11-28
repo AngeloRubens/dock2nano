@@ -2000,7 +2000,7 @@ func (r *run) copyTouched(ctx context.Context, id string, sysroot string, paths 
 	addAbove := func(p string) {
 		var above []string
 		for a := path.Dir(p); a != "/" && a != "."; a = path.Dir(a) {
-			if !asked[a] && !r.probed[a] && !trace.NotCarried(a) {
+			if !asked[a] && !trace.NotCarried(a) {
 				above = append([]string{a}, above...)
 			}
 		}
