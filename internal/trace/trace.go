@@ -1472,7 +1472,7 @@ func finalExec(trace []byte, shellScripts map[string]bool, below string, told bo
 		// passed over again, only the script: what the process executed before it is the business of
 		// the choice made before (round 0 has them already, when it recorded anything: told)
 		h := history[process]
-		if told && process == below && len(h) > 1 {
+		if below != "" && process == below && len(h) > 1 {
 			h = h[len(h)-1:]
 		}
 		final.PassedOver = append(final.PassedOver, h...)
