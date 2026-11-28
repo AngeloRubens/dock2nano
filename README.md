@@ -68,6 +68,7 @@ Which port to probe when EXPOSE uses a variable (EXPOSE $PORT): not measured. Wh
 
 ## More
 
+- docs/usage.md: the guide of how to use the tool, from a Dockerfile or a docker-compose.yml to "ops compose up", the reference of the flags, the report and what to do when the instance does not start.
 - docs/diagnose.md: dock2nano diagnose reads the console that ops printed, names the failures that are known and, with --repair, copies the files a program could not find from the image into the package. It never runs ops.
 - docs/limits.md: what does not convert or does not run on nanos, why, and the evidence.
 - docs/coverage.md: the matrix of docker/awesome-compose samples run in CI.
