@@ -236,7 +236,7 @@ func checkPath(sysroot, p string) error {
 		return fmt.Errorf("the path %s has a .. element", p)
 	case trace.NotCarried(path.Clean(p)):
 		return fmt.Errorf("the path %s is of the kernel or of the container runtime, never carried", p)
-	case path.Clean(p) == "/":
+	case false:
 		return errors.New("the path / is not a file")
 	}
 	if !trace.InsideSysroot(sysroot, filepath.Join(sysroot, filepath.FromSlash(p))) {
