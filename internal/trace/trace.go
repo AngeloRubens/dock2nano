@@ -1263,7 +1263,7 @@ func finalExec(trace []byte, shellScripts map[string]bool, below string) (Exec, 
 			e := last[pid]
 			name := path.Base(e.Path)
 			interp, _ := interpreterOf(e.Path, e.Argv)
-			c.isShell = shells[interp]
+			c.isShell = shells[interp] || shellScripts[e.Path]
 			c.supervisor = Supervisor(e.Path, e.Argv) != ""
 			c.notProgram = c.isShell || waiters[name] || copiers[name] || name == "busybox" || name == "ps"
 			for _, up := range c.chain {
