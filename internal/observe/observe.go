@@ -172,6 +172,9 @@ type Options struct {
 	ExerciseCmd string
 	// RunCommand runs ExerciseCmd. The default is sh -c, stopped after a minute.
 	RunCommand func(ctx context.Context, command string, env []string) ([]byte, error)
+	// NoJDKLibs turns off the carrying of the .so files of the JDK that the observation did not
+	// open (--no-jdk-libs): only the ones it opened are carried.
+	NoJDKLibs bool
 	// KeepTrace, when not empty, is a file path where the raw strace output is written, to be
 	// kept as a test fixture. A failure to write it is a warning.
 	KeepTrace string
@@ -240,6 +243,13 @@ type Result struct {
 	// process of a known launcher whose only running child is a java process: the client of GlassFish).
 	PassedJVM bool
 
+	// JDKLibDir is the lib directory of the JDK the program is the java of, when the .so files of it
+	// that the observation did not open were carried (see NoJDKLibs), and JDKLibs is how many .so
+	// files that directory has (the ones carried, opened or not). Both are empty when nothing was
+	// added.
+	JDKLibDir string
+	JDKLibs   int
+
 	// Beside are the labels of the programs that ran under the shell the observation passed over for
 	// the program, were not chosen and are not below the program ("celery worker" of "celery worker
 	// & gunicorn app"). The package does not run them.
@@ -306,6 +316,10 @@ const (
 	passwdLimit = 1 << 20
 	// ProbeBodyHead is how much of the body of an answer a Prober gives back.
 	ProbeBodyHead = 2048
+
+	// maxJDKLibs is the most .so files that are carried from the lib directory of a JDK: a JDK has
+	// some dozens, and a directory with more is not one.
+	maxJDKLibs = 200
 
 	// probeBodyLimit is the most that is read of the answer to a probe.
 	probeBodyLimit = 1 << 20
@@ -1064,6 +1078,11 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 		return nil, fmt.Errorf("observe: %s did not open %s: say it with --file", image, program)
 	}
 
+	jdkDir, jdkLibs, err := r.carryJDKLibs(ctx, id, sysroot, program)
+	if err != nil {
+		return nil, err
+	}
+
 	r.writeLocalNames(sysroot)
 	r.writeHostname(sysroot)
 	machine, err := writeMachineFiles(sysroot, cfg.Architecture, program, touched)
@@ -1094,6 +1113,8 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 		Vanished:           len(r.gone),
 		PassedOver:         passedOver,
 		PassedJVM:          final.JVMLauncher,
+		JDKLibDir:          jdkDir,
+		JDKLibs:            jdkLibs,
 		NotRun:             final.NotRun,
 		Beside:             final.Beside,
 		BesideNear:         final.BesideNear,
@@ -2161,6 +2182,116 @@ func (r *run) copyTouched(ctx context.Context, id string, sysroot string, paths 
 		}
 	}
 	return nil
+}
+
+// carryJDKLibs carries every .so file of lib and lib/server of the JDK that program is the java of,
+// not only the ones the observation opened: a code path that did not run during the observation can
+// load another one (Netty uses its epoll transport under docker and never loads libextnet.so, and
+// the NIO transport it falls back to on nanos does; Halo, run 46173647170). The JDK as a whole is
+// not carried. The home of the JDK is two levels above the program, which must be a file called
+// java in a directory called bin, at the place the links met on the way lead to; "/" and "/usr" are
+// not a home (lib of them is the library directory of the system). It gives the lib directory and
+// the number of .so files it has when some were added, and nothing when the program is not a java
+// launcher, nothing was added or the option is off. A directory that cannot be listed is a warning.
+func (r *run) carryJDKLibs(ctx context.Context, id, sysroot, program string) (string, int, error) {
+	if r.o.NoJDKLibs {
+		return "", 0, nil
+	}
+	exe := r.endOfLinks(path.Clean(program))
+	bin := path.Dir(exe)
+	home := path.Dir(bin)
+	if path.Base(exe) != "java" || path.Base(bin) != "bin" || home == "/" || home == "/usr" {
+		return "", 0, nil
+	}
+	lib := path.Join(home, "lib")
+	names, err := r.listJDKLibs(ctx, id, lib)
+	if err != nil {
+		if ctx.Err() != nil {
+			return "", 0, fmt.Errorf("observe: listing %s: %w", lib, ctx.Err())
+		}
+		r.warnOnce(r.redact(fmt.Sprintf("%s: the .so files of the JDK could not be listed (%s)", lib, errReason(err))))
+		return "", 0, nil
+	}
+	var add []string
+	for _, n := range names {
+		if _, err := os.Lstat(filepath.Join(sysroot, filepath.FromSlash(n))); err != nil {
+			add = append(add, n)
+		}
+	}
+	if len(add) == 0 {
+		return "", 0, nil
+	}
+	if err := r.copyTouched(ctx, id, sysroot, add); err != nil {
+		return "", 0, fmt.Errorf("observe: carrying the libraries of the JDK: %w", err)
+	}
+	return lib, len(names), nil
+}
+
+// listJDKLibs gives the paths of the regular files named *.so in the directory lib and in lib/server
+// of the image, sorted, at most maxJDKLibs of them (a warning says when there are more). It reads the
+// tar of docker cp of the directory up to its end (which is the size of the lib directory, the
+// "modules" file of the JDK included), and writes nothing. lib must be a directory itself: a link
+// is not followed. A directory that is not there gives no names and no error.
+func (r *run) listJDKLibs(ctx context.Context, id, lib string) ([]string, error) {
+	cctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	pr, pw := io.Pipe()
+	done := make(chan error, 1)
+	go func() {
+		err := r.d.CopyTar(cctx, id, lib, pw)
+		pw.CloseWithError(err)
+		done <- err
+	}()
+	var names []string
+	more := 0
+	var listErr error
+	tr := tar.NewReader(pr)
+	first := true
+	for {
+		hdr, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			listErr = err
+			break
+		}
+		if first {
+			first = false
+			if hdr.Typeflag != tar.TypeDir {
+				// a link or a file: it is not followed
+				break
+			}
+		}
+		// the names in the tar start with the name of the directory
+		_, rest, ok := strings.Cut(path.Clean(hdr.Name), "/")
+		if !ok || hdr.Typeflag != tar.TypeReg || !strings.HasSuffix(rest, ".so") {
+			continue
+		}
+		if dir := path.Dir(rest); dir != "." && dir != "server" {
+			continue
+		}
+		if len(names) >= maxJDKLibs {
+			more++
+			continue
+		}
+		names = append(names, path.Join(lib, rest))
+	}
+	pr.CloseWithError(errStopped)
+	cancel()
+	// a failure of docker cp reaches the reader through the pipe, and ends the loop above
+	<-done
+	if listErr != nil {
+		if isNotFound(listErr) {
+			return nil, nil
+		}
+		return nil, listErr
+	}
+	if more > 0 {
+		r.warnOnce(fmt.Sprintf("%s has %d more .so files than the %d that are carried: the rest are not", lib, more, maxJDKLibs))
+	}
+	sort.Strings(names)
+	return names, nil
 }
 
 // endOfLinks follows the links that copyTouched met from p (a clean path), on the name itself and on

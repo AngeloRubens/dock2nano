@@ -61,6 +61,11 @@ type entry struct {
 	socket bool
 	// partial is a file whose stream breaks after 3 of its 10 bytes
 	partial bool
+	// names are the entries below a directory (or a link, to make a stream that no docker
+	// makes) that docker cp writes after it, relative to it ("libx.so", "server/libjvm.so"): each
+	// one is the file the fake has under that path (a directory, a link or a file), with no data
+	// when it has none. A directory with names has no "big" file.
+	names []string
 }
 
 type fakeDocker struct {
@@ -286,6 +291,16 @@ func (f *fakeDocker) CopyTar(ctx context.Context, id, containerPath string, w io
 		if err := tw.WriteHeader(&tar.Header{Typeflag: tar.TypeSymlink, Name: name, Linkname: e.link, Mode: 0777}); err != nil {
 			return err
 		}
+		if err := f.writeNames(tw, containerPath, name, e); err != nil {
+			return err
+		}
+	case e.dir && len(e.names) > 0:
+		if err := tw.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: name + "/", Mode: 0755}); err != nil {
+			return err
+		}
+		if err := f.writeNames(tw, containerPath, name, e); err != nil {
+			return err
+		}
 	case e.fifo:
 		if err := tw.WriteHeader(&tar.Header{Typeflag: tar.TypeFifo, Name: name, Mode: 0644}); err != nil {
 			return err
@@ -337,6 +352,34 @@ func (f *fakeDocker) CopyTar(ctx context.Context, id, containerPath string, w io
 		}
 	}
 	return tw.Close()
+}
+
+// writeNames writes the entries of e.names, below the name of the path in the tar.
+func (f *fakeDocker) writeNames(tw *tar.Writer, containerPath, name string, e entry) error {
+	for _, n := range e.names {
+		c, ok := f.files[path.Join(containerPath, n)]
+		if !ok {
+			continue
+		}
+		h := &tar.Header{Name: path.Join(name, n), Mode: 0644}
+		switch {
+		case c.link != "":
+			h.Typeflag, h.Linkname = tar.TypeSymlink, c.link
+		case c.dir:
+			h.Typeflag, h.Name, h.Mode = tar.TypeDir, h.Name+"/", 0755
+		default:
+			h.Typeflag, h.Size = tar.TypeReg, int64(len(c.data))
+		}
+		if err := tw.WriteHeader(h); err != nil {
+			return err
+		}
+		if h.Typeflag == tar.TypeReg {
+			if _, err := tw.Write([]byte(c.data)); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func (f *fakeDocker) LogsTail(ctx context.Context, id string, lines int) ([]byte, error) {
