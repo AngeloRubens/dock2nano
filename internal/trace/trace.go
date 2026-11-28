@@ -1417,7 +1417,7 @@ func finalExec(trace []byte, shellScripts map[string]bool, below string) (Exec, 
 		// What the script ran is a command that only waits or copies, or a shell that did not go on
 		// (an image that starts a daemon and then waits with "tail -f /dev/null"): that is not the
 		// program the script stood for, and the script is kept.
-		if p := last[finalPid].Path; waiters[path.Base(p)] || copiers[path.Base(p)] || shells[path.Base(p)] || shellScripts[p] {
+		if p := last[finalPid].Path; waiters[path.Base(p)] || shells[path.Base(p)] || shellScripts[p] {
 			return Exec{Line: -1}, false
 		}
 	case len(roots) == 0:
