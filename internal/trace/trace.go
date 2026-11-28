@@ -985,8 +985,10 @@ var jvmLaunchers = []string{"appserver-cli.jar", "com.sun.enterprise.admin.cli.A
 // the class, or a file whose name is the jar.
 func jvmLauncherArgv(argv []string) bool {
 	for _, a := range argv {
-		if slices.Contains(jvmLaunchers, a) || slices.Contains(jvmLaunchers, path.Base(a)) {
-			return true
+		for _, l := range jvmLaunchers {
+			if strings.HasSuffix(a, l) {
+				return true
+			}
 		}
 	}
 	return false
