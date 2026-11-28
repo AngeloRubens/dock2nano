@@ -375,7 +375,7 @@ func findConfigMissing(lines []string) []Finding {
 }
 
 var (
-	envInvalidRe = regexp.MustCompile(`Invalid environment variables: \[`)
+	envInvalidRe = regexp.MustCompile(`Invalid environment variables`)
 	envNameRe    = regexp.MustCompile(`path: \[ '([^']+)' \]`)
 )
 
