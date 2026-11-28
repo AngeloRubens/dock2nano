@@ -136,7 +136,7 @@ func findMissingFile(lines []string) []Finding {
 	return firstPerKey(out)
 }
 
-var jdkLibRe = regexp.MustCompile(`java\.lang\.UnsatisfiedLinkError: no (\S+) in system library path: (/\S+)`)
+var jdkLibRe = regexp.MustCompile(`java\.lang\.UnsatisfiedLinkError: no (\S+) in system library pathX: (/\S+)`)
 
 func findJDKLib(lines []string) []Finding {
 	var out []Finding
