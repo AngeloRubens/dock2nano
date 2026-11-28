@@ -180,12 +180,15 @@ func TestDiagnoseRepairs(t *testing.T) {
 			t.Errorf("stdout lacks %q:\n%s", want, out)
 		}
 	}
-	// the second run finds the file in the package and asks docker for nothing
+	// the second run (the console of a run made after the repair shows the same failure) finds
+	// the file in the package, asks docker for nothing, writes nothing: that is not a repair, so
+	// the finding remains and the exit status is 1
 	img.copyPath = nil
 	h.stdout.Reset()
 	code = h.run("diagnose", "--console", consoleFile(t, "missingfile_keycloak.txt"), "--package", pkg, "--image", "kc", "--repair")
-	if code != 0 || len(img.copyPath) != 0 || !strings.Contains(h.stdout.String(), "already in the package") {
-		t.Errorf("exit %d, copies %v:\n%s", code, img.copyPath, h.stdout.String())
+	out = h.stdout.String()
+	if code != 1 || len(img.copyPath) != 0 || !strings.Contains(out, "already in the package") || strings.Contains(out, "repair: copied") || !strings.Contains(out, "1 finding, 0 repaired, 1 remaining\n") {
+		t.Errorf("exit %d, copies %v:\n%s", code, img.copyPath, out)
 	}
 }
 

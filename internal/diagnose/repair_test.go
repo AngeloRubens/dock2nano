@@ -242,6 +242,30 @@ func TestRepairSharedLibCopiesEachMatch(t *testing.T) {
 	}
 }
 
+func TestRepairSharedLibAlreadyInThePackage(t *testing.T) {
+	pkg, sys := newPackage(t)
+	img := &fakeImage{files: map[string]imgEntry{}}
+	img.files["/usr/lib/a/libz.so"] = imgEntry{data: "a"}
+	img.files["/opt/b/libz.so"] = imgEntry{data: "b"}
+	f := Finding{Kind: KindSharedLib, Path: "libz.so", Repairable: true}
+	// one match is in the package already: the other is written, so it is a repair
+	if err := os.MkdirAll(filepath.Join(sys, "usr/lib/a"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sys, "usr/lib/a/libz.so"), []byte("a"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	res := Repair(context.Background(), img, "i", pkg, []Finding{f})
+	if len(res) != 1 || !res[0].Repaired || res[0].Present || !strings.Contains(res[0].Detail, "copied /opt/b/libz.so; already in the package: /usr/lib/a/libz.so") {
+		t.Fatalf("%+v", res)
+	}
+	// every match is there now: nothing is written, nothing is repaired
+	res = Repair(context.Background(), img, "i", pkg, []Finding{f})
+	if len(res) != 1 || res[0].Repaired || !res[0].Present || strings.Contains(res[0].Detail, "copied") || !strings.Contains(res[0].Detail, "already in the package: ") {
+		t.Fatalf("%+v", res)
+	}
+}
+
 func TestRepairSharedLibNotFoundOrTooMany(t *testing.T) {
 	pkg, sys := newPackage(t)
 	img := &fakeImage{files: map[string]imgEntry{"/usr/lib/other.so": {data: "x"}}}
@@ -377,7 +401,8 @@ func TestRepairIsIdempotent(t *testing.T) {
 	// the image changed: a file that is in the package already is left as it is
 	img.files["/opt/x/a"] = imgEntry{data: "v2"}
 	second := Repair(context.Background(), img, "i", pkg, []Finding{f})
-	if len(second) != 1 || !second[0].Repaired || !strings.Contains(second[0].Detail, "already in the package") {
+	// nothing is written the second time, so the finding is not counted as repaired
+	if len(second) != 1 || second[0].Repaired || !second[0].Present || !strings.Contains(second[0].Detail, "already in the package") || strings.Contains(second[0].Detail, "copied") {
 		t.Fatalf("%+v", second)
 	}
 	if len(img.copies) != 1 {

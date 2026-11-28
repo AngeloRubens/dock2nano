@@ -52,11 +52,26 @@ var libNameRe = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._+-]*$`)
 // Result is the outcome of the repair of one finding.
 type Result struct {
 	Finding Finding
-	// Repaired is true when the files are in the package.
+	// Repaired is true when at least one file was written to the package and none failed.
 	Repaired bool
+	// Present is true when nothing was written because every file was in the package already.
+	// The failure is then not a missing file, and the finding is not repaired.
+	Present bool
 	// Detail says which paths were copied, or why nothing was.
 	Detail string
 }
+
+// outcome is what the copy of one path came to.
+type outcome int
+
+const (
+	// failed: nothing was written.
+	failed outcome = iota
+	// written: the file was copied into the package.
+	written
+	// present: the file was in the package already and was left as it is.
+	present
+)
 
 // Repair tries to repair each repairable finding by copying files of the image into the sysroot
 // of the package (pkg/sysroot). It never changes a path outside the sysroot, and never writes
@@ -72,7 +87,8 @@ func Repair(ctx context.Context, d Docker, image, pkg string, findings []Finding
 			continue
 		}
 		res := Result{Finding: f}
-		res.Repaired, res.Detail = r.repair(ctx, f)
+		o, detail := r.repair(ctx, f)
+		res.Repaired, res.Present, res.Detail = o == written, o == present, detail
 		out = append(out, res)
 	}
 	return out
@@ -110,10 +126,10 @@ func (r *repairer) container(ctx context.Context) (string, error) {
 	return id, nil
 }
 
-func (r *repairer) repair(ctx context.Context, f Finding) (bool, string) {
+func (r *repairer) repair(ctx context.Context, f Finding) (outcome, string) {
 	fi, err := os.Stat(r.sysroot)
 	if err != nil || !fi.IsDir() {
-		return false, "not repaired: the package has no sysroot directory (" + r.sysroot + ")"
+		return failed, "not repaired: the package has no sysroot directory (" + r.sysroot + ")"
 	}
 	switch f.Kind {
 	case KindMissingFile, KindJDKLib, KindConfigMissing:
@@ -121,57 +137,72 @@ func (r *repairer) repair(ctx context.Context, f Finding) (bool, string) {
 	case KindSharedLib:
 		return r.copyLibrary(ctx, f.Path)
 	}
-	return false, "not repaired: no repair for " + f.Kind
+	return failed, "not repaired: no repair for " + f.Kind
+}
+
+// presentDetail is what is said of a file that was in the package already.
+func presentDetail(p string) string {
+	return "already in the package: " + p + ", so the failure is not a missing file; the cause is elsewhere " +
+		"(for a library under a directory that is a link see docs/limits.md, \"A directory that is a link\")"
 }
 
 // copyOne copies the path of the image to the same path of the sysroot.
-func (r *repairer) copyOne(ctx context.Context, p string) (bool, string) {
+func (r *repairer) copyOne(ctx context.Context, p string) (outcome, string) {
 	if err := checkPath(r.sysroot, p); err != nil {
-		return false, "not repaired: " + err.Error()
+		return failed, "not repaired: " + err.Error()
 	}
 	target := filepath.Join(r.sysroot, filepath.FromSlash(p))
 	if fi, err := os.Lstat(target); err == nil && fi.Mode().IsRegular() {
-		return true, "already in the package: " + p
+		return present, presentDetail(p)
 	}
 	id, err := r.container(ctx)
 	if err != nil {
-		return false, "not repaired: " + err.Error()
+		return failed, "not repaired: " + err.Error()
 	}
 	if err := r.fetch(ctx, id, p); err != nil {
-		return false, "not repaired: " + p + ": " + err.Error()
+		return failed, "not repaired: " + p + ": " + err.Error()
 	}
-	return true, "copied " + p
+	return written, "copied " + p
 }
 
 // copyLibrary searches the image for the library by its name and copies each match to its own
-// path of the sysroot.
-func (r *repairer) copyLibrary(ctx context.Context, name string) (bool, string) {
+// path of the sysroot. The finding is repaired when at least one match was written and none
+// failed; when every match was in the package already, nothing was repaired.
+func (r *repairer) copyLibrary(ctx context.Context, name string) (outcome, string) {
 	if !libNameRe.MatchString(name) {
-		return false, "not repaired: " + name + " is not a library name that is searched for"
+		return failed, "not repaired: " + name + " is not a library name that is searched for"
 	}
 	found, err := r.search(ctx, name)
 	if err != nil {
-		return false, "not repaired: the search for " + name + " in the image failed: " + err.Error()
+		return failed, "not repaired: the search for " + name + " in the image failed: " + err.Error()
 	}
 	switch {
 	case len(found) == 0:
-		return false, "not repaired: " + name + " was not found under " + strings.Join(searchDirs, " ") + " in the image"
+		return failed, "not repaired: " + name + " was not found under " + strings.Join(searchDirs, " ") + " in the image"
 	case len(found) > maxMatches:
-		return false, fmt.Sprintf("not repaired: %s was found in %d places, more than the %d that are copied", name, len(found), maxMatches)
+		return failed, fmt.Sprintf("not repaired: %s was found in %d places, more than the %d that are copied", name, len(found), maxMatches)
 	}
-	var done, failed []string
+	var done, there, bad []string
 	for _, p := range found {
-		ok, detail := r.copyOne(ctx, p)
-		if ok {
+		o, detail := r.copyOne(ctx, p)
+		switch o {
+		case written:
 			done = append(done, p)
-		} else {
-			failed = append(failed, strings.TrimPrefix(detail, "not repaired: "))
+		case present:
+			there = append(there, p)
+		default:
+			bad = append(bad, strings.TrimPrefix(detail, "not repaired: "))
 		}
 	}
-	if len(failed) > 0 {
-		return false, "not repaired: " + strings.Join(failed, "; ")
+	switch {
+	case len(bad) > 0:
+		return failed, "not repaired: " + strings.Join(bad, "; ")
+	case len(done) == 0:
+		return present, presentDetail(strings.Join(there, ", "))
+	case len(there) > 0:
+		return written, "copied " + strings.Join(done, ", ") + "; already in the package: " + strings.Join(there, ", ")
 	}
-	return true, "copied " + strings.Join(done, ", ")
+	return written, "copied " + strings.Join(done, ", ")
 }
 
 // search runs find in a container of the image and returns the paths whose last element is name.

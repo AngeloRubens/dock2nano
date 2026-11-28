@@ -117,7 +117,7 @@ Exit status of convert: 0 on success, 1 on an error, 2 with --strict and an unsu
 | --image IMAGE | the image the files are copied from; only with --repair | none | --image myimage |
 | --repair | copy the missing files (kinds sharedlib, missingfile, jdklib and configmissing) from --image into the sysroot of --package; a path is refused, with the reason printed, when it is not absolute, has a .. element, is under /proc, /sys or /dev, is /etc/hosts, /etc/hostname or /etc/resolv.conf, or leads out of the sysroot through a link; a file that is in the package already is left as it is | off | --repair |
 
---package and --image without --repair, and --repair without both, are usage errors. Exit status of diagnose: 0 when nothing was found or every repairable finding was repaired, 1 when a finding remains (a finding that cannot be repaired, a repair that did not work, or a repairable finding without --repair) or when the console cannot be read, 2 on a usage error (cmd/diagnose.go). The catalog of kinds (12) is the table in section 7 and in docs/diagnose.md; the two tables are the same list as internal/diagnose. See docs/diagnose.md.
+--package and --image without --repair, and --repair without both, are usage errors. Exit status of diagnose: 0 when no known failure was found or every finding was repaired (a file that was in the package already is not a repair), 1 when a finding remains (a finding that cannot be repaired, a repair that did not work, or a repairable finding without --repair) or when the console cannot be read, 2 on a usage error (cmd/diagnose.go). The catalog of kinds (12) is the table in section 7 and in docs/diagnose.md; the two tables are the same list as internal/diagnose. See docs/diagnose.md.
 
 ## 5. Reading the report
 

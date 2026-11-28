@@ -15,13 +15,13 @@ The command never runs ops. It reads a text file and, with --repair, asks docker
 
 Output is plain text: one block per finding (kind, the line of the console exactly as it is, the path it names, the meaning, the advice and, for a kind that can be repaired, the result of the repair), and a final line with the number of findings, how many were repaired and how many remain. A failure that the console shows many times is one finding, at its first line.
 
-Exit status: 0 when no known failure was found or every finding that can be repaired was repaired; 1 when something remains (a finding that cannot be repaired, a repair that did not work, or a repairable finding with no --repair) or when the console cannot be read; 2 for a usage error.
+Exit status: 0 when no known failure was found or every finding was repaired (a file that was in the package already is not a repair); 1 when something remains (a finding that cannot be repaired, a repair that did not work, or a repairable finding with no --repair) or when the console cannot be read; 2 for a usage error.
 
 ## What --repair does and does not do
 
 It copies a regular file of the image to the same path of pkg/sysroot. A link of the image is followed (at most 8 links) and the file it leads to is written under the name asked for. A path is refused, with the reason printed, when it is not absolute, has a .. element, is under /proc, /sys or /dev, is /etc/hosts, /etc/hostname or /etc/resolv.conf (the runtime writes them; the conversion writes its own), or leads out of the sysroot through a link of the sysroot. These are the checks that the observation uses for the same purpose (the guards of internal/trace).
 
-A file that is in the package already is left as it is (the finding counts as repaired, "already in the package"), so the command can be run again. A file is written to a temporary file of its directory and renamed, so a failed copy leaves nothing half written. A file larger than 1 GiB is not copied.
+A file that is in the package already is left as it is. Nothing was written, so the finding is not repaired: the output says "already in the package, so the failure is not a missing file; the cause is elsewhere" and the exit status is 1. This is what a second run on a console made after a repair shows when the failure is still there (for a library under a directory that is a link see limits.md, "A directory that is a link"). When a library has several matches, the finding is repaired when at least one match was written and none failed. A file is written to a temporary file of its directory and renamed, so a failed copy leaves nothing half written. A file larger than 1 GiB is not copied.
 
 A shared library is named in the console without a path. The command runs find in a container of the image under /lib, /usr/lib and /opt, down to depth 8, for a file or link of that exact name; each match (at most 8) is copied to its own path. With no match, or more than 8, nothing is copied and the finding stays. The image needs a find command.
 
