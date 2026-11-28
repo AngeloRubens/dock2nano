@@ -931,7 +931,7 @@ func (g *generator) observed(s *compose.Service, obs *observe.Result, pkg string
 	launcher := g.launcherNote(s, obs)
 	g.passedOverNote(s, obs)
 	if obs.JDKLibs > 0 {
-		g.add(s.Name, plan.Note, "jdk native libraries", fmt.Sprintf("the .so files of the JDK that the observation did not open are carried too (%s; %d files in all) because a code path that the observation did not run can load another one (measured: libextnet.so with Netty on Halo). --no-jdk-libs carries only the ones that were opened", obs.JDKLibDir, obs.JDKLibs))
+		g.add(s.Name, plan.Note, "jdk native libraries", fmt.Sprintf("the observation opened only some of the .so files of the JDK (%s); all of them (%d files) are carried because a code path that the observation did not run can load another one (measured: libextnet.so with Netty on Halo). --no-jdk-libs carries only the ones that were opened", obs.JDKLibDir, obs.JDKLibs))
 	}
 	supervisor := g.supervisorNote(s, obs)
 	if trace.IsInit(obs.Program) {
