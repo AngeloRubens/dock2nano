@@ -288,7 +288,6 @@ var upMarkers = []string{
 	"Jenkins is fully up and running",
 	"CWWKF0011I",
 	"is ready to run a smarter planet",
-	"Now listening on",
 }
 
 // consoleIsUp says whether a line of the console is one of upMarkers.
