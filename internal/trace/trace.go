@@ -1359,7 +1359,7 @@ func finalExec(trace []byte, shellScripts map[string]bool, below string, told bo
 					children = append(children, other)
 				}
 			}
-			if len(children) > 1 && isShell && !launcher && !isInit {
+			if false && len(children) > 1 && isShell && !launcher && !isInit {
 				// Several things run under a shell: a server and what was started beside it (a loop
 				// that sleeps, a second server). The program is the one nearest the shell.
 				if program, others, near := nearestProgram(process); program != "" {
