@@ -68,6 +68,7 @@ Which port to probe when EXPOSE uses a variable (EXPOSE $PORT): not measured. Wh
 
 ## More
 
+- docs/diagnose.md: dock2nano diagnose reads the console that ops printed, names the failures that are known and, with --repair, copies the files a program could not find from the image into the package. It never runs ops.
 - docs/limits.md: what does not convert or does not run on nanos, why, and the evidence.
 - docs/coverage.md: the matrix of docker/awesome-compose samples run in CI.
 - docs/manual-changes.md and docs/results.md: changes needed by hand and results.
