@@ -130,7 +130,7 @@ func (a *App) printDiagnosis(findings []diagnose.Finding, results []diagnose.Res
 		switch {
 		case tried:
 			fmt.Fprintf(&b, "  repair: %s\n", r.Detail)
-			if r.Repaired {
+			if r.Repaired || r.Present {
 				repaired = append(repaired, f.Kind+" "+f.Path)
 			} else {
 				remaining++
