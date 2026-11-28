@@ -68,7 +68,6 @@ var rules = []rule{
 	{"hostname", findHostname},
 	{"noboot", findNoBoot},
 	{"gofork", findGoFork},
-	{"configmissing", findConfigMissing},
 	{"envinvalid", findEnvInvalid},
 }
 
