@@ -68,7 +68,7 @@ func TestRulesOnRealConsoles(t *testing.T) {
 }
 
 func TestHealthyConsolesGiveNoFinding(t *testing.T) {
-	for _, name := range []string{"healthy_keycloak.txt", "healthy_openliberty.txt", "healthy_aspnet.txt"} {
+	for _, name := range []string{"healthy_keycloak.txt", "healthy_openliberty.txt", "healthy_aspnet.txt", "healthy_jenkins.txt", "healthy_openliberty_kc.txt"} {
 		if got := Analyze(fixture(t, name)); len(got) != 0 {
 			t.Errorf("%s: %d findings, want 0: %+v", name, len(got), got)
 		}

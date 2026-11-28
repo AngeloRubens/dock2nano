@@ -103,7 +103,8 @@ Flags of convert:
                      the hub
   --no-jdk-libs      carry only the .so files of the JDK that the observation opened. Without
                      this flag, when the program is the java of a JDK (<home>/bin/java), every
-                     .so file of <home>/lib and <home>/lib/server is carried, because a code path
+                     .so file of <home>/lib and <home>/lib/server (of a JDK 8: <home>/lib/<arch> and
+                     <home>/lib/<arch>/server) is carried, because a code path
                      that the observation did not run can load another one (libextnet.so, which
                      Netty loads on nanos and not on docker); the report says how many files
   --service NAME     convert only this service (can be repeated)

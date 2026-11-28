@@ -278,7 +278,34 @@ var (
 	addressNameRe = regexp.MustCompile(`^\d+-\d+-\d+-\d+$`)
 )
 
+// upMarkers are lines that a console shows when the program is up. They are a list of markers
+// that were observed in real consoles (jenkins, Open Liberty, ASP.NET), not a general rule for
+// "the program works": a program can print one and fail later. It is used only by the hostname
+// rule, whose lookups (the update center of jenkins, the name of the machine of Open Liberty)
+// fail in programs that go on and answer; the other rules are not silenced by it.
+var upMarkers = []string{
+	"Jenkins is fully up and running",
+	"CWWKF0011I",
+	"is ready to run a smarter planet",
+	"Now listening on",
+}
+
+// consoleIsUp says whether a line of the console is one of upMarkers.
+func consoleIsUp(lines []string) bool {
+	for _, l := range lines {
+		for _, m := range upMarkers {
+			if strings.Contains(l, m) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func findHostname(lines []string) []Finding {
+	if consoleIsUp(lines) {
+		return nil
+	}
 	var out []Finding
 	for i, l := range lines {
 		m := unknownHostRe.FindStringSubmatch(l)
