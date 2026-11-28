@@ -68,9 +68,64 @@ What the table means:
 | nop-wx0 | nop-wx0.strace | pid 9 /usr/bin/dotnet, argv[0] dotnet | - | a4/top30-nop-wx0: manifest Program /usr/share/dotnet/dotnet, Args dotnet Nop.Web.dll; the instance crashed in the kernel, the program is evident |
 | eshop-wx0 | eshop-wx0.strace | pid 9 /usr/bin/dotnet, argv[0] dotnet | - | a4/top30-eshop-wx0: manifest Program /usr/share/dotnet/dotnet, Args dotnet Web.dll; as nop-wx0 |
 
-Rows that are known to diverge from the real CI result, rows not guarded by any mutation, and the
-state of the last run of the test are below.
+## Revert checks
 
-Known divergences: none found yet.
+Each branch mut/tc-N of the fork is the corpus commit with one change of internal/trace/trace.go (no
+test is changed) and a workflow that runs `go test -count=1 -v -run TestCorpus ./internal/trace`. The
+column "rows that failed" is read from the log of the run, as printed (--- FAIL: TestCorpus/<row>).
+The baseline mut/tc-0 has no change and 35 rows pass.
 
-Unguarded rows: not measured yet.
+| branch | run | change | rows that failed |
+| --- | --- | --- | --- |
+| mut/tc-0 | 46175113165 | no change (the workflow runs only TestCorpus with -v) | none (35 pass) |
+| mut/tc-1 | 46175116989 | FinalExecBelow returns not found at once | payara-a, payara-b, wildfly-ja, wildfly-wf |
+| mut/tc-2 | 46175121426 | jvmLaunchers emptied | glassfish-a, glassfish-b |
+| mut/tc-3 | 46175125276 | descend: a script of the map is not passed over like a shell | payara-a, payara-b, wildfly-ja, wildfly-wf |
+| mut/tc-4 | 46175129257 | descend: a shell is told by the map only, not by its name | none (35 pass) |
+| mut/tc-5 | 46175133191 | FinalExecBelow: the refusal of a wait, a copy or a shell as what the script ran removed | none (35 pass) |
+| mut/tc-6 | 46175190448 | descend: an init (tini) is not passed over | jenkins, payara-a, payara-b |
+| mut/tc-7 | 46175137070 | descend: a JVM is not passed over | glassfish-a, glassfish-b |
+| mut/tc-8 | 46175140075 | starter: a process started by a thread that executed nothing is a root | sonarqube-a, sonarqube-ja |
+| mut/tc-9 | 46175143249 | the root chosen is the first, not the newest | none (35 pass) |
+| mut/tc-10 | 46175146541 | a JVM with one JVM child is a launcher whatever its command line | none (35 pass) |
+| mut/tc-11 | 46175151300 | +++ exited does not mark a process as gone | glassfish-a, glassfish-b |
+| mut/tc-12 | 46175155156 | the parentage of the fork lines is not read | payara-a, payara-b, sonarqube-a, sonarqube-ja, wildfly-ja, wildfly-wf |
+| mut/tc-13 | 46175158205 | a failed execve (resumed line) does not cancel the call | none (35 pass) |
+| mut/tc-14 | 46175162067 | nearestProgram (a shell with several children) not used | none (35 pass) |
+| mut/tc-15 | 46175165182 | descend: package manager launchers not recognised | none (35 pass) |
+| mut/tc-16 | 46175168599 | the superseded line is not handled | none (35 pass) |
+| mut/tc-17 | 46175171898 | descend stops after one step | none (35 pass) |
+| mut/tc-18 | 46175697669 | parseArgv gives no argv | activemq, aspnet-allof-a, aspnet-dll-a, aspnet-gc-a, aspnet-hn-a-x2, aspnet-hn-b, btcpay-allof, eshop-wx0, glassfish-a, glassfish-b, halo, halo-a, hapi-fhir, helidon-se, helidon-t, jenkins, keycloak, keycloak-b, nop-wx0, openliberty-a, openliberty-ja, openliberty-kc, payara-a, payara-b, petclinic-t, sonarqube-a, sonarqube-ja, tomcat, tomee-a, tomee-b, wildfly-a5, wildfly-bm-a, wildfly-hn-a, wildfly-ja, wildfly-wf |
+| mut/tc-19 | 46175701061 | the first execve of a process wins over a later one | btcpay-allof, glassfish-a, glassfish-b, halo, halo-a, jenkins, keycloak, keycloak-b, openliberty-a, openliberty-ja, openliberty-kc, payara-a, payara-b, sonarqube-a, sonarqube-ja, tomcat, tomee-a, tomee-b, wildfly-a5, wildfly-bm-a, wildfly-hn-a, wildfly-ja, wildfly-wf |
+| mut/tc-20 | 46175704193 | an execve cut in two (unfinished) is not read | none (35 pass) |
+| mut/tc-21 | 46175708039 | +++ killed does not mark a process as gone | none (35 pass) |
+| mut/tc-22 | 46175711730 | vfork is not a fork in forkLine | none (35 pass) |
+| mut/tc-23 | 46175714973 | the resumed part of a fork is not read in forkLine | sonarqube-a, sonarqube-ja |
+| mut/tc-24 | 46175718085 | a child of a process that is gone is not a root | none (35 pass) |
+| mut/tc-25 | 46175721301 | a shell or JVM with several children is descended into the first | none (35 pass) |
+| mut/tc-26 | 46175724664 | the children of a process are found by the parent of the fork, not by the nearest process that executed | glassfish-a, glassfish-b |
+
+Rules that no row guards: the mutations 4, 5, 9, 10, 13, 14, 15, 16, 17, 20, 21, 22, 24 and 25 failed
+no row. The corpus has no real trace with a shell that has several children (4, 14, 25), with a wait
+or a copy below a script (5), with a package manager launcher (15), with a failed execve (13), with
+a superseded line (16), with a program that was killed (21) or started by vfork (22), or with
+several roots (9, 24); the application JVM of SonarQube is not passed over because it has more than
+one child (10), not because of the table. These rules are guarded by their synthetic unit tests only.
+
+Rows that only the reading of the lines guards: activemq, helidon-se, helidon-t, petclinic-t,
+hapi-fhir, aspnet-dll-a, aspnet-hn-b, aspnet-hn-a-x2, aspnet-gc-a, aspnet-allof-a, nop-wx0 and
+eshop-wx0 failed in the mutation 18 only (parseArgv gives no argv): they are one process, the
+program, with no rule of the choice between processes behind them. They guard the parsing of execve
+and the path as execve was given, and they are the rows where a new rule that is too eager (it passes
+over a program that is the final one) would show.
+
+Known divergences from the real CI result: none found. Every row has the expected value of its
+evidence and passes with the code of feat/java-fixes (run 46174953915, and the baseline mut/tc-0
+which prints the 35 rows passing). The rows of GlassFish, payara, wildfly (ja, wf), keycloak and
+activemq are traces of runs made before the rules 0d10704 (their manifests are in the table), and
+the expected value is the choice measured with the new rules (docs/limits.md, runs 46166550047 and
+46168547965), which the code gives: that run is of a different observation of the same image, so
+the corpus shows that the rules give the measured program on the older traces, not that the old and
+the new observation were the same process tree. The trace of activemq with java below the script is
+not in the corpus (the download of that run is not kept), so the replacement of that script is not
+guarded.
