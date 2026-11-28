@@ -343,23 +343,23 @@ Rows run after the first Java and .NET extension, on a runner with kvm. A probe 
 | keycloak 26.8.2, keycloak-b | 46154898219 (check/java-compose) | feat/script-shell 8742c71 | 200 (KEYCLOAK_VERSION=26.8.2, command start-dev, build arguments in a compose file written by the workflow) |
 | keycloak 26.8.2, keycloak (a) | 46154898219 | 8742c71 | started, no answer: NoSuchFileException /opt/keycloak/lib/lib/main/io.micrometer.micrometer-commons-1.17.1.jar, which the trace only had in statx calls while the other row opened it |
 | activemq (apache/activemq 2dae41f0, assembly/src/docker/Dockerfile, activemq_dist an https URL) | 46154898219 | 8742c71 | the tool kept /usr/local/bin/entrypoint.sh as the program, the instance crashed in the kernel; docker run of the image printed "activemq: command not found", so the row did not measure the tool |
-| openliberty-a, -b | 46155342940 (check/java-final) | not given | 200 |
-| jenkins (jenkinsci/docker 155bf287, debian/Dockerfile, context repository root, JAVA_RELEASE=21 in a compose file) | 46155342940 | not given | started, GET / 403 in 60 of 60 (login page of a server that runs; not a green by the strict probe) |
-| halo (halo-dev/halo d29609ae, after gradlew bootJar) | 46155342940 | not given | started, stopped with java.lang.UnsatisfiedLinkError: no extnet in system library path: /opt/java/openjdk/lib; libextnet.so is not in the package |
-| tomee-a, -b | 46155589628 (check/java-ee) | not given | 200 (tomitribe/docker-tomee c24ab039, TomEE-11.0/jre21/Temurin/ubuntu/webprofile) |
-| payara-a, -b (Dockerfile written for the row: FROM payara/server-full:7.2026.11, EXPOSE 8080, ci-rows/payara) | 46155589628 | not given | ip timeout; console ": error while loading shared libraries: libjli.so: cannot open shared object file" (package had /usr/lib/jvm/zulu21 as a real directory with only bin/java; the libraries are under zulu21-ca-amd64) |
-| glassfish-a, -b (Dockerfile written for the row: eclipse-temurin:21-jre, glassfish-7.0.25.zip, CMD asadmin start-domain --verbose; ci-rows/glassfish) | 46155589628 | not given | ip timeout; console "JVM failed to start: java.io.IOException: Cannot run program ... posix_spawn failed, error: 38 (Function not implemented)" (asadmin starts a first JVM that starts the server as a second JVM) |
+| openliberty-a, -b | 46155342940 (check/java-final) | a03b15b (head of check/java-final) | 200 |
+| jenkins (jenkinsci/docker 155bf287, debian/Dockerfile, context repository root, JAVA_RELEASE=21 in a compose file) | 46155342940 | a03b15b (head of check/java-final) | started, GET / 403 in 60 of 60 (login page of a server that runs; not a green by the strict probe) |
+| halo (halo-dev/halo d29609ae, after gradlew bootJar) | 46155342940 | a03b15b (head of check/java-final) | started, stopped with java.lang.UnsatisfiedLinkError: no extnet in system library path: /opt/java/openjdk/lib; libextnet.so is not in the package |
+| tomee-a, -b | 46155589628 (check/java-ee) | bbedc5e (head of check/java-ee) | 200 (tomitribe/docker-tomee c24ab039, TomEE-11.0/jre21/Temurin/ubuntu/webprofile) |
+| payara-a, -b (Dockerfile written for the row: FROM payara/server-full:7.2026.11, EXPOSE 8080, ci-rows/payara) | 46155589628 | bbedc5e (head of check/java-ee) | ip timeout; console ": error while loading shared libraries: libjli.so: cannot open shared object file" (package had /usr/lib/jvm/zulu21 as a real directory with only bin/java; the libraries are under zulu21-ca-amd64) |
+| glassfish-a, -b (Dockerfile written for the row: eclipse-temurin:21-jre, glassfish-7.0.25.zip, CMD asadmin start-domain --verbose; ci-rows/glassfish) | 46155589628 | bbedc5e (head of check/java-ee) | ip timeout; console "JVM failed to start: java.io.IOException: Cannot run program ... posix_spawn failed, error: 38 (Function not implemented)" (asadmin starts a first JVM that starts the server as a second JVM) |
 | glassfish-a, -b | 46158057808 (check/java-r3) | feat/java-fixes c2b34a8 (script-shell, jvm-launcher, dirlink-sysroot) | 200 |
 | payara-a, -b | 46158057808 | c2b34a8 | 200; the program started was the shell script /opt/payara/scripts/entrypoint.sh, java taken instead |
 | wildfly-a | 46158057808 | c2b34a8 | 200 |
 | keycloak-a, -b (--seconds 90) | 46158057808 | c2b34a8 | 200 (the row that failed in run 46154898219 now answers; one run each, so this does not prove that the cause was the observation time) |
 | activemq-a, -b (archive downloaded into the context before the build, activemq_dist the local file name) | 46158057808 | c2b34a8 | started, GET / 403 in 60 of 60; the program is java (replaced from entrypoint.sh) |
-| halo-a (--seconds 90) | 46158057808 | c2b34a8 | started and stopped with the same UnsatisfiedLinkError (extnet); the observation time is not the cause for halo (hypothesis not confirmed; the trace of that observation has no extnet) |
+| halo-a (--seconds 90) | 46158057808 | c2b34a8 | started and stopped with the same UnsatisfiedLinkError (extnet) at 90 s of observation; libextnet.so is not in the trace of that observation nor in the package; the cause is not known |
 | halo-b | 46158057808 | c2b34a8 | the gradle build before docker build failed; row not measured |
 
-The helidon and petclinic-kt rows ran with kvm "no" (emulation, TCG) in an earlier run (commit 4aa086c, run id not read in this session), where the docs of the repository say they crashed sometimes; that is quoted with that caution.
+With kvm the helidon and petclinic-kt rows answered 200 in run 46154261699 (its log prints "-machine q35,accel=kvm" for helidon-a, -b, petclinic-kt-a, -b). An earlier run on emulation (commit 4aa086c) is in the docs of the repository, which say these rows sometimes crashed; that earlier run has no run id here, and it is quoted only as what those docs say.
 
-Not changed by anything above: sonarqube cannot start (posix_spawn error 38: the application JVM starts Elasticsearch as a child process; observed in the console of run 46150843303); btcpay and aspnetapp .NET 11 signal 11 with kvm.
+Sonarqube cannot start (posix_spawn error 38: the application JVM starts Elasticsearch as a child process; observed in the console of run 46150843303). The runs that measured it (46150843303 on 76a543e, 46153712267 on 8742c71) were made on commits that do not have the JVM rule, and no run with the rule is available for sonarqube, so what the rule does to it is not measured. btcpay and aspnetapp .NET 11: signal 11 in the runs above, through the wrapper that adds accel=kvm (their logs print no qemu line).
 
 ### Not shown
 
@@ -367,4 +367,4 @@ Not changed by anything above: sonarqube cannot start (posix_spawn error 38: the
 - That the observation time is the cause of the keycloak failure (one run each).
 - The cause of the UnsatisfiedLinkError of halo.
 - A 403 or a 404 as a green: tomcat, quarkus-gs, jenkins and activemq answer a status that the strict probe does not count.
-- The commits of runs 46155342940, 46155589628 are not given here.
+- Runs 46155342940 (check/java-final) and 46155589628 (check/java-ee) are on the heads a03b15b and bbedc5e of those check branches (gh run view --json headSha); the feature commit they were made from is not read here.

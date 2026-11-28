@@ -823,10 +823,11 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 		cwd, exe     string
 		uid, gid     int
 	)
-	// A program that is a shell script started through its shebang cannot run on nanos, which has no
-	// fork: the process it ran is the program. The first choice is checked against /proc, and when
-	// the program is such a script the choice is made again below the script (at most 3 rounds, so
-	// the program is chosen again at most twice). What a round read and said belongs to the process
+	// A program that is a shell script started through its shebang stopped in a fault of the kernel
+	// on nanos (run 46150843303, the cause is not known): the process it ran is taken as the
+	// program. The first choice is checked against /proc, and when the program is such a script the
+	// choice is made again below the script (at most 3 rounds, so the program is chosen again at
+	// most twice). What a round read and said belongs to the process
 	// of that round: the environment and the warnings of a script that was replaced are dropped, and
 	// only the final round is kept.
 	shellScripts := map[string]bool{}
@@ -2432,7 +2433,8 @@ func trimEmpty(list []string) []string {
 
 // shellOfShebang returns the interpreter of a command line that startedThroughShebang accepted
 // when it is a shell (sh, bash, dash, ash, zsh, ksh, mksh; through env when the first element is
-// env and the second the shell, or the first word of it that is not an option after env -S), and "" when it is another interpreter.
+// env and the second the shell, or, after env -S, the first word of the second that is not an
+// option or a NAME=value), and "" when it is another interpreter.
 func shellOfShebang(proc []string) string {
 	if len(proc) == 0 {
 		return ""
