@@ -21,6 +21,7 @@ func javaScene(t *testing.T) *scene {
 	s.d.traceTxt = strings.Replace(sceneTrace, `"/usr/bin/app", ["app", "--serve"]`, `"/usr/lib/jvm/app/bin/java", ["java", "-jar", "x.jar"]`, 1)
 	s.d.traceTxt += `11 openat(AT_FDCWD, "/usr/lib/jvm/app-real/lib/libjava.so", O_RDONLY) = 8` + "\n"
 	s.d.exec["readlink /proc/11/exe"] = "/usr/lib/jvm/app/bin/java\n"
+	s.d.exec["cat /proc/11/cmdline"] = "java\x00-jar\x00x.jar\x00"
 	s.d.files["/usr/lib/jvm/app"] = entry{link: "app-real"}
 	s.d.files[jdkHome] = entry{dir: true}
 	s.d.files["/usr/lib/jvm/app/bin"] = entry{dir: true}
@@ -55,7 +56,8 @@ func TestObserveJavaUnderALinkCarriesTheSoFilesOfTheJDK(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	equal(t, "program", res.Program, "/usr/lib/jvm/app-real/bin/java")
+	// the program is named through the link, as the observation was given it
+	equal(t, "program", res.Program, "/usr/lib/jvm/app/bin/java")
 	for _, name := range []string{"libextnet.so", "libjava.so", "server/libjvm.so"} {
 		if !carriedFile(t, res.Sysroot, "usr/lib/jvm/app-real/lib/"+name) {
 			t.Errorf("%s is not carried", name)
@@ -120,7 +122,7 @@ func TestObserveNoJDKLibsCarriesOnlyTheOpenedOnes(t *testing.T) {
 	}
 	equal(t, "files", res.JDKLibs, 0)
 	for _, c := range s.d.copied {
-		if strings.HasPrefix(c, jdkHome+"/lib") && c != jdkHome+"/lib/libjava.so" {
+		if strings.HasPrefix(c, jdkHome+"/lib/") && c != jdkHome+"/lib/libjava.so" {
 			t.Errorf("docker cp of %s", c)
 		}
 	}
@@ -234,7 +236,8 @@ func TestObserveJDKLibsAreCapped(t *testing.T) {
 	}
 	n := 0
 	for _, f := range tree(t, res.Sysroot) {
-		if strings.HasPrefix(f, "usr/lib/jvm/app-real/lib/lib0") {
+		// libjava.so was opened, and is carried whatever the cap
+		if strings.HasPrefix(f, "usr/lib/jvm/app-real/lib/lib") && f != "usr/lib/jvm/app-real/lib/libjava.so" {
 			n++
 		}
 	}
