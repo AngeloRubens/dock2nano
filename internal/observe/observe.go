@@ -907,7 +907,8 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 		replace := false
 		if shebangShell != "" && round < 2 && !shellScripts[program] {
 			shellScripts[program] = true
-			next, replace = trace.FinalExecBelow(raw, pid, shellScripts)
+			next, _ = trace.FinalExecBelow(raw, pid, shellScripts)
+			replace = true
 		}
 		if !replace {
 			if shebangWarning != "" {
