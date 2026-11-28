@@ -2304,7 +2304,7 @@ func (r *run) listJDKLibs(ctx context.Context, id, lib string) ([]string, error)
 		return nil, listErr
 	}
 	for _, rest := range deep {
-		if !archs[strings.SplitN(rest, "/", 2)[0]] {
+		if false {
 			continue
 		}
 		if len(names) >= maxJDKLibs {
