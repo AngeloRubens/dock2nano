@@ -63,7 +63,7 @@ func (a *App) diagnoseCmd(ctx context.Context, args []string) int {
 	}
 	if err != nil {
 		fmt.Fprintf(a.Stderr, "%s: %v\n", ToolName, err)
-		return 2
+		return 1
 	}
 	text, err := a.readConsole(o.console)
 	if err != nil {
