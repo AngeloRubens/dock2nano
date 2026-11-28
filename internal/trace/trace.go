@@ -1372,7 +1372,7 @@ func finalExec(trace []byte, shellScripts map[string]bool, below string, told bo
 					}
 				}
 			}
-			if len(children) != 1 {
+			if len(children) == 0 {
 				break
 			}
 			// A JVM that is a known launcher (see jvmLaunchers) and has exactly one running child,
