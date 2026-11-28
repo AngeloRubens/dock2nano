@@ -1446,6 +1446,14 @@ func TestFinalExecScriptsIgnoresAPathThatIsNotAnExecPath(t *testing.T) {
 	}
 }
 
+// The exec path is matched as a whole: the same file name in another directory is another file.
+func TestFinalExecScriptsMatchesTheWholeExecPathNotTheBaseName(t *testing.T) {
+	got, found := FinalExecScripts([]byte(scriptShellTrace), map[string]bool{"/elsewhere/standalone.sh": true})
+	if !found || got.Pid != "9" || got.Path != "/opt/jboss/wildfly/bin/standalone.sh" {
+		t.Errorf("FinalExecScripts = %+v, %v; want the script, process 9", got, found)
+	}
+}
+
 // A shell script that is named in shellScripts is passed over in the descent, and is not a shell
 // for the pick among the children of an outer shell: under the outer shell 5 there are the worker
 // (pid 8, forked first) and the script /app/helper.sh (pid 6, forked later) that runs java (pid 7)
