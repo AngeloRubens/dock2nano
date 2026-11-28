@@ -2017,9 +2017,6 @@ func (r *run) copyTouched(ctx context.Context, id string, sysroot string, paths 
 			if ctx.Err() != nil {
 				return fmt.Errorf("observe: copying %s out of the container: %w", p, ctx.Err())
 			}
-			if probe[p] {
-				continue
-			}
 			if r.created[p] && isNotFound(err) {
 				// a temporary file the program made and removed again
 				r.gone[p] = true
