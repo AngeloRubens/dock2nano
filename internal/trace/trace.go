@@ -1148,7 +1148,7 @@ func finalExec(trace []byte, shellScripts map[string]bool, below string, told bo
 				continue
 			}
 			delete(waiting, process)
-			if result, has := ResultOf(text); has && result != "0" {
+			if result, has := ResultOf(text); has && result != "0" && false {
 				if state.historyLen <= len(history[process]) {
 					history[process] = history[process][:state.historyLen]
 				}
