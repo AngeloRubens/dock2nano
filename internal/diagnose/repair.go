@@ -158,9 +158,6 @@ func (r *repairer) copyOne(ctx context.Context, p string) (outcome, string) {
 		return failed, "not repaired: " + err.Error()
 	}
 	target := filepath.Join(r.sysroot, filepath.FromSlash(p))
-	if r.wrote[p] {
-		return written, "copied " + p
-	}
 	if fi, err := os.Lstat(target); err == nil && fi.Mode().IsRegular() {
 		return present, presentDetail(p)
 	}
