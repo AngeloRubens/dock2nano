@@ -55,7 +55,7 @@ type Result struct {
 	// Repaired is true when at least one file was written to the package and none failed.
 	Repaired bool
 	// Present is true when nothing was written because every file was in the package already.
-	// The failure is then not a missing file (when the console is from a run made after the copy),
+	// The failure is then not a missing file (when the console is from a run made after the file was put there),
 	// and the finding is not repaired.
 	Present bool
 	// Detail says which paths were copied, or why nothing was.
@@ -147,8 +147,8 @@ func (r *repairer) repair(ctx context.Context, f Finding) (outcome, string) {
 
 // presentDetail is what is said of a file that was in the package already.
 func presentDetail(p string) string {
-	return "already in the package: " + p + "; if this console comes from a run made after the file was copied, " +
-		"the failure is not a missing file and the cause is elsewhere (a console that was made before the copy still names the file) " +
+	return "already in the package: " + p + "; if this console comes from a run made after the file was put there, " +
+		"the failure is not a missing file and the cause is elsewhere " +
 		"(for a library under a directory that is a link see docs/limits.md, \"A directory that is a link\")"
 }
 

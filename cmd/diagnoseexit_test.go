@@ -41,7 +41,7 @@ func TestSecondRepairOfTheSameFailureExitsOne(t *testing.T) {
 	h.app.Images = &diagImage{files: map[string]string{p: "jar"}}
 	code := h.run("diagnose", "--console", consoleFile(t, "missingfile_keycloak.txt"), "--package", pkg, "--image", "kc", "--repair")
 	out := h.stdout.String()
-	if code != 1 || strings.Contains(out, "copied") || !strings.Contains(out, "0 repaired, 1 remaining") || !strings.Contains(out, "if this console comes from a run made after the file was copied, the failure is not a missing file") {
+	if code != 1 || strings.Contains(out, "copied") || !strings.Contains(out, "0 repaired, 1 remaining") || !strings.Contains(out, "if this console comes from a run made after the file was put there, the failure is not a missing file") {
 		t.Errorf("exit %d with the file already in the package and the failure still in the console:\n%s", code, out)
 	}
 }
