@@ -313,3 +313,58 @@ Nothing was green: 0 of 12 answered 2xx or 3xx. Tomcat was reached (404), 2 rows
 ### Not measured
 
 The cause of the 000 of openliberty and sonarqube, of the crashes of wildfly, aspnetapp and btcpay, and of the restore failure of orchardcore. A jenkins row with the right context (the repository root) and the build argument that the project gives. A run of a second JVM Dockerfile per project, other Open Liberty or Tomcat versions, other .NET images. No second run was made: no row was lost to infrastructure. The "ROW report lines" of the converted rows were read for the lines quoted above only. The artifacts of the run (top30-NAME) hold the full consoles.
+
+## Java and .NET again, with kvm and the fixes
+
+Rows run after the first Java and .NET extension, on a runner with kvm. A probe on the branch mut/kvmprobe (run 46149800711) showed /dev/kvm present, kvm_amd loaded, AMD EPYC 9V74, and qemu with accel=kvm answered "kvm support: enabled". The rows run qemu through a wrapper that adds accel=kvm and -cpu host; ops compose does not set the accelerator itself. Dockerfile unmodified unless said; each result is read from the job logs of the run. The probe is the strict one.
+
+| row | run id | commit | result |
+| --- | --- | --- | --- |
+| wildfly-hn-a, -b | 46148940246 (check/hn-real) | dock2nano 509144f | 200 (with --command naming java); the tool makes the machine name <package>-host itself |
+| aspnet-hn-a, -c | 46148940246 | 509144f | signal 11 in all 3 tries |
+| aspnet-hn-b | 46148940246 | 509144f | 200 |
+| aspnetapp, DOTNET_GCHeapHardLimit=0x20000000 | 46149673710 (check/hn-net) | 411067b | gc-a 200 after one signal 11, gc-c 200 at the first try, gc-b signal 11 in 3 of 3 tries |
+| aspnetapp, dotnet-docker 36d3f44e7719 (.NET 9) | 46149673710 | 411067b | no answer in 3 of 3 rows: "Failed to load System.Private.CoreLib.dll (error code 0x8007000E) ... Out Of Memory" |
+| aspnetapp with debugsyscalls="t" (sys-a, sys-b) | 46149673710 | 411067b | signal 11; no syscall trace on the console (the nightly kernel prints none) |
+| openliberty | 46150843303 (check/java-all) | feat/modules 76a543e | 200 (1 of 1) |
+| tomcat | 46150843303 | 76a543e | started, GET / 404 in 60 of 60 |
+| wildfly (no --command) | 46150843303 | 76a543e | ip timeout 3 of 3; console of 78 lines starting with a general protection fault in the kernel |
+| sonarqube | 46150843303 | 76a543e | ip timeout 3 of 3 |
+| spring-guide, quarkus-gs, halo, keycloak, jenkins | 46150843303 | 76a543e | docker build failed (Dockerfiles copy a build output not in the repository; keycloak 404 on release 999.0.0-SNAPSHOT; jenkins context debian) |
+| wildfly (no --command) | 46153712267 (check/java-fix) | feat/script-shell 8742c71 | 200; the program started was the shell script standalone.sh, java taken instead |
+| spring-guide | 46153712267 | 8742c71 | 200 after ./mvnw package and jar extraction before docker build |
+| quarkus-gs | 46153712267 | 8742c71 | started, GET / 404 in 60 of 60, after mvn package |
+| tomcat | 46153712267 | 8742c71 | 404 in 60 of 60 |
+| sonarqube | 46153712267 | 8742c71 | ip timeout 3 of 3 |
+| openliberty, halo, keycloak, jenkins | 46153712267 | 8742c71 | docker build failed (openliberty: the wget of the Dockerfile, not the tool; jenkins: ARG JAVA_RELEASE without default) |
+| helidon-a, -b | 46154261699 (check/java-kvm2) | feat/script-shell 8742c71 | 200 (helidon-io/helidon-examples 1ea90c46, examples/quickstarts/helidon-quickstart-se) |
+| petclinic-kt-a, -b | 46154261699 | 8742c71 | 200 (spring-petclinic/spring-petclinic-kotlin 9823b3aa) |
+| btcpay-a, -b, -c | 46154261699 | 8742c71 | signal 11 in 3 of 3 tries each |
+| keycloak 26.8.2, keycloak-b | 46154898219 (check/java-compose) | feat/script-shell 8742c71 | 200 (KEYCLOAK_VERSION=26.8.2, command start-dev, build arguments in a compose file written by the workflow) |
+| keycloak 26.8.2, keycloak (a) | 46154898219 | 8742c71 | started, no answer: NoSuchFileException /opt/keycloak/lib/lib/main/io.micrometer.micrometer-commons-1.17.1.jar, which the trace only had in statx calls while the other row opened it |
+| activemq (apache/activemq 2dae41f0, assembly/src/docker/Dockerfile, activemq_dist an https URL) | 46154898219 | 8742c71 | the tool kept /usr/local/bin/entrypoint.sh as the program, the instance crashed in the kernel; docker run of the image printed "activemq: command not found", so the row did not measure the tool |
+| openliberty-a, -b | 46155342940 (check/java-final) | not given | 200 |
+| jenkins (jenkinsci/docker 155bf287, debian/Dockerfile, context repository root, JAVA_RELEASE=21 in a compose file) | 46155342940 | not given | started, GET / 403 in 60 of 60 (login page of a server that runs; not a green by the strict probe) |
+| halo (halo-dev/halo d29609ae, after gradlew bootJar) | 46155342940 | not given | started, stopped with java.lang.UnsatisfiedLinkError: no extnet in system library path: /opt/java/openjdk/lib; libextnet.so is not in the package |
+| tomee-a, -b | 46155589628 (check/java-ee) | not given | 200 (tomitribe/docker-tomee c24ab039, TomEE-11.0/jre21/Temurin/ubuntu/webprofile) |
+| payara-a, -b (Dockerfile written for the row: FROM payara/server-full:7.2026.11, EXPOSE 8080, ci-rows/payara) | 46155589628 | not given | ip timeout; console ": error while loading shared libraries: libjli.so: cannot open shared object file" (package had /usr/lib/jvm/zulu21 as a real directory with only bin/java; the libraries are under zulu21-ca-amd64) |
+| glassfish-a, -b (Dockerfile written for the row: eclipse-temurin:21-jre, glassfish-7.0.25.zip, CMD asadmin start-domain --verbose; ci-rows/glassfish) | 46155589628 | not given | ip timeout; console "JVM failed to start: java.io.IOException: Cannot run program ... posix_spawn failed, error: 38 (Function not implemented)" (asadmin starts a first JVM that starts the server as a second JVM) |
+| glassfish-a, -b | 46158057808 (check/java-r3) | feat/java-fixes c2b34a8 (script-shell, jvm-launcher, dirlink-sysroot) | 200 |
+| payara-a, -b | 46158057808 | c2b34a8 | 200; the program started was the shell script /opt/payara/scripts/entrypoint.sh, java taken instead |
+| wildfly-a | 46158057808 | c2b34a8 | 200 |
+| keycloak-a, -b (--seconds 90) | 46158057808 | c2b34a8 | 200 (the row that failed in run 46154898219 now answers; one run each, so this does not prove that the cause was the observation time) |
+| activemq-a, -b (archive downloaded into the context before the build, activemq_dist the local file name) | 46158057808 | c2b34a8 | started, GET / 403 in 60 of 60; the program is java (replaced from entrypoint.sh) |
+| halo-a (--seconds 90) | 46158057808 | c2b34a8 | started and stopped with the same UnsatisfiedLinkError (extnet); the observation time is not the cause for halo (hypothesis not confirmed; the trace of that observation has no extnet) |
+| halo-b | 46158057808 | c2b34a8 | the gradle build before docker build failed; row not measured |
+
+The helidon and petclinic-kt rows ran with kvm "no" (emulation, TCG) in an earlier run (commit 4aa086c, run id not read in this session), where the docs of the repository say they crashed sometimes; that is quoted with that caution.
+
+Not changed by anything above: sonarqube cannot start (posix_spawn error 38: the application JVM starts Elasticsearch as a child process; observed in the console of run 46150843303); btcpay and aspnetapp .NET 11 signal 11 with kvm.
+
+### Not shown
+
+- The cause of the signal 11 of the .NET rows (page fault write at an address 0x1014xxxxx, rip in libcoreclr, the address changes at each try; seen 0x101480020 and 0x101040020).
+- That the observation time is the cause of the keycloak failure (one run each).
+- The cause of the UnsatisfiedLinkError of halo.
+- A 403 or a 404 as a green: tomcat, quarkus-gs, jenkins and activemq answer a status that the strict probe does not count.
+- The commits of runs 46155342940, 46155589628 are not given here.
