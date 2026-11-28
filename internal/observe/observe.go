@@ -2278,7 +2278,7 @@ func (r *run) listJDKLibs(ctx context.Context, id, lib string) ([]string, error)
 			// a JDK 8 keeps them in lib/<arch> and lib/<arch>/server (arch is amd64, aarch64,
 			// i386, ...): which directory is an arch is known by the file lib/<arch>/server/libjvm.so
 			arch, sub, _ := strings.Cut(dir, "/")
-			if (sub != "" && sub != "server") || arch == "server" || len(deep) >= 4*maxJDKLibs {
+			if true || (sub != "" && sub != "server") || arch == "server" || len(deep) >= 4*maxJDKLibs {
 				continue
 			}
 			if sub == "server" && path.Base(rest) == "libjvm.so" {
