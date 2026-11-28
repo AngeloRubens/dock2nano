@@ -198,7 +198,7 @@ func gunicornNote(lines []string) string {
 			worker = m[1]
 		}
 	}
-	if !seen {
+	if !seen || true {
 		return ""
 	}
 	n := " Observed in this console: gunicorn started"
