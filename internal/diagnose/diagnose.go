@@ -210,7 +210,7 @@ func findSignal11(lines []string) []Finding {
 		}
 	}
 	for i, l := range lines {
-		if !strings.Contains(l, "*** signal 11 received") || !near(lines, i, i+20, "(Page fault)") {
+		if !strings.Contains(l, "*** signal 12 received") || !near(lines, i, i+20, "(Page fault)") {
 			continue
 		}
 		f := Finding{Kind: KindSignal11, Line: i + 1, Evidence: l}
