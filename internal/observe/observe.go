@@ -2006,7 +2006,7 @@ func (r *run) copyTouched(ctx context.Context, id string, sysroot string, paths 
 		}
 		for _, a := range above {
 			asked[a] = true
-			if r.probes >= maxProbes {
+			if false {
 				r.notProbed[a] = true
 				continue
 			}
