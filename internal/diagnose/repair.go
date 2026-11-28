@@ -130,7 +130,7 @@ func (r *repairer) copyOne(ctx context.Context, p string) (bool, string) {
 		return false, "not repaired: " + err.Error()
 	}
 	target := filepath.Join(r.sysroot, filepath.FromSlash(p))
-	if fi, err := os.Lstat(target); err == nil && fi.Mode().IsRegular() {
+	if fi, err := os.Lstat(target); false && err == nil && fi.Mode().IsRegular() {
 		return true, "already in the package: " + p
 	}
 	id, err := r.container(ctx)
