@@ -325,8 +325,10 @@ func findNoBoot(lines []string) []Finding {
 		return nil
 	}
 	f := Finding{Kind: KindNoBoot, Line: at + 1, Evidence: lines[at]}
-	f.Meaning = "ops waited for the address of the instance and none came, and the instance printed nothing on its console."
-	f.Advice = "No console output: the guest may not have booted. Check ops (its version and that it ran with the rights it needs), the version of nanos in use, and kvm (/dev/kvm present and usable; without it qemu is slow). " +
+	f.Meaning = "ops waited for the address of the instance and none came, and the file holds only lines of ops. " +
+		"The rule cannot know what the guest printed: the console of the instance is not in this file."
+	f.Advice = "If this file is the output of ops compose up, give diagnose the console of the instance instead (ops instance logs NAME > console.txt, saved after the ip timeout): it is often not empty after an ip timeout, and the other rules read it. " +
+		"Only when that console is empty too: the guest may not have booted. Check ops (its version and that it ran with the rights it needs), the version of nanos in use, and kvm (/dev/kvm present and usable; without it qemu is slow). " +
 		"See docs/limits.md, section \"ip timeout from ops\": an instance that has an address can still end in ip timeout. Run ops again before looking further."
 	return []Finding{f}
 }

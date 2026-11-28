@@ -257,7 +257,7 @@ prints a block "finding 1: signal11" with the line of the console, the meaning "
 ## 7. When it does not start: the diagnose loop
 
 1. Run ops as printed in "Next steps".
-2. Save the console. "ops compose up" prints it; for a running instance use "ops instance logs INSTANCE" (the rows save it as console.txt this way; "ops instance list" lists the instances):
+2. Save the console of the instance. The console is not in the output of "ops compose up" (that output has only lines of ops); take it from "ops instance logs INSTANCE" (the rows save it as console.txt this way; "ops instance list" lists the instances). Do this after an ip timeout too, while the instance is listed:
 
        sudo env OPS_HOME=... ops instance logs INSTANCE > console.txt
 
@@ -273,7 +273,7 @@ prints a block "finding 1: signal11" with the line of the console, the meaning "
    PACKAGE_DIR is the folder under .ops/local_packages/ARCH/ that holds sysroot/; IMAGE is the image that convert built (the CI rows tag it top30-NAME). Existing files are left as they are, so the command can be run again.
 6. Run ops again (ops compose down first if the instances are up). diagnose does not know whether the repair is enough: a copied file may be followed by the next missing one.
 
-The CI workflow of the rows runs this loop for rows marked diag (top30.yml): diagnose without --repair, diagnose --repair, ops compose down, ops compose up again, and a probe again. It runs it only after a started instance that did not answer the probe. It does not run it for a row where ops compose up fails with ip timeout in all its tries: the step ends there. For such a row the file to give diagnose is the up.log of ops (the output of ops compose up), not the console, which may be empty (kind noboot). The real result of that loop on Halo is in the halo example below (run 46179406104) and in docs/diagnose.md.
+The CI workflow of the rows runs this loop for rows marked diag (top30.yml): diagnose without --repair, diagnose --repair, ops compose down, ops compose up again, and a probe again. It runs it only after a started instance that did not answer the probe. It does not run it for a row where ops compose up fails with ip timeout in all its tries: the step ends there. For such a row save the console with "ops instance logs NAME" after the ip timeout and give that file to diagnose; the up.log of ops (the output of ops compose up) holds only lines of ops, so diagnose answers noboot for it. Use the up.log only when the console is empty. The real result of that loop on Halo is in the halo example below (run 46179406104) and in docs/diagnose.md.
 
 ### The payara example (docs/diagnose.md)
 
@@ -299,7 +299,7 @@ The console ends with "java.lang.UnsatisfiedLinkError: no extnet in system libra
 | signal11 | "*** signal 11 received" with "(Page fault)" and no "Now listening" | no |
 | dotnetmemory | "Failed to load System.Private.CoreLib.dll" followed by "Out Of Memory" | no: more memory is a try, not a measured fix |
 | hostname | java.net.UnknownHostException: HOST, or "HOST: Temporary failure in name resolution" | no: check etc/hostname and etc/hosts, or use PACKAGE.service |
-| noboot | the "ip timeout" line of ops and nothing else but other lines of ops (including "couldn't find mac" and "mac is an empty string") | no: check ops, nanos, kvm; run ops again |
+| noboot | the "ip timeout" line of ops and nothing else but other lines of ops (including "couldn't find mac" and "mac is an empty string"); the file holds only ops lines, so it says nothing of what the guest printed | no: give the console of ops instance logs instead; if that is empty too, check ops, nanos, kvm; run ops again |
 | gofork | "fork/exec PROGRAM: function not implemented" (Go) | no: the program starts a child process; no fork in nanos |
 | configmissing | "...: open /abs/path: no such file or directory" (Go) | yes, if the image has the path; if not, it is probably a bind mount of the compose file: convert with -f |
 | envinvalid | "Invalid environment variables: [" and the list of names | no: give the variables in the compose file |
@@ -398,7 +398,7 @@ Not measured: rates of any row; the effect of --seconds on a given program; ops 
 
 ## 11. Troubleshooting
 
-- "ip timeout" from ops. It is a known gap in ops (docs/limits.md, "ip timeout from ops"): it can appear although the guest has an address. Run "ops compose up" again; the CI rows try up to three times. If the console is empty, diagnose says "noboot"; check kvm. If the console has text, read it with diagnose.
+- "ip timeout" from ops. It is a known gap in ops (docs/limits.md, "ip timeout from ops"): it can appear although the guest has an address. Run "ops compose up" again; the CI rows try up to three times. Save the console with "ops instance logs NAME" and read it with diagnose; it is often not empty after an ip timeout. If it is empty, give diagnose the up.log of ops: it says "noboot"; check kvm.
 - 403 or 404 on the probe is not a failure of the tool. The server runs and answers (tomcat 404, quarkus-gs 404, jenkins and activemq 403 in docs/top30.md). The strict probe of the CI does not count it as green; ask the right path or log in.
 - docker build fails. The tool exits with status 1 and prints docker's own error. Most failures come from the Dockerfile: a COPY or ADD source that is not in the context or excluded by .dockerignore, a RUN step that fails, an ARG without a default. For these the tool adds a hint below the error (README.md, "When docker build fails"); for a RUN step it says to run docker build without --quiet. A "--" or "//" in a path of the error is a sign of an empty build argument. Give the argument in a compose file (build.args).
 - The Dockerfile needs a build before docker build. Some Dockerfiles copy a file made by make, goreleaser, npm, gradle or mvn first (spring-guide after ./mvnw package; halo after gradlew bootJar; activemq after downloading its archive). Run that step in your own CI, then convert again. The tool converts the Dockerfile as it is and prints nothing about that step unless docker build fails (then it prints docker's error and a hint). docs/prebuild/README.md lists twelve such programs, what each Dockerfile expects and what was measured.

@@ -234,6 +234,10 @@ func TestNoBootNeedsAnEmptyConsole(t *testing.T) {
 	if len(got) != 1 || !strings.Contains(got[0].Advice, "kvm") || !strings.Contains(got[0].Advice, "nanos") {
 		t.Errorf("%+v", got)
 	}
+	// the file holds only lines of ops: the rule must not claim that the guest printed nothing
+	if strings.Contains(got[0].Meaning, "printed nothing") || !strings.Contains(got[0].Meaning, "only lines of ops") || !strings.Contains(got[0].Advice, "ops instance logs") {
+		t.Errorf("meaning %q, advice %q", got[0].Meaning, got[0].Advice)
+	}
 }
 
 func TestCRLFConsole(t *testing.T) {
