@@ -888,8 +888,9 @@ type Exec struct {
 	PassedOver []Exec
 
 	// JVMLauncher is true when a JVM that only starts the program was passed over: a java process
-	// whose only running child is a java process, the program (the asadmin of GlassFish starts a
-	// first JVM that starts the server as a second one and waits). That JVM is in PassedOver.
+	// of a known launcher (see jvmLaunchers) whose only running child is a java process, the program
+	// (the client of GlassFish starts a first JVM that starts the server as a second one and
+	// waits). That JVM is in PassedOver.
 	JVMLauncher bool
 
 	// NotRun are the labels (see Label) of the commands that ran before the program or beside it
@@ -971,6 +972,26 @@ var initName = regexp.MustCompile(`^(?:tini|tini-static|dumb-init|catatonit|dock
 // IsInit tells whether the program at p is one of the init wrappers (tini, dumb-init, ...).
 func IsInit(p string) bool { return initName.MatchString(path.Base(p)) }
 
+// jvmLaunchers are the jars and main classes of the JVMs that are known to only start the server as
+// a second JVM and wait for it: appserver-cli.jar and com.sun.enterprise.admin.cli.AdminMain are
+// the command line client of GlassFish ("java -jar .../appserver-cli.jar start-domain --verbose").
+// The trace holds file calls and forks only, not bind or listen, so what a JVM does besides
+// starting its child cannot be read from it: the table is the list of what was seen, to be
+// extended with cases that were measured. A JVM with one JVM child that is not in it (the
+// application JVM of SonarQube, which starts Elasticsearch first) is not passed over.
+var jvmLaunchers = []string{"appserver-cli.jar", "com.sun.enterprise.admin.cli.AdminMain"}
+
+// jvmLauncherArgv tells whether a JVM command line names one of jvmLaunchers: an argument that is
+// the class, or a file whose name is the jar.
+func jvmLauncherArgv(argv []string) bool {
+	for _, a := range argv {
+		if slices.Contains(jvmLaunchers, a) || slices.Contains(jvmLaunchers, path.Base(a)) {
+			return true
+		}
+	}
+	return false
+}
+
 // FinalExec is the program the image ends up running, chosen among the processes still running when
 // the trace ends (all of them, if none is). Only an execve that succeeded counts: on a single line,
 // or cut in two by strace ("execve(... <unfinished ...>" with its result on a "<... execve
@@ -1011,8 +1032,29 @@ func FinalExec(trace []byte) (Exec, bool) {
 // base name of the path does not say that the process is a shell. shellScripts holds those exec
 // paths (exactly as execve was given them); a process whose exec path is in it is passed over like
 // a shell, for the process it runs. A nil or empty map gives the result of FinalExec, and a path
-// that is not the exec path of a process has no effect.
+// that is not the exec path of a process has no effect. The map does not change which process an
+// outer shell is passed over for: a script that is the nearest process of an outer shell is still
+// the one chosen, and only then is it passed over for what it ran. A caller that wants the
+// replacement of a script it has chosen already uses FinalExecBelow.
 func FinalExecScripts(trace []byte, shellScripts map[string]bool) (Exec, bool) {
+	return finalExec(trace, shellScripts, "")
+}
+
+// FinalExecBelow is the choice again for a program that is a shell script (see FinalExecScripts):
+// the descent starts at the process pid, the script, and goes through what runs below it. The
+// choice among the processes of an outer shell is not made again, so the result is always a process
+// that the script ran: found is false when the script is not running or nothing runs below it, and
+// the caller keeps the script. shellScripts must hold the exec path of the script.
+func FinalExecBelow(trace []byte, pid string, shellScripts map[string]bool) (Exec, bool) {
+	if pid == "" {
+		return Exec{Line: -1}, false
+	}
+	return finalExec(trace, shellScripts, pid)
+}
+
+// finalExec is the work of FinalExecScripts and FinalExecBelow: below is empty for the choice among
+// all the running processes, and the pid of a process for the descent from it.
+func finalExec(trace []byte, shellScripts map[string]bool, below string) (Exec, bool) {
 	type before struct {
 		previous    Exec
 		hadPrevious bool
@@ -1123,6 +1165,9 @@ func FinalExecScripts(trace []byte, shellScripts map[string]bool) (Exec, bool) {
 		return best
 	}
 	if len(running) == 0 {
+		if below != "" {
+			return Exec{Line: -1}, false
+		}
 		return last[newest(all)], true
 	}
 
@@ -1218,7 +1263,7 @@ func FinalExecScripts(trace []byte, shellScripts map[string]bool) (Exec, bool) {
 			e := last[pid]
 			name := path.Base(e.Path)
 			interp, _ := interpreterOf(e.Path, e.Argv)
-			c.isShell = shells[interp] || shellScripts[e.Path]
+			c.isShell = shells[interp]
 			c.supervisor = Supervisor(e.Path, e.Argv) != ""
 			c.notProgram = c.isShell || waiters[name] || copiers[name] || name == "busybox" || name == "ps"
 			for _, up := range c.chain {
@@ -1306,13 +1351,15 @@ func FinalExecScripts(trace []byte, shellScripts map[string]bool) (Exec, bool) {
 			if len(children) != 1 {
 				break
 			}
-			// A JVM that has exactly one running child, which is a JVM too, only starts the program
-			// (asadmin of GlassFish starts a first JVM that starts the server as a second one and
-			// waits for it): it is passed over as a launcher is. Another parent (a Python or Node
-			// process with a child of its own binary, a reloader) is not.
+			// A JVM that is a known launcher (see jvmLaunchers) and has exactly one running child,
+			// which is a JVM too, only starts the program (the start-domain command of GlassFish
+			// starts a first JVM that starts the server as a second one and waits for it): it is
+			// passed over as a launcher is. Another parent (a JVM that starts a helper JVM of its own
+			// first, as SonarQube starts Elasticsearch, a Python or Node process with a child of its
+			// own binary, a reloader) is not.
 			jvm := isJVM && !launcher && !isInit && !isShell
 			if jvm {
-				if path.Base(last[children[0]].Path) != "java" {
+				if !jvmLauncherArgv(last[process].Argv) || path.Base(last[children[0]].Path) != "java" {
 					break
 				}
 				jvmLauncher = true
@@ -1336,7 +1383,17 @@ func FinalExecScripts(trace []byte, shellScripts map[string]bool) (Exec, bool) {
 		}
 		return process
 	}
-	if len(roots) == 0 {
+	var finalPid string
+	switch {
+	case below != "":
+		if !isRunning[below] {
+			return Exec{Line: -1}, false
+		}
+		finalPid = descend(below)
+		if finalPid == below {
+			return Exec{Line: -1}, false
+		}
+	case len(roots) == 0:
 		oldest := running[0]
 		for _, process := range running[1:] {
 			if last[process].Line < last[oldest].Line {
@@ -1344,8 +1401,9 @@ func FinalExecScripts(trace []byte, shellScripts map[string]bool) (Exec, bool) {
 			}
 		}
 		return last[oldest], true
+	default:
+		finalPid = descend(newest(roots))
 	}
-	finalPid := descend(newest(roots))
 	final := last[finalPid]
 	final.Beside = beside
 	final.BesideNear = besideNear
