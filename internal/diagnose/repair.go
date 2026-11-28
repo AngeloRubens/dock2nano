@@ -182,6 +182,7 @@ func (r *repairer) copyLibrary(ctx context.Context, name string) (outcome, strin
 	case len(found) > maxMatches:
 		return failed, fmt.Sprintf("not repaired: %s was found in %d places, more than the %d that are copied", name, len(found), maxMatches)
 	}
+	found = found[:1]
 	var done, there, bad []string
 	for _, p := range found {
 		o, detail := r.copyOne(ctx, p)
