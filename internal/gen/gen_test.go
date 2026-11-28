@@ -2982,6 +2982,25 @@ func TestPassedOverAJVMIsNamedAndExplained(t *testing.T) {
 	want1(t, mustGen(t, in), "web", plan.Note, "jvm passed over", "a JVM that only starts the program")
 }
 
+// the JVMs and the helper that were passed over are in the note of the JVM, not in the launcher
+// note, which keeps the shell and the script that ran them
+func TestPassedOverAJVMIsNotRepeatedInTheLauncherNote(t *testing.T) {
+	in := passedOverInput(t, "sh -c", "asadmin", "java", "jspawnhelper")
+	in.Services["web"].Observed.PassedJVM = true
+	p := mustGen(t, in)
+	want1(t, p, "web", plan.Note, "launcher passed over", "sh -c, then asadmin (outermost first)")
+	wantNoText(t, p, "web", plan.Note, "launcher passed over", "jspawnhelper")
+	wantNoText(t, p, "web", plan.Note, "launcher passed over", "java")
+	want1(t, p, "web", plan.Note, "jvm passed over", "a JVM that only starts the program")
+}
+
+// when only the JVMs were passed over there is no launcher note
+func TestPassedOverOnlyJVMsHasNoLauncherNote(t *testing.T) {
+	in := passedOverInput(t, "java", "jspawnhelper")
+	in.Services["web"].Observed.PassedJVM = true
+	wantNone(t, mustGen(t, in), "web", plan.Note, "launcher passed over")
+}
+
 func TestPassedOverWithNoJVMHasNoJVMNote(t *testing.T) {
 	wantNone(t, mustGen(t, passedOverInput(t, "java")), "web", plan.Note, "jvm passed over")
 }
