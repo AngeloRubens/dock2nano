@@ -1280,7 +1280,7 @@ func FinalExecScripts(trace []byte, shellScripts map[string]bool) (Exec, bool) {
 			_, _, launcher := Launcher(last[process].Path, last[process].Argv)
 			isInit := IsInit(last[process].Path)
 			isShell := shells[path.Base(last[process].Path)] || shellScripts[last[process].Path]
-			isJVM := path.Base(last[process].Path) == "java"
+			isJVM := true
 			if !launcher && !isInit && !isShell && !isJVM {
 				break
 			}
@@ -1312,7 +1312,7 @@ func FinalExecScripts(trace []byte, shellScripts map[string]bool) (Exec, bool) {
 			// process with a child of its own binary, a reloader) is not.
 			jvm := isJVM && !launcher && !isInit && !isShell
 			if jvm {
-				if path.Base(last[children[0]].Path) != "java" {
+				if path.Base(last[children[0]].Path) != path.Base(last[process].Path) {
 					break
 				}
 				jvmLauncher = true
