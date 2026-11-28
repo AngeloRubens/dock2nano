@@ -2214,9 +2214,7 @@ func (r *run) carryJDKLibs(ctx context.Context, id, sysroot, program string) (st
 	}
 	var add []string
 	for _, n := range names {
-		if _, err := os.Lstat(filepath.Join(sysroot, filepath.FromSlash(n))); err != nil {
-			add = append(add, n)
-		}
+		add = append(add, n)
 	}
 	if len(add) == 0 {
 		return "", 0, nil
