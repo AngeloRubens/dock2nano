@@ -986,7 +986,7 @@ var jvmLaunchers = []string{"appserver-cli.jar", "com.sun.enterprise.admin.cli.A
 // option or the class inside one is not seen.
 var jvmValueOptions = map[string]bool{"-cp": true, "-classpath": true, "--class-path": true, "-p": true, "--module-path": true,
 	"--upgrade-module-path": true, "--add-modules": true, "--add-opens": true, "--add-exports": true, "--add-reads": true,
-	"--limit-modules": true, "--patch-module": true, "--enable-native-access": true}
+	"--limit-modules": true, "--patch-module": true}
 
 // jvmLauncherArgv tells whether a JVM command line starts one of jvmLaunchers: the first argument
 // that is not an option (and not the value of one) is the operand of -jar, a file whose name is the
