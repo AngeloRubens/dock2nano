@@ -1940,13 +1940,36 @@ func (r *run) copyTouched(ctx context.Context, id string, sysroot string, paths 
 	// the text of the relative links, by the name they were reached by
 	relative := map[string]string{}
 	queue := slices.Clone(paths)
-	// the directories above a path are asked for too, to find out which of them is a link; probe
-	// holds those that nobody else asked for, and a failure on one of them is not a warning
+	// docker cp of a file gives the file whatever links lie on its way, so a directory of the path
+	// that is a link (/usr/lib/jvm/zulu21 -> zulu21-ca-amd64) would never be seen, and the file
+	// would stay in a real directory of that name, away from what the program finds beside it
+	// through the real name. The directories above a path are asked for too, to find out which of
+	// them is a link; probe holds those that nobody else asked for, and a failure on one of them is
+	// not a warning.
 	asked := map[string]bool{}
 	for _, q := range paths {
 		asked[path.Clean(q)] = true
 	}
 	probe := map[string]bool{}
+	// addAbove queues the directories above p that nobody asked for, from the top. They come after
+	// the paths that are known: a file written in a directory that is a link is moved to where the
+	// link leads when the link is found, as it is for a link that was asked for.
+	addAbove := func(p string) {
+		var above []string
+		for a := path.Dir(p); a != "/" && a != "."; a = path.Dir(a) {
+			if !asked[a] && !trace.NotCarried(a) {
+				above = append([]string{a}, above...)
+			}
+		}
+		for _, a := range above {
+			asked[a] = true
+			probe[a] = true
+			queue = append(queue, a)
+		}
+	}
+	for _, q := range paths {
+		addAbove(path.Clean(q))
+	}
 	// place puts what link leads to under name: a link with the text it had, or a copy
 	// a link or a copy that was left out on purpose is a warning, never an error
 	skipped := func(err error) error {
@@ -1981,24 +2004,6 @@ func (r *run) copyTouched(ctx context.Context, id string, sysroot string, paths 
 		p := path.Clean(queue[0])
 		queue = queue[1:]
 		if done[p] || p == "/" || trace.NotCarried(p) {
-			continue
-		}
-		// docker cp of a file gives the file whatever links lie on its way, so a directory of the
-		// path that is a link (/usr/lib/jvm/zulu21 -> zulu21-ca-amd64) would never be seen, and the
-		// file would be carried in a real directory of that name, away from what the program finds
-		// beside it through the real name. The directories are asked for first, top down.
-		var above []string
-		for a := path.Dir(p); a != "/" && a != "."; a = path.Dir(a) {
-			if !asked[a] && !done[a] && !trace.NotCarried(a) {
-				above = append([]string{a}, above...)
-			}
-		}
-		if len(above) > 0 {
-			for _, a := range above {
-				asked[a] = true
-				probe[a] = true
-			}
-			queue = append(above, append([]string{p}, queue...)...)
 			continue
 		}
 		done[p] = true
@@ -2057,6 +2062,7 @@ func (r *run) copyTouched(ctx context.Context, id string, sysroot string, paths 
 				}
 			default:
 				queue = append(queue, link)
+				addAbove(link)
 			}
 		case kindDir, kindFile:
 			carried[p] = true

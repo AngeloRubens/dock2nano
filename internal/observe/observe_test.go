@@ -514,8 +514,9 @@ func TestObserveSuccess(t *testing.T) {
 
 	// only the files of the trace after the final program started, plus the interpreter
 	equal(t, "copied", s.d.copied, []string{
-		"/app", "/app/rel.txt", "/etc", "/etc/app.conf", "/lib", "/lib/libc.so", "/usr", "/usr/bin", "/usr/bin/app",
-		"/var", "/var/log", "/var/log/app.log", "/lib/libc.so.6", "/bin", "/bin/sh",
+		"/app/rel.txt", "/etc/app.conf", "/lib/libc.so", "/usr/bin/app", "/var/log/app.log",
+		"/app", "/etc", "/lib", "/usr", "/usr/bin", "/var", "/var/log", "/lib/libc.so.6",
+		"/bin/sh", "/bin",
 	})
 	equal(t, "sysroot files", tree(t, res.Sysroot), []string{
 		"app/rel.txt", "bin/sh", "etc/app.conf", "etc/hostname", "etc/hosts", "lib/libc.so", "lib/libc.so.6", "usr/bin/app", "var/log/app.log",
