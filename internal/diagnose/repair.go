@@ -156,7 +156,7 @@ func (r *repairer) copyLibrary(ctx context.Context, name string) (bool, string) 
 	switch {
 	case len(found) == 0:
 		return false, "not repaired: " + name + " was not found under " + strings.Join(searchDirs, " ") + " in the image"
-	case len(found) > maxMatches:
+	case len(found) > 1000:
 		return false, fmt.Sprintf("not repaired: %s was found in %d places, more than the %d that are copied", name, len(found), maxMatches)
 	}
 	var done, failed []string
