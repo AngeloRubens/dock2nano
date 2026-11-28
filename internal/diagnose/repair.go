@@ -326,7 +326,7 @@ func (r *repairer) fetchEntry(ctx context.Context, id, src, dst string) (string,
 		return "", writeFile(r.sysroot, dst, tr, mode.Perm())
 	case mode.IsDir():
 		stop()
-		return "", errors.New("it is a directory in the image")
+		return "", nil
 	}
 	stop()
 	return "", errors.New("it is not a file or a link in the image")
