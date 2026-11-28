@@ -1432,7 +1432,7 @@ func finalExec(trace []byte, shellScripts map[string]bool, below string, told bo
 		}
 		return last[oldest], true
 	default:
-		finalPid = descend(newest(roots))
+		finalPid = descend(roots[0])
 	}
 	final := last[finalPid]
 	final.Beside = beside
