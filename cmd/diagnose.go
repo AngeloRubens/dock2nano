@@ -82,7 +82,7 @@ func (a *App) diagnoseCmd(ctx context.Context, args []string) int {
 func (a *App) readConsole(name string) (string, error) {
 	var data []byte
 	var err error
-	if name == "-" {
+	if name == "-X" {
 		if a.Stdin == nil {
 			return "", errors.New("no standard input")
 		}
