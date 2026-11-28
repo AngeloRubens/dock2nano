@@ -331,18 +331,18 @@ Rows run after the first Java and .NET extension, on a runner with kvm. A probe 
 | wildfly (no --command) | 46150843303 | 76a543e | ip timeout 3 of 3; console of 78 lines starting with a general protection fault in the kernel |
 | sonarqube | 46150843303 | 76a543e | ip timeout 3 of 3 |
 | spring-guide, quarkus-gs, halo, keycloak, jenkins | 46150843303 | 76a543e | docker build failed (Dockerfiles copy a build output not in the repository; keycloak 404 on release 999.0.0-SNAPSHOT; jenkins context debian) |
-| wildfly (no --command) | 46153712267 (check/java-fix) | feat/script-shell 8742c71 | 200; the program started was the shell script standalone.sh, java taken instead |
-| spring-guide | 46153712267 | 8742c71 | 200 after ./mvnw package and jar extraction before docker build |
-| quarkus-gs | 46153712267 | 8742c71 | started, GET / 404 in 60 of 60, after mvn package |
-| tomcat | 46153712267 | 8742c71 | 404 in 60 of 60 |
-| sonarqube | 46153712267 | 8742c71 | ip timeout 3 of 3 |
-| openliberty, halo, keycloak, jenkins | 46153712267 | 8742c71 | docker build failed (openliberty: the wget of the Dockerfile, not the tool; jenkins: ARG JAVA_RELEASE without default) |
-| helidon-a, -b | 46154261699 (check/java-kvm2) | feat/script-shell 8742c71 | 200 (helidon-io/helidon-examples 1ea90c46, examples/quickstarts/helidon-quickstart-se) |
-| petclinic-kt-a, -b | 46154261699 | 8742c71 | 200 (spring-petclinic/spring-petclinic-kotlin 9823b3aa) |
-| btcpay-a, -b, -c | 46154261699 | 8742c71 | signal 11 in 3 of 3 tries each |
-| keycloak 26.8.2, keycloak-b | 46154898219 (check/java-compose) | feat/script-shell 8742c71 | 200 (KEYCLOAK_VERSION=26.8.2, command start-dev, build arguments in a compose file written by the workflow) |
-| keycloak 26.8.2, keycloak (a) | 46154898219 | 8742c71 | started, no answer: NoSuchFileException /opt/keycloak/lib/lib/main/io.micrometer.micrometer-commons-1.17.1.jar, which the trace only had in statx calls while the other row opened it |
-| activemq (apache/activemq 2dae41f0, assembly/src/docker/Dockerfile, activemq_dist an https URL) | 46154898219 | 8742c71 | the tool kept /usr/local/bin/entrypoint.sh as the program, the instance crashed in the kernel; docker run of the image printed "activemq: command not found", so the row did not measure the tool |
+| wildfly (no --command) | 46153712267 (check/java-fix) | feat/script-shell dd7498a (head a8b2f38) | 200; the program started was the shell script standalone.sh, java taken instead |
+| spring-guide | 46153712267 | dd7498a (head a8b2f38) | 200 after ./mvnw package and jar extraction before docker build |
+| quarkus-gs | 46153712267 | dd7498a (head a8b2f38) | started, GET / 404 in 60 of 60, after mvn package |
+| tomcat | 46153712267 | dd7498a (head a8b2f38) | 404 in 60 of 60 |
+| sonarqube | 46153712267 | dd7498a (head a8b2f38) | ip timeout 3 of 3 |
+| openliberty, halo, keycloak, jenkins | 46153712267 | dd7498a (head a8b2f38) | docker build failed (openliberty: the wget of the Dockerfile, not the tool; jenkins: ARG JAVA_RELEASE without default) |
+| helidon-a, -b | 46154261699 (check/java-kvm2) | feat/script-shell dd7498a (head e851cc1) | 200 (helidon-io/helidon-examples 1ea90c46, examples/quickstarts/helidon-quickstart-se) |
+| petclinic-kt-a, -b | 46154261699 | dd7498a (head e851cc1) | 200 (spring-petclinic/spring-petclinic-kotlin 9823b3aa) |
+| btcpay-a, -b, -c | 46154261699 | dd7498a (head e851cc1) | signal 11 in 3 of 3 tries each |
+| keycloak 26.8.2, keycloak-b | 46154898219 (check/java-compose) | feat/script-shell dd7498a (head 7d5b861) | 200 (KEYCLOAK_VERSION=26.8.2, command start-dev, build arguments in a compose file written by the workflow) |
+| keycloak 26.8.2, keycloak (a) | 46154898219 | dd7498a (head 7d5b861) | started, no answer: NoSuchFileException /opt/keycloak/lib/lib/main/io.micrometer.micrometer-commons-1.17.1.jar, which the trace only had in statx calls while the other row opened it |
+| activemq (apache/activemq 2dae41f0, assembly/src/docker/Dockerfile, activemq_dist an https URL) | 46154898219 | dd7498a (head 7d5b861) | the tool kept /usr/local/bin/entrypoint.sh as the program, the instance crashed in the kernel; docker run of the image printed "activemq: command not found", so the row did not measure the tool |
 | openliberty-a, -b | 46155342940 (check/java-final) | a03b15b (head of check/java-final) | 200 |
 | jenkins (jenkinsci/docker 155bf287, debian/Dockerfile, context repository root, JAVA_RELEASE=21 in a compose file) | 46155342940 | a03b15b (head of check/java-final) | started, GET / 403 in 60 of 60 (login page of a server that runs; not a green by the strict probe) |
 | halo (halo-dev/halo d29609ae, after gradlew bootJar) | 46155342940 | a03b15b (head of check/java-final) | started, stopped with java.lang.UnsatisfiedLinkError: no extnet in system library path: /opt/java/openjdk/lib; libextnet.so is not in the package |
@@ -359,13 +359,13 @@ Rows run after the first Java and .NET extension, on a runner with kvm. A probe 
 
 With kvm the helidon and petclinic-kt rows answered 200 in run 46154261699 (its log prints "-machine q35,accel=kvm" for helidon-a, -b, petclinic-kt-a, -b). An earlier run on emulation (commit 4aa086c) is in the docs of the repository, which say these rows sometimes crashed; that earlier run has no run id here, and it is quoted only as what those docs say.
 
-Sonarqube cannot start (posix_spawn error 38: the application JVM starts Elasticsearch as a child process; observed in the console of run 46150843303). The runs that measured it (46150843303 on 76a543e, 46153712267 on 8742c71) were made on commits that do not have the JVM rule, and no run with the rule is available for sonarqube, so what the rule does to it is not measured. btcpay and aspnetapp .NET 11: signal 11 in the runs above, through the wrapper that adds accel=kvm (their logs print no qemu line).
+Sonarqube cannot start (posix_spawn error 38: the application JVM starts Elasticsearch as a child process; observed in the console of run 46150843303). The runs that measured it (46150843303 on 76a543e, 46153712267 on dd7498a, head a8b2f38) were made on commits that do not have the JVM rule, and no run with the rule is available for sonarqube, so what the rule does to it is not measured. btcpay and aspnetapp .NET 11: signal 11 in the runs above, through the wrapper that adds accel=kvm (their logs print no qemu line).
 
-Rules changed after the runs above, in the review of feat/java-fixes (unit tests only, no row measured): the JVM launcher table matches the operand of -jar (its file name) or the main class, not any argument; a script is not replaced by a command that only waits or copies, or by a shell (it is kept, with the note of the shebang); when a script is replaced the report says that what the script ran besides the program is not run, and lists the commands it ran that ended, once; env -S options with a value and "#!/bin/busybox sh" are read; a directory probe that failed for a reason other than a missing path is asked once more. The details are in docs/limits.md. None of these changes was run on the rows of this file.
+Rules changed after the runs above, in the review of feat/java-fixes (unit tests only, no row measured): the JVM launcher table matches the operand of -jar (its file name) or the main class, not any argument; a script is not replaced by a command that only waits or copies, or by a shell (it is kept, with the note of the shebang); when a script is replaced the report says that what the script ran besides the program is not run, and lists the commands it ran that ended, once; env -S options with a value and "#!/bin/busybox sh" are read; a directory probe that failed for a reason other than a missing path is asked again only if a later call carries a path below it. The details are in docs/limits.md. None of these changes was run on the rows of this file.
 
 ### Not shown
 
-- The cause of the signal 11 of the .NET rows (page fault write at an address 0x1014xxxxx, rip in libcoreclr, the address changes at each try; seen 0x101480020 and 0x101040020).
+- The cause of the signal 11 of the .NET rows (signal 11 with a page fault; fault addresses 0x101200020 to 0x12c6e0020 in run 46149673710 and 0x101040020 to 0x143ec0020 in run 46148940246, changing at each try; rip is printed as a number only, with no symbol, so libcoreclr is not read from a log).
 - That the observation time is the cause of the keycloak failure (one run each).
 - The cause of the UnsatisfiedLinkError of halo.
 - A 403 or a 404 as a green: tomcat, quarkus-gs, jenkins and activemq answer a status that the strict probe does not count.
