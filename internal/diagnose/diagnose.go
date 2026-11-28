@@ -304,7 +304,7 @@ func findHostname(lines []string) []Finding {
 }
 
 // opsNoiseRe matches the lines that ops itself prints around an instance that never answered.
-var opsNoiseRe = regexp.MustCompile(`^(ip timeout|spawning instance\.*|ip link show .*|no sysroot in package|running local instance.*|booting .*|couldn't find mac|mac is an empty string)$`)
+var opsNoiseRe = regexp.MustCompile(`^(ip timeout|spawning instance\.*|ip link show .*|no sysroot in package|running local instance.*|booting .*)$`)
 
 func findNoBoot(lines []string) []Finding {
 	at := -1
