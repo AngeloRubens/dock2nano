@@ -2,7 +2,7 @@
 
 This guide is for a person who has a Dockerfile or a docker-compose.yml and wants to run it on nanos with ops. The name of the tool is the constant ToolName in cmd/name.go (today "dock2nano", a working name); the commands below use it. Every command, flag and output line here comes from the code (cmd/app.go, cmd/convert.go, cmd/diagnose.go, internal/gen, internal/observe) or from a real log of a CI run; where the code does not say, the guide says that it is not documented.
 
-Related documents: README.md (short version), docs/limits.md (what does not convert or run), docs/diagnose.md (the diagnose command), docs/corpus.md (real traces for the choice of the program), docs/top30.md (the programs tried), docs/coverage.md, docs/results.md, docs/manual-changes.md.
+Related documents: README.md (short version), docs/limits.md (what does not convert or run), docs/diagnose.md (the diagnose command), docs/corpus.md (real traces for the choice of the program), docs/top30.md (the programs tried), docs/prebuild/README.md (Dockerfiles that need a build before docker build), docs/coverage.md, docs/results.md, docs/manual-changes.md.
 
 ## 1. What the tool does and does not do
 
@@ -115,9 +115,9 @@ Exit status of convert: 0 on success, 1 on an error, 2 with --strict and an unsu
 | --console FILE | the console text; - reads the standard input; required | none | --console console.txt |
 | --package DIR | a package folder made by convert (it holds sysroot/); only with --repair | none | --package ~/.ops/local_packages/amd64/web_web |
 | --image IMAGE | the image the files are copied from; only with --repair | none | --image myimage |
-| --repair | copy the missing files (a shared library, a file a JVM opened, a library of the JDK) from --image into the sysroot of --package; paths under /proc, /sys, /dev and paths with .. are refused | off | --repair |
+| --repair | copy the missing files (kinds sharedlib, missingfile, jdklib and configmissing) from --image into the sysroot of --package; a path is refused, with the reason printed, when it is not absolute, has a .. element, is under /proc, /sys or /dev, is /etc/hosts, /etc/hostname or /etc/resolv.conf, or leads out of the sysroot through a link; a file that is in the package already is left as it is | off | --repair |
 
---package and --image without --repair, and --repair without both, are usage errors. Exit status of diagnose: 0 when nothing was found or every repairable finding was repaired, 1 when a finding remains or on an error, 2 on a usage error. See docs/diagnose.md.
+--package and --image without --repair, and --repair without both, are usage errors. Exit status of diagnose: 0 when nothing was found or every repairable finding was repaired, 1 when a finding remains (a finding that cannot be repaired, a repair that did not work, or a repairable finding without --repair) or when the console cannot be read, 2 on a usage error (cmd/diagnose.go). The catalog of kinds (12) is the table in section 7 and in docs/diagnose.md; the two tables are the same list as internal/diagnose. See docs/diagnose.md.
 
 ## 5. Reading the report
 
@@ -273,7 +273,7 @@ prints a block "finding 1: signal11" with the line of the console, the meaning "
    PACKAGE_DIR is the folder under .ops/local_packages/ARCH/ that holds sysroot/; IMAGE is the image that convert built (the CI rows tag it top30-NAME). Existing files are left as they are, so the command can be run again.
 6. Run ops again (ops compose down first if the instances are up). diagnose does not know whether the repair is enough: a copied file may be followed by the next missing one.
 
-The CI workflow of the rows runs this loop for rows marked diag (top30.yml): diagnose without --repair, diagnose --repair, ops compose down, ops compose up again, and a probe again. The results of that loop on halo and keycloak are not in docs/top30.md; no log of a diagnose run on those consoles is kept in this guide, so only the format is shown.
+The CI workflow of the rows runs this loop for rows marked diag (top30.yml): diagnose without --repair, diagnose --repair, ops compose down, ops compose up again, and a probe again. It runs it only after a started instance that did not answer the probe. It does not run it for a row where ops compose up fails with ip timeout in all its tries: the step ends there. For such a row the file to give diagnose is the up.log of ops (the output of ops compose up), not the console, which may be empty (kind noboot). The real result of that loop on Halo is in the halo example below (run 46179406104) and in docs/diagnose.md.
 
 ### The payara example (docs/diagnose.md)
 
@@ -285,7 +285,7 @@ The missing-file case: the console has "java.nio.file.NoSuchFileException: /opt/
 
 ### The halo example
 
-The console ends with "java.lang.UnsatisfiedLinkError: no extnet in system library path: /opt/java/openjdk/lib". The kind is "jdklib": libextnet.so is loaded only on nanos (Netty uses NIO there; under docker it uses epoll), so the observation never opened it. --repair copies it from the image. Since run 46173647170 the conversion carries every .so file of the JDK lib directories (note "jdk native libraries"); that this makes halo start is not measured (no run with the rule yet). Halo rows: started, stopped with the error (runs 46155342940, 46158057808); no answer, 000 in 60 of 60 (runs 46166550047, 46168547965).
+The console ends with "java.lang.UnsatisfiedLinkError: no extnet in system library path: /opt/java/openjdk/lib". The kind is "jdklib": libextnet.so is loaded only on nanos (Netty uses NIO there; under docker it uses epoll), so the observation never opened it. --repair copies it from the image. Real run of that repair: run 46179406104 (check/diag-halo, jobs halo-r1 and halo-r2): diagnose printed "finding 1: jdklib", --repair printed "repair: copied /opt/java/openjdk/lib/libextnet.so" and "1 finding, 1 repaired (jdklib /opt/java/openjdk/lib/libextnet.so), 0 remaining"; after ops was run again Netty started on port 8090 and GET / answered 404 in all 60 tries (the printed lines are in docs/diagnose.md). The conversion now carries every .so file of the JDK lib directories when the program is the java of a JDK (note "jdk native libraries"; the flag --no-jdk-libs turns that off): run 46177990226 (check/java-r7, with the rule) has halo-a answering 404 in 60 of 60, with no UnsatisfiedLinkError in its job log. 404 is not a green by the strict probe. Halo rows before the rule: started, stopped with the error (runs 46155342940, 46158057808); no answer, 000 in 60 of 60 (runs 46166550047, 46168547965).
 
 ### The signatures in one place
 
@@ -334,6 +334,7 @@ Details and evidence in docs/limits.md.
 - .NET 11 signal 11 ("A .NET program stops with signal 11"): open; the cause is not known; some rows answer 200, others stop in all tries.
 - No /tmp by default: the package gets an empty /tmp only when the tool decides it needs one ("note tmp").
 - Hostnames ("The name of the machine", "ops-dns answers only .service names"): the machine is named PACKAGE-host; peers are reached as PACKAGE.service, and by the bare name only with an ops since 2177c54.
+- Native libraries of the JDK ("Native libraries of the JDK that the observation did not open"): the observation opens only the .so files that the program loads under docker, and a program can load another one on nanos (libextnet.so of Netty). For a program that is the java of a JDK the tool carries every .so file of <home>/lib and <home>/lib/server and says how many (note "jdk native libraries"); --no-jdk-libs carries only the opened ones. With the rule halo-a answers 404 (run 46177990226), not a green; the rule covers no other directory than those two.
 - Build arguments: a Dockerfile that needs ARGs without defaults must be given them in a compose file (build.args), or docker build fails ("ActiveMQ and Keycloak need build arguments: a compose file").
 - The observation sees only what runs: code that is not run during the observation is not carried ("Code never run during the observation"); use --exercise, --exercise-cmd and --seconds to make the program run more.
 - Volumes, networks, replicas and healthchecks are not converted (printed in the report).
@@ -343,7 +344,7 @@ Details and evidence in docs/limits.md.
 
 ## 10. Programs tried
 
-From docs/top30.md, "Java and .NET again, with kvm and the fixes" (rows, outcome and run id as written there; no number added). Most rows are one or two runs, so these are outcomes, not rates. A green means the strict probe; 403 and 404 are not green. Several rows needed work before docker build (a build of the project, an archive downloaded, a compose file with build arguments); the table of docs/top30.md says which.
+From docs/top30.md, "Java and .NET again, with kvm and the fixes", the section "The 33 rows with kvm on the final code" and the section on the rows with a build before docker build (rows, outcome and run id as written there or read in the job logs of the run; no rate added). Most rows are one or two runs, so these are outcomes, not rates. A green means the strict probe; 403 and 404 are not green. Several rows needed work before docker build (a build of the project, an archive downloaded, a compose file with build arguments); the table of docs/top30.md says which.
 
 | row | outcome | run id |
 | --- | --- | --- |
@@ -375,8 +376,23 @@ From docs/top30.md, "Java and .NET again, with kvm and the fixes" (rows, outcome
 | payara-a, -b | ip timeout (libjli.so missing) before the fix; 200 after | 46155589628; 46158057808, 46166550047, 46168547965 |
 | glassfish-a, -b | ip timeout (posix_spawn) before the fix; 200 after | 46155589628; 46158057808, 46166550047, 46168547965 |
 | openliberty, halo, keycloak, jenkins (some Dockerfiles) | docker build failed (the Dockerfile, not the tool: wget, ARG without default, missing build output) | 46153712267 |
+| the same nine rows (glassfish-a, -b, payara-a, -b, wildfly-a, keycloak-a, activemq-a, halo-a, sonarqube) on the final review commit | glassfish, payara, wildfly, keycloak 200; activemq-a 403 in 60 of 60; halo-a no answer, 000 in 60 of 60; sonarqube ip timeout 3 of 3 | 46168547965 (check/java-r6) |
+| halo-a (with the JDK native libraries rule) | started, GET / 404 in 60 of 60; no UnsatisfiedLinkError in the job log | 46177990226 (check/java-r7) |
+| keycloak-a (30 s of observation, the rule) | 200 | 46177990226 |
+| wildfly-a, glassfish-a, payara-a, openliberty-a, tomee-a, helidon-a | 200 | 46177990226 |
+| petclinic-kt-a | 200 | 46177990226 |
+| activemq-a | started, GET / 403 in 60 of 60 | 46177990226 |
+| halo-r1, halo-r2 (diagnose --repair, then ops again) | the probe got no answer; after the repair Netty started and GET / answered 404 in 60 of 60 | 46179406104 (check/diag-halo) |
+| the 33 rows of the top 30 plus aspnetapp, btcpay and orchardcore, with kvm, final code a437109 | 21 docker builds ok, 12 failed; 11 started; 9 answered (8 with 200, wallos 502); the table is in docs/top30.md | 46183985211 (check/top30-kvm) |
+| echo-server, filebrowser, ntfy (--command ntfy=serve), ttyd, after the build of the project | 200 | 46190736178 (check/pb-a) |
+| coredns, tile38 (open port), prometheus (302) after the build of the project | success | 46189360492 (check/pb-b) |
+| etcd after the build of the project | started, port 2379 closed (no answer); open when two ETCD_ variables were put into the manifest by the workflow | 46189360492; 46190885385 |
+| datasette (build argument VERSION from a compose file, command with -h 0.0.0.0) | 200 (started, no answer without the command) | 46190709706; 46189234803 |
+| redlib (build argument TARGET from a compose file) | started, no answer; the console has OAuth errors, cannot connect to www.reddit.com | 46189234803 |
+| orchardcore (NuGet.config copied before the build) | docker build ok, ip timeout in 3 of 3 tries in two runs, signal 11 on the console | 46189234803; 46190709706 |
+| homarr (yarn install and yarn turbo build before the build) | the pre-build step failed (a package of the npm registry is gone); not run | 46189234803 |
 
-The Dockerfiles of payara and glassfish are the two written for the rows (ci-rows/payara and ci-rows/glassfish on the check branches).
+The Dockerfiles of payara and glassfish are the two written for the rows (ci-rows/payara and ci-rows/glassfish on the check branches). The rows with a build before docker build are described one by one in docs/prebuild/README.md and the files of that directory. The rows of run 46177990226 are the ones named in its jobs (halo-a, petclinic-kt-a, wildfly-a, glassfish-a, keycloak-a, openliberty-a, tomee-a, activemq-a, payara-a, helidon-a); one row each, so no rate.
 
 Not measured: rates of any row; the effect of --seconds on a given program; ops releases with ops compose; the Dockerfiles that are not in this table (docs/top30.md and docs/coverage.md list other programs, with their own outcomes).
 
@@ -385,7 +401,7 @@ Not measured: rates of any row; the effect of --seconds on a given program; ops 
 - "ip timeout" from ops. It is a known gap in ops (docs/limits.md, "ip timeout from ops"): it can appear although the guest has an address. Run "ops compose up" again; the CI rows try up to three times. If the console is empty, diagnose says "noboot"; check kvm. If the console has text, read it with diagnose.
 - 403 or 404 on the probe is not a failure of the tool. The server runs and answers (tomcat 404, quarkus-gs 404, jenkins and activemq 403 in docs/top30.md). The strict probe of the CI does not count it as green; ask the right path or log in.
 - docker build fails. The tool exits with status 1 and prints docker's own error. Most failures come from the Dockerfile: a COPY or ADD source that is not in the context or excluded by .dockerignore, a RUN step that fails, an ARG without a default. For these the tool adds a hint below the error (README.md, "When docker build fails"); for a RUN step it says to run docker build without --quiet. A "--" or "//" in a path of the error is a sign of an empty build argument. Give the argument in a compose file (build.args).
-- The Dockerfile needs a build before docker build. Some Dockerfiles copy a file made by make, goreleaser, npm, gradle or mvn first (spring-guide after ./mvnw package; halo after gradlew bootJar; activemq after downloading its archive). Run that step, then convert again.
+- The Dockerfile needs a build before docker build. Some Dockerfiles copy a file made by make, goreleaser, npm, gradle or mvn first (spring-guide after ./mvnw package; halo after gradlew bootJar; activemq after downloading its archive). Run that step in your own CI, then convert again. The tool converts the Dockerfile as it is and prints nothing about that step unless docker build fails (then it prints docker's error and a hint). docs/prebuild/README.md lists twelve such programs, what each Dockerfile expects and what was measured.
 - Everything starts but the program says it cannot find a file or a library: diagnose (section 7).
 - The program exits during the observation: the report has "unsupported observation" with the first lines of its log. A program that needs a database or another service: use --with SERVICE or depends_on; an image that needs a variable or a config file fails under docker run too.
 - A "port N could not be asked for /" warning: the program was not listening yet or does not speak HTTP; use --exercise, --exercise-cmd or a larger --seconds.

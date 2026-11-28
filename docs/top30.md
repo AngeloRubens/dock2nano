@@ -381,6 +381,90 @@ Rules changed after the runs above, in the review of feat/java-fixes (unit tests
 
 - The cause of the signal 11 of the .NET rows (signal 11 with a page fault; fault addresses 0x101200020 to 0x12c6e0020 in run 46149673710 and 0x101040020 to 0x143ec0020 in run 46148940246, changing at each try; rip is printed as a number only, with no symbol, so libcoreclr is not read from a log).
 - That the observation time is the cause of the keycloak failure (one run each).
-- Why nanos uses the NIO transport of Netty where docker uses epoll (the cause of the missing libextnet.so in the observation of halo is read in run 46173647170: docs/limits.md, "Native libraries of the JDK that the observation did not open"), and whether the new rule makes halo start from an image of the tool.
+- Why nanos uses the NIO transport of Netty where docker uses epoll (the cause of the missing libextnet.so in the observation of halo is read in run 46173647170: docs/limits.md, "Native libraries of the JDK that the observation did not open"); whether the new rule makes halo start from an image of the tool is read in run 46177990226 (check/java-r7, head ecf8b37): halo-a answers 404 in 60 of 60, with no UnsatisfiedLinkError in its job log (docs/usage.md, section 10).
 - A 403 or a 404 as a green: tomcat, quarkus-gs, jenkins and activemq answer a status that the strict probe does not count.
 - Runs 46155342940 (check/java-final) and 46155589628 (check/java-ee) are on the heads a03b15b and bbedc5e of those check branches (gh run view --json headSha); the feature commit they were made from is not read here.
+
+
+## The 33 rows with kvm on the final code
+
+Run 46183985211 (workflow top30, branch check/top30-kvm, conclusion failure because rows are red; 33 jobs, one per row). The log of each job prints "ROW kvm requested=yes", /dev/kvm with mode crw-rw-rw- and "ROW kvm access for root: rw", "ROW ops commit" 2177c549 (the same ops as the first run) and "ROW dock2nano commit" 7d25a0b39b6d, the head of check/top30-kvm. The code under test is feat/final a437109: git diff a437109 7d25a0b shows only files of .github/workflows (nine files; top30.yml changed, eight workflows deleted), so no Go file differs. The table is read from the lines "ROW result name=..." of the 33 job logs (gh run view 46183985211 --job ID --log), and the probe cell from "ROW address=... answer=", "ROW codes of the tries" and "ROW probe=" of the same logs. The last column is the row of the first run (45432518617, the table in section "Results" above): converted / started / probe. Dockerfiles are the same as in the first run (the commit printed in "ROW name=... sha=" of each of the 30 first-run rows equals the one in the table of section "The rows"); nothing is edited and no build argument is given. The three rows aspnetapp, btcpay and orchardcore are new in this run.
+
+| row | docker build | converted | started | probe | first run |
+| --- | --- | --- | --- | --- | --- |
+| whoami | ok | yes | yes | 200 | converted yes, started yes, probe 200 on 80 |
+| httpbin | ok | yes | no | not run (ops compose up: ip timeout, 3 of 3 tries) | converted yes, started yes, probe no answer (000 x24) |
+| echo-server | fail | no | no | not run (docker build failed) | converted no, started no, probe not run |
+| datasette | fail | no | no | not run (docker build failed) | converted no, started no, probe not run |
+| kanboard | ok | yes | no | not run (ops compose up: ip timeout, 3 of 3 tries) | converted yes, started no, probe not run |
+| ttyd | fail | no | no | not run (docker build failed) | converted no, started no, probe not run |
+| gitea | ok | yes | no | not run (ops compose up: ip timeout, 3 of 3 tries) | converted yes, started no, probe not run |
+| gogs | ok | yes | no | not run (ops compose up: ip timeout, 3 of 3 tries) | converted yes, started no, probe not run |
+| filebrowser | fail | no | no | not run (docker build failed) | converted no, started no, probe not run |
+| changedetection | ok | yes | yes | 200 | converted yes, started yes, probe 200 on 5000 |
+| dashy | ok | yes | yes | 200 | converted yes, started yes, probe no answer (000 x24) |
+| homepage | ok | yes | yes | no answer (000 x24) | converted yes, started yes, probe reached, 400 x24 |
+| verdaccio | ok | yes | yes | 200 | converted yes, started yes, probe no answer (000 x24) |
+| http-echo | ok | yes | yes | 200 | converted yes, started yes, probe 200 on 8080 |
+| shlink | ok | yes | no | not run (ops compose up: ip timeout, 3 of 3 tries) | converted no, started no, probe not run |
+| directus | ok | yes | yes | no answer (000 x24) | converted yes, started yes, probe no answer (000 x24) |
+| ntfy | fail | no | no | not run (docker build failed) | converted no, started no, probe not run |
+| mailpit | ok | yes | yes | 200 | converted yes, started yes, probe 200 on 8025 |
+| coredns | fail | no | no | not run (docker build failed) | converted no, started no, probe not run |
+| prometheus | fail | no | no | not run (docker build failed) | converted no, started no, probe not run |
+| etcd | fail | no | no | not run (docker build failed) | converted no, started no, probe not run |
+| syncthing | ok | yes | no | not run (ops compose up: ip timeout, 3 of 3 tries) | converted yes, started no, probe not run |
+| wallos | ok | yes | yes | reached, 502 x24 | converted yes, started yes, probe no answer (000 x24) |
+| excalidraw | ok | yes | yes | 200 | converted yes, started yes, probe 200 on 80 |
+| tile38 | fail | no | no | not run (docker build failed) | converted no, started no, probe not run |
+| redlib | fail | no | no | not run (docker build failed) | converted no, started no, probe not run |
+| homarr | fail | no | no | not run (docker build failed) | converted no, started no, probe not run |
+| glance | ok | yes | no | not run (ops compose up: ip timeout, 3 of 3 tries) | converted yes, started no, probe not run |
+| linkwarden | ok | yes | no | not run (ops compose up: ip timeout, 3 of 3 tries) | converted yes, started no, probe not run |
+| reactive-resume | ok | yes | no | not run (ops compose up: ip timeout, 3 of 3 tries) | converted yes, started no, probe not run |
+| aspnetapp | ok | yes | yes | 200 (compose up failed at try 1, ok at try 2) | not in the first run |
+| btcpay | ok | yes | no | not run (ops compose up: ip timeout, 3 of 3 tries) | not in the first run |
+| orchardcore | fail | no | no | not run (docker build failed) | not in the first run |
+
+Counts of 33 (from the table): docker build ok 21 and failed 12; converted 21 (a row is converted when its docker build is ok: convert_exit=0 in every one of the 21 jobs); started 11 (ops compose up ok, aspnetapp at the second try); answered 9 (8 with 200 on the probe, wallos with 502 x24); green 8 (the strict probe: 2xx, 3xx or an open port). For the 30 rows of the first run (without aspnetapp, btcpay, orchardcore): converted 19 (first run 18), started 10 (first run 11), answered 8 (first run 6), green 7 (first run 5).
+
+What changed against the first run, row by row (both runs are one run per row):
+
+- Answered in both runs with the same result: whoami, changedetection, mailpit, http-echo, excalidraw (200 in both).
+- New answers: dashy, verdaccio (no answer, 000 x24, in the first run; 200 now), wallos (000 x24; now reached with 502 x24), and aspnetapp (a row not in the first run; 200, after one failed ops compose up try).
+- Answered in the first run and not now: homepage (400 x24 in the first run, no answer 000 x24 now).
+- Started in the first run and not now: httpbin (started, no answer in the first run; now ip timeout in 3 of 3 tries).
+- Docker build failed in the first run and ok now: shlink (converted now; ip timeout in 3 of 3 tries).
+- No change: directus (started, no answer in both); kanboard, gitea, gogs, syncthing, glance, linkwarden, reactive-resume (converted, ip timeout in both); the 11 rows whose docker build failed in both runs (echo-server, datasette, ttyd, filebrowser, ntfy, coredns, prometheus, etcd, tile38, redlib, homarr).
+- New rows: btcpay (converted, ip timeout in 3 of 3 tries) and orchardcore (docker build failed, see the next section).
+
+Not shown:
+
+- One run per row in this run and one in the first: a change in the table is not shown to be more than a difference between two runs. The rows that answered in the first run and not now (homepage), and httpbin, are not a measure of how often they answer.
+- The diagnose step of the workflow ran for one row only: in this run the job logs have the lines "ROW diagnose (without repair)" for wallos and for no other row (the step is set by the row; the other rows that did not answer have no such lines). For wallos both diagnose runs print "no known failure found in the console" and the probe after "ops compose up" again gave 502 x24 again. The rows with ip timeout were not given to diagnose here, so what diagnose says about their consoles or their ops output is not in this run.
+- kvm against emulation is not the only thing that changed between the two runs. The code differs (first run dock2nano a3d780f, this run the code of feat/final a437109), and so does the workflow (top30.yml changed, with the extra steps of this run). The effect of kvm was not separated from the effect of the code: no run of the new code without kvm, and no run of the old code with kvm, was made for these rows. This page does not say that kvm caused any of the changes above. The first run is not read again here for its kvm state: the table of that run does not record it.
+- The probe of the rows that answered is one HTTP status (the log prints the codes of the tries, 200 at the first try for the rows that answered 200).
+- The reasons of the ip timeout of the 10 rows that had it, and of the signal 11 of btcpay, are not read here.
+
+## The 12 rows that did not build, with a build before docker build
+
+In run 46183985211 the 12 rows of the table above with docker build "fail" are echo-server, datasette, ttyd, filebrowser, ntfy, coredns, prometheus, etcd, tile38, redlib, homarr and orchardcore. The job log of each shows a hint of the tool below docker's error: the missing-source text in nine (echo-server, ntfy, coredns, prometheus, etcd, tile38, ttyd, filebrowser, homarr) and the RUN text in three (datasette, redlib, orchardcore). The index of these rows, what each Dockerfile expects and what the tool does about it is docs/prebuild/README.md; each row has its own file in docs/prebuild/.
+
+The rows were then run with the step that the project's own files give before docker build (or with a build argument), in three groups of check branches of the fork. The result of each row is read from the lines "ROW result name=...", "ROW address=... answer=" and "ROW probe=" of the job logs of these runs (gh run view --job ID --log); the pre-build commands are in the files of docs/prebuild/.
+
+| row | group, run id | docker build | converted | started | probe | file |
+| --- | --- | --- | --- | --- | --- | --- |
+| echo-server | A, 46190736178 | ok | yes | yes | 200 on 8080 | docs/prebuild/echo-server.md |
+| filebrowser | A, 46190736178 | ok | yes | yes | 200 on 80 | docs/prebuild/filebrowser.md |
+| ntfy | A, 46190736178 | ok | yes | yes | 200 on 80 (with --command ntfy=serve) | docs/prebuild/ntfy.md |
+| ttyd | A, 46190736178 | ok | yes | yes | 200 on 7681 | docs/prebuild/ttyd.md |
+| coredns | B, 46189360492 | ok | yes | yes | open port 53 (success) | docs/prebuild/coredns.md |
+| prometheus | B, 46189360492 | ok | yes | yes | 302 on 9090 (success) | docs/prebuild/prometheus.md |
+| tile38 | B, 46189360492 | ok | yes | yes | open port 9851 (success) | docs/prebuild/tile38.md |
+| etcd | B, 46189360492 and 46190885385 | ok | yes | yes | first run: port 2379 closed, no answer; second run: open port 2379 (success), after the workflow put ETCD_LISTEN_CLIENT_URLS and ETCD_ADVERTISE_CLIENT_URLS into the manifest (a measurement, not done by the tool) | docs/prebuild/etcd.md |
+| datasette | C, 46189234803 and 46190709706 | ok | yes | yes | first run: no answer (000 in all tries; the server listened on 127.0.0.1); second run, with a compose file with build.args VERSION and a command with -h 0.0.0.0: 200 on 8001 | docs/prebuild/datasette.md |
+| redlib | C, 46189234803 | ok | yes | yes | no answer (000 in all tries); the console shows OAuth errors, one every 5 s, with "error sending request for uri (https://www.reddit.com/auth/v2/oauth/access-token/loid): client error (Connect)" | docs/prebuild/redlib.md |
+| homarr | C, 46189234803 | not run | no | no | not run: the pre-build step failed (the yarn error is in the artifact prebuild.log, which was not read again; the result line of the job log is docker_build=not-run converted=no started=no probe=not-run); the file says that a package of the npm registry is gone | docs/prebuild/homarr.md |
+| orchardcore | C, 46189234803 and 46190709706 | ok | yes | no | not run in both runs: ops compose up failed in 3 of 3 tries with ip timeout; the console of every try has "*** signal 11 received by tid 2" | docs/prebuild/orchardcore.md |
+
+Group A is the run 46190736178 (branch check/pb-a, head dfd3dcd, conclusion success); group B the runs 46189360492 (branch check/pb-b, head 4c5cb70, conclusion failure because of etcd) and 46190885385 (check/pb-b, head cde9eef, matrix limited to etcd, conclusion success); group C the runs 46189234803 (check/pb-c, head 5a6a3a2) and 46190709706 (check/pb-c, head f224a37), both with conclusion failure. For ntfy, ttyd, echo-server and filebrowser, runs of group A are the third try (earlier runs 46189259615 and 46189943690 are described in their files; they were not read again here). A start and an open port, or a 200 on /, do not show that the program works: coredns was not asked a DNS query, etcd was not asked for a key, and the 200 of datasette is the page of an in-memory database.

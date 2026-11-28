@@ -8,8 +8,8 @@ Each entry says whether it is a hard limit (it comes from nanos, ops or the natu
 
 | Entry | Kind | Evidence |
 | --- | --- | --- |
-| No fork in nanos | hard limit | run 44808943029 |
-| Programs run as root | hard limit | observed, no run id recorded |
+| No fork in nanos | hard limit; --command gives a single-process command by hand | run 44808943029 |
+| Programs run as root | hard limit of an older nanos; the tool writes uid and gid into the manifest ("approximated user") | observed, no run id recorded |
 | FUTEX_REQUEUE missing in nanos | open nanos work | nanovms/nanos work on a fork, no run id recorded |
 | nginx resolves its upstream at start | gap, worked around | nanovms/ops#1813, runs 44583469624, 44612626939, 44612633466 |
 | ops-dns answers only .service names | hard limit of ops-dns, worked around | nanovms/ops#1812, nanovms/ops#1815 |
@@ -29,6 +29,17 @@ Each entry says whether it is a hard limit (it comes from nanos, ops or the natu
 | The home of the user of the image in the observation | gap, fixed | directus, run 45485671510 (EACCES under /root/.pm2) |
 | The version of the build comes from git tags | workflow only | syncthing, run 45485671510 (200 with a full clone) |
 | A program started by the process of the image through a thread | gap, fixed | shlink: the php worker taken as the program is in the reports of runs 45462110286 and 45489113069; after the fix, run 45492200295 |
+| The working directory of the program | gap, fixed | shlink, console of run 45492200295 (rr stopped with chdir to a doubled path) |
+| The name of the machine | gap of the tool, fixed, not measured in this form | the machine is named PACKAGE-host by the tool; wildfly-hn rows answered 200 in run 46148940246 (docs/top30.md) |
+| A .NET program stops with signal 11 | open | runs 46148940246, 46149673710, 46154261699 (aspnet, aspnetapp, btcpay); diagnose kind signal11 |
+| A program that is a shell script | gap, fixed | wildfly, payara: runs 46153712267, 46158057808, 46166550047, 46168547965 (200 with the script rule); the cause of the fault with the script as the program is not known |
+| A JVM that only starts the program (glassfish) | gap, fixed for the launchers of the table | failed in run 46155589628; 200 in runs 46158057808, 46166550047, 46168547965 |
+| A directory that is a link (payara JAVA_HOME) | gap, fixed | failed in run 46155589628 (libjli.so); 200 in runs 46158057808, 46166550047, 46168547965 |
+| SonarQube starts a child process | open | ip timeout in runs 46150843303, 46153712267, 46166550047, 46168547965 |
+| A page of the JDK library that is loaded late (halo) | gap, cause read in the next row | UnsatisfiedLinkError (extnet) in runs 46155342940, 46158057808; diagnose --repair on it: run 46179406104 (docs/diagnose.md) |
+| Native libraries of the JDK that the observation did not open | gap, fixed by a rule; --no-jdk-libs turns it off | cause: run 46173647170; with the rule, halo-a answers 404 (not green) in run 46177990226 |
+| ActiveMQ and Keycloak need build arguments: a compose file | not a limit of nanos, printed by the tool and given in a compose file | run 46154898219; keycloak 200, activemq 403 in later runs |
+| diagnose: gofork, configmissing, envinvalid | tool names them; gofork and envinvalid are not repairable, configmissing is repaired when the image has the file | run 46183985211 (syncthing, shlink, glance, reactive-resume; docs/diagnose.md) |
 
 ## No fork
 
@@ -38,17 +49,17 @@ Kind: hard limit.
 
 Evidence: run 44808943029 (2026-11-22), jobs fastapi, fastapi2, fastapi3. The shebang fix worked and the guest started the right program (gunicorn 23.0.0 under uvicorn workers, "Listening at 0.0.0.0:8000"), then died with os.fork() OSError 38. The api answered 000 (no answer).
 
-What the tool does: nothing yet. A way to override the service command so that a single-process variant is used is the next feature (see manual-changes.md).
+What the tool does: it cannot give nanos a fork. It reports the child processes it saw ("unsupported processes"), prints the single-process commands it knows (gunicorn with uvicorn workers, the Django development server, apache2 with -DONE_PROCESS, the table of single-process directives), and has the flag --command SERVICE=CMD (cmd/app.go) that replaces the command of a service before the observation, so the observation and the package run the single-process command; the Dockerfile and the compose file are not changed (docs/manual-changes.md, the fastapi case). diagnose names the failure as noprocess (a Python or Java program) or gofork (a Go program). The tool does not choose the single-process command for the user, and for some programs none is known (SonarQube, syncthing).
 
 ## Programs run as root
 
-Cause: nanos runs the program as root. A program that refuses root does not start. mysqld is the case seen.
+Cause: a nanos that does not read the user from the manifest runs the program as root, and a program that refuses root does not start. mysqld is the case seen.
 
-Kind: hard limit of nanos. The program can be told to accept root with its own option (mysqld --user=root).
+Kind: hard limit of an older nanos, a gap of the tool closed for a nanos that reads uid and gid from the manifest (nanovms/nanos#2189, in master since 2026-10-31 and not in release 0.1.56, as the comment in internal/gen/gen.go says).
 
-Evidence: found while converting petclinic (project notes, 2026-11-08). No run id recorded.
+Evidence: found while converting petclinic (project notes, 2026-11-08). No run id recorded for that case.
 
-What the tool does: nothing automatic. The option is a manual change (see manual-changes.md).
+What the tool does now (internal/gen/gen.go, function identity): when the observation read a user other than root, or, when it could not, a numeric USER of the compose file or the image, the tool writes uid and gid into the manifest of the package (strings, at the root of the manifest) and prints the report item "approximated user" with the uid and gid and the sentence that an older nanos runs the program as root. When the user could not be read and the file or image names a user that is not numeric, the item is "unsupported user" (the user is not applied). The mysqld case: the tool adds no --user=root or any other argument of mysqld (nothing in internal/gen does), so with a nanos that does not read the manifest uid the option is still a manual change (docs/manual-changes.md, petclinic); the mysqld case was not run again after the uid and gid were written to the manifest, so whether mysqld starts with them is not measured here.
 
 ## FUTEX_REQUEUE missing in nanos
 
@@ -306,7 +317,9 @@ Measured: run 46173647170 (check/java-halo, rows with kvm), Halo (eclipse-temuri
 
 What the tool does now: when the program is a java launcher (a file called java in a directory called bin; the place is the one the links met on the way lead to, so /usr/lib/jvm/zulu21/bin/java with zulu21 a link to zulu21-ca-amd64 gives <home> = /usr/lib/jvm/zulu21-ca-amd64), it carries every regular file named *.so at the first level of <home>/lib and in <home>/lib/server, not only the ones that were opened. The rest of the JDK is not carried (not the modules file, not a link, not a deeper directory). /usr and / are not taken for a home (lib of them is the library directory of the system). The directory is listed with the tar of docker cp of <home>/lib, read to its end (so the whole lib directory goes through the pipe once, the modules file of the JDK included, and nothing of it is written); a lib that is a link is not followed. The files are carried like the other paths of the observation (the guards for a path outside the package apply). At most 200 files are carried (maxJDKLibs in internal/observe/observe.go); more is a warning. A directory that cannot be listed is a warning. When the lib directory has no .so file the observation did not open, nothing is carried and nothing is said; else the report has a note, "jdk native libraries", with the directory and the number of files. --no-jdk-libs turns it off: only the opened .so files are carried.
 
-Not known: why nanos uses NIO where docker uses epoll (the rows only show that it does); how many bytes the carried libraries add (the sizes of the JDK libraries are not measured here); that the rule makes Halo start from an image of the tool: no run with the rule yet (the rows halo-copy and halo-both carried libextnet.so by hand, which is not the same path). Other loads that the observation does not run, in a directory other than lib and lib/server of the JDK, are not covered.
+The flag --no-jdk-libs (cmd/app.go) turns the rule off: only the .so files of the JDK that the observation opened are carried, as before the rule. It is not measured what the flag does to Halo.
+
+Not known: why nanos uses NIO where docker uses epoll (the rows only show that it does); how many bytes the carried libraries add (the sizes of the JDK libraries are not measured here); that the rule makes Halo start from an image of the tool was not measured when this section was first written; run 46177990226 (check/java-r7, head ecf8b37, with the rule) has halo-a answering 404 on / in 60 of 60 tries, a job log with no UnsatisfiedLinkError, and the note "jdk native libraries" in the report (37 files carried); 404 is not a green by the strict probe (the same as halo-copy and halo-both, which carried libextnet.so by hand). Other loads that the observation does not run, in a directory other than lib and lib/server of the JDK, are not covered.
 
 ## ActiveMQ and Keycloak need build arguments: a compose file
 

@@ -33,6 +33,14 @@ With --pull the images that are not on the machine are pulled. At the end the to
 
 Run those commands as printed. The full list of flags is the usage text of the tool; run dock2nano without arguments to read it. An example with two services (nginx and an app) is in examples/two-services.
 
+## How to get the tool
+
+There is no release channel documented in this repository: no release, no package, no "go install" line, and nothing in the CI that publishes a binary. The module is github.com/AngeloRubens/dock2nano (go.mod, go 1.26.0, one dependency, gopkg.in/yaml.v3) and main.go is at the root, so you build the tool from a checkout with Go installed:
+
+    go build -o dock2nano .
+
+The CI of the project builds it with the same command in the workflow top30.yml (go build -o "$RUNNER_TEMP/d2n" .) and checks the whole module with go build ./... in ci.yml. The version command prints "dock2nano dev" unless a build sets cmd.Version with -ldflags (cmd/app.go); no versioned build is documented. The tool never runs ops: it prints the "ops pkg get" and "ops compose up" commands and you run them.
+
 ## The two inputs
 
 1. A compose file: dock2nano convert -f docker-compose.yml. Every service with a build section is built with docker; every service with an image is taken from this machine (--pull to pull it). --service NAME converts only that service.
@@ -54,7 +62,7 @@ The report lists, per service, what was converted, approximated or not converted
 
 ## When docker build fails
 
-If docker build fails, convert exits with status 1 and prints docker's own error. For two common causes it adds a hint below the error: a COPY or ADD source that is not in the build context (it does not exist, or .dockerignore excludes it; many Dockerfiles expect a file made by make, goreleaser or npm before docker build: run that step first, then convert again), and a RUN step that fails (the build runs with --quiet, so the hint says to run docker build without --quiet to see the output of the step; a common cause is an ARG without a default that is not given: VERSION in datasette and TARGET in redlib were empty in the real runs). The missing-source hint also says that a build argument used in the path can be empty (a "--" or "//" in the path is a sign; seen in tile38 as /packages/tile38--linux-amd64/... and in etcd as /etcd--linux-amd64/...). The tool reads the failing instruction from the lines that docker marks with ">>>", including a COPY split on several lines. When the failing instruction is COPY --from=<stage or image>, the hint is a different one: the stage or image named in --from has no such path, so check the path in that stage or image. Run id of the observation of these failures: 45439008280 (docs/top30.md on the branch check/top30, 11 Dockerfiles). The hint itself is covered by unit tests only; no CI run of it is recorded here.
+If docker build fails, convert exits with status 1 and prints docker's own error. For two common causes it adds a hint below the error: a COPY or ADD source that is not in the build context (it does not exist, or .dockerignore excludes it; many Dockerfiles expect a file made by make, goreleaser or npm before docker build: run that step first, then convert again), and a RUN step that fails (the build runs with --quiet, so the hint says to run docker build without --quiet to see the output of the step; a common cause is an ARG without a default that is not given: VERSION in datasette and TARGET in redlib were empty in the real runs). The missing-source hint also says that a build argument used in the path can be empty (a "--" or "//" in the path is a sign; seen in tile38 as /packages/tile38--linux-amd64/... and in etcd as /etcd--linux-amd64/...). The tool reads the failing instruction from the lines that docker marks with ">>>", including a COPY split on several lines. When the failing instruction is COPY --from=<stage or image>, the hint is a different one: the stage or image named in --from has no such path, so check the path in that stage or image. Run id of the observation of these failures: 45439008280 (docs/top30.md on the branch check/top30, 11 Dockerfiles). The hints are covered by unit tests, and they were printed in a CI run: in run 46183985211 (branch check/top30-kvm) the 12 rows whose docker build failed all print one (the missing-source hint in 9 rows, the RUN hint in 3; read from the job logs). The Dockerfiles that need a build before docker build, with what each one expects and what was measured when the step was run first, are listed in docs/prebuild/README.md.
 
 ## A database from the hub (postgres)
 
@@ -70,6 +78,7 @@ Which port to probe when EXPOSE uses a variable (EXPOSE $PORT): not measured. Wh
 
 - docs/usage.md: the guide of how to use the tool, from a Dockerfile or a docker-compose.yml to "ops compose up", the reference of the flags, the report and what to do when the instance does not start.
 - docs/diagnose.md: dock2nano diagnose reads the console that ops printed, names the failures that are known and, with --repair, copies the files a program could not find from the image into the package. It never runs ops.
+- docs/prebuild/README.md: the Dockerfiles that copy a file made by a build before docker build (echo-server, ttyd, coredns and others), what each expects and what was measured.
 - docs/limits.md: what does not convert or does not run on nanos, why, and the evidence.
 - docs/coverage.md: the matrix of docker/awesome-compose samples run in CI.
 - docs/manual-changes.md and docs/results.md: changes needed by hand and results.

@@ -85,6 +85,36 @@ the block ends with a line of the form "repair: copied PATH" for each match of l
 
 For this image the better fix is the one of the conversion itself, which now asks for the directories above each carried path and keeps a link as a link (limits.md, "A directory that is a link"); diagnose is for a package that was made before that, or by hand.
 
+## Real example: diagnose --repair on Halo (run 46179406104)
+
+Run 46179406104 (workflow top30, branch check/diag-halo, head e559734, jobs halo-r1 and halo-r2; the log prints "ROW dock2nano commit: e559734866ec..." and the same ops 2177c54). The row is halo-dev/halo d29609ae, Dockerfile in the root, port 8090, after gradlew bootJar. The instance started, the probe got no answer (000 in every try), and the workflow ran diagnose on the console. The lines below are copied from the job log of halo-r1 (job 141085332969); the job log of halo-r2 (job 141085332735) has the same text, with its own package path and address. The workflow cuts each line at 260 characters (cut -c1-260), so the advice line ends in the middle of its sentence: the advice of the code continues "to copy it from the image, then run ops again; or make the observation reach that code path."
+
+    ROW diagnose (without repair) of the console:
+    finding 1: jdklib
+      evidence (line 460): java.lang.UnsatisfiedLinkError: no extnet in system library path: /opt/java/openjdk/lib
+      path: /opt/java/openjdk/lib/libextnet.so
+      meaning: the JVM loads the library /opt/java/openjdk/lib/libextnet.so by its name and the package does not have it.
+      advice: The library is loaded only by a code path that the observation did not run (docs/limits.md, section "A page of the JDK library that is loaded late (halo)": libextnet.so is not in the trace of the observation). Give --package and --image with --repair
+      repair: not tried (give --repair with --package and --image)
+
+    1 finding, 0 repaired, 1 remaining
+    ROW diagnose --repair, package /home/runner/.ops/local_packages/amd64/halo-r1_halo-r1, image top30-halo-r1:
+    finding 1: jdklib
+      evidence (line 460): java.lang.UnsatisfiedLinkError: no extnet in system library path: /opt/java/openjdk/lib
+      path: /opt/java/openjdk/lib/libextnet.so
+      meaning: the JVM loads the library /opt/java/openjdk/lib/libextnet.so by its name and the package does not have it.
+      advice: The library is loaded only by a code path that the observation did not run (docs/limits.md, section "A page of the JDK library that is loaded late (halo)": libextnet.so is not in the trace of the observation). Give --package and --image with --repair
+      repair: copied /opt/java/openjdk/lib/libextnet.so
+
+    1 finding, 1 repaired (jdklib /opt/java/openjdk/lib/libextnet.so), 0 remaining
+    dock2nano did not run ops: run ops again to see whether the repair is enough.
+
+What followed in the same job: the workflow ran ops compose down and ops compose up again ("ROW repair compose_up=ok"). After ops was run again, the console of both rows has "NettyWebServer : Netty started on port 8090 (http)" and GET / answered 404 in all 60 tries (the line "ROW after repair" has 60 codes, all 404, in halo-r1 at address 192.168.33.177 and in halo-r2 at 192.168.33.34). The result line of each job still reads probe=no-answer, because it records the probe before the repair. After the repair the server started and answered (one run per row, so this is not shown to hold in general); 404 is not a green by the strict probe of the workflow, and what GET / should answer for Halo was not measured. One row each, two jobs of one run.
+
+## Where diagnose runs in the CI step, and which file to give it
+
+The step of the workflow (top30.yml, rows with the field diag) runs diagnose only after an instance that was started (ops compose up ended with success), has an address, and did not answer the probe. It does not run diagnose for a row where ops compose up fails in all its tries with "ip timeout": the step ends there, so no diagnose output exists for those rows in run 46183985211 (docs/top30.md), where only wallos has diagnose lines. For a row with ip timeout the file to give diagnose is the up.log of ops (the output of "ops compose up"; the workflow keeps one per try as up-attempt-N.log), not the console: the console may be empty (kind noboot). The workflow also saves the console of each try (console-attempt-N.txt) when there is one.
+
 ## What it does not do
 
 - It never runs ops, qemu or the program, and never starts the image (the one container it starts is a find, only for a library name).
