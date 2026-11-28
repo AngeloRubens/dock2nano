@@ -987,17 +987,15 @@ var jvmValueOptions = map[string]bool{"-cp": true, "-classpath": true, "--class-
 	"--upgrade-module-path": true, "--add-modules": true, "--add-opens": true, "--add-exports": true, "--add-reads": true,
 	"--limit-modules": true, "--patch-module": true}
 
-// jvmLauncherArgv tells whether a JVM command line starts one of jvmLaunchers: the operand of -jar
-// is a file whose name is the jar, or the first argument that is not an option (and not the value
-// of one) is the main class. An option whose value ends with the name (-Dtools.cli=/x/appserver-cli.jar)
+// jvmLauncherArgv tells whether a JVM command line starts one of jvmLaunchers: the first argument
+// that is not an option (and not the value of one) is the operand of -jar, a file whose name is the
+// jar, or the main class. An option whose value ends with the name (-Dtools.cli=/x/appserver-cli.jar)
 // or an argument of the program does not make it a launcher. The class name has no slash, so the
 // base name of it is the name itself and one test serves for the jar and the class.
 func jvmLauncherArgv(argv []string) bool {
 	for i := 1; i < len(argv); i++ {
 		a := argv[i]
 		switch {
-		case a == "-jar":
-			return i+1 < len(argv) && slices.Contains(jvmLaunchers, path.Base(argv[i+1]))
 		case jvmValueOptions[a]:
 			i++
 		case strings.HasPrefix(a, "-") || strings.HasPrefix(a, "@"):

@@ -210,7 +210,9 @@ func TestAProbeThatFailedOnceIsAskedOneMoreTime(t *testing.T) {
 func TestAProbeThatFailsTwiceIsNotAskedAThirdTime(t *testing.T) {
 	s := newScene(t)
 	s.d.files["/usr/bin/app"] = entry{data: "#!/usr/bin/sh\necho hi\n", mode: 0755}
-	s.d.files["/usr/bin/sh"] = entry{data: "sh", mode: 0755}
+	// the interpreter is a script of another one: three calls ask for /usr
+	s.d.files["/usr/bin/sh"] = entry{data: "#!/usr/bin/sh2\n", mode: 0755}
+	s.d.files["/usr/bin/sh2"] = entry{data: "sh2", mode: 0755}
 	s.d.cpErr = map[string]error{"/usr": errors.New("docker cp: exit status 1: Error response from daemon: busy")}
 	if _, err := s.observe(t, context.Background()); err != nil {
 		t.Fatal(err)
