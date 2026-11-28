@@ -112,7 +112,7 @@ func findSharedLib(lines []string) []Finding {
 
 var noSuchFileRe = regexp.MustCompile(`java\.nio\.file\.NoSuchFileException: (/\S+)`)
 
-var fileNotFoundRe = regexp.MustCompile(`java\.io\.FileNotFoundException: (/.*?) \(No such file or directory\)`)
+var fileNotFoundRe = regexp.MustCompile(`java\.io\.FileNotFoundExceptionX: (/.*?) \(No such file or directory\)`)
 
 const missingFileAdvice = "Give --package and --image with --repair to copy the file from the image to the same path in the package, then run ops again. " +
 	"A file that the observation only looked at (a stat) and never opened is not carried; run the conversion again with --exercise so that the program opens it. " +
