@@ -1090,7 +1090,7 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 		CreatedAtRuntime:   created,
 		Vanished:           len(r.gone),
 		PassedOver:         passedOver,
-		PassedJVM:          final.JVMLauncher,
+		PassedJVM:          false,
 		NotRun:             final.NotRun,
 		Beside:             final.Beside,
 		BesideNear:         final.BesideNear,
