@@ -2475,7 +2475,7 @@ func shellOfShebang(proc []string) string {
 			for i := 0; i < len(words); i++ {
 				word := words[i]
 				switch {
-				case word == "-u" || word == "-C" || word == "-P" || word == "--unset" || word == "--chdir" || word == "--path":
+				case word == "--unset" || word == "--chdir" || word == "--path":
 					i++
 				case strings.HasPrefix(word, "-") || strings.Contains(word, "="):
 				default:
