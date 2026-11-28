@@ -285,8 +285,6 @@ var (
 // fail in programs that go on and answer; the other rules are not silenced by it.
 var upMarkers = []string{
 	"Jenkins is fully up and running",
-	"CWWKF0011I",
-	"is ready to run a smarter planet",
 	"Now listening on",
 }
 
