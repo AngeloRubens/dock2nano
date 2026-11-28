@@ -1346,7 +1346,7 @@ func finalExec(trace []byte, shellScripts map[string]bool, below string, told bo
 	}
 	descend := func(process string) string {
 		for step := 0; step < 8; step++ {
-			_, _, launcher := Launcher(last[process].Path, last[process].Argv)
+			launcher := false
 			isInit := IsInit(last[process].Path)
 			isShell := shells[path.Base(last[process].Path)] || shellScripts[last[process].Path]
 			isJVM := path.Base(last[process].Path) == "java"
