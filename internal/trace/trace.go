@@ -866,7 +866,7 @@ func ListeningPorts(table string) []int {
 }
 
 var execveLine = regexp.MustCompile(`^(?:\[pid +(\d+)\] +|(\d+) +)execve\("((?:[^"\\]|\\.)*)", .*(\) += 0 *|<unfinished \.\.\.>|<pid changed to \d+ \.\.\.>)$`)
-var exitedLine = regexp.MustCompile(`^(?:\[pid +(\d+)\] +|(\d+) +)\+\+\+ (?:exited|killed)`)
+var exitedLine = regexp.MustCompile(`^(?:\[pid +(\d+)\] +|(\d+) +)\+\+\+ exited`)
 
 // Exec is a program the trace saw started: the pid, the file that was executed, the argv as the
 // execve call wrote it (argv[0] as the caller gave it, which is not always the name of the file),
