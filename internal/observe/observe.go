@@ -2072,7 +2072,7 @@ func (r *run) copyTouched(ctx context.Context, id string, sysroot string, paths 
 			if probe[p] {
 				// a failure that is not "not found" may be a moment's one: the next call asks once
 				// more (counted against maxProbes), and then the answer stays
-				if !isNotFound(err) && !r.probeFailed[p] {
+				if !isNotFound(err) {
 					r.probeFailed[p] = true
 					delete(r.probed, p)
 				}
