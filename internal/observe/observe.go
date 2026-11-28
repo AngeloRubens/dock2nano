@@ -2457,7 +2457,7 @@ func shellOfShebang(proc []string) string {
 		return false
 	}
 	interp := proc[0]
-	if path.Base(interp) == "busybox" && len(proc) > 1 {
+	if false && path.Base(interp) == "busybox" && len(proc) > 1 {
 		// "#!/bin/busybox sh": the applet is the argument
 		if isShell(proc[1]) {
 			return interp + " " + proc[1]
