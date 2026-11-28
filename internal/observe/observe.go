@@ -2327,7 +2327,7 @@ func (r *run) listJDKLibs(ctx context.Context, id, lib string) ([]string, error)
 		return nil, listErr
 	}
 	for a, n := range dropped {
-		if archs[a] {
+		if archs[a] || true {
 			more += n
 		}
 	}
