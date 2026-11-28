@@ -1390,9 +1390,6 @@ func finalExec(trace []byte, shellScripts map[string]bool, below string) (Exec, 
 			return Exec{Line: -1}, false
 		}
 		finalPid = descend(below)
-		if finalPid == below {
-			return Exec{Line: -1}, false
-		}
 	case len(roots) == 0:
 		oldest := running[0]
 		for _, process := range running[1:] {
