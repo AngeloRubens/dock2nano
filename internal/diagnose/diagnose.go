@@ -331,7 +331,7 @@ func findNoBoot(lines []string) []Finding {
 	return []Finding{f}
 }
 
-var goForkRe = regexp.MustCompile(`fork/exec (\S+): function not implemented`)
+var goForkRe = regexp.MustCompile(`fork/exec (\S+): (function not implemented|no such file or directory)`)
 
 func findGoFork(lines []string) []Finding {
 	var out []Finding
