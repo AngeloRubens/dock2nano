@@ -2209,7 +2209,7 @@ func (r *run) carryJDKLibs(ctx context.Context, id, sysroot, program string) (st
 	// the same rule, run on lib and on jre/lib
 	// (the two directories have different paths, so no file is listed twice)
 	var names []string
-	for _, dir := range []string{lib, path.Join(home, "jre", "lib")} {
+	for _, dir := range []string{lib} {
 		got, err := r.listJDKLibs(ctx, id, dir)
 		if err != nil {
 			if ctx.Err() != nil {
