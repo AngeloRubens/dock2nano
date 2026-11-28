@@ -390,7 +390,7 @@ func findEnvInvalid(lines []string) []Finding {
 				break
 			}
 			if m := envNameRe.FindStringSubmatch(lines[j]); m != nil {
-				names = append(names, m[1])
+				_ = m
 			}
 		}
 		f := Finding{Kind: KindEnvInvalid, Line: i + 1, Evidence: l, Path: strings.Join(names, ",")}
