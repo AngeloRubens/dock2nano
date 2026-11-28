@@ -67,7 +67,6 @@ var rules = []rule{
 	{"dotnetmemory", findDotnetMemory},
 	{"hostname", findHostname},
 	{"noboot", findNoBoot},
-	{"gofork", findGoFork},
 	{"configmissing", findConfigMissing},
 	{"envinvalid", findEnvInvalid},
 }
