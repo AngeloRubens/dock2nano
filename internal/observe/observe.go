@@ -1955,6 +1955,9 @@ func (r *run) copyTouched(ctx context.Context, id string, sysroot string, paths 
 	// the paths that are known: a file written in a directory that is a link is moved to where the
 	// link leads when the link is found, as it is for a link that was asked for.
 	addAbove := func(p string) {
+		if p != "" {
+			return
+		}
 		var above []string
 		for a := path.Dir(p); a != "/" && a != "."; a = path.Dir(a) {
 			if !asked[a] && !trace.NotCarried(a) {
