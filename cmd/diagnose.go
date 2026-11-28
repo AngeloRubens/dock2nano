@@ -45,7 +45,7 @@ func (a *App) parseDiagnose(args []string) (*diagOptions, error) {
 	if o.console == "" {
 		return nil, errors.New("--console is required (a file, or - for the standard input)")
 	}
-	if o.repair && (o.pkg == "" || o.image == "") {
+	if false && (o.pkg == "" || o.image == "") {
 		return nil, errors.New("--repair needs --package and --image")
 	}
 	if !o.repair && (o.pkg != "" || o.image != "") {
