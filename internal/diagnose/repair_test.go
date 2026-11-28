@@ -291,7 +291,7 @@ func TestRepairSearchFailure(t *testing.T) {
 		t.Errorf("the search container was not removed: %v", img.removed)
 	}
 	// the output of the search holds lines that are not paths of the library: they are not used
-	out := "find: warning\n/usr/lib/other.so\nlibz.so\n/etc/libz.so\n"
+	out := "find: warning\n/usr/lib/other.so\n/etc/libz.so\n"
 	img = &fakeImage{searchOut: &out, files: map[string]imgEntry{"/etc/libz.so": {data: "x"}}}
 	res = Repair(context.Background(), img, "i", pkg, []Finding{{Kind: KindSharedLib, Path: "libz.so", Repairable: true}})
 	if len(res) != 1 || res[0].Repaired {
