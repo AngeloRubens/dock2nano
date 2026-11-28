@@ -1390,7 +1390,7 @@ func finalExec(trace []byte, shellScripts map[string]bool, below string) (Exec, 
 			// passed over after it, the shell that runs its script included: what they ran besides
 			// the program is not run. Shells passed over with no launcher after them are not.
 			switch {
-			case launcher || isInit || jvm || (below != "" && process == below):
+			case launcher || isInit || jvm:
 				// an init (tini, dumb-init) only starts the program as its child and waits for it:
 				// it is passed over as a launcher is, and named in the report
 				recorded = append(append(recorded, pending...), process)
