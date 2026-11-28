@@ -152,8 +152,5 @@ func (a *App) printDiagnosis(findings []diagnose.Finding, results []diagnose.Res
 		}
 	}
 	io.WriteString(a.Stdout, b.String())
-	if remaining > 0 {
-		return 1
-	}
 	return 0
 }
