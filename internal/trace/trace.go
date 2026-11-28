@@ -1099,7 +1099,6 @@ func finalExec(trace []byte, shellScripts map[string]bool, below string, told bo
 
 	for i, text := range strings.Split(string(trace), "\n") {
 		if m := forkLine.FindStringSubmatch(text); m != nil {
-			parent[m[3]] = m[1] + m[2]
 			forkedAt[m[3]] = i
 		} else if m := supersededLine.FindStringSubmatch(text); m != nil {
 			// "N +++ superseded by execve in pid T +++": the thread T called execve and the process goes
