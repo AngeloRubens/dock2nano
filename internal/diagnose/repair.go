@@ -197,7 +197,7 @@ func (r *repairer) copyLibrary(ctx context.Context, name string) (outcome, strin
 	switch {
 	case len(bad) > 0:
 		return failed, "not repaired: " + strings.Join(bad, "; ")
-	case len(done) == 0:
+	case len(done) == 0 || len(there) > 0:
 		return present, presentDetail(strings.Join(there, ", "))
 	case len(there) > 0:
 		return written, "copied " + strings.Join(done, ", ") + "; already in the package: " + strings.Join(there, ", ")
