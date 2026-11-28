@@ -55,7 +55,8 @@ type Result struct {
 	// Repaired is true when at least one file was written to the package and none failed.
 	Repaired bool
 	// Present is true when nothing was written because every file was in the package already.
-	// The failure is then not a missing file, and the finding is not repaired.
+	// The failure is then not a missing file (when the console is from a run made after the copy),
+	// and the finding is not repaired.
 	Present bool
 	// Detail says which paths were copied, or why nothing was.
 	Detail string
@@ -80,7 +81,7 @@ const (
 func Repair(ctx context.Context, d Docker, image, pkg string, findings []Finding) []Result {
 	var out []Result
 	sysroot := filepath.Join(pkg, "sysroot")
-	r := &repairer{d: d, image: image, sysroot: sysroot}
+	r := &repairer{d: d, image: image, sysroot: sysroot, wrote: map[string]bool{}}
 	defer r.close()
 	for _, f := range findings {
 		if !f.Repairable {
@@ -100,6 +101,10 @@ type repairer struct {
 	sysroot string
 	// id is the container the files are copied from; "" until the first copy.
 	id string
+	// wrote is the paths this run has copied: two findings that name the same file (a missing
+	// file and a missing configuration file, a library and the file of its path) write it once,
+	// and both are reported as repaired.
+	wrote map[string]bool
 }
 
 // close removes the container of the copies, whatever happened to the context of the run.
@@ -142,7 +147,8 @@ func (r *repairer) repair(ctx context.Context, f Finding) (outcome, string) {
 
 // presentDetail is what is said of a file that was in the package already.
 func presentDetail(p string) string {
-	return "already in the package: " + p + ", so the failure is not a missing file; the cause is elsewhere " +
+	return "already in the package: " + p + "; if this console comes from a run made after the file was copied, " +
+		"the failure is not a missing file and the cause is elsewhere (a console that was made before the copy still names the file) " +
 		"(for a library under a directory that is a link see docs/limits.md, \"A directory that is a link\")"
 }
 
@@ -152,6 +158,9 @@ func (r *repairer) copyOne(ctx context.Context, p string) (outcome, string) {
 		return failed, "not repaired: " + err.Error()
 	}
 	target := filepath.Join(r.sysroot, filepath.FromSlash(p))
+	if r.wrote[p] {
+		return written, "copied " + p
+	}
 	if fi, err := os.Lstat(target); err == nil && fi.Mode().IsRegular() {
 		return present, presentDetail(p)
 	}
@@ -162,6 +171,7 @@ func (r *repairer) copyOne(ctx context.Context, p string) (outcome, string) {
 	if err := r.fetch(ctx, id, p); err != nil {
 		return failed, "not repaired: " + p + ": " + err.Error()
 	}
+	r.wrote[p] = true
 	return written, "copied " + p
 }
 
@@ -366,13 +376,21 @@ func (r *repairer) fetchEntry(ctx context.Context, id, src, dst string) (string,
 // tempPrefix starts the name of the temporary file of writeFile.
 const tempPrefix = ".diagnose-"
 
+// staleTempAge is how old a temporary file must be before the next write removes it. A copy of
+// one file takes seconds, so a file of this age belongs to a run that is gone.
+const staleTempAge = 10 * time.Minute
+
+// tempClock is the clock of removeStaleTemps; a test sets it.
+var tempClock = time.Now
+
 // staleTempRe is the name that os.CreateTemp gives to the temporary file (the prefix and digits).
 var staleTempRe = regexp.MustCompile(`^\.diagnose-[0-9]+$`)
 
 // removeStaleTemps removes from dir the temporary files that an earlier run left when it was
 // killed between the creation of the file and its rename: such a file would ship in the next
-// image. Only a regular file with exactly that name is removed. The errors are ignored: a file
-// that stays does no harm other than its size.
+// image. Only a regular file (a link is not followed) with exactly that name and older than
+// staleTempAge is removed: a younger one may be the file of a repair that runs now on the same
+// package. The errors are ignored: a file that stays does no harm other than its size.
 func removeStaleTemps(dir string) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -380,6 +398,9 @@ func removeStaleTemps(dir string) {
 	}
 	for _, e := range entries {
 		if !staleTempRe.MatchString(e.Name()) || !e.Type().IsRegular() {
+			continue
+		}
+		if fi, err := e.Info(); err != nil || tempClock().Sub(fi.ModTime()) < staleTempAge {
 			continue
 		}
 		os.Remove(filepath.Join(dir, e.Name()))
