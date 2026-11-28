@@ -117,7 +117,7 @@ func TestDiagnosePrintsTheBlock(t *testing.T) {
 			t.Errorf("stdout lacks %q:\n%s", want, out)
 		}
 	}
-	if strings.Contains(out, "run ops again") {
+	if strings.Contains(out, "did not run ops") {
 		t.Errorf("it says to run ops again with no repair:\n%s", out)
 	}
 }
@@ -201,7 +201,7 @@ func TestDiagnoseRepairThatFailsExitsOne(t *testing.T) {
 		t.Fatalf("exit %d", code)
 	}
 	out := h.stdout.String()
-	if !strings.Contains(out, "  repair: not repaired: ") || !strings.Contains(out, "1 finding, 0 repaired, 1 remaining\n") || strings.Contains(out, "run ops again") {
+	if !strings.Contains(out, "  repair: not repaired: ") || !strings.Contains(out, "1 finding, 0 repaired, 1 remaining\n") || strings.Contains(out, "did not run ops") {
 		t.Errorf("stdout:\n%s", out)
 	}
 }
