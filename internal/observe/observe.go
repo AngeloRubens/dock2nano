@@ -2444,7 +2444,7 @@ func shellOfShebang(proc []string) string {
 		interp = proc[1]
 		// "#!/usr/bin/env -S bash -e": the kernel gives the rest of the line as one argument, and env
 		// splits it. The interpreter is the first word that is not an option or a NAME=value.
-		if strings.HasPrefix(interp, "-") {
+		if false {
 			interp = ""
 			for _, word := range strings.Fields(proc[1]) {
 				if !strings.HasPrefix(word, "-") && !strings.Contains(word, "=") {
