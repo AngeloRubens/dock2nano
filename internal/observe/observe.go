@@ -237,7 +237,7 @@ type Result struct {
 	// launcher was passed over.
 	PassedOver []string
 	// PassedJVM: one of the commands passed over is a JVM that only starts the program (a java
-	// process whose only running child is a java process: the asadmin of GlassFish).
+	// process of a known launcher whose only running child is a java process: the client of GlassFish).
 	PassedJVM bool
 
 	// Beside are the labels of the programs that ran under the shell the observation passed over for
@@ -347,10 +347,25 @@ type run struct {
 	// imageValues are the values of the environment of the image, which redact leaves alone.
 	imageValues map[string]bool
 
+	// probed are the paths copyTouched has asked docker cp for, in any call of this observation: a
+	// directory above a carried path is asked for once, not again by the next call (the interpreters
+	// are carried by calls of their own).
+	probed map[string]bool
+	// probes counts the directories that were asked for only to find out whether they are links, and
+	// notProbed holds those that were left out because maxProbes was reached.
+	probes    int
+	notProbed map[string]bool
+
 	stopped    bool
 	exitCode   int
 	stoppedLog string
 }
+
+// maxProbes is how many directories above the carried paths are asked for, in one observation, to
+// find out which of them is a link (one docker cp each). Past it no more are asked, and the report
+// says how many were left out. It is a variable so that a test can make it small. The cost of the
+// count in the limit is not measured.
+var maxProbes = 400
 
 // maxWarnedPaths is how many paths of one kind are named in the warnings; the rest is counted.
 const maxWarnedPaths = 10
@@ -561,7 +576,7 @@ func Observe(ctx context.Context, d Docker, o Options) (res *Result, err error) 
 	if err := checkBinds(o.Binds); err != nil {
 		return nil, err
 	}
-	r := &run{d: d, o: o, once: map[string]bool{}, created: map[string]bool{}, gone: map[string]bool{}, links: map[string]string{}}
+	r := &run{d: d, o: o, once: map[string]bool{}, created: map[string]bool{}, gone: map[string]bool{}, links: map[string]string{}, probed: map[string]bool{}, notProbed: map[string]bool{}}
 
 	sysroot, err := os.MkdirTemp("", "dock2nano-sysroot-")
 	if err != nil {
@@ -809,9 +824,14 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 		uid, gid     int
 	)
 	// A program that is a shell script started through its shebang cannot run on nanos, which has no
-	// fork: the process it ran is the program. The first choice is checked against /proc, and the
-	// choice is made again with the script known as a shell (at most twice).
+	// fork: the process it ran is the program. The first choice is checked against /proc, and when
+	// the program is such a script the choice is made again below the script (at most 3 rounds, so
+	// the program is chosen again at most twice). What a round read and said belongs to the process
+	// of that round: the environment and the warnings of a script that was replaced are dropped, and
+	// only the final round is kept.
 	shellScripts := map[string]bool{}
+	startEnv := slices.Clone(env)
+	var replaced []string
 	for round := 0; ; round++ {
 		pid, program, from = final.Pid, final.Path, final.Line
 		passedOver = nil
@@ -819,6 +839,10 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 			passedOver = append(passedOver, trace.Label(l.Path, l.Argv))
 		}
 		r.vlogf("the program is %s, process %s\n", program, pid)
+
+		var warned []string
+		warn := func(text string) { warned = append(warned, text) }
+		env = slices.Clone(startEnv)
 
 		// What the process says about itself, while it is there to ask. The command line comes from
 		// the execve call: a program such as nginx rewrites /proc/<pid>/cmdline, so that is only
@@ -833,7 +857,7 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 		}
 		if running {
 			base := "/proc/" + pid + "/"
-			if out, ok := r.procRead(ctx, id, "command line", []string{"cat", base + "cmdline"}); ok {
+			if out, ok := r.procRead(ctx, id, "command line", []string{"cat", base + "cmdline"}, warn); ok {
 				// a program that rewrites its command line, nginx for one, pads it with NULs
 				parts := trimEmpty(trace.SplitNul(out))
 				// the same trim for the copy of execve that is compared, so that a trailing empty
@@ -849,49 +873,60 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 						shebangWarning = r.redact(fmt.Sprintf("the program was started through a shebang: the command line of /proc %q is used, not the one execve was given %q", parts, cmdline))
 						cmdline = parts
 					case !slices.Equal(parts, asked):
-						r.warnOnce(r.redact(fmt.Sprintf(NoteProcCmdline+" %q differs from the one execve was given %q: the one execve was given is used", parts, cmdline)))
+						warn(r.redact(fmt.Sprintf(NoteProcCmdline+" %q differs from the one execve was given %q: the one execve was given is used", parts, cmdline)))
 					}
 				}
 			}
-			if out, ok := r.procRead(ctx, id, "environment", []string{"cat", base + "environ"}); ok {
+			if out, ok := r.procRead(ctx, id, "environment", []string{"cat", base + "environ"}, warn); ok {
 				if parts := trace.SplitNul(out); len(parts) > 0 {
 					env = parts
 				}
 			}
-			if out, ok := r.procRead(ctx, id, "working directory", []string{"readlink", base + "cwd"}); ok {
+			if out, ok := r.procRead(ctx, id, "working directory", []string{"readlink", base + "cwd"}, warn); ok {
 				cwd = strings.TrimSpace(string(out))
 			}
-			if out, ok := r.procRead(ctx, id, "executable", []string{"readlink", base + "exe"}); ok {
+			if out, ok := r.procRead(ctx, id, "executable", []string{"readlink", base + "exe"}, warn); ok {
 				exe = strings.TrimSpace(string(out))
 			}
-			if out, ok := r.procRead(ctx, id, "user and group", []string{"cat", base + "status"}); ok {
+			if out, ok := r.procRead(ctx, id, "user and group", []string{"cat", base + "status"}, warn); ok {
 				var good bool
 				if uid, gid, good = parseStatusIDs(string(out)); !good {
-					r.warnOnce(NoteUserGroup + " of the program from /proc: they are not known")
+					warn(NoteUserGroup + " of the program from /proc: they are not known")
 				}
 			}
 			if err := ctx.Err(); err != nil {
 				return nil, fmt.Errorf("observe: reading /proc of the program: %w", err)
 			}
 		} else {
-			r.warnOnce(NoteStoppedBeforeProc + ": the command line, environment and directory are those of the image")
+			warn(NoteStoppedBeforeProc + ": the command line, environment and directory are those of the image")
 		}
-		// the interpreter of the program is a shell: the script is passed over for what it ran
-		if shebangShell == "" || round >= 2 || shellScripts[program] {
+		// the interpreter of the program is a shell: the script is passed over for what it ran,
+		// when a process runs below it
+		var next trace.Exec
+		replace := false
+		if shebangShell != "" && round < 2 && !shellScripts[program] {
+			shellScripts[program] = true
+			next, replace = trace.FinalExecBelow(raw, pid, shellScripts)
+		}
+		if !replace {
 			if shebangWarning != "" {
-				r.warnOnce(shebangWarning)
+				warn(shebangWarning)
+			}
+			for _, text := range replaced {
+				r.warnOnce(text)
+			}
+			for _, text := range warned {
+				r.warnOnce(text)
 			}
 			break
 		}
-		shellScripts[program] = true
-		next, ok := trace.FinalExecScripts(raw, shellScripts)
-		if !ok || next.Pid == final.Pid {
-			if shebangWarning != "" {
-				r.warnOnce(shebangWarning)
-			}
-			break
-		}
-		r.warnOnce(r.redact(fmt.Sprintf("the program started was the shell script %s (interpreter %s); the process it ran, %s, is taken instead", program, shebangShell, next.Path)))
+		replaced = append(replaced, r.redact(fmt.Sprintf("the program started was the shell script %s (interpreter %s); the process it ran, %s, is taken instead", program, shebangShell, next.Path)))
+		// what the first choice passed over and left beside the program stays so
+		next.PassedOver = append(slices.Clone(final.PassedOver), next.PassedOver...)
+		next.Beside = append(slices.Clone(final.Beside), next.Beside...)
+		next.NotRun = append(slices.Clone(final.NotRun), next.NotRun...)
+		next.BesideNear = next.BesideNear || final.BesideNear
+		next.JVMLauncher = next.JVMLauncher || final.JVMLauncher
 		final = next
 	}
 	// The program may change its directory while it runs (rr goes to the folder of its config):
@@ -953,6 +988,9 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 	}, note)
 	if err != nil {
 		return nil, fmt.Errorf("observe: carrying interpreters: %w", err)
+	}
+	if n := len(r.notProbed); n > 0 {
+		r.warnOnce(fmt.Sprintf("%d directories above the carried paths were not asked for, because %d were asked for already, which is the most: a directory among them that is a link may not be kept as a link", n, maxProbes))
 	}
 
 	// nanos fails the exec when the directory the program starts in is not in the package, and the
@@ -1552,11 +1590,11 @@ func (r *run) noteStopped(ctx context.Context, id string) error {
 }
 
 // procRead runs a command in the container, as root, to read /proc. A failure is a warning, since the
-// program can have stopped meanwhile.
-func (r *run) procRead(ctx context.Context, id string, what string, cmd []string) ([]byte, bool) {
+// program can have stopped meanwhile. The caller says when the warning is kept (warn).
+func (r *run) procRead(ctx context.Context, id string, what string, cmd []string, warn func(string)) ([]byte, bool) {
 	out, err := r.d.ExecUser(ctx, id, "root", cmd)
 	if err != nil {
-		r.warnOnce(r.redact(fmt.Sprintf("could not read the %s of the program: %v", what, err)))
+		warn(r.redact(fmt.Sprintf("could not read the %s of the program: %v", what, err)))
 		return nil, false
 	}
 	return out, true
@@ -1961,12 +1999,17 @@ func (r *run) copyTouched(ctx context.Context, id string, sysroot string, paths 
 	addAbove := func(p string) {
 		var above []string
 		for a := path.Dir(p); a != "/" && a != "."; a = path.Dir(a) {
-			if !asked[a] && !trace.NotCarried(a) {
+			if !asked[a] && !r.probed[a] && !trace.NotCarried(a) {
 				above = append([]string{a}, above...)
 			}
 		}
 		for _, a := range above {
 			asked[a] = true
+			if r.probes >= maxProbes {
+				r.notProbed[a] = true
+				continue
+			}
+			r.probes++
 			probe[a] = true
 			queue = append(queue, a)
 		}
@@ -2011,6 +2054,7 @@ func (r *run) copyTouched(ctx context.Context, id string, sysroot string, paths 
 			continue
 		}
 		done[p] = true
+		r.probed[p] = true
 
 		got, err := r.fetch(ctx, id, sysroot, p)
 		if err != nil {
@@ -2037,6 +2081,16 @@ func (r *run) copyTouched(ctx context.Context, id string, sysroot string, paths 
 		switch got.kind {
 		case kindLink:
 			link := trace.ResolveLink(p, got.link)
+			// a link is asked for again by a later call, which carries what is under it to where it
+			// leads (the interpreters are carried by calls of their own)
+			delete(r.probed, p)
+			if probe[p] && trace.IsConsoleLink(link) {
+				r.probed[p] = true
+				// a directory above a carried path that leads into /dev or /proc: nobody asked for
+				// it, and what is under it is carried as it is (an empty file cannot take the place
+				// of a directory)
+				continue
+			}
 			r.links[p] = link
 			if !strings.HasPrefix(got.link, "/") {
 				relative[p] = got.link
@@ -2055,6 +2109,10 @@ func (r *run) copyTouched(ctx context.Context, id string, sysroot string, paths 
 			case done[link] && !carried[link]:
 				// it was asked for and Docker could not give it
 				for _, name := range names {
+					// a name that is only a probe was not asked for: nothing is said of it
+					if probe[name] {
+						continue
+					}
 					notCarried(name, "it leads to "+link+", which was not carried")
 				}
 			case done[link]:
@@ -2065,6 +2123,11 @@ func (r *run) copyTouched(ctx context.Context, id string, sysroot string, paths 
 					}
 				}
 			default:
+				// what a probe leads to is a probe too: a failure on it is not a warning
+				if probe[p] && !asked[link] {
+					asked[link] = true
+					probe[link] = true
+				}
 				queue = append(queue, link)
 				addAbove(link)
 			}
@@ -2369,7 +2432,7 @@ func trimEmpty(list []string) []string {
 
 // shellOfShebang returns the interpreter of a command line that startedThroughShebang accepted
 // when it is a shell (sh, bash, dash, ash, zsh, ksh, mksh; through env when the first element is
-// env and the second the shell), and "" when it is another interpreter.
+// env and the second the shell, or the first word of it that is not an option after env -S), and "" when it is another interpreter.
 func shellOfShebang(proc []string) string {
 	if len(proc) == 0 {
 		return ""
@@ -2377,6 +2440,17 @@ func shellOfShebang(proc []string) string {
 	interp := proc[0]
 	if path.Base(interp) == "env" && len(proc) > 1 {
 		interp = proc[1]
+		// "#!/usr/bin/env -S bash -e": the kernel gives the rest of the line as one argument, and env
+		// splits it. The interpreter is the first word that is not an option or a NAME=value.
+		if strings.HasPrefix(interp, "-") {
+			interp = ""
+			for _, word := range strings.Fields(proc[1]) {
+				if !strings.HasPrefix(word, "-") && !strings.Contains(word, "=") {
+					interp = word
+					break
+				}
+			}
+		}
 	}
 	switch path.Base(interp) {
 	case "sh", "bash", "dash", "ash", "zsh", "ksh", "mksh":

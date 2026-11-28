@@ -86,6 +86,9 @@ type fakeDocker struct {
 
 	onStart func()
 
+	// onExec is called after ExecUser answered, with the command.
+	onExec func(cmd string)
+
 	pulled []string
 
 	creates []docker.CreateOptions
@@ -225,6 +228,9 @@ func (f *fakeDocker) Wait(ctx context.Context, id string) (int, error) {
 
 func (f *fakeDocker) ExecUser(ctx context.Context, id, user string, cmd []string) ([]byte, error) {
 	f.users = append(f.users, user)
+	if f.onExec != nil {
+		defer f.onExec(strings.Join(cmd, " "))
+	}
 	if v, ok := f.exec[strings.Join(cmd, " ")]; ok {
 		return []byte(v), nil
 	}
