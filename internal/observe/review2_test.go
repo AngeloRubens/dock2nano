@@ -76,7 +76,7 @@ func TestReview2AReplacedScriptDoesNotCountTwice(t *testing.T) {
 			t.Errorf("NotRun counts %q %d times: %q", l, n, res.NotRun)
 		}
 	}
-	if n := count(res.PassedOver)["sh"]; n > 1 {
+	if n := count(res.PassedOver)["sh -c"]; n > 1 {
 		t.Errorf("PassedOver names the one sh process %d times: %q", n, res.PassedOver)
 	}
 }
