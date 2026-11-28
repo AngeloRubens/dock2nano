@@ -1386,9 +1386,6 @@ func finalExec(trace []byte, shellScripts map[string]bool, below string) (Exec, 
 	var finalPid string
 	switch {
 	case below != "":
-		if !isRunning[below] {
-			return Exec{Line: -1}, false
-		}
 		finalPid = descend(below)
 		if finalPid == below {
 			return Exec{Line: -1}, false
