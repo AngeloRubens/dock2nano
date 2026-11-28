@@ -996,8 +996,6 @@ func jvmLauncherArgv(argv []string) bool {
 	for i := 1; i < len(argv); i++ {
 		a := argv[i]
 		switch {
-		case jvmValueOptions[a]:
-			i++
 		case strings.HasPrefix(a, "-") || strings.HasPrefix(a, "@"):
 			// another option, or an argument file
 		default:
