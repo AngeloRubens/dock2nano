@@ -275,6 +275,16 @@ func findDotnetMemory(lines []string) []Finding {
 var (
 	unknownHostRe = regexp.MustCompile(`UnknownHostException: ([^\s:]+)`)
 	resolveRe     = regexp.MustCompile(`([A-Za-z0-9][A-Za-z0-9._-]*): Temporary failure in name resolution`)
+	// the forms that name the host in another place than the two above, tried first: Netty
+	// ("Failed to resolve 'host' and search domain query ..."), libpq ("could not translate host
+	// name "host" to address") and .NET ("... name resolution (host:5432)"). None of the three is from a
+	// CI console (the jenkins console on disk has only the UnknownHostException line): the wording is
+	// from the source and the documentation of the libraries.
+	quotedHostRes = []*regexp.Regexp{
+		regexp.MustCompile(`Failed to resolve '([^']+)'`),
+		regexp.MustCompile(`host name "([^"]+)"`),
+		regexp.MustCompile(`name resolution \(([^():\s]+):\d+\)`),
+	}
 	addressNameRe = regexp.MustCompile(`^\d+-\d+-\d+-\d+$`)
 )
 
@@ -306,18 +316,30 @@ func consoleIsUp(lines []string) bool {
 // isPeerName says whether a looked up name can be a peer service of the compose file: a name of
 // one label (postgres, db) or a name ending in .service. The name of the machine itself (the
 // address with dashes) and a dotted name of the outside world (updates.jenkins.io) are not peers.
+// The suffix is compared without regard to case (DNS names are not case sensitive). A peer reached
+// by a dotted name that does not end in .service (a network alias such as db.internal, or a compose
+// service whose name has a dot) is taken for a name of the outside: its failed lookup is dropped
+// when the console is up, and reported when it is not.
 func isPeerName(name string) bool {
 	if addressNameRe.MatchString(name) {
 		return false
 	}
-	return !strings.Contains(name, ".") || strings.HasSuffix(name, ".service")
+	return !strings.Contains(name, ".") || strings.HasSuffix(strings.ToLower(name), ".service")
 }
 
 func findHostname(lines []string) []Finding {
 	up := consoleIsUp(lines)
 	var out []Finding
 	for i, l := range lines {
-		m := unknownHostRe.FindStringSubmatch(l)
+		var m []string
+		for _, re := range quotedHostRes {
+			if m = re.FindStringSubmatch(l); m != nil {
+				break
+			}
+		}
+		if m == nil {
+			m = unknownHostRe.FindStringSubmatch(l)
+		}
 		if m == nil {
 			m = resolveRe.FindStringSubmatch(l)
 		}

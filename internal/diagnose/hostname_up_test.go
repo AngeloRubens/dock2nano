@@ -13,9 +13,12 @@ func TestHostnameOfAPeerAfterTheProgramIsUp(t *testing.T) {
 	if len(got) != 1 || got[0].Kind != KindHostname || got[0].Path != "postgres" {
 		t.Errorf("the failed lookup of the peer postgres is not reported: %+v", got)
 	}
-	// the same with the marker of ASP.NET and the wording of glibc
+	// the same with the marker of ASP.NET and the wording of the HttpRequestException (from the
+	// source of the library, not from a CI console). The real lookup failure of .NET on disk
+	// (System.Net.Sockets.SocketException (00000001, 11): Resource temporarily unavailable, in the
+	// console of aspnet-dll-a) carries no name, and is therefore NOT covered by the rule.
 	text = "info: Microsoft.Hosting.Lifetime[14]\n      Now listening on: http://[::]:8080\n" +
-		"fail: db: Temporary failure in name resolution\n"
+		"      System.Net.Http.HttpRequestException: Temporary failure in name resolution (db:5432)\n"
 	got = Analyze(text)
 	if len(got) != 1 || got[0].Kind != KindHostname || got[0].Path != "db" {
 		t.Errorf("the failed lookup of the peer db is not reported: %+v", got)
