@@ -9,22 +9,29 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 
 	"github.com/AngeloRubens/dock2nano/internal/dockerfile"
 )
 
-// prebuildFS is what the pre-build checks read from the disk.
+// prebuildFS is what the pre-build checks read from the disk. The methods
+// with In read inside a directory: a link whose target is outside it is an
+// error.
 type prebuildFS interface {
 	// Stat follows links.
 	Stat(name string) (fs.FileInfo, error)
 	// Glob matches a slash separated pattern against the tree under dir.
 	Glob(dir, pattern string) ([]string, error)
-	// Open opens a regular file, following links; a pipe, a device or a
-	// directory is an error and is never read.
-	Open(name string) (io.ReadCloser, error)
-	ReadDir(name string) ([]os.DirEntry, error)
+	// StatIn is Stat of rel inside dir.
+	StatIn(dir, rel string) (fs.FileInfo, error)
+	// OpenIn opens the regular file rel inside dir, following links that stay
+	// inside dir; a pipe, a device or a directory is an error and is never
+	// opened.
+	OpenIn(dir, rel string) (io.ReadCloser, error)
+	// ReadDirIn lists the directory rel inside dir, sorted by name.
+	ReadDirIn(dir, rel string) ([]os.DirEntry, error)
 }
 
 // osFS is prebuildFS on the real disk.
@@ -38,15 +45,37 @@ func (osFS) Glob(dir, pattern string) ([]string, error) {
 	return fs.Glob(os.DirFS(dir), pattern)
 }
 
-// Open opens the file without waiting (a pipe without a writer does not block
-// the open) and checks the opened file, not the name, so that the answer is
-// the one of the file that is read.
-func (osFS) Open(name string) (io.ReadCloser, error) {
-	f, err := os.OpenFile(name, os.O_RDONLY|openNonblock, 0)
+func (osFS) StatIn(dir, rel string) (fs.FileInfo, error) {
+	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, err
 	}
-	fi, err := f.Stat()
+	defer root.Close()
+	return root.Stat(rel)
+}
+
+// OpenIn looks at the file before it opens it, so that a device is not
+// opened, opens it without waiting (a pipe without a writer does not block the
+// open) and checks the opened file, not the name, so that the answer is the one
+// of the file that is read.
+func (osFS) OpenIn(dir, rel string) (io.ReadCloser, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	fi, err := root.Stat(rel)
+	if err != nil {
+		return nil, err
+	}
+	if !fi.Mode().IsRegular() {
+		return nil, errors.New("not a regular file")
+	}
+	f, err := root.OpenFile(rel, os.O_RDONLY|openNonblock, 0)
+	if err != nil {
+		return nil, err
+	}
+	fi, err = f.Stat()
 	if err != nil || !fi.Mode().IsRegular() {
 		f.Close()
 		return nil, errors.New("not a regular file")
@@ -54,8 +83,20 @@ func (osFS) Open(name string) (io.ReadCloser, error) {
 	return f, nil
 }
 
-func (osFS) ReadDir(name string) ([]os.DirEntry, error) {
-	return os.ReadDir(name)
+func (osFS) ReadDirIn(dir, rel string) ([]os.DirEntry, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	d, err := root.Open(rel)
+	if err != nil {
+		return nil, err
+	}
+	defer d.Close()
+	ents, err := d.ReadDir(-1)
+	slices.SortFunc(ents, func(a, b os.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
+	return ents, err
 }
 
 // prebuildInput is what the checks before docker build need.
@@ -80,10 +121,11 @@ type prebuildInput struct {
 	FS prebuildFS
 }
 
-// predefinedArgs are the build arguments that docker gives a value to, written
-// as docker spells them. SOURCE_DATE_EPOCH is not one of them: BuildKit reads
-// it when it is given, so a Dockerfile may declare it, and an ARG of that name
-// is not warned about, like the BUILDKIT_ names below.
+// predefinedArgs are the names of build arguments that are not warned about:
+// the ones docker gives a value to, written as docker spells them, and
+// SOURCE_DATE_EPOCH, which BuildKit reads when it is given, so that a
+// Dockerfile may declare it without a default. The BUILDKIT_ names are
+// covered in isPredefinedArg.
 var predefinedArgs = map[string]bool{
 	"TARGETPLATFORM": true, "TARGETOS": true, "TARGETARCH": true, "TARGETVARIANT": true,
 	"BUILDPLATFORM": true, "BUILDOS": true, "BUILDARCH": true, "BUILDVARIANT": true,
@@ -243,9 +285,11 @@ func checkSources(in prebuildInput, built []*dockerfile.Stage) []string {
 		}
 	}
 	if missing {
-		if lines := buildHints(in); len(lines) > 0 {
+		lines, notes := buildHints(in)
+		if len(lines) > 0 {
 			out = append(out, "candidates for the step that makes the missing files, found in the context (not run by this tool, a hint only):\n  "+strings.Join(lines, "\n  "))
 		}
+		out = append(out, notes...)
 	}
 	return out
 }
@@ -278,21 +322,36 @@ const (
 	maxWorkflowFiles = 20
 )
 
+// hintSource is one source of hints: lines, and a note for a file that could
+// not be read as a whole.
+type hintSource func(prebuildInput) (lines []string, note string)
+
+// plainHint is a source that has no note.
+func plainHint(f func(prebuildInput) []string) hintSource {
+	return func(in prebuildInput) ([]string, string) { return f(in), "" }
+}
+
 // buildHints looks in the context for what makes the files that a Dockerfile
 // copies. Each source of a hint is one entry of a small table; the first lines
-// found are returned, at most maxHints.
-func buildHints(in prebuildInput) []string {
-	sources := []func(prebuildInput) []string{hintMake, hintTaskfile, hintGoreleaser, hintPackageJSON, hintWorkflows}
-	var out []string
+// found are returned, at most maxHints, and the sources after the third line
+// are not read. The notes are those of the sources that were read.
+func buildHints(in prebuildInput) (lines, notes []string) {
+	sources := []hintSource{plainHint(hintMake), plainHint(hintTaskfile), plainHint(hintGoreleaser), hintPackageJSON, plainHint(hintWorkflows)}
 	for _, f := range sources {
-		for _, l := range f(in) {
-			out = append(out, l)
-			if len(out) == maxHints {
-				return out
+		if len(lines) >= maxHints {
+			break
+		}
+		l, note := f(in)
+		if note != "" {
+			notes = append(notes, note)
+		}
+		for _, x := range l {
+			if len(lines) < maxHints {
+				lines = append(lines, x)
 			}
 		}
 	}
-	return out
+	return lines, notes
 }
 
 // readSmall reads a file of the context, at most maxHintFile bytes, and tells
@@ -300,7 +359,7 @@ func buildHints(in prebuildInput) []string {
 // are followed) or is not there gives nil, so that a pipe or a device cannot
 // make the tool wait.
 func readSmall(in prebuildInput, rel string) ([]byte, bool) {
-	r, err := in.FS.Open(filepath.Join(in.ContextDir, rel))
+	r, err := in.FS.OpenIn(in.ContextDir, rel)
 	if err != nil {
 		return nil, false
 	}
@@ -391,42 +450,42 @@ func hintTaskfile(in prebuildInput) []string {
 
 func hintGoreleaser(in prebuildInput) []string {
 	for _, name := range []string{".goreleaser.yaml", ".goreleaser.yml"} {
-		if _, err := in.FS.Stat(filepath.Join(in.ContextDir, name)); err == nil {
+		if _, err := in.FS.StatIn(in.ContextDir, name); err == nil {
 			return []string{fmt.Sprintf("found in %s: a goreleaser configuration (goreleaser build --snapshot --clean)", name)}
 		}
 	}
 	return nil
 }
 
-func hintPackageJSON(in prebuildInput) []string {
+func hintPackageJSON(in prebuildInput) ([]string, string) {
 	b, big := readSmall(in, "package.json")
 	if b == nil {
-		return nil
+		return nil, ""
 	}
 	if big {
-		return []string{"package.json is larger than 1 MiB, not read"}
+		return nil, "package.json is larger than 1 MiB, not read"
 	}
 	var pkg struct {
 		Scripts map[string]string `json:"scripts"`
 	}
 	if json.Unmarshal(b, &pkg) != nil {
-		return nil
+		return nil, ""
 	}
 	if s, ok := pkg.Scripts["build"]; ok {
-		return []string{fmt.Sprintf("found in package.json: script \"build\": %s", shorten(s))}
+		return []string{fmt.Sprintf("found in package.json: script \"build\": %s", shorten(s))}, ""
 	}
-	return nil
+	return nil, ""
 }
 
 // hintWorkflows lists the lines of "run:" steps of the workflows that look
 // like a build: the one line form and the lines of a "run: |" block.
 func hintWorkflows(in prebuildInput) []string {
 	dir := filepath.Join(".github", "workflows")
-	fi, err := in.FS.Stat(filepath.Join(in.ContextDir, dir))
+	fi, err := in.FS.StatIn(in.ContextDir, dir)
 	if err != nil || !fi.IsDir() {
 		return nil
 	}
-	ents, err := in.FS.ReadDir(filepath.Join(in.ContextDir, dir))
+	ents, err := in.FS.ReadDirIn(in.ContextDir, dir)
 	if err != nil {
 		return nil
 	}
@@ -440,8 +499,11 @@ func hintWorkflows(in prebuildInput) []string {
 		if files == maxWorkflowFiles {
 			break
 		}
-		files++
 		lines := readLines(in, filepath.Join(dir, n))
+		if lines == nil {
+			continue
+		}
+		files++
 		for i := 0; i < len(lines); i++ {
 			m := runKey.FindStringSubmatch(lines[i])
 			if m == nil {
@@ -467,7 +529,7 @@ func hintWorkflows(in prebuildInput) []string {
 				if strings.HasPrefix(c, "#") || !buildCmd.MatchString(c) {
 					continue
 				}
-				out = append(out, fmt.Sprintf("found in .github/workflows/%s: run: %s", clean(n), shorten(c)))
+				out = append(out, fmt.Sprintf("found in .github/workflows/%s: run: %s", shorten(n), shorten(c)))
 				if len(out) >= maxHints {
 					return out
 				}
@@ -479,13 +541,14 @@ func hintWorkflows(in prebuildInput) []string {
 
 // clean removes the characters of a text read from a file of the context that
 // can change what a terminal shows: the control characters (C0, DEL and C1) and
-// the bidirectional controls. A tab stays.
+// the bidirectional controls and the zero width characters. A tab stays.
 func clean(s string) string {
 	return strings.Map(func(r rune) rune {
 		switch {
 		case r == '\t':
 			return r
-		case unicode.IsControl(r), r >= 0x202a && r <= 0x202e, r >= 0x2066 && r <= 0x2069:
+		case unicode.IsControl(r), r >= 0x202a && r <= 0x202e, r >= 0x2066 && r <= 0x2069,
+			r >= 0x200b && r <= 0x200f, r == 0x061c, r == 0x2060, r == 0xfeff:
 			return -1
 		}
 		return r

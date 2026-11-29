@@ -58,8 +58,8 @@ func TestPrebuildArgs(t *testing.T) {
 		{"global that is only part of a word", "ARG V\nFROM alpine:$VERSION\n", nil, nil},
 		{"inline default with :-", "ARG V\nFROM alpine:${V:-3.19}\n", nil, nil},
 		{"inline default with -", "ARG V\nFROM alpine:${V-3.19}\n", nil, nil},
-		{"empty inline default with :-", "ARG V\nFROM alpine:${V:-}\n", nil, nil},
-		{"empty inline default with -", "ARG V\nFROM alpine:${V-}\n", nil, nil},
+		{"empty inline default with :-", "ARG V\nFROM alpine${V:-}\n", nil, nil},
+		{"empty inline default with -", "ARG V\nFROM alpine${V-}\n", nil, nil},
 		{"alternative with :+", "ARG V\nFROM alpine${V:+x}\n", nil, nil},
 		{"alternative with +", "ARG V\nFROM alpine${V+x}\n", nil, nil},
 		{"required with :?", "ARG V\nFROM alpine:${V:?needed}\n", nil, []string{"V"}},
@@ -346,6 +346,7 @@ func TestShorten(t *testing.T) {
 		{"control characters are removed", "vite\x1b[31m build\x00\r\x7f", "vite[31m build"},
 		{"C1 control", "a\u009bb", "ab"},
 		{"bidi override", "a\u202eb\u2066c\u2069d", "abcd"},
+		{"zero width and direction marks", "a\u200bb\u200ec\u200fd\u061ce\u2060f\ufeffg", "abcdefg"},
 		{"a tab stays", "a\tb", "a\tb"},
 	}
 	for _, r := range rows {
@@ -468,5 +469,33 @@ func TestPrebuildEachSourceStopsAtThreeLines(t *testing.T) {
 		if got := f(in); len(got) != maxHints {
 			t.Errorf("%s: %d lines, want %d: %q", name, len(got), maxHints, got)
 		}
+	}
+}
+
+func TestPrebuildLargePackageJSONNoteOnlyWhenItWouldHaveBeenRead(t *testing.T) {
+	big := `{"scripts":{"build":"x"},"pad":"` + strings.Repeat("a", maxHintFile) + `"}`
+	const df = "FROM alpine\nCOPY app /app\n"
+	// the three lines are found before package.json: it is not read
+	ws := runPrebuild(t, df, map[string]string{"package.json": big, "Makefile": "build:\nbuild-a:\nbuild-b:\n"}, nil)
+	if len(ws) != 2 || count(ws, "larger than 1 MiB") != 0 {
+		t.Errorf("warnings %q", ws)
+	}
+	// nothing is missing: nothing is said
+	ws = runPrebuild(t, df, map[string]string{"package.json": big, "app": "x"}, nil)
+	if len(ws) != 0 {
+		t.Errorf("warnings %q", ws)
+	}
+	// the note is a warning of its own, not a line of the candidates
+	ws = runPrebuild(t, df, map[string]string{"package.json": big, "Makefile": "build:\n"}, nil)
+	if len(ws) != 3 || strings.Contains(ws[1], "larger than 1 MiB") || ws[2] != "package.json is larger than 1 MiB, not read" {
+		t.Errorf("warnings %q", ws)
+	}
+}
+
+func TestPrebuildLongWorkflowNameIsCut(t *testing.T) {
+	name := ".github/workflows/w" + strings.Repeat("a", 120) + ".yml"
+	ws := runPrebuild(t, "FROM alpine\nCOPY app /app\n", map[string]string{name: "steps:\n  - run: make release\n"}, nil)
+	if len(ws) != 2 || !strings.Contains(ws[1], "...: run: make release") || strings.Contains(ws[1], strings.Repeat("a", 110)) {
+		t.Errorf("warnings %q", ws)
 	}
 }

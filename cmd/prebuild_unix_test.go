@@ -3,6 +3,7 @@
 package cmd
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -129,7 +130,7 @@ func TestPrebuildReadsLinksToRegularFiles(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dir, ".github"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(other, filepath.Join(dir, ".github", "workflows")); err != nil {
+	if err := os.Symlink("../other", filepath.Join(dir, ".github", "workflows")); err != nil {
 		t.Fatal(err)
 	}
 	lines = prebuildUnixHints(t, dir)
@@ -159,7 +160,7 @@ func TestPrebuildDoesNotReadAPipeWithData(t *testing.T) {
 			t.Fatal(err)
 		}
 		if link {
-			if err := os.Symlink(fifo, filepath.Join(dir, "Makefile")); err != nil {
+			if err := os.Symlink("fifo", filepath.Join(dir, "Makefile")); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -167,5 +168,74 @@ func TestPrebuildDoesNotReadAPipeWithData(t *testing.T) {
 			t.Errorf("link %v: the pipe was read: %q", link, lines)
 		}
 		w.Close()
+	}
+}
+
+// A link whose target is outside the context is not followed, for a file and
+// for the directory of the workflows.
+func TestPrebuildRefusesLinksOutOfTheContext(t *testing.T) {
+	outside := t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, "real.mk"), []byte("build:\n\ttrue\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(outside, "ci.yml"), []byte("steps:\n  - run: make release\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	rel, err := filepath.Rel(dir, filepath.Join(outside, "real.mk"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, target := range map[string]string{"Makefile": filepath.Join(outside, "real.mk"), "makefile": rel} {
+		if err := os.Symlink(target, filepath.Join(dir, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(dir, ".github"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(dir, ".github", "workflows")); err != nil {
+		t.Fatal(err)
+	}
+	if lines := prebuildUnixHints(t, dir); lines != nil {
+		t.Errorf("a link out of the context was followed: %q", lines)
+	}
+}
+
+// A workflow entry that links to a regular file is read; entries that link to a
+// directory do not use one of the places for workflow files.
+func TestPrebuildWorkflowLinks(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "real.yml"), []byte("steps:\n  - run: make release\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	wf := filepath.Join(dir, ".github", "workflows")
+	if err := os.MkdirAll(wf, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../../real.yml", filepath.Join(wf, "ci.yml")); err != nil {
+		t.Fatal(err)
+	}
+	lines := prebuildUnixHints(t, dir)
+	if len(lines) != 1 || !strings.Contains(lines[0], "ci.yml: run: make release") {
+		t.Errorf("link to a workflow: %q", lines)
+	}
+
+	dir = t.TempDir()
+	wf = filepath.Join(dir, ".github", "workflows")
+	if err := os.MkdirAll(wf, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < maxWorkflowFiles; i++ {
+		if err := os.Symlink("../..", filepath.Join(wf, fmt.Sprintf("a%02d.yml", i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(wf, "z.yml"), []byte("steps:\n  - run: make release\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	lines = prebuildUnixHints(t, dir)
+	if len(lines) != 1 || !strings.Contains(lines[0], "z.yml: run: make release") {
+		t.Errorf("links to directories used the places: %q", lines)
 	}
 }
