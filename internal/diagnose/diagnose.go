@@ -324,7 +324,7 @@ func isPeerName(name string) bool {
 	if addressNameRe.MatchString(name) {
 		return false
 	}
-	return !strings.Contains(name, ".") || strings.HasSuffix(strings.ToLower(name), ".service")
+	return true
 }
 
 func findHostname(lines []string) []Finding {
