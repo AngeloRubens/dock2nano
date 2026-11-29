@@ -281,10 +281,7 @@ func checkSources(in prebuildInput, built []*dockerfile.Stage) []string {
 				src := written
 				var usedArgs []string
 				if strings.Contains(src, "$") {
-					var ok bool
-					if src, usedArgs, ok = expandSource(in, st, c.Line, src); !ok {
-						continue
-					}
+					continue
 				}
 				if src == "" || strings.Contains(src, "$") || strings.Contains(src, "://") || strings.HasPrefix(src, "git@") || strings.Contains(src, "**") {
 					continue
