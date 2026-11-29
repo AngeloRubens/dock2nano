@@ -320,6 +320,12 @@ const (
 	// maxJDKLibs is the most .so files that are carried from the lib directory of a JDK: a JDK has
 	// some dozens, and a directory with more is not one.
 	maxJDKLibs = 200
+	// maxJDKDirFiles is how many .so files of one directory a listing of the JDK keeps (lib with
+	// lib/server together, or one directory below lib with its server): more than maxJDKLibs, so
+	// that the first maxJDKLibs of the sum in the order of the paths are known; maxJDKCandidateDirs
+	// is how many directories below lib get such a buffer.
+	maxJDKDirFiles      = 4 * maxJDKLibs
+	maxJDKCandidateDirs = 64
 
 	// probeBodyLimit is the most that is read of the answer to a probe.
 	probeBodyLimit = 1 << 20
@@ -2190,8 +2196,9 @@ func (r *run) copyTouched(ctx context.Context, id string, sysroot string, paths 
 // the NIO transport it falls back to on nanos does; Halo, run 46173647170). The JDK as a whole is
 // not carried. The home of the JDK is two levels above the program, which must be a file called
 // java in a directory called bin, at the place the links met on the way lead to; "/" and "/usr" are
-// not a home (lib of them is the library directory of the system). It gives the lib directory and
-// the number of .so files it has when some were added, and nothing when the program is not a java
+// not a home (lib of them is the library directory of the system). It gives the directories the added
+// files came from (lib, jre/lib or both, joined with " and") and the number of .so files carried
+// or already there, when some were added, and nothing when the program is not a java
 // launcher, nothing was added or the option is off. A directory that cannot be listed is a warning.
 func (r *run) carryJDKLibs(ctx context.Context, id, sysroot, program string) (string, int, error) {
 	if r.o.NoJDKLibs {
@@ -2206,11 +2213,18 @@ func (r *run) carryJDKLibs(ctx context.Context, id, sysroot, program string) (st
 	lib := path.Join(home, "lib")
 	// the JDK 9 and later layout has the libraries in <home>/lib, a JRE 8 in <home>/lib/<arch>, and
 	// a JDK 8 (its program is <jdk>/bin/java) in <jdk>/jre/lib/<arch>: the listing of the three is
-	// the same rule, run on lib and on jre/lib
-	// (the two directories have different paths, so no file is listed twice)
+	// the same rule, run on lib and on jre/lib. The two directories have different paths, but
+	// <home>/jre may be a link to ".", and docker cp then lists every file under both: a file is
+	// kept once, by its path below the directory (a file with the same path below lib and below
+	// jre/lib is taken for the same file, and the one under lib is kept). The files are then put
+	// in the order of their paths (sort.Strings) and the first maxJDKLibs of them are carried, the
+	// same ones whatever the order of the listings.
+	dirs := []string{lib, path.Join(home, "jre", "lib")}
 	var names []string
-	for _, dir := range []string{lib, path.Join(home, "jre", "lib")} {
-		got, err := r.listJDKLibs(ctx, id, dir)
+	dropped := 0
+	seen := map[string]bool{}
+	for _, dir := range dirs {
+		got, lost, err := r.listJDKLibs(ctx, id, dir)
 		if err != nil {
 			if ctx.Err() != nil {
 				return "", 0, fmt.Errorf("observe: listing %s: %w", dir, ctx.Err())
@@ -2218,12 +2232,27 @@ func (r *run) carryJDKLibs(ctx context.Context, id, sysroot, program string) (st
 			r.warnOnce(r.redact(fmt.Sprintf("%s: the .so files of the JDK could not be listed (%s)", dir, errReason(err))))
 			continue
 		}
-		names = append(names, got...)
+		dropped += lost
+		for _, n := range got {
+			key := strings.TrimPrefix(n, dir+"/")
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			names = append(names, n)
+		}
 	}
 	sort.Strings(names)
-	if len(names) > maxJDKLibs {
-		r.warnOnce(fmt.Sprintf("%s has %d more .so files than the %d that are carried in all: the rest are not", home, len(names)-maxJDKLibs, maxJDKLibs))
-		names = names[:maxJDKLibs]
+	// one warning for the whole: the files that were not kept in a listing (dropped, only those of
+	// a directory that is an arch) and the ones past the cap of the sum
+	if over := len(names) - maxJDKLibs; over > 0 || dropped > 0 {
+		if over < 0 {
+			over = 0
+		}
+		r.warnOnce(fmt.Sprintf("%s has %d more .so files than the %d that are carried: the rest are not", home, over+dropped, maxJDKLibs))
+		if over > 0 {
+			names = names[:maxJDKLibs]
+		}
 	}
 	var add []string
 	for _, n := range names {
@@ -2237,16 +2266,29 @@ func (r *run) carryJDKLibs(ctx context.Context, id, sysroot, program string) (st
 	if err := r.copyTouched(ctx, id, sysroot, add); err != nil {
 		return "", 0, fmt.Errorf("observe: carrying the libraries of the JDK: %w", err)
 	}
-	return lib, len(names), nil
+	// the directories the added files came from
+	var from []string
+	for _, dir := range dirs {
+		if slices.ContainsFunc(add, func(n string) bool { return strings.HasPrefix(n, dir+"/") }) {
+			from = append(from, dir)
+		}
+	}
+	return strings.Join(from, " and "), len(names), nil
 }
 
 // listJDKLibs gives the paths of the regular files named *.so in the directory lib and in lib/server
 // of the image (and, for the layout of a JDK 8, in lib/<arch> and lib/<arch>/server, where <arch> is
-// a directory that has server/libjvm.so), sorted, at most maxJDKLibs of them (a warning says when there are more). It reads the
-// tar of docker cp of the directory up to its end (which is the size of the lib directory, the
-// "modules" file of the JDK included), and writes nothing. lib must be a directory itself: a link
-// is not followed. A directory that is not there gives no names and no error.
-func (r *run) listJDKLibs(ctx context.Context, id, lib string) ([]string, error) {
+// a directory that has server/libjvm.so), sorted, and the number of files of an arch directory that
+// it did not keep. It keeps at most maxJDKDirFiles files of lib with lib/server, and of each
+// directory below lib (at most maxJDKCandidateDirs of them): the ones past the cap are the last of
+// the listing, which docker cp makes in the order of the names. The cap is checked per directory, so a
+// directory that is not an arch, however full, does not take the place of the files of the arch;
+// which directory is an arch is decided after the listing, and only the files of the arch are kept
+// and counted. It reads the tar of docker cp of the directory up to its end (which is the size of the
+// lib directory, the "modules" file of the JDK included), and writes nothing. lib must be a
+// directory itself: a link is not followed. A directory that is not there gives no names and no
+// error.
+func (r *run) listJDKLibs(ctx context.Context, id, lib string) ([]string, int, error) {
 	cctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	pr, pw := io.Pipe()
@@ -2257,13 +2299,15 @@ func (r *run) listJDKLibs(ctx context.Context, id, lib string) ([]string, error)
 		done <- err
 	}()
 	var names []string
-	more := 0
-	// deep holds the .so files of lib/<dir> and lib/<dir>/server, which are kept only for a <dir>
-	// that is an arch directory of a JDK 8 (see archs)
-	var deep []string
+	lost := 0
+	// deep holds the .so files of lib/<dir> and lib/<dir>/server, per <dir>, which are kept only
+	// for a <dir> that is an arch directory of a JDK 8 (see archs). skipped counts the files of
+	// the directories that did not get a buffer (there are more than maxJDKCandidateDirs of them)
+	// and lostDeep the files that did not fit in the buffer of their directory.
+	deep := map[string][]string{}
+	skipped := map[string]int{}
+	lostDeep := map[string]int{}
 	archs := map[string]bool{}
-	// dropped counts, per directory, the deep files that did not fit in deep
-	dropped := map[string]int{}
 	var listErr error
 	tr := tar.NewReader(pr)
 	first := true
@@ -2298,20 +2342,23 @@ func (r *run) listJDKLibs(ctx context.Context, id, lib string) ([]string, error)
 			if (sub != "" && sub != "server") || arch == "server" {
 				continue
 			}
-			// the arch is known whatever the order of the listing and the cap: a file that is
-			// dropped for the cap is counted for its arch, and counted in the end if it is one
+			// the arch is known whatever the order of the listing and the caps
 			if sub == "server" && path.Base(rest) == "libjvm.so" {
 				archs[arch] = true
 			}
-			if len(deep) >= 4*maxJDKLibs {
-				dropped[arch]++
-				continue
+			buf, has := deep[arch]
+			switch {
+			case !has && len(deep) >= maxJDKCandidateDirs:
+				skipped[arch]++
+			case len(buf) >= maxJDKDirFiles:
+				lostDeep[arch]++
+			default:
+				deep[arch] = append(buf, rest)
 			}
-			deep = append(deep, rest)
 			continue
 		}
-		if len(names) >= maxJDKLibs {
-			more++
+		if len(names) >= maxJDKDirFiles {
+			lost++
 			continue
 		}
 		names = append(names, path.Join(lib, rest))
@@ -2322,30 +2369,18 @@ func (r *run) listJDKLibs(ctx context.Context, id, lib string) ([]string, error)
 	<-done
 	if listErr != nil {
 		if isNotFound(listErr) {
-			return nil, nil
+			return nil, 0, nil
 		}
-		return nil, listErr
+		return nil, 0, listErr
 	}
-	for a, n := range dropped {
-		if archs[a] {
-			more += n
+	for a := range archs {
+		lost += lostDeep[a] + skipped[a]
+		for _, rest := range deep[a] {
+			names = append(names, path.Join(lib, rest))
 		}
-	}
-	for _, rest := range deep {
-		if !archs[strings.SplitN(rest, "/", 2)[0]] {
-			continue
-		}
-		if len(names) >= maxJDKLibs {
-			more++
-			continue
-		}
-		names = append(names, path.Join(lib, rest))
-	}
-	if more > 0 {
-		r.warnOnce(fmt.Sprintf("%s has %d more .so files than the %d that are carried: the rest are not", lib, more, maxJDKLibs))
 	}
 	sort.Strings(names)
-	return names, nil
+	return names, lost, nil
 }
 
 // endOfLinks follows the links that copyTouched met from p (a clean path), on the name itself and on

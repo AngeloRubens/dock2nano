@@ -80,7 +80,8 @@ func TestJDK8JreLibLayoutCarriesTheSoFiles(t *testing.T) {
 	}
 	// the three of lib and the two of jre/lib
 	equal(t, "files", res.JDKLibs, 5)
-	equal(t, "directory", res.JDKLibDir, jdkHome+"/lib")
+	// the directories the files came from: lib (3 files) and jre/lib (2 files)
+	equal(t, "directory", res.JDKLibDir, jdkHome+"/lib and "+jdkHome+"/jre/lib")
 	equal(t, "warnings", res.Warnings, []string(nil))
 }
 
@@ -123,14 +124,16 @@ func TestJDKLibGuardsOfTheDeeperDirectories(t *testing.T) {
 	}
 }
 
-// The files of the arch directories that do not fit in the list kept for them are counted in the
-// warning, and the arch is known even when its libjvm.so comes after more than the list holds of
-// other directories.
-func TestJDKLibDeepFilesPastTheCapAreCounted(t *testing.T) {
+// Many deep .so files of a directory that is not an arch (more than a buffer of a directory
+// holds) do not take the place of the files of the arch that come after them: the two files of
+// amd64 are under the cap of 200 and are carried, and no warning says that there are more. This
+// replaces a test that expected the warning "has 2 more .so files than the 200", which was false:
+// no file of ext is carried, and 0 files were over the cap.
+func TestJDKLibArchFilesAreCarriedAfterManyNonArchDeepFiles(t *testing.T) {
 	s := javaScene(t)
 	lib := jdkHome + "/lib"
 	names := []string{"ext/"}
-	for i := 0; i < 4*maxJDKLibs+5; i++ {
+	for i := 0; i < maxJDKDirFiles+5; i++ {
 		names = append(names, fmt.Sprintf("ext/lib%04d.so", i))
 	}
 	names = append(names, "amd64/", "amd64/libnet.so", "amd64/server/", "amd64/server/libjvm.so")
@@ -139,8 +142,58 @@ func TestJDKLibDeepFilesPastTheCapAreCounted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !carriedFile(t, res.Sysroot, "usr/lib/jvm/app-real/lib/amd64/libnet.so") {
+		t.Errorf("amd64/libnet.so is not carried although fewer than %d files are carried (JDKLibs %d)", maxJDKLibs, res.JDKLibs)
+	}
+	if carriedFile(t, res.Sysroot, "usr/lib/jvm/app-real/lib/ext/lib0000.so") {
+		t.Errorf("a file of ext, which is not an arch, is carried")
+	}
+	if slices.ContainsFunc(res.Warnings, func(w string) bool { return strings.Contains(w, "more .so files") }) {
+		t.Errorf("a warning says there are more files while %d are carried: %q", res.JDKLibs, res.Warnings)
+	}
+}
+
+// The files of an arch directory that do not fit in the buffer of it are counted in the warning:
+// 805 files of amd64 (its libjvm.so first), 800 kept, 5 lost, and 600 of the kept are over the cap
+// of 200.
+func TestJDKLibArchFilesPastTheBufferAreCounted(t *testing.T) {
+	s := javaScene(t)
+	names := []string{"amd64/", "amd64/server/", "amd64/server/libjvm.so"}
+	for i := 0; i < maxJDKDirFiles+4; i++ {
+		names = append(names, fmt.Sprintf("amd64/libj%04d.so", i))
+	}
+	jdkFiles(s, jdkHome+"/lib", names...)
+	res, err := s.observe(t, context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	equal(t, "files", res.JDKLibs, maxJDKLibs)
+	if !slices.ContainsFunc(res.Warnings, func(w string) bool {
+		return strings.Contains(w, "has 605 more .so files than the 200 that are carried: the rest are not")
+	}) {
+		t.Errorf("no warning of 605 more: %q", res.Warnings)
+	}
+}
+
+// An arch directory that comes after more candidate directories than get a buffer is not kept, and
+// its files are counted as not carried.
+func TestJDKLibArchPastTheCandidateDirectoriesIsCounted(t *testing.T) {
+	s := javaScene(t)
+	var names []string
+	for i := 0; i < maxJDKCandidateDirs+6; i++ {
+		names = append(names, fmt.Sprintf("d%02d/", i), fmt.Sprintf("d%02d/a.so", i))
+	}
+	names = append(names, "zz/", "zz/libnet.so", "zz/server/", "zz/server/libjvm.so")
+	jdkFiles(s, jdkHome+"/lib", names...)
+	res, err := s.observe(t, context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if carriedFile(t, res.Sysroot, "usr/lib/jvm/app-real/lib/zz/libnet.so") {
+		t.Errorf("a file of a directory past the candidates is carried")
+	}
 	if !slices.ContainsFunc(res.Warnings, func(w string) bool { return strings.Contains(w, "has 2 more .so files than the 200") }) {
-		t.Errorf("the files of the arch past the cap are not counted: %q", res.Warnings)
+		t.Errorf("the two files of zz are not counted: %q", res.Warnings)
 	}
 }
 
@@ -158,7 +211,7 @@ func TestJDKLibDeepFilesOverTheCapAreCounted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// the warning of the listing itself, not the one of the sum of the two directories
+	// one warning for the whole, with the total (the same wording whatever directory the files are in)
 	if !slices.ContainsFunc(res.Warnings, func(w string) bool {
 		return strings.Contains(w, "has 2 more .so files than the 200 that are carried: the rest are not")
 	}) {
@@ -188,8 +241,83 @@ func TestJDK8LibAndJreLibShareTheCap(t *testing.T) {
 	}
 	equal(t, "files", res.JDKLibs, maxJDKLibs)
 	if !slices.ContainsFunc(res.Warnings, func(w string) bool {
-		return strings.Contains(w, "50 more .so files than the 200 that are carried in all")
+		return strings.Contains(w, "50 more .so files than the 200 that are carried: the rest are not")
 	}) {
 		t.Errorf("no warning of the shared cap: %q", res.Warnings)
 	}
+}
+
+// Over the cap the files that are kept are the first 200 in the order of their paths (sort.Strings),
+// whatever directory they come from: lib has 150 files named z..., jre/lib has 100 named a..., and
+// the 100 of jre/lib are kept with the first 100 of lib.
+func TestJDKLibsOverTheCapKeepTheFirstInSortedOrder(t *testing.T) {
+	s := javaScene(t)
+	var top, jre []string
+	for i := 0; i < 150; i++ {
+		top = append(top, fmt.Sprintf("z%03d.so", i))
+	}
+	for i := 0; i < 100; i++ {
+		jre = append(jre, fmt.Sprintf("a%03d.so", i))
+	}
+	jdkFiles(s, jdkHome+"/lib", top...)
+	s.d.files[jdkHome+"/jre"] = entry{dir: true}
+	jdkFiles(s, jdkHome+"/jre/lib", jre...)
+	res, err := s.observe(t, context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	equal(t, "files", res.JDKLibs, maxJDKLibs)
+	for _, name := range []string{"jre/lib/a000.so", "jre/lib/a099.so", "lib/z000.so", "lib/z099.so"} {
+		if !carriedFile(t, res.Sysroot, "usr/lib/jvm/app-real/"+name) {
+			t.Errorf("%s is not carried, and it is among the first 200 in sorted order", name)
+		}
+	}
+	for _, name := range []string{"lib/z100.so", "lib/z149.so"} {
+		if carriedFile(t, res.Sysroot, "usr/lib/jvm/app-real/"+name) {
+			t.Errorf("%s is carried, and it is past the first 200 in sorted order", name)
+		}
+	}
+}
+
+// A lib that cannot be listed does not stop the listing of jre/lib: its files are carried, and
+// the note names jre/lib alone.
+func TestJDK8LibThatCannotBeListedLeavesJreLib(t *testing.T) {
+	s := javaScene(t)
+	s.d.cpErr = map[string]error{jdkHome + "/lib": fmt.Errorf("docker cp: exit status 1: the daemon is busy")}
+	s.d.files[jdkHome+"/jre"] = entry{dir: true}
+	jdkFiles(s, jdkHome+"/jre/lib", "amd64/", "amd64/libnet.so", "amd64/server/", "amd64/server/libjvm.so")
+	res, err := s.observe(t, context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !carriedFile(t, res.Sysroot, "usr/lib/jvm/app-real/jre/lib/amd64/libnet.so") {
+		t.Errorf("the files of jre/lib are not carried")
+	}
+	equal(t, "directory", res.JDKLibDir, jdkHome+"/jre/lib")
+	equal(t, "files", res.JDKLibs, 2)
+	if !slices.ContainsFunc(res.Warnings, func(w string) bool {
+		return strings.Contains(w, jdkHome+"/lib") && strings.Contains(w, "could not be listed")
+	}) {
+		t.Errorf("no warning: %q", res.Warnings)
+	}
+}
+
+// When <home>/jre is a link to ".", docker cp lists the same files under lib and under jre/lib: a
+// file with the same path below the two is carried once, from lib, and the note names lib alone.
+func TestJDKLibsListedTwiceAreCarriedOnce(t *testing.T) {
+	s := javaScene(t)
+	same := []string{"amd64/", "amd64/libnet.so", "amd64/server/", "amd64/server/libjvm.so"}
+	jdkFiles(s, jdkHome+"/lib", same...)
+	s.d.files[jdkHome+"/jre"] = entry{dir: true}
+	jdkFiles(s, jdkHome+"/jre/lib", same...)
+	res, err := s.observe(t, context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	equal(t, "files", res.JDKLibs, 2)
+	equal(t, "directory", res.JDKLibDir, jdkHome+"/lib")
+	if carriedFile(t, res.Sysroot, "usr/lib/jvm/app-real/jre/lib/amd64/libnet.so") {
+		t.Errorf("the same file is carried a second time from jre/lib")
+	}
+	equal(t, "warnings", res.Warnings, []string(nil))
 }
