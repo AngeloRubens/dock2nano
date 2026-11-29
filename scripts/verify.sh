@@ -134,7 +134,7 @@ wait_probe() {
 # repaired_count reads only the summary line of diagnose; no summary line is 0
 repaired_count() {
   local n
-  n=$(grep -oE "$summary_re" "$1" | tail -1 | awk '{print $3}' || true)
+  n=$(grep -o '[0-9]* repaired' "$1" | tail -1 | awk '{print $1}' || true)
   echo "${n:-0}"
 }
 
