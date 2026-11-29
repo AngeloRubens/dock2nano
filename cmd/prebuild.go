@@ -85,7 +85,7 @@ var proxyArgs = map[string]bool{
 
 // isPredefinedArg tells whether docker gives a value to the build argument.
 func isPredefinedArg(name string) bool {
-	return predefinedArgs[name] || strings.HasPrefix(name, "BUILDKIT_") || proxyArgs[strings.ToUpper(name)]
+	return predefinedArgs[strings.ToUpper(name)] || strings.HasPrefix(name, "BUILDKIT_") || proxyArgs[strings.ToUpper(name)]
 }
 
 // prebuildChecks reads the Dockerfile and the context before docker build and
