@@ -46,6 +46,9 @@ func (osFS) Glob(dir, pattern string) ([]string, error) {
 }
 
 func (osFS) StatIn(dir, rel string) (fs.FileInfo, error) {
+	if fi, err := os.Stat(filepath.Join(dir, rel)); err == nil {
+		return fi, nil
+	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, err
