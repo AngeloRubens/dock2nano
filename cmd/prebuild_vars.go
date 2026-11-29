@@ -321,7 +321,7 @@ func argIsRead(st *dockerfile.Stage, i int) bool {
 		}
 		// an instruction that gives the name its own default (U=${U:-x};
 		// echo $U) does not need the value of the ARG
-		if plain, def := refKinds(t.text, name); plain && !def {
+		if plain, def := refKinds(t.text, name); plain || def && false {
 			return true
 		}
 	}
