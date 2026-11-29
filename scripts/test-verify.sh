@@ -176,7 +176,7 @@ usage_row() {
   for a in "$@"; do args+=("${a//@D@/$d}"); done
   run_verify "$d" "${args[@]}"
   assert "usage $name: exit status 2" "[ '$ROW_RC' = 2 ]"
-  assert "usage $name: last line is VERIFY result=usage" "[ \"\$(tail -1 '$ROW_LOG' | cut -c1-30)\" = 'VERIFY result=usage tries=0 ' ]"
+  assert "usage $name: last line is VERIFY result=usage" "tail -1 '$ROW_LOG' | grep -q '^VERIFY result=usage tries=0 '"
   assert "usage $name: ops was not run" "! grep -q '^ops ' '$ROW_CALLS'"
 }
 usage_row bad-scheme "@D@/compose" "ftp://host:1/"

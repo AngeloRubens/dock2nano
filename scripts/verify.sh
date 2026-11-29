@@ -59,16 +59,16 @@ is_uint() {
   case "$1" in '' | *[!0-9]*) return 1 ;; *) return 0 ;; esac
 }
 
-[ "$#" -ge 2 ] && [ "$#" -le 4 ] || die_usage "two to four arguments are needed"
+if [ "$#" -lt 2 ] || [ "$#" -gt 4 ]; then die_usage "two to four arguments are needed"; fi
 dir=$1
 tries=${3:-3}
 wait_s=${4:-120}
 interval=${VERIFY_PROBE_INTERVAL:-5}
 up_grace=${VERIFY_UP_GRACE:-30}
-is_uint "$tries" && [ "$tries" -gt 0 ] || die_usage "TRIES must be a positive number"
-is_uint "$wait_s" || die_usage "WAIT_SECONDS must be a number"
-is_uint "$interval" || die_usage "VERIFY_PROBE_INTERVAL must be a number"
-is_uint "$up_grace" || die_usage "VERIFY_UP_GRACE must be a number"
+if ! is_uint "$tries" || [ "$tries" -eq 0 ]; then die_usage "TRIES must be a positive number"; fi
+if ! is_uint "$wait_s"; then die_usage "WAIT_SECONDS must be a number"; fi
+if ! is_uint "$interval"; then die_usage "VERIFY_PROBE_INTERVAL must be a number"; fi
+if ! is_uint "$up_grace"; then die_usage "VERIFY_UP_GRACE must be a number"; fi
 if [[ "$probe" =~ ^https?://[^[:space:]]+$ ]] || [[ "$probe" =~ ^[^[:space:]:/]+:[0-9]+$ ]]; then
   :
 else
@@ -110,6 +110,7 @@ probe_once() {
     curl -s -m 5 -o /dev/null -w '%{http_code}' "$target" || true
   else
     # host and port are arguments of the inner shell, not part of its code
+    # shellcheck disable=SC2016  # the $1 and $2 are for the inner shell
     if timeout 5 bash -c 'exec 3<>"/dev/tcp/$1/$2"' _ "${target%:*}" "${target##*:}" 2>/dev/null; then
       echo open
     else
