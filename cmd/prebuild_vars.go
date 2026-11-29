@@ -578,7 +578,7 @@ func stageTexts(st *dockerfile.Stage, skipArg int) []stageText {
 	for _, r := range st.Reads {
 		switch r.Verb {
 		case "RUN heredoc":
-			out = append(out, stageText{r.Line, r.Text, true, true})
+			out = append(out, stageText{r.Line, r.Text, false, true})
 		case "COPY heredoc", "ADD heredoc":
 			// a quoted delimiter is not expanded by BuildKit; the content
 			// of the file is text, not shell code
