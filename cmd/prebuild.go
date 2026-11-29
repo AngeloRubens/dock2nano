@@ -338,9 +338,6 @@ func plainHint(f func(prebuildInput) []string) hintSource {
 func buildHints(in prebuildInput) (lines, notes []string) {
 	sources := []hintSource{plainHint(hintMake), plainHint(hintTaskfile), plainHint(hintGoreleaser), hintPackageJSON, plainHint(hintWorkflows)}
 	for _, f := range sources {
-		if len(lines) >= maxHints {
-			break
-		}
 		l, note := f(in)
 		if note != "" {
 			notes = append(notes, note)
