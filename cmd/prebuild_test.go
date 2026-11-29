@@ -136,6 +136,22 @@ func TestPrebuildArgs(t *testing.T) {
 		{"RUN mount option", "FROM alpine\nARG V\nRUN --mount=type=cache,id=$V,target=/c echo hi\n", nil, []string{"V"}},
 		{"ADD checksum option", "FROM alpine\nARG V\nADD --checksum=$V https://example.com/y /y\n", nil, []string{"V"}},
 		{"COPY option", "FROM alpine\nARG V\nCOPY --exclude=$V . /a\n", nil, []string{"V"}},
+		{"RUN heredoc for another command, assignment in the body is no assignment", "FROM alpine\nARG V\nRUN cat <<EOF > /f\nV=x\necho $V\nEOF\n", nil, []string{"V"}},
+		{"RUN heredoc with options only is a script", "FROM alpine\nARG V\nRUN --mount=type=cache,target=/c <<EOF\nV=${V:-x}\necho $V\nEOF\n", nil, nil},
+		{"RUN heredoc for another command, quoted delimiter", "FROM alpine\nARG V\nRUN cat <<'EOF'\n$V\nEOF\n", nil, nil},
+		{"RUN heredoc for another command, backslash delimiter", "FROM alpine\nARG V\nRUN cat <<\\EOF\n$V\nEOF\n", nil, nil},
+		{"RUN heredoc for another command, escaped dollar", "FROM alpine\nARG V\nRUN cat <<EOF\necho \\$V\nEOF\n", nil, nil},
+		{"RUN heredoc for another command, apostrophe in the text", "FROM alpine\nARG V\nRUN cat <<EOF\nit's $V\nEOF\n", nil, []string{"V"}},
+		{"RUN heredoc for another command with a redirection after the word", "FROM alpine\nARG V\nRUN cat <<EOF>/f\n$V\nEOF\n", nil, []string{"V"}},
+		{"COPY heredoc, escaped dollar", "FROM alpine\nARG V\nCOPY <<EOF /f\n\\$V\nEOF\n", nil, nil},
+		{"COPY heredoc, apostrophe in the text", "FROM alpine\nARG V\nCOPY <<EOF /f\nit's $V\nEOF\n", nil, []string{"V"}},
+		{"assignment with a command substitution in backticks", "FROM alpine\nARG V\nRUN x=`a; V=1`; echo $V\n", nil, []string{"V"}},
+		{"assignment in front of a command with a redirection", "FROM alpine\nARG V\nRUN V=x 2>&1 make; echo $V\n", nil, []string{"V"}},
+		{"assignment with a redirection", "FROM alpine\nARG V\nRUN V=x >/dev/null; echo $V\n", nil, nil},
+		{"assignment with a redirection and a target word", "FROM alpine\nARG V\nRUN V=x > /dev/null; echo $V\n", nil, nil},
+		{"read sets the name", "FROM alpine\nARG V\nRUN read V; echo $V\n", nil, nil},
+		{"read of another name", "FROM alpine\nARG V\nRUN read W; echo $V\n", nil, []string{"V"}},
+		{"for sets the name", "FROM alpine\nARG V\nRUN for V in a b; do echo $V; done\n", nil, nil},
 		{"read in the body of a heredoc", "FROM alpine\nARG V\nRUN <<EOF\necho $V\nEOF\n", nil, []string{"V"}},
 		{"heredoc without the name", "FROM alpine\nARG V\nRUN <<EOF\necho hi\nEOF\n", nil, nil},
 		{"plain and default in the same RUN, then plain in another", "FROM alpine\nARG U\nRUN U=${U:-x}; echo $U\nRUN echo $U\n", nil, []string{"U"}},
@@ -198,6 +214,8 @@ func TestPrebuildSources(t *testing.T) {
 		{"ENV", "FROM alpine\nENV V=1.22\nCOPY $V/root/ /\n", nil, "", []string{"1.22/root/"}},
 		{"ENV after the COPY", "FROM alpine\nCOPY $V/root/ /\nENV V=1.22\n", nil, "", nil},
 		{"ARG after the COPY", "FROM alpine\nCOPY ${V}/x /\nARG V=a\n", nil, "", nil},
+		{"ARG with a default, ENV, ARG without a default: the ENV stays", "FROM alpine\nARG V=2\nENV V=1\nARG V\nCOPY $V/x /\n", nil, "", []string{"1/x"}},
+		{"ENV of the base stage wins over the ARG it inherits", "FROM alpine AS a\nENV V=1\nARG V=2\nFROM a\nCOPY $V/x /\n", nil, "", []string{"1/x"}},
 		{"ARG with a default after the ENV wins", "FROM alpine\nENV V=env\nARG V=arg\nCOPY $V/x /\n", nil, "", []string{"arg/x"}},
 		{"ARG without a value after the ENV does not replace it", "FROM alpine\nENV V=env\nARG V\nCOPY $V/x /\n", nil, "", []string{"env/x"}},
 		{"ARG with a default after the ENV of the stage it builds on wins", "FROM alpine AS a\nENV V=env\nFROM a\nARG V=arg\nCOPY $V/x /\n", nil, "", []string{"arg/x"}},
@@ -620,6 +638,19 @@ func TestPrebuildSourceWithAMixedWord(t *testing.T) {
 	}
 }
 
+func TestExpandWordsDefaultWordRespectsTheReferences(t *testing.T) {
+	look := func(n string) (string, bool) { return "", n == "A" }
+	// ${A:-\$B}: only the first $ is a reference, the $B of the default word is a character
+	got, ok := expandWords("${A:-$B}", look, 0, func(pos int) bool { return pos == 0 })
+	if !ok || got != "$B" {
+		t.Errorf("expandWords = %q, %v", got, ok)
+	}
+	// every $ is a reference without the information: $B has no value
+	if _, ok := expandWords("${A:-$B}", look, 0, nil); ok {
+		t.Errorf("$B was expanded without a value")
+	}
+}
+
 func TestExpandWordsOnlyAtTheReferences(t *testing.T) {
 	look := func(n string) (string, bool) { return "v", n == "A" }
 	got, ok := expandWords("$A-$A", look, 0, func(pos int) bool { return pos == 3 })
@@ -651,6 +682,11 @@ func TestPrebuildSourceExpandedWithTheArgGivenByTheUser(t *testing.T) {
 	ws = runPrebuild(t, "FROM alpine\nENV V=env\nARG V\nCOPY $V/x /\n", nil, func(in *prebuildInput) { in.Args = map[string]string{"V": "g"} })
 	if count(ws, "is not in the build context") != 1 || !strings.HasPrefix(ws[0], `COPY source "g/x"`) {
 		t.Fatalf("the given ARG after an ENV was not used: %q", ws)
+	}
+	// the given ARG that the base stage declares after its ENV: the ENV is what the stage inherits
+	ws = runPrebuild(t, "FROM alpine AS a\nENV V=1\nARG V\nFROM a\nCOPY $V/x /\n", nil, func(in *prebuildInput) { in.Args = map[string]string{"V": "7"} })
+	if count(ws, "is not in the build context") != 1 || !strings.HasPrefix(ws[0], `COPY source "1/x"`) {
+		t.Fatalf("the ENV of the base stage was not used: %q", ws)
 	}
 	// a platform ARG is known only when it is given
 	const plat = "FROM alpine\nARG TARGETARCH=amd64\nCOPY bin/$TARGETARCH /\n"

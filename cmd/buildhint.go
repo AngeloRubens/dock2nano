@@ -57,12 +57,14 @@ func failingCopyFrom(text string) bool {
 // failedRun matches the line docker prints when a RUN step ends with an error.
 var failedRun = regexp.MustCompile(`process ".*" did not complete successfully`)
 
-// commandNotFound matches the exit code 127 of a RUN step, or the shell text
-// "not found" for a command.
-var commandNotFound = regexp.MustCompile(`exit code: 127\b|(?m)\bsh: (?:\d+: )?\S+: (?:not found|No such file or directory)[ \t\r]*$`)
+// commandNotFound matches the exit code 127 of a RUN step.
+var commandNotFound = regexp.MustCompile(`exit code: 127\b`)
 
-// notFoundName matches the shell line of a command that is not found and
-// captures what it could not find.
+// notFoundName matches a shell line of a command or file that is not found
+// and captures the name. Only the last such line is the one of the failing
+// command, and it is used only with exit code 127: another line, such as
+// "sh: /etc/profile.d/x.sh: No such file or directory" printed before a
+// failure with another code, says nothing about the failure.
 var notFoundName = regexp.MustCompile(`(?m)\bsh: (?:\d+: )?(\S+): (?:not found|No such file or directory)[ \t\r]*$`)
 
 // Only the text of the error is read. docker.ExitError shows the last 1 KiB of
@@ -90,7 +92,9 @@ func buildHint(text string) string {
 	}
 	if failedRun.MatchString(text) {
 		if commandNotFound.MatchString(text) {
-			if m := notFoundName.FindStringSubmatch(text); m != nil && strings.Contains(m[1], "/") {
+			all := notFoundName.FindAllStringSubmatch(text, -1)
+			if len(all) > 0 && strings.Contains(all[len(all)-1][1], "/") {
+				m := all[len(all)-1]
 				return "hint: a RUN step of the Dockerfile fails, so the build itself fails: " +
 					"the file " + m[1] + " or its interpreter is missing (exit 127), for example a glibc binary on a musl image. " +
 					"Run docker build without --quiet to see the output of the step, which is not shown here."

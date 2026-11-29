@@ -100,18 +100,25 @@ jobs:
           ARG V
           RUN echo got=$V
           EOF
-          expect base-env-then-arg-with-default 'got=2' <<'EOF'
+          expect base-env-wins-over-the-inherited-arg 'got=1' <<'EOF'
           FROM alpine AS a
           ENV V=1
           ARG V=2
           FROM a
           RUN echo got=$V
           EOF
-          expect base-env-then-given-arg 'got=7' --build-arg V=7 <<'EOF'
+          expect base-env-wins-over-the-inherited-given-arg 'got=1' --build-arg V=7 <<'EOF'
           FROM alpine AS a
           ENV V=1
           ARG V
           FROM a
+          RUN echo got=$V
+          EOF
+          expect own-arg-with-default-over-the-env-of-the-base-stage 'got=2' <<'EOF'
+          FROM alpine AS a
+          ENV V=1
+          FROM a
+          ARG V=2
           RUN echo got=$V
           EOF
           expect copy-heredoc-quoted 'got=$V' <<'EOF'

@@ -15,8 +15,57 @@ const maxSize = 16 << 20
 // the file count; see directives.
 var directiveRe = regexp.MustCompile(`^#\s*([a-zA-Z][a-zA-Z0-9]*)\s*=\s*(.+?)\s*$`)
 
-// A heredoc word such as <<EOF, <<-EOF, <<'EOF' or 2<<EOF.
-var heredocRe = regexp.MustCompile(`^[0-9]*<<(-?)(["']?)([A-Za-z_][A-Za-z0-9_]*)(["']?)$`)
+// heredocWord reads a heredoc word such as <<EOF, <<-EOF, <<'EOF', <<\EOF,
+// <<E"O"F, 2<<EOF or <<EOF>file, and returns the delimiter without its
+// quotes, whether the delimiter was quoted in any way (so that the body is not
+// expanded) and whether the word is a heredoc at all. The delimiter starts
+// with a letter or an underscore, so that 1<<2 is not a heredoc.
+func heredocWord(w string) (name string, dash, quoted, ok bool) {
+	i := 0
+	for i < len(w) && w[i] >= '0' && w[i] <= '9' {
+		i++
+	}
+	if !strings.HasPrefix(w[i:], "<<") {
+		return "", false, false, false
+	}
+	i += 2
+	if i < len(w) && w[i] == '-' {
+		dash = true
+		i++
+	}
+	var b strings.Builder
+loop:
+	for i < len(w) {
+		c := w[i]
+		switch {
+		case c == '\\':
+			quoted = true
+			i++
+			if i < len(w) {
+				b.WriteByte(w[i])
+				i++
+			}
+		case c == '\'' || c == '"':
+			quoted = true
+			j := strings.IndexByte(w[i+1:], c)
+			if j < 0 {
+				return "", false, false, false
+			}
+			b.WriteString(w[i+1 : i+1+j])
+			i += j + 2
+		case strings.IndexByte("<>|&;()", c) >= 0:
+			break loop
+		default:
+			b.WriteByte(c)
+			i++
+		}
+	}
+	name = b.String()
+	if name == "" || !(name[0] == '_' || name[0] >= 'a' && name[0] <= 'z' || name[0] >= 'A' && name[0] <= 'Z') {
+		return "", false, false, false
+	}
+	return name, dash, quoted, true
+}
 
 // An EXPOSE word: [ip:][hostPort:]containerPort[/proto], where a port can be
 // a range.
@@ -779,12 +828,14 @@ func (p *parser) heredoc(line int, verb, body string) (bool, error) {
 		return false, nil
 	}
 	var marks []heredocMark
-	for _, w := range rawWords(body, p.esc) {
-		m := heredocRe.FindStringSubmatch(w)
-		if m != nil && m[2] == m[4] {
-			marks = append(marks, heredocMark{name: m[3], dash: m[1] == "-", quoted: m[2] != ""})
+	words := rawWords(body, p.esc)
+	for _, w := range words {
+		if name, dash, quoted, ok := heredocWord(w); ok {
+			marks = append(marks, heredocMark{name: name, dash: dash, quoted: quoted})
 		}
 	}
+	// the line holds nothing but heredoc words
+	script := len(marks) == len(words)
 	var reads []Read
 	for _, h := range marks {
 		found := false
@@ -804,7 +855,7 @@ func (p *parser) heredoc(line int, verb, body string) (bool, error) {
 		if !found {
 			return false, errAt(line, "heredoc <<%s is not terminated", h.name)
 		}
-		reads = append(reads, Read{Line: line, Verb: verb + " heredoc", Text: strings.Join(bodies, "\n"), Quoted: h.quoted})
+		reads = append(reads, Read{Line: line, Verb: verb + " heredoc", Text: strings.Join(bodies, "\n"), Quoted: h.quoted, Script: script})
 	}
 	if p.cur != nil {
 		p.cur.Reads = append(p.cur.Reads, reads...)

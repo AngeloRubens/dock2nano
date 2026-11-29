@@ -214,6 +214,10 @@ type Read struct {
 	Verb   string
 	Text   string
 	Quoted bool
+	// Script is true for the body of a RUN whose line holds nothing but
+	// options and heredoc words (RUN <<EOF): the body is the script itself,
+	// not data for another command.
+	Script bool
 }
 
 // Copy is a COPY or an ADD.

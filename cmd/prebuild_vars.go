@@ -18,6 +18,15 @@ func isNameStart(c byte) bool {
 
 func isNameChar(c byte) bool { return isNameStart(c) || c >= '0' && c <= '9' }
 
+// shiftRef gives isRef for a word that starts at offset off of the string
+// isRef is about; nil stays nil (every $ is a reference).
+func shiftRef(isRef func(int) bool, off int) func(int) bool {
+	if isRef == nil {
+		return nil
+	}
+	return func(pos int) bool { return isRef(pos + off) }
+}
+
 // expandWords replaces the references in s: $X, ${X}, ${X:-w}, ${X-w},
 // ${X:+w} and ${X+w}. lookup gives the value of a name and whether it is
 // known. It returns false when s holds another form of reference or a name
@@ -93,7 +102,7 @@ func expandWords(s string, lookup func(name string) (string, bool), depth int, i
 				b.WriteString(v)
 				break
 			}
-			w, ok := expandWords(word, lookup, depth+1, nil)
+			w, ok := expandWords(word, lookup, depth+1, shiftRef(isRef, i+1+n+len(rest)-len(word)))
 			if !ok {
 				return "", false
 			}
@@ -103,7 +112,7 @@ func expandWords(s string, lookup func(name string) (string, bool), depth int, i
 			if v == "" && strings.HasPrefix(rest, ":") {
 				break
 			}
-			w, ok := expandWords(word, lookup, depth+1, nil)
+			w, ok := expandWords(word, lookup, depth+1, shiftRef(isRef, i+1+n+len(rest)-len(word)))
 			if !ok {
 				return "", false
 			}
@@ -132,7 +141,8 @@ func platformArg(name string) bool {
 // argVal is what argValue finds: the value v, whether the user gave it, whether
 // the stage declares the ARG, whether the declaration gives it a value (given,
 // a default or a default before the first FROM), whether the value is known
-// and the line of the last declaration.
+// and the line of the last declaration that gives it a value (a later ARG V
+// without a default does not set it again).
 type argVal struct {
 	v                         string
 	given, declared, hasValue bool
@@ -148,12 +158,21 @@ type argVal struct {
 func argValue(in prebuildInput, st *dockerfile.Stage, line int, name string) argVal {
 	var r argVal
 	var def *string
+	// a declaration gives the variable a value when the user gave one, when
+	// the ARG before the first FROM has a default, or when it has its own
+	_, givenArg := in.Args[name]
+	globalDef := false
+	for _, a := range in.File.Args {
+		globalDef = globalDef || a.Name == name && a.HasDefault
+	}
 	for i, a := range st.Args {
 		if a.Name != name || i >= len(st.ArgLines) || st.ArgLines[i] >= line {
 			continue
 		}
 		r.declared = true
-		r.last = max(r.last, st.ArgLines[i])
+		if a.HasDefault || givenArg || globalDef {
+			r.last = max(r.last, st.ArgLines[i])
+		}
 		if a.HasDefault {
 			d := a.Default
 			def = &d
@@ -187,58 +206,73 @@ func argValue(in prebuildInput, st *dockerfile.Stage, line int, name string) arg
 	return r
 }
 
-// stageValue is what the Dockerfile says a name is worth at a line of a
-// stage. An ENV set before the line wins over an ARG of the same name, unless
-// an ARG of the stage with a value (a default or a given one) is declared
-// after that ENV: docker then takes the value of the ARG (observed by
-// .github/workflows/docker-arg.yml). The ENV of the stage it builds on is
-// inherited. An ARG counts when it is declared in the stage before the line
-// or, as BuildKit does, in a stage it builds on (any line there). fromArg
-// tells that the value is the one of an ARG and given that the user gave it.
-func stageValue(in prebuildInput, st *dockerfile.Stage, line int, name string) (val string, fromArg, given, ok bool) {
+// valueFound is a lookupValue result: the value, whether it is the one of an
+// ARG and whether the user gave it, whether it is known, and whether the name
+// has a value at all.
+type valueFound struct {
+	v                     string
+	fromArg, given, known bool
+	ok                    bool
+}
+
+// lookupValue is what the Dockerfile says a name is worth at a line of a
+// stage. An ENV set before the line, in the stage or in a stage it builds on,
+// wins over an ARG of the same name, unless an ARG of the stage with a value
+// (a default or a given one) is declared after that ENV: docker then takes the
+// value of the ARG. An ARG without a value after the ENV leaves it as it is,
+// and so does the ARG that a stage inherits from the one it builds on (all
+// observed by .github/workflows/docker-arg.yml). An ARG counts when the stage
+// declares it before the line or a stage it builds on declares it.
+func lookupValue(in prebuildInput, st *dockerfile.Stage, line int, name string) valueFound {
 	own := argValue(in, st, line, name)
-	if v, el, found := envValue(in.File, st, line, name); found {
+	if v, el, ok := envValue(in.File, st, line, name); ok {
 		if own.declared && own.hasValue && own.last > el {
-			return own.v, true, own.given, own.known
+			return valueFound{own.v, true, own.given, own.known, true}
 		}
-		return v, false, false, !strings.Contains(v, "$")
+		return valueFound{v, false, false, !strings.Contains(v, "$"), true}
 	}
 	if own.declared {
-		return own.v, true, own.given, own.known
+		return valueFound{own.v, true, own.given, own.known, true}
 	}
 	seen := map[*dockerfile.Stage]bool{st: true}
 	for b := in.File.BaseStage(st); b != nil && !seen[b]; b = in.File.BaseStage(b) {
 		seen[b] = true
 		if r := argValue(in, b, math.MaxInt, name); r.declared {
-			return r.v, true, r.given, r.known
+			return valueFound{r.v, true, r.given, r.known, true}
 		}
 	}
-	return "", false, false, false
+	return valueFound{}
+}
+
+// ownEnv is the last ENV of name before line in the stage, with its line.
+func ownEnv(st *dockerfile.Stage, line int, name string) (string, int, bool) {
+	var v string
+	el, ok := 0, false
+	for i, e := range st.Env {
+		if e.Name == name && i < len(st.EnvLines) && st.EnvLines[i] < line {
+			v, el, ok = e.Value, st.EnvLines[i], true
+		}
+	}
+	return v, el, ok
 }
 
 // envValue is the last ENV of name before line in the stage with its line or,
 // when the stage has none, the last ENV of the stage it builds on (line 0).
 func envValue(f *dockerfile.File, st *dockerfile.Stage, line int, name string) (string, int, bool) {
-	var v string
-	el := 0
-	found := false
-	for i, e := range st.Env {
-		if e.Name == name && i < len(st.EnvLines) && st.EnvLines[i] < line {
-			v, el, found = e.Value, st.EnvLines[i], true
-		}
-	}
-	if found {
+	if v, el, ok := ownEnv(st, line, name); ok {
 		return v, el, true
 	}
+	var v string
 	seen := map[*dockerfile.Stage]bool{st: true}
 	for b := f.BaseStage(st); b != nil && !seen[b]; b = f.BaseStage(b) {
 		seen[b] = true
+		ok := false
 		for _, e := range b.Env {
 			if e.Name == name {
-				v, found = e.Value, true
+				v, ok = e.Value, true
 			}
 		}
-		if found {
+		if ok {
 			return v, 0, true
 		}
 	}
@@ -255,11 +289,11 @@ func expandSource(in prebuildInput, st *dockerfile.Stage, line int, src string, 
 		isRef = func(pos int) bool { return slices.Contains(refAt, pos) }
 	}
 	out, ok = expandWords(src, func(name string) (string, bool) {
-		v, fromArg, given, known := stageValue(in, st, line, name)
-		if known && fromArg && !slices.ContainsFunc(used, func(u argUse) bool { return u.name == name }) {
-			used = append(used, argUse{name, given})
+		r := lookupValue(in, st, line, name)
+		if r.known && r.fromArg && !slices.ContainsFunc(used, func(u argUse) bool { return u.name == name }) {
+			used = append(used, argUse{name, r.given})
 		}
-		return v, known
+		return r.v, r.known
 	}, 0, isRef)
 	return out, used, ok
 }
@@ -280,15 +314,32 @@ type varRef struct {
 	kind     refKind
 }
 
-// scanRefs finds the references to the variable name in text. With shell, the
-// quoting of a shell is followed: a $ in single quotes or after a backslash is
-// not a reference. $$ is never one.
-func scanRefs(text, name string, shell bool) []varRef {
+// quoteMode is how the quoting of a text is followed when it is searched for
+// references.
+type quoteMode int
+
+const (
+	// noQuote: every $ is a reference.
+	noQuote quoteMode = iota
+	// shellQuote: the quoting of a shell; a $ in single quotes or after a
+	// backslash is not a reference.
+	shellQuote
+	// escapeOnly: only the backslash counts (the body of an unquoted heredoc,
+	// where a quote is an ordinary character).
+	escapeOnly
+)
+
+// scanRefs finds the references to the variable name in text. $$ is never one.
+func scanRefs(text, name string, mode quoteMode) []varRef {
 	var out []varRef
 	inS, inD := false, false
 	for i := 0; i < len(text); i++ {
 		c := text[i]
-		if shell {
+		if mode == escapeOnly && c == '\\' {
+			i++
+			continue
+		}
+		if mode == shellQuote {
 			switch {
 			case inS:
 				if c == '\'' {
@@ -349,7 +400,7 @@ func scanRefs(text, name string, shell bool) []varRef {
 func simpleCommands(text string) [][2]int {
 	var out [][2]int
 	start, depth := 0, 0
-	inS, inD := false, false
+	inS, inD, inBack := false, false, false
 	for i := 0; i < len(text); i++ {
 		c := text[i]
 		switch {
@@ -364,12 +415,20 @@ func simpleCommands(text string) [][2]int {
 		case c == '"':
 			inD = !inD
 		case inD:
-		case c == '(':
+		case c == '(' || c == '`' && !inBack:
 			depth++
+			inBack = inBack || c == '`'
 		case c == ')':
 			if depth > 0 {
 				depth--
 			}
+		case c == '`':
+			inBack = false
+			if depth > 0 {
+				depth--
+			}
+		case c == '&' && (i > 0 && (text[i-1] == '>' || text[i-1] == '<') || i+1 < len(text) && text[i+1] == '>'):
+			// a redirection: 2>&1, >&2, &>file
 		case depth == 0 && (c == ';' || c == '\n' || c == '|' || c == '&'):
 			out = append(out, [2]int{start, i})
 			start = i + 1
@@ -383,7 +442,7 @@ func simpleCommands(text string) [][2]int {
 func shellWords(cmd string) []string {
 	var out []string
 	start, depth := -1, 0
-	inS, inD := false, false
+	inS, inD, inBack := false, false, false
 	for i := 0; i < len(cmd); i++ {
 		c := cmd[i]
 		if start < 0 && (c == ' ' || c == '\t' || c == '\n' || c == '\r') {
@@ -404,9 +463,15 @@ func shellWords(cmd string) []string {
 		case c == '"':
 			inD = !inD
 		case inD:
-		case c == '(':
+		case c == '(' || c == '`' && !inBack:
 			depth++
+			inBack = inBack || c == '`'
 		case c == ')':
+			if depth > 0 {
+				depth--
+			}
+		case c == '`':
+			inBack = false
 			if depth > 0 {
 				depth--
 			}
@@ -436,16 +501,56 @@ func assignedName(w string) (string, bool) {
 	return "", false
 }
 
+// redirection tells whether a word of a simple command is a redirection
+// (>file, 2>&1, <in) and whether it takes the next word as its target.
+func redirection(w string) (is, takesNext bool) {
+	i := 0
+	for i < len(w) && w[i] >= '0' && w[i] <= '9' {
+		i++
+	}
+	if i >= len(w) || w[i] != '>' && w[i] != '<' {
+		return false, false
+	}
+	j := i
+	for j < len(w) && (w[j] == '>' || w[j] == '<' || w[j] == '&' || w[j] == '|') {
+		j++
+	}
+	return true, j == len(w)
+}
+
 // assignsOnly tells whether the simple command only assigns shell variables
-// (V=x, W=y, or export V=x) and one of them is name. V=x make is not such a
-// command: the value is for make only.
+// (V=x, W=y, export V=x, with redirections allowed) and one of them is name,
+// or is read V or for V in. V=x make is not such a command: the value is for
+// make only.
 func assignsOnly(cmd, name string) bool {
-	words := shellWords(cmd)
-	if len(words) > 0 {
-		switch words[0] {
-		case "export", "local", "declare", "readonly", "typeset":
-			words = words[1:]
+	var words []string
+	skip := false
+	for _, w := range shellWords(cmd) {
+		if skip {
+			skip = false
+			continue
 		}
+		if is, next := redirection(w); is {
+			skip = next
+			continue
+		}
+		words = append(words, w)
+	}
+	if len(words) == 0 {
+		return false
+	}
+	switch words[0] {
+	case "export", "local", "declare", "readonly", "typeset":
+		words = words[1:]
+	case "read":
+		for _, w := range words[1:] {
+			if w == name {
+				return true
+			}
+		}
+		return false
+	case "for":
+		return len(words) > 2 && words[1] == name && words[2] == "in"
 	}
 	found := false
 	for _, w := range words {
@@ -465,8 +570,8 @@ func assignsOnly(cmd, name string) bool {
 // reference is after it when it is after the end of that command. ${V:=x}
 // is an assignment too. An assignment inside parentheses or quotes, or in
 // front of a command (V=x make), is not one.
-func needsValue(text, name string, shell, assign bool) bool {
-	refs := scanRefs(text, name, shell)
+func needsValue(text, name string, mode quoteMode, assign bool) bool {
+	refs := scanRefs(text, name, mode)
 	if len(refs) == 0 {
 		return false
 	}
@@ -492,13 +597,13 @@ func needsValue(text, name string, shell, assign bool) bool {
 }
 
 // stageText is the text of an instruction of a stage and its line; line 0 is
-// for what has no line. shell tells that the text is read with the quoting of
-// a shell, assign that a simple command that only assigns the name before the
+// for what has no line. mode tells how the quoting of the text is followed,
+// assign that a simple command that only assigns the name before the
 // reference makes the reference need no value (shell code of a RUN).
 type stageText struct {
 	line   int
 	text   string
-	shell  bool
+	mode   quoteMode
 	assign bool
 }
 
@@ -532,7 +637,7 @@ func maskLiterals(val string, refs []int, known bool) string {
 func stageTexts(st *dockerfile.Stage, skipArg int) []stageText {
 	var out []stageText
 	for _, r := range st.Runs {
-		out = append(out, stageText{r.Line, commandText(r.Command), true, true})
+		out = append(out, stageText{r.Line, commandText(r.Command), shellQuote, true})
 	}
 	for ci, c := range st.Copies {
 		var refs [][]int
@@ -551,15 +656,16 @@ func stageTexts(st *dockerfile.Stage, skipArg int) []stageText {
 		for i, src := range c.Sources {
 			parts = append(parts, word(i, src))
 		}
-		parts = append(parts, word(len(c.Sources), c.Dest), c.From, c.Chown, c.Chmod)
-		out = append(out, stageText{c.Line, strings.Join(parts, " "), false, false})
+		// --from, --chown and --chmod are read once, in the Read of the options
+		parts = append(parts, word(len(c.Sources), c.Dest))
+		out = append(out, stageText{c.Line, strings.Join(parts, " "), noQuote, false})
 	}
 	for i, e := range st.Env {
 		line := 0
 		if i < len(st.EnvLines) {
 			line = st.EnvLines[i]
 		}
-		out = append(out, stageText{line, e.Raw, true, false})
+		out = append(out, stageText{line, e.Raw, shellQuote, false})
 	}
 	for i, a := range st.Args {
 		if i == skipArg {
@@ -573,20 +679,28 @@ func stageTexts(st *dockerfile.Stage, skipArg int) []stageText {
 		if skipArg >= 0 && skipArg < len(st.ArgLines) && i > skipArg && line == st.ArgLines[skipArg] {
 			line++
 		}
-		out = append(out, stageText{line, a.RawDefault, true, false})
+		out = append(out, stageText{line, a.RawDefault, shellQuote, false})
 	}
 	for _, r := range st.Reads {
 		switch r.Verb {
 		case "RUN heredoc":
-			out = append(out, stageText{r.Line, r.Text, true, true})
+			switch {
+			case r.Script:
+				// the body is the script that the shell of the RUN runs
+				out = append(out, stageText{r.Line, r.Text, shellQuote, true})
+			case !r.Quoted:
+				// the body is data for another command, and the shell of the
+				// RUN line expands it
+				out = append(out, stageText{r.Line, r.Text, escapeOnly, false})
+			}
 		case "COPY heredoc", "ADD heredoc":
 			// a quoted delimiter is not expanded by BuildKit; the content
 			// of the file is text, not shell code
 			if !r.Quoted {
-				out = append(out, stageText{r.Line, r.Text, false, false})
+				out = append(out, stageText{r.Line, r.Text, escapeOnly, false})
 			}
 		default:
-			out = append(out, stageText{r.Line, r.Text, true, r.Verb == "RUN" || r.Verb == "RUN options"})
+			out = append(out, stageText{r.Line, r.Text, shellQuote, r.Verb == "RUN" || r.Verb == "RUN options"})
 		}
 	}
 	return out
@@ -611,7 +725,7 @@ func readsIn(st *dockerfile.Stage, name string, from, to, skipArg int) bool {
 		if t.line != 0 && (t.line <= from || t.line > to) {
 			continue
 		}
-		if needsValue(t.text, name, t.shell, t.assign) {
+		if needsValue(t.text, name, t.mode, t.assign) {
 			return true
 		}
 	}
