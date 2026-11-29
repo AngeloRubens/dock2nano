@@ -39,7 +39,7 @@ jobs:
       - name: verify script
         # the loop (up, probe, diagnose, repair, up again), from the same commit as the tool
         run: |
-          curl -fsSL "https://raw.githubusercontent.com/$D2N_REPO/$D2N_REF/scripts/verify.sh" -o /tmp/verify.sh
+          curl -fsSL "https://raw.githubusercontent.com/$D2N_REPO/$D2N_REF/scripts/verify2.sh" -o /tmp/verify.sh
           sudo install -m 755 /tmp/verify.sh "$VERIFY_SH"
       - name: kvm
         run: |
