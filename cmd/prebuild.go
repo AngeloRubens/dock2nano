@@ -379,9 +379,6 @@ func hintTaskfile(in prebuildInput) []string {
 			}
 			if m := taskName.FindStringSubmatch(t); m != nil {
 				out = append(out, fmt.Sprintf("found in %s: task %q (task %s)", name, m[1], m[1]))
-				if len(out) >= maxHints {
-					break
-				}
 			}
 		}
 		return out
