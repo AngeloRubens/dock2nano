@@ -548,7 +548,7 @@ func checkLoopback(in prebuildInput, st *dockerfile.Stage) []string {
 		advice string
 	}{
 		{"ENTRYPOINT", st.Entrypoint, st.EntrypointLine, in.EntrypointSet, "set entrypoint: in the compose file (--command replaces only the CMD)"},
-		{"CMD", st.Cmd, st.CmdLine, in.CommandSet, "give another command with --command SERVICE=CMD"},
+		{"CMD", st.Cmd, st.CmdLine, false, "give another command with --command SERVICE=CMD"},
 	} {
 		if c.skip {
 			continue
