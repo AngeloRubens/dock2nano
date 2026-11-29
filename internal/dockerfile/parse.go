@@ -701,7 +701,6 @@ func (p *parser) copyInstruction(line int, verb, rest string) error {
 	}
 	if found {
 		p.note(line, verb+" heredoc")
-		p.cur.Reads = append(p.cur.Reads, Read{Line: line, Verb: verb, Text: rest})
 		return nil
 	}
 	if flags := rest[:len(rest)-len(body)]; strings.TrimSpace(flags) != "" {
