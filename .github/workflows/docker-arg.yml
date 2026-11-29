@@ -1,0 +1,67 @@
+name: docker-arg
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/prebuild-v2]
+
+permissions:
+  contents: read
+
+jobs:
+  docker-arg:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: docker version
+        run: docker version
+      - name: how docker treats an ARG of a stage it builds on
+        run: |
+          set -u
+          fail=0
+          build() { # name, build args..., then the Dockerfile on stdin
+            name=$1; shift
+            dir=$(mktemp -d)
+            cat > "$dir/Dockerfile"
+            echo "=== $name"
+            cat "$dir/Dockerfile"
+            docker build --no-cache --progress=plain "$@" "$dir" > "$dir/out.txt" 2>&1 || { cat "$dir/out.txt"; echo "build failed"; fail=1; return; }
+            grep -E 'got=' "$dir/out.txt" | grep -v 'echo got' || true
+          }
+          expect() { # name, line expected, build args..., Dockerfile on stdin
+            name=$1; want=$2; shift 2
+            out=$(build "$name" "$@")
+            echo "$out"
+            if echo "$out" | grep -qE "(^| )$want\$"; then echo "RESULT $name: observed $want"; else echo "RESULT $name: expected $want, not seen"; fail=1; fi
+          }
+          expect own-arg-wins 'got=2' <<'EOF'
+          FROM alpine AS a
+          ARG V=1
+          FROM a
+          ARG V=2
+          RUN echo got=$V
+          EOF
+          expect inherited-default 'got=1' <<'EOF'
+          FROM alpine AS a
+          ARG V=1
+          FROM a
+          RUN echo got=$V
+          EOF
+          expect inherited-given 'got=7' --build-arg V=7 <<'EOF'
+          FROM alpine AS a
+          ARG V
+          FROM a
+          RUN echo got=$V
+          EOF
+          expect env-before-arg 'got=1' <<'EOF'
+          FROM alpine
+          ENV V=1
+          ARG V=2
+          RUN echo got=$V
+          EOF
+          expect env-after-arg 'got=1' <<'EOF'
+          FROM alpine
+          ARG V=2
+          ENV V=1
+          RUN echo got=$V
+          EOF
+          exit $fail

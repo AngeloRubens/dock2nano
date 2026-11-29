@@ -190,3 +190,16 @@ func TestBuildHintFailedRunFileNotFound(t *testing.T) {
 		t.Errorf("hint %q", h)
 	}
 }
+
+func TestBuildHintFileNotFoundForms(t *testing.T) {
+	for _, line := range []string{
+		"0.2 /bin/sh: 1: ./app: not found\r\n",
+		"0.2 /bin/sh: 1: ./app: not found   \n",
+		"0.2 /bin/sh: ./app: No such file or directory\n",
+	} {
+		h := buildHint(line + runFail127Out)
+		if !strings.Contains(h, "the file ./app or its interpreter is missing (exit 127)") {
+			t.Errorf("%q: hint %q", line, h)
+		}
+	}
+}

@@ -104,7 +104,10 @@ type Stage struct {
 	// Reads are the arguments of the instructions that can refer to a
 	// variable and that have no field of their own with a line (WORKDIR,
 	// USER, LABEL, EXPOSE, VOLUME, STOPSIGNAL), as written and one for each
-	// instruction, and the bodies of the heredocs of RUN, COPY and ADD.
+	// instruction; the options of RUN, COPY and ADD (Verb "RUN options");
+	// and, for an instruction with a heredoc, the whole line of the
+	// instruction (Verb "RUN", "COPY" or "ADD") and one entry for each
+	// heredoc body (Verb "RUN heredoc" and so on).
 	Reads []Read
 	// Args are the ARG instructions of the stage.
 	Args []Arg
@@ -142,10 +145,11 @@ type Stage struct {
 	// Copies are the COPY and ADD instructions in file order.
 	Copies []Copy
 	// CopyRefs has one entry for each of the Copies: for each source, in
-	// order, and then for the destination, whether the word holds a variable
-	// reference (a $ that is not escaped and not inside single quotes), so
-	// that a source such as \$V is told from $V.
-	CopyRefs [][]bool
+	// order, and then for the destination, the byte offsets, in the value of
+	// the word, of the $ that are variable references (a $ that is not
+	// escaped and not inside single quotes), so that \$V is told from $V,
+	// also inside a word that has both.
+	CopyRefs [][][]int
 	// Runs are the RUN instructions in file order.
 	Runs []Run
 	// Unknown lists, as "line N: what", what the stage has that is not
@@ -200,12 +204,16 @@ type Arg struct {
 	HasDefault bool
 }
 
-// Read is the text of an instruction, or the body of a heredoc (Verb
-// "heredoc"), kept as written so that a caller can look for variables.
+// Read is the text of an instruction, or the body of a heredoc, kept as
+// written so that a caller can look for variables. The text of a heredoc body
+// includes the line of its terminator. Quoted is true for a heredoc whose
+// delimiter is quoted (<<'EOF'), which BuildKit does not expand in COPY and
+// ADD.
 type Read struct {
-	Line int
-	Verb string
-	Text string
+	Line   int
+	Verb   string
+	Text   string
+	Quoted bool
 }
 
 // Copy is a COPY or an ADD.

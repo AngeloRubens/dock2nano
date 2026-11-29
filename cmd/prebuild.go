@@ -266,7 +266,7 @@ func checkSources(in prebuildInput, built []*dockerfile.Stage) []string {
 			if c.From != "" {
 				continue
 			}
-			var refs []bool
+			var refs [][]int
 			if ci < len(st.CopyRefs) {
 				refs = st.CopyRefs[ci]
 			}
@@ -274,9 +274,13 @@ func checkSources(in prebuildInput, built []*dockerfile.Stage) []string {
 				src := written
 				var usedArgs []argUse
 				// a $ that is escaped or in single quotes is a character of the name
-				if strings.Contains(src, "$") && (k >= len(refs) || refs[k]) {
+				if strings.Contains(src, "$") && (k >= len(refs) || len(refs[k]) > 0) {
 					var ok bool
-					if src, usedArgs, ok = expandSource(in, st, c.Line, src); !ok {
+					var at []int
+					if k < len(refs) {
+						at = refs[k]
+					}
+					if src, usedArgs, ok = expandSource(in, st, c.Line, src, at, k >= len(refs)); !ok {
 						continue
 					}
 				}

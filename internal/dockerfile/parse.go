@@ -695,13 +695,17 @@ func (p *parser) copyInstruction(line int, verb, rest string) error {
 			p.note(line, verb+" --"+o.name+" holds a variable (kept as written)")
 		}
 	}
-	found, err := p.heredoc(line, body)
+	found, err := p.heredoc(line, verb, body)
 	if err != nil {
 		return err
 	}
 	if found {
 		p.note(line, verb+" heredoc")
+		p.cur.Reads = append(p.cur.Reads, Read{Line: line, Verb: verb, Text: rest})
 		return nil
+	}
+	if flags := rest[:len(rest)-len(body)]; strings.TrimSpace(flags) != "" {
+		p.cur.Reads = append(p.cur.Reads, Read{Line: line, Verb: verb + " options", Text: flags})
 	}
 	list, kind, err := parseJSONList(body)
 	if err != nil {
@@ -719,9 +723,9 @@ func (p *parser) copyInstruction(line int, verb, rest string) error {
 	vals := values(ws)
 	c.Sources = vals[:len(vals)-1]
 	c.Dest = vals[len(vals)-1]
-	var refs []bool
-	for _, w := range ws {
-		refs = append(refs, w.ref)
+	refs := make([][]int, len(ws))
+	for i, w := range ws {
+		refs[i] = w.refAt
 	}
 	p.cur.CopyRefs = append(p.cur.CopyRefs, refs)
 	p.refs(line, verb, ws...)
@@ -740,13 +744,17 @@ func (p *parser) run(line int, rest string) error {
 	if body == "" {
 		return errAt(line, "RUN needs a command")
 	}
-	found, err := p.heredoc(line, body)
+	found, err := p.heredoc(line, "RUN", body)
 	if err != nil {
 		return err
 	}
 	if found {
 		p.note(line, "RUN heredoc")
+		p.cur.Reads = append(p.cur.Reads, Read{Line: line, Verb: "RUN", Text: rest})
 		return nil
+	}
+	if flags := rest[:len(rest)-len(body)]; strings.TrimSpace(flags) != "" {
+		p.cur.Reads = append(p.cur.Reads, Read{Line: line, Verb: "RUN options", Text: flags})
 	}
 	c, err := p.command(line, "RUN", body, true)
 	if err != nil {
@@ -757,15 +765,16 @@ func (p *parser) run(line int, rest string) error {
 }
 
 type heredocMark struct {
-	name string
-	dash bool
+	name   string
+	dash   bool
+	quoted bool
 }
 
 // heredoc looks for heredoc words (<<EOF) in the shell form of body. A word is
 // a run of text up to white space outside quotes, so a << inside quotes is not
 // a heredoc. If it finds any, it skips their bodies in the input, up to each
 // terminator, and returns true. The bodies are not parsed.
-func (p *parser) heredoc(line int, body string) (bool, error) {
+func (p *parser) heredoc(line int, verb, body string) (bool, error) {
 	if _, kind, _ := parseJSONList(body); kind == jsonList {
 		return false, nil
 	}
@@ -773,12 +782,13 @@ func (p *parser) heredoc(line int, body string) (bool, error) {
 	for _, w := range rawWords(body, p.esc) {
 		m := heredocRe.FindStringSubmatch(w)
 		if m != nil && m[2] == m[4] {
-			marks = append(marks, heredocMark{name: m[3], dash: m[1] == "-"})
+			marks = append(marks, heredocMark{name: m[3], dash: m[1] == "-", quoted: m[2] != ""})
 		}
 	}
-	var bodies []string
+	var reads []Read
 	for _, h := range marks {
 		found := false
+		var bodies []string
 		for p.pos < len(p.lines) {
 			l := p.lines[p.pos]
 			p.pos++
@@ -794,9 +804,10 @@ func (p *parser) heredoc(line int, body string) (bool, error) {
 		if !found {
 			return false, errAt(line, "heredoc <<%s is not terminated", h.name)
 		}
+		reads = append(reads, Read{Line: line, Verb: verb + " heredoc", Text: strings.Join(bodies, "\n"), Quoted: h.quoted})
 	}
-	if len(marks) > 0 && p.cur != nil {
-		p.cur.Reads = append(p.cur.Reads, Read{Line: line, Verb: "heredoc", Text: strings.Join(bodies, "\n")})
+	if p.cur != nil {
+		p.cur.Reads = append(p.cur.Reads, reads...)
 	}
 	return len(marks) > 0, nil
 }
@@ -810,6 +821,8 @@ type word struct {
 	// ref is true if the word holds a $ that is not escaped and not inside
 	// single quotes, that is, a variable reference.
 	ref bool
+	// refAt are the offsets in val of the $ that are references.
+	refAt []int
 }
 
 // plain makes words from the strings of a JSON list. No quotes are removed; a
@@ -817,7 +830,13 @@ type word struct {
 func plain(list []string) []word {
 	out := make([]word, len(list))
 	for i, v := range list {
-		out[i] = word{val: v, raw: v, ref: strings.Contains(v, "$")}
+		w := word{val: v, raw: v, ref: strings.Contains(v, "$")}
+		for j := 0; j < len(v); j++ {
+			if v[j] == '$' {
+				w.refAt = append(w.refAt, j)
+			}
+		}
+		out[i] = w
 	}
 	return out
 }
@@ -840,6 +859,7 @@ func scan(s string, esc byte, split bool) ([]word, error) {
 	var out []word
 	var cur strings.Builder
 	start, inWord, ref := 0, false, false
+	var refAt []int
 	begin := func(i int) {
 		if !inWord {
 			start, inWord = i, true
@@ -872,6 +892,7 @@ func scan(s string, esc byte, split bool) ([]word, error) {
 				}
 				if d == '$' {
 					ref = true
+					refAt = append(refAt, cur.Len())
 				}
 				cur.WriteByte(d)
 			}
@@ -887,23 +908,24 @@ func scan(s string, esc byte, split bool) ([]word, error) {
 			cur.WriteByte(c)
 		case split && (c == ' ' || c == '\t'):
 			if inWord {
-				out = append(out, word{val: cur.String(), raw: s[start:i], ref: ref})
+				out = append(out, word{val: cur.String(), raw: s[start:i], ref: ref, refAt: refAt})
 				cur.Reset()
-				inWord, ref = false, false
+				inWord, ref, refAt = false, false, nil
 			}
 		default:
 			begin(i)
 			if c == '$' {
 				ref = true
+				refAt = append(refAt, cur.Len())
 			}
 			cur.WriteByte(c)
 		}
 	}
 	if !split {
-		return []word{{val: cur.String(), raw: s, ref: ref}}, nil
+		return []word{{val: cur.String(), raw: s, ref: ref, refAt: refAt}}, nil
 	}
 	if inWord {
-		out = append(out, word{val: cur.String(), raw: s[start:], ref: ref})
+		out = append(out, word{val: cur.String(), raw: s[start:], ref: ref, refAt: refAt})
 	}
 	return out, nil
 }

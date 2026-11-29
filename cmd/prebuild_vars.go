@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"math"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -22,14 +21,16 @@ func isNameChar(c byte) bool { return isNameStart(c) || c >= '0' && c <= '9' }
 // expandWords replaces the references in s: $X, ${X}, ${X:-w}, ${X-w},
 // ${X:+w} and ${X+w}. lookup gives the value of a name and whether it is
 // known. It returns false when s holds another form of reference or a name
-// whose value is not known, so that the caller leaves s as it is.
-func expandWords(s string, lookup func(name string) (string, bool), depth int) (string, bool) {
+// whose value is not known, so that the caller leaves s as it is. isRef, when
+// it is not nil, tells whether the $ at an offset of s is a reference; any
+// other $ is kept as a character.
+func expandWords(s string, lookup func(name string) (string, bool), depth int, isRef func(pos int) bool) (string, bool) {
 	if depth > maxExpandDepth {
 		return "", false
 	}
 	var b strings.Builder
 	for i := 0; i < len(s); i++ {
-		if s[i] != '$' {
+		if s[i] != '$' || isRef != nil && !isRef(i) {
 			b.WriteByte(s[i])
 			continue
 		}
@@ -92,7 +93,7 @@ func expandWords(s string, lookup func(name string) (string, bool), depth int) (
 				b.WriteString(v)
 				break
 			}
-			w, ok := expandWords(word, lookup, depth+1)
+			w, ok := expandWords(word, lookup, depth+1, nil)
 			if !ok {
 				return "", false
 			}
@@ -102,7 +103,7 @@ func expandWords(s string, lookup func(name string) (string, bool), depth int) (
 			if v == "" && strings.HasPrefix(rest, ":") {
 				break
 			}
-			w, ok := expandWords(word, lookup, depth+1)
+			w, ok := expandWords(word, lookup, depth+1, nil)
 			if !ok {
 				return "", false
 			}
@@ -223,16 +224,21 @@ func envValue(f *dockerfile.File, st *dockerfile.Stage, line int, name string) (
 }
 
 // expandSource expands the variables of a COPY or ADD source with the values
-// of the Dockerfile. used are the ARGs whose value was taken. It returns false
-// when a name has no known value.
-func expandSource(in prebuildInput, st *dockerfile.Stage, line int, src string) (out string, used []argUse, ok bool) {
+// of the Dockerfile. refAt are the offsets of the $ that are references (nil
+// for every $). used are the ARGs whose value was taken. It returns false when
+// a name has no known value.
+func expandSource(in prebuildInput, st *dockerfile.Stage, line int, src string, refAt []int, all bool) (out string, used []argUse, ok bool) {
+	var isRef func(int) bool
+	if !all {
+		isRef = func(pos int) bool { return slices.Contains(refAt, pos) }
+	}
 	out, ok = expandWords(src, func(name string) (string, bool) {
 		v, fromArg, given, known := stageValue(in, st, line, name)
 		if known && fromArg && !slices.ContainsFunc(used, func(u argUse) bool { return u.name == name }) {
 			used = append(used, argUse{name, given})
 		}
 		return v, known
-	}, 0)
+	}, 0, isRef)
 	return out, used, ok
 }
 
@@ -315,29 +321,140 @@ func scanRefs(text, name string, shell bool) []varRef {
 	return out
 }
 
-// assignRe finds a shell assignment of a name (V=, export V=).
-func assignRe(name string) *regexp.Regexp {
-	return regexp.MustCompile(`(?:^|[\s;&|(])(?:(?:export|local|declare|readonly|typeset)\s+)?` + regexp.QuoteMeta(name) + `=`)
+// simpleCommands splits text into the simple commands that are not inside
+// parentheses or quotes, at ;, & (so also && and ||), | and a line end. A
+// backslash escapes the next character.
+func simpleCommands(text string) [][2]int {
+	var out [][2]int
+	start, depth := 0, 0
+	inS, inD := false, false
+	for i := 0; i < len(text); i++ {
+		c := text[i]
+		switch {
+		case inS:
+			if c == '\'' {
+				inS = false
+			}
+		case c == '\\':
+			i++
+		case c == '\'' && !inD:
+			inS = true
+		case c == '"':
+			inD = !inD
+		case inD:
+		case c == '(':
+			depth++
+		case c == ')':
+			if depth > 0 {
+				depth--
+			}
+		case depth == 0 && (c == ';' || c == '\n' || c == '|' || c == '&'):
+			out = append(out, [2]int{start, i})
+			start = i + 1
+		}
+	}
+	return append(out, [2]int{start, len(text)})
+}
+
+// shellWords splits a simple command into words at white space that is not
+// inside quotes or parentheses.
+func shellWords(cmd string) []string {
+	var out []string
+	start, depth := -1, 0
+	inS, inD := false, false
+	for i := 0; i < len(cmd); i++ {
+		c := cmd[i]
+		if start < 0 && (c == ' ' || c == '\t' || c == '\n' || c == '\r') {
+			continue
+		}
+		if start < 0 {
+			start = i
+		}
+		switch {
+		case inS:
+			if c == '\'' {
+				inS = false
+			}
+		case c == '\\':
+			i++
+		case c == '\'' && !inD:
+			inS = true
+		case c == '"':
+			inD = !inD
+		case inD:
+		case c == '(':
+			depth++
+		case c == ')':
+			if depth > 0 {
+				depth--
+			}
+		case depth == 0 && (c == ' ' || c == '\t' || c == '\n' || c == '\r'):
+			out = append(out, cmd[start:i])
+			start = -1
+		}
+	}
+	if start >= 0 {
+		out = append(out, cmd[start:])
+	}
+	return out
+}
+
+// assignedName is the name of a word of the form NAME=value.
+func assignedName(w string) (string, bool) {
+	if w == "" || !isNameStart(w[0]) {
+		return "", false
+	}
+	n := 1
+	for n < len(w) && isNameChar(w[n]) {
+		n++
+	}
+	if n < len(w) && w[n] == '=' {
+		return w[:n], true
+	}
+	return "", false
+}
+
+// assignsOnly tells whether the simple command only assigns shell variables
+// (V=x, W=y, or export V=x) and one of them is name. V=x make is not such a
+// command: the value is for make only.
+func assignsOnly(cmd, name string) bool {
+	words := shellWords(cmd)
+	if len(words) > 0 {
+		switch words[0] {
+		case "export", "local", "declare", "readonly", "typeset":
+			words = words[1:]
+		}
+	}
+	found := false
+	for _, w := range words {
+		n, ok := assignedName(w)
+		if !ok {
+			return false
+		}
+		found = found || n == name
+	}
+	return found
 }
 
 // needsValue tells whether text reads the variable name in a way that needs
 // the value of the ARG: a plain reference that is not after an assignment of
-// the name in the same text (V=${V:-x}; echo $V, or ${V:=x} and then $V). The
-// assignment is taken to end at the next ;, &&, || or line end.
-func needsValue(text, name string, shell bool) bool {
+// the name in the same text. With assign, a simple command that only assigns
+// the name (V=${V:-x}; echo $V, export V=x; echo $V) counts, and the
+// reference is after it when it is after the end of that command. ${V:=x}
+// is an assignment too. An assignment inside parentheses or quotes, or in
+// front of a command (V=x make), is not one.
+func needsValue(text, name string, shell, assign bool) bool {
 	refs := scanRefs(text, name, shell)
 	if len(refs) == 0 {
 		return false
 	}
 	eff := math.MaxInt
-	for _, m := range assignRe(name).FindAllStringIndex(text, -1) {
-		end := len(text)
-		for _, sep := range []string{";", "&&", "||", "\n"} {
-			if e := strings.Index(text[m[1]:], sep); e >= 0 && m[1]+e < end {
-				end = m[1] + e
+	if assign {
+		for _, seg := range simpleCommands(text) {
+			if assignsOnly(text[seg[0]:seg[1]], name) {
+				eff = min(eff, seg[1])
 			}
 		}
-		eff = min(eff, end)
 	}
 	for _, r := range refs {
 		if r.kind == assignRef {
@@ -354,19 +471,38 @@ func needsValue(text, name string, shell bool) bool {
 
 // stageText is the text of an instruction of a stage and its line; line 0 is
 // for what has no line. shell tells that the text is read with the quoting of
-// a shell.
+// a shell, assign that a simple command that only assigns the name before the
+// reference makes the reference need no value (shell code of a RUN).
 type stageText struct {
-	line  int
-	text  string
-	shell bool
+	line   int
+	text   string
+	shell  bool
+	assign bool
 }
 
 func commandText(c dockerfile.Command) string {
 	return c.Shell + " " + strings.Join(c.Exec, " ")
 }
 
+// maskLiterals replaces, in the value of a word, every $ that is not one of
+// the references at refAt, so that it is not read as a reference. refs is nil
+// when the parser gave no information: every $ is a reference then.
+func maskLiterals(val string, refs []int, known bool) string {
+	if !known || !strings.Contains(val, "$") {
+		return val
+	}
+	b := []byte(val)
+	for i := range b {
+		if b[i] == '$' && !slices.Contains(refs, i) {
+			b[i] = 1
+		}
+	}
+	return string(b)
+}
+
 // stageTexts are the instructions of a stage that expand a variable when the
-// image is built: RUN, COPY and ADD, ENV, the defaults of ARG, WORKDIR, USER,
+// image is built: RUN, COPY and ADD (the words, the options and the line of an
+// instruction with a heredoc), ENV, the defaults of ARG, WORKDIR, USER,
 // LABEL, EXPOSE, VOLUME, STOPSIGNAL and the heredocs. CMD, ENTRYPOINT and
 // HEALTHCHECK are not here: docker does not expand an ARG in them, the shell
 // of the container reads the environment when it runs. skipArg is the index
@@ -374,31 +510,34 @@ func commandText(c dockerfile.Command) string {
 func stageTexts(st *dockerfile.Stage, skipArg int) []stageText {
 	var out []stageText
 	for _, r := range st.Runs {
-		out = append(out, stageText{r.Line, commandText(r.Command), true})
+		out = append(out, stageText{r.Line, commandText(r.Command), true, true})
 	}
 	for ci, c := range st.Copies {
-		var refs []bool
-		if ci < len(st.CopyRefs) {
+		var refs [][]int
+		known := ci < len(st.CopyRefs)
+		if known {
 			refs = st.CopyRefs[ci]
+		}
+		word := func(i int, val string) string {
+			var at []int
+			if i < len(refs) {
+				at = refs[i]
+			}
+			return maskLiterals(val, at, known && i < len(refs))
 		}
 		var parts []string
 		for i, src := range c.Sources {
-			if i >= len(refs) || refs[i] {
-				parts = append(parts, src)
-			}
+			parts = append(parts, word(i, src))
 		}
-		if len(refs) <= len(c.Sources) || refs[len(c.Sources)] {
-			parts = append(parts, c.Dest)
-		}
-		parts = append(parts, c.From, c.Chown, c.Chmod)
-		out = append(out, stageText{c.Line, strings.Join(parts, " "), false})
+		parts = append(parts, word(len(c.Sources), c.Dest), c.From, c.Chown, c.Chmod)
+		out = append(out, stageText{c.Line, strings.Join(parts, " "), false, false})
 	}
 	for i, e := range st.Env {
 		line := 0
 		if i < len(st.EnvLines) {
 			line = st.EnvLines[i]
 		}
-		out = append(out, stageText{line, e.Raw, true})
+		out = append(out, stageText{line, e.Raw, true, false})
 	}
 	for i, a := range st.Args {
 		if i == skipArg {
@@ -412,10 +551,21 @@ func stageTexts(st *dockerfile.Stage, skipArg int) []stageText {
 		if skipArg >= 0 && skipArg < len(st.ArgLines) && i > skipArg && line == st.ArgLines[skipArg] {
 			line++
 		}
-		out = append(out, stageText{line, a.RawDefault, true})
+		out = append(out, stageText{line, a.RawDefault, true, false})
 	}
 	for _, r := range st.Reads {
-		out = append(out, stageText{r.Line, r.Text, r.Verb != "heredoc"})
+		switch r.Verb {
+		case "RUN heredoc":
+			out = append(out, stageText{r.Line, r.Text, true, true})
+		case "COPY heredoc", "ADD heredoc":
+			// a quoted delimiter is not expanded by BuildKit; the content
+			// of the file is text, not shell code
+			if !r.Quoted {
+				out = append(out, stageText{r.Line, r.Text, false, false})
+			}
+		default:
+			out = append(out, stageText{r.Line, r.Text, true, r.Verb == "RUN" || r.Verb == "RUN options"})
+		}
 	}
 	return out
 }
@@ -439,7 +589,7 @@ func readsIn(st *dockerfile.Stage, name string, from, to, skipArg int) bool {
 		if t.line != 0 && (t.line <= from || t.line > to) {
 			continue
 		}
-		if needsValue(t.text, name, t.shell) {
+		if needsValue(t.text, name, t.shell, t.assign) {
 			return true
 		}
 	}
@@ -448,15 +598,20 @@ func readsIn(st *dockerfile.Stage, name string, from, to, skipArg int) bool {
 
 // argIsRead tells whether the ARG at index i of the stage is read in a way
 // that needs a value: after its declaration, before an ENV of the same name
-// replaces it and before a later ARG of the same name gives it a default, or
-// in a built stage that builds on this one and does not declare the name
-// itself (BuildKit passes the ARGs on). A reference with a default written in
+// replaces it (an ENV of the name before it, in the stage or in a stage it
+// builds on, wins too) and before a later ARG of the same name gives it a
+// default, or in a built stage that builds on this one, up to its own ARG or
+// ENV of the name (BuildKit passes the ARGs on). A reference with a default written in
 // it, or no reference, does not need one.
 func argIsRead(f *dockerfile.File, built []*dockerfile.Stage, st *dockerfile.Stage, i int) bool {
 	if i >= len(st.ArgLines) {
 		return true
 	}
 	name, from := st.Args[i].Name, st.ArgLines[i]
+	// an ENV of the name wins over the ARG, set before it or after it
+	if _, ok := envValue(f, st, from, name); ok {
+		return false
+	}
 	to := shadowLine(st, name, from)
 	later := false
 	for j := i + 1; j < len(st.Args) && j < len(st.ArgLines); j++ {
@@ -474,11 +629,18 @@ func argIsRead(f *dockerfile.File, built []*dockerfile.Stage, st *dockerfile.Sta
 	var below func(s *dockerfile.Stage) bool
 	below = func(s *dockerfile.Stage) bool {
 		for _, d := range built {
-			if d == s || f.BaseStage(d) != s || slices.ContainsFunc(d.Args, func(a dockerfile.Arg) bool { return a.Name == name }) {
+			if d == s || f.BaseStage(d) != s {
 				continue
 			}
+			// the stage sees the inherited value up to its own ARG or ENV of the name
+			own := math.MaxInt
+			for k, a := range d.Args {
+				if a.Name == name && k < len(d.ArgLines) {
+					own = min(own, d.ArgLines[k])
+				}
+			}
 			dto := shadowLine(d, name, 0)
-			if readsIn(d, name, 0, dto, -1) || dto == math.MaxInt && below(d) {
+			if readsIn(d, name, 0, min(own, dto), -1) || own == math.MaxInt && dto == math.MaxInt && below(d) {
 				return true
 			}
 		}

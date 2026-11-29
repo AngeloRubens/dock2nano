@@ -107,6 +107,35 @@ func TestPrebuildArgs(t *testing.T) {
 		{"stage below declares the name again", "FROM alpine AS a\nARG V\nFROM a\nARG V=1\nRUN echo $V\n", nil, nil},
 		{"stage below replaces the ARG by an ENV", "FROM alpine AS a\nARG V\nFROM a\nENV V=1\nRUN echo $V\n", nil, nil},
 		{"stage below is not built", "FROM alpine AS a\nARG V\nFROM a AS b\nRUN echo $V\nFROM alpine AS c\nCOPY --from=a /x /x\n", func(in *prebuildInput) { in.Target = "c" }, nil},
+		{"read only on the line of a RUN heredoc", "FROM alpine\nARG V\nRUN sh -s -- \"$V\" <<'EOF'\necho $1\nEOF\n", nil, []string{"V"}},
+		{"read only on the line of a COPY heredoc", "FROM alpine\nARG V\nCOPY <<EOF /etc/app-$V.conf\nx\nEOF\n", nil, []string{"V"}},
+		{"read in an unquoted COPY heredoc", "FROM alpine\nARG V\nCOPY <<EOF /app.conf\nv=$V\nEOF\n", nil, []string{"V"}},
+		{"quoted COPY heredoc is not expanded", "FROM alpine\nARG V\nCOPY <<'EOF' /app.conf\nv=$V\nEOF\n", nil, nil},
+		{"quoted ADD heredoc is not expanded", "FROM alpine\nARG V\nADD <<'EOF' /app.conf\nv=$V\nEOF\n", nil, nil},
+		{"assignment in COPY heredoc content is no assignment", "FROM alpine\nARG V\nCOPY <<EOF /f\nV=x\necho $V\nEOF\n", nil, []string{"V"}},
+		{"quoted RUN heredoc is still a shell script", "FROM alpine\nARG V\nRUN <<'EOF'\necho $V\nEOF\n", nil, []string{"V"}},
+		{"escaped in a RUN heredoc", "FROM alpine\nARG V\nRUN <<EOF\necho \\$V\nEOF\n", nil, nil},
+		{"single quoted in a RUN heredoc", "FROM alpine\nARG V\nRUN <<EOF\necho '$V'\nEOF\n", nil, nil},
+		{"assignment in a RUN heredoc", "FROM alpine\nARG V\nRUN <<EOF\nV=${V:-x}\necho $V\nEOF\n", nil, nil},
+		{"ENV before the ARG wins", "FROM alpine\nENV V=1\nARG V\nRUN echo $V\n", nil, nil},
+		{"ENV of the stage it builds on before the ARG wins", "FROM alpine AS a\nENV V=1\nFROM a\nARG V\nRUN echo $V\n", nil, nil},
+		{"read in the stage below before its own ARG", "FROM alpine AS a\nARG V\nFROM a\nRUN echo $V\nARG V=1\n", nil, []string{"V"}},
+		{"assignment in front of a command is not one", "FROM alpine\nARG V\nRUN V=x make && echo $V\n", nil, []string{"V"}},
+		{"assignment as an argument is not one", "FROM alpine\nARG V\nRUN make V=1; echo $V\n", nil, []string{"V"}},
+		{"assignment in quotes is not one", "FROM alpine\nARG V\nRUN echo 'a V=1'; echo $V\n", nil, []string{"V"}},
+		{"assignment in parentheses is not one", "FROM alpine\nARG V\nRUN (V=x); echo $V\n", nil, []string{"V"}},
+		{"export then plain read after a semicolon", "FROM alpine\nARG V\nRUN export V=x; echo $V\n", nil, nil},
+		{"two assignments then plain read", "FROM alpine\nARG V\nRUN W=y V=x; echo $V\n", nil, nil},
+		{"assignment in the middle of a chain", "FROM alpine\nARG V\nRUN make && V=x && echo $V\n", nil, nil},
+		{"assignment with a command substitution", "FROM alpine\nARG V\nRUN V=${V:-$(a; b | c)} && echo $V\n", nil, nil},
+		{"escaped dollar alone in COPY", "FROM alpine\nARG V\nCOPY \\$V /x\n", nil, nil},
+		{"escaped dollar in the destination", "FROM alpine\nARG V\nCOPY . /d/\\$V\n", nil, nil},
+		{"dollar in the destination", "FROM alpine\nARG V\nCOPY . /d/$V\n", nil, []string{"V"}},
+		{"escaped dollar next to a reference", "FROM alpine\nARG V\nCOPY . \\$V-$W\n", nil, nil},
+		{"reference next to an escaped dollar", "FROM alpine\nARG W\nCOPY . \\$V-$W\n", nil, []string{"W"}},
+		{"RUN mount option", "FROM alpine\nARG V\nRUN --mount=type=cache,id=$V,target=/c echo hi\n", nil, []string{"V"}},
+		{"ADD checksum option", "FROM alpine\nARG V\nADD --checksum=$V https://example.com/y /y\n", nil, []string{"V"}},
+		{"COPY option", "FROM alpine\nARG V\nCOPY --exclude=$V . /a\n", nil, []string{"V"}},
 		{"read in the body of a heredoc", "FROM alpine\nARG V\nRUN <<EOF\necho $V\nEOF\n", nil, []string{"V"}},
 		{"heredoc without the name", "FROM alpine\nARG V\nRUN <<EOF\necho hi\nEOF\n", nil, nil},
 		{"plain and default in the same RUN, then plain in another", "FROM alpine\nARG U\nRUN U=${U:-x}; echo $U\nRUN echo $U\n", nil, []string{"U"}},
@@ -575,6 +604,27 @@ func TestPrebuildLongWorkflowNameIsCut(t *testing.T) {
 	}
 }
 
+func TestPrebuildSourceWithAMixedWord(t *testing.T) {
+	// the literal $V is not expanded, the reference $W is: the source keeps a $ and is not checked
+	ws := runPrebuild(t, "FROM alpine\nARG V=a\nARG W=b\nCOPY \\$V-$W /x\n", nil, nil)
+	if len(ws) != 0 {
+		t.Errorf("a source with a literal dollar was checked: %q", ws)
+	}
+	// the reference alone is expanded, so the missing file is named
+	ws = runPrebuild(t, "FROM alpine\nARG W=b\nCOPY x-$W /x\n", nil, nil)
+	if len(ws) != 1 || !strings.HasPrefix(ws[0], `COPY source "x-b"`) {
+		t.Errorf("warnings %q", ws)
+	}
+}
+
+func TestExpandWordsOnlyAtTheReferences(t *testing.T) {
+	look := func(n string) (string, bool) { return "v", n == "A" }
+	got, ok := expandWords("$A-$A", look, 0, func(pos int) bool { return pos == 3 })
+	if !ok || got != "$A-v" {
+		t.Errorf("expandWords = %q, %v", got, ok)
+	}
+}
+
 func TestPrebuildSourceExpandedWithTheArgGivenByTheUser(t *testing.T) {
 	const df = "FROM alpine\nARG DEP=target/dependency\nCOPY ${DEP}/x /x\n"
 	given := func(in *prebuildInput) { in.Args = map[string]string{"DEP": "other"} }
@@ -650,13 +700,13 @@ func TestExpandWords(t *testing.T) {
 	}
 	for _, n := range []int{8, 9} {
 		in := strings.Repeat("${E:-", n) + "x" + strings.Repeat("}", n)
-		got, ok := expandWords(in, look, 0)
+		got, ok := expandWords(in, look, 0, nil)
 		if n == 8 && (!ok || got != "x") || n == 9 && ok {
 			t.Errorf("depth %d: expandWords = %q, %v", n, got, ok)
 		}
 	}
 	for _, r := range rows {
-		got, ok := expandWords(r.in, look, 0)
+		got, ok := expandWords(r.in, look, 0, nil)
 		if ok != r.ok || got != r.want {
 			t.Errorf("expandWords(%q) = %q, %v, want %q, %v", r.in, got, ok, r.want, r.ok)
 		}

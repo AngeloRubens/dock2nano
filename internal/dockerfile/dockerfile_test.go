@@ -728,15 +728,20 @@ func TestArgAndEnvLines(t *testing.T) {
 
 func TestReadsAndCopyRefs(t *testing.T) {
 	f := mustParse(t, df("FROM a", "WORKDIR $H", "USER u", "LABEL a=$L", "EXPOSE $P", "VOLUME /v", "STOPSIGNAL TERM",
-		"WORKDIR /x", "RUN <<EOF", "echo $V", "EOF", `COPY \$A '$B' $C ${D}/x /d`))
+		"WORKDIR /x", "RUN --mount=type=cache,id=$I echo hi", "RUN <<EOF", "echo $V", "EOF", "COPY <<'EOF' /f", "t", "EOF",
+		`COPY \$A '$B' $C ${D}/x \$E-$F`))
 	s := f.Final()
 	var got []string
 	for _, r := range s.Reads {
-		got = append(got, fmt.Sprintf("%d %s %s", r.Line, r.Verb, r.Text))
+		got = append(got, fmt.Sprintf("%d %s %v %s", r.Line, r.Verb, r.Quoted, strings.ReplaceAll(r.Text, "\n", "|")))
 	}
-	want := []string{"2 WORKDIR $H", "3 USER u", "4 LABEL a=$L", "5 EXPOSE $P", "6 VOLUME /v", "7 STOPSIGNAL TERM", "8 WORKDIR /x", "9 heredoc echo $V\nEOF"}
+	want := []string{"2 WORKDIR false $H", "3 USER false u", "4 LABEL false a=$L", "5 EXPOSE false $P", "6 VOLUME false /v", "7 STOPSIGNAL false TERM",
+		"8 WORKDIR false /x", "9 RUN options false --mount=type=cache,id=$I ", "10 RUN heredoc false echo $V|EOF", "10 RUN false <<EOF",
+		"13 COPY heredoc true t|EOF", "13 COPY false <<'EOF' /f"}
 	check(t, "Reads", got, want)
-	c := s.Copies[0]
-	check(t, "Sources", c.Sources, []string{"$A", "$B", "$C", "${D}/x"})
-	check(t, "CopyRefs", s.CopyRefs, [][]bool{{false, false, true, true, false}})
+	if len(s.Copies) != 1 {
+		t.Fatalf("copies %+v", s.Copies)
+	}
+	check(t, "Sources", s.Copies[0].Sources, []string{"$A", "$B", "$C", "${D}/x"})
+	check(t, "CopyRefs", s.CopyRefs, [][][]int{{nil, nil, {0}, {0}, {3}}})
 }
