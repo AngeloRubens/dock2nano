@@ -2373,7 +2373,7 @@ func (r *run) listJDKLibs(ctx context.Context, id, lib string) ([]string, int, e
 		}
 		return nil, 0, listErr
 	}
-	for a := range archs {
+	for a := range deep {
 		lost += lostDeep[a] + skipped[a]
 		for _, rest := range deep[a] {
 			names = append(names, path.Join(lib, rest))
