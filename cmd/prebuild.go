@@ -460,7 +460,7 @@ func hintWorkflows(in prebuildInput) []string {
 // context (a tab stays) and cuts it at 100 characters.
 func shorten(s string) string {
 	s = strings.Map(func(r rune) rune {
-		if (r < 0x20 && r != '\t') || r == 0x7f {
+		if r == 0x7f {
 			return -1
 		}
 		return r
