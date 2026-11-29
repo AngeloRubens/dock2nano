@@ -14,7 +14,7 @@ This is a template for a CI that was built on Docker or docker compose and now r
    - the probe, repeated for WAIT_SECONDS: an HTTP status 2xx or 3xx for an http:// URL, an open port for HOST:PORT;
    - when the probe does not answer: the console of the instance is saved (console-attempt-N.txt), "dock2nano diagnose --console FILE" reads it and, when VERIFY_PACKAGE and VERIFY_IMAGE are set, "--repair" copies the files that the program could not find;
    - ops compose up again when something was repaired or when ops compose up itself failed (ip timeout, the dns instance can be late); the loop stops at TRIES;
-   - the last line is always "VERIFY result=ok|fail tries=N probe=... last=...". The exit status is 0 for ok, 1 for fail, 2 for a usage error.
+   - the last line is always "VERIFY result=ok|fail|usage tries=N probe=... last=..." (one line; newlines of a wrong probe are replaced by spaces). The exit status is 0 for ok, 1 for fail, 2 for a usage error (result=usage).
 
 In the probe, the text @ip@ stands for the address of the guest. The address is read again at every probe from the console of the instance named in VERIFY_INSTANCE ("assigned 192.168.33.N"). The subnet 192.168.33.0/24 is the one that ops compose gives its instances; the script looks for that prefix only, so on a setup with another subnet @ip@ finds no address (the probe answer is "noaddress") and you give the address yourself in PROBE.
 
@@ -28,11 +28,12 @@ The output directory (VERIFY_OUT, default ./verify-out) holds up-attempt-N.log, 
 
 ## What to edit
 
-- D2N_REF: a full commit sha of dock2nano. It selects the tool (go install) and the script (scripts/verify.sh fetched from raw.githubusercontent.com/D2N_REPO/D2N_REF/scripts/verify.sh). The template holds a placeholder, REPLACE_WITH_A_COMMIT_SHA; D2N_REPO is the repository that holds the commits (the fork or the repository you use).
+- D2N_REF: a full 40-character commit sha of dock2nano. It selects the tool (go install) and the script (scripts/verify.sh fetched from raw.githubusercontent.com/D2N_REPO/D2N_REF/scripts/verify.sh). The template holds a placeholder, REPLACE_WITH_A_COMMIT_SHA; the step "check D2N_REF" stops the job with an error for the placeholder, a branch or a tag, because raw.githubusercontent.com and the Go module proxy can resolve a branch to different commits.
+- D2N_REPO: the module path of dock2nano without github.com/ (go.mod says github.com/AngeloRubens/dock2nano), because "go install github.com/D2N_REPO@D2N_REF" needs the module path. A fork under another owner has another URL but the same module path, so go install cannot install it: clone the fork at the commit, run go build in it and install the binary instead of the step "dock2nano", and set the URL of the fetch step to the fork. The workflow of this repository (the template job) runs the install step as written when its repository is the module path, and builds the checkout otherwise; it says which in its log.
 - The convert step: your compose file or Dockerfile. The step has set -o pipefail so that a failed convert fails the step.
 - VERIFY_INSTANCE: the instance name shown by "ops instance list" (not the name of the service in the compose file; for a compose project it is the name that ops compose gave the instance).
 - PROBE: for a web service http://@ip@:PORT/path; for a plain port @ip@:PORT.
-- For the repair: VERIFY_PACKAGE (the package folder under $OPS_HOME/.ops/local_packages/amd64/; the folder is named PROJECT_SERVICE, so the pattern is like .../amd64/*_web; one glob, spaces are allowed, the first match is used) and VERIFY_IMAGE (the image convert built for that service).
+- For the repair: VERIFY_PACKAGE (the package folder under $OPS_HOME/.ops/local_packages/amd64/; the folder is named PROJECT_SERVICE, so the pattern is like .../amd64/*_web; one glob, spaces are allowed, a newline is not; the first match that is a folder is used, a match that is a file is skipped) and VERIFY_IMAGE (the image convert built for that service).
 - The pins of ops and dock2nano.
 
 ## What it does not prove
@@ -43,7 +44,9 @@ The output directory (VERIFY_OUT, default ./verify-out) holds up-attempt-N.log, 
 - The convert report lists what was not converted (volumes that are not simple, networks, replicas, healthcheck). This script does not read it.
 - Reaching the probe on the first attempt means that no repair was needed, not that the repair branch works.
 
-The last line of verify.sh is "VERIFY result=ok|fail|usage ...". usage (exit status 2) is a wrong argument or variable: the probe must be http(s)://HOST:PORT/path or HOST:PORT, TRIES, WAIT_SECONDS and VERIFY_PROBE_INTERVAL are whole numbers.
+The last line of verify.sh is "VERIFY result=ok|fail|usage ...". usage (exit status 2) is a wrong argument or variable: the probe must be http(s)://HOST:PORT/path or HOST:PORT (a probe that is not shows as probe=invalid); TRIES is a whole number of at least 1; TRIES, WAIT_SECONDS, VERIFY_PROBE_INTERVAL and VERIFY_UP_GRACE are whole numbers of at most nine digits; VERIFY_PACKAGE holds no newline; COMPOSE_DIR holds compose.yaml.
+
+ops compose up runs in its own process group (setsid). When the probe does not answer, verify.sh waits up to VERIFY_UP_GRACE seconds (default 30) for it to end: ended with an error counts as "failed" (the next attempt brings it up again), still running counts as "running". Before the next attempt the process group is ended (TERM, then KILL after ten seconds) and waited for, and only then does "ops compose down" run.
 
 ## What is tested, and when
 

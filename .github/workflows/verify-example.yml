@@ -41,6 +41,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
       - name: steps of the template
         env:
           D2N_REPO: ${{ github.repository }}
@@ -56,8 +59,33 @@ jobs:
                   open("/tmp/template-fetch.sh", "w").write(s["run"])
               if s.get("name") == "convert":
                   open("/tmp/template-convert.sh", "w").write(s["run"])
+              if s.get("name") == "check D2N_REF":
+                  open("/tmp/template-check.sh", "w").write(s["run"])
+              if s.get("name") == "dock2nano":
+                  open("/tmp/template-install.sh", "w").write(s["run"])
           PY
           echo "--- the fetch step of the template"; cat /tmp/template-fetch.sh
+          # the ref check: a sha passes; a branch, a tag-like name and the placeholder stop with the message
+          D2N_REF=$GITHUB_SHA bash -e /tmp/template-check.sh && echo "ASSERT ok: template check D2N_REF: a sha is accepted"
+          for bad in main v1.0.0 REPLACE_WITH_A_COMMIT_SHA "${GITHUB_SHA:0:12}"; do
+            rc=0
+            out=$(D2N_REF=$bad bash -e /tmp/template-check.sh 2>&1) || rc=$?
+            if [ "$rc" != 0 ] && printf '%s' "$out" | grep -q 'D2N_REF must be a full 40-character commit sha'; then
+              echo "ASSERT ok: template check D2N_REF: rejected $bad with the message"
+            else
+              echo "ASSERT FAILED: template check D2N_REF: $bad was not rejected (exit $rc)"; exit 1
+            fi
+          done
+          # the install step as written (go install of the module path at the commit); a repository whose
+          # name is not the module path cannot use it, and then the checkout is built (said in the log)
+          if [ "$(go list -m)" = "github.com/$GITHUB_REPOSITORY" ]; then
+            echo "TEMPLATE install: go install of github.com/$GITHUB_REPOSITORY@$GITHUB_SHA, the step as written"
+            D2N_REPO=$GITHUB_REPOSITORY D2N_REF=$GITHUB_SHA D2N=/usr/local/bin/dock2nano bash -e /tmp/template-install.sh
+          else
+            echo "TEMPLATE install: the repository $GITHUB_REPOSITORY is not the module path $(go list -m): go build of the checkout instead of go install"
+            mkdir -p /tmp/d2n-bin && go build -o /tmp/d2n-bin/dock2nano . && sudo install /tmp/d2n-bin/dock2nano /usr/local/bin/dock2nano
+          fi
+          test -x /usr/local/bin/dock2nano && echo "TEMPLATE install: dock2nano is installed"
           # the commit under test is on the fork when this job runs (a push)
           bash -e /tmp/template-fetch.sh
           cmp /usr/local/bin/verify.sh scripts/verify.sh && echo "TEMPLATE fetched verify.sh is the file of this commit"
@@ -72,7 +100,7 @@ jobs:
           [ "$rc" != 0 ] || { echo "ASSERT FAILED: template convert: a failing convert did not fail the step"; exit 1; }
           echo "ASSERT ok: template convert: a failing convert fails the step"
   row:
-    if: github.ref == 'refs/heads/feat/ci-example' || github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    if: github.ref == 'refs/heads/feat/ci-example' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/mut/ci-14' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
@@ -82,8 +110,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: ok, port: "8080", tries: "3", wait: "90", expect: ok}
-          - {name: wrongport, port: "8099", tries: "2", wait: "20", expect: fail}
+          - {name: ok, port: "8080", tries: "3", wait: "90", expect: ok, instance: web}
+          - {name: wrongport, port: "8099", tries: "1", wait: "20", expect: fail, instance: web}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -138,22 +166,39 @@ jobs:
           "$D2N" convert -f examples/two-services/docker-compose.yml --ops-home "$OPS_HOME" -o /tmp/out --pull --seconds 20 | tee /tmp/out/report.txt
       - name: verify
         env:
-          VERIFY_OUT: /tmp/verify-out
-          VERIFY_INSTANCE: web
+          VERIFY_INSTANCE: ${{ matrix.instance }}
           PORT: ${{ matrix.port }}
           EXPECT: ${{ matrix.expect }}
+          TRIES: ${{ matrix.tries }}
+          WAIT: ${{ matrix.wait }}
         run: |
-          rc=0
-          ./scripts/verify.sh /tmp/out "http://@ip@:$PORT/" "${{ matrix.tries }}" "${{ matrix.wait }}" > /tmp/verify.log 2>&1 || rc=$?
-          cat /tmp/verify.log
-          echo "verify exit status: $rc"
-          last=$(tail -1 /tmp/verify.log)
-          echo "last line: $last"
-          if [ "$EXPECT" = ok ]; then
-            [ "$rc" = 0 ] && case "$last" in "VERIFY result=ok "*) true ;; *) false ;; esac
-          else
-            [ "$rc" != 0 ] && case "$last" in "VERIFY result=fail "*) true ;; *) false ;; esac
-          fi
+          # The row with the wrong port proves that the port was probed: the last answer must be the HTTP code
+          # 000 (connection refused) and ops compose up must have been ok. "noaddress" (the guest had no
+          # address, for example an ip timeout of ops) is never accepted as that proof; the row is tried
+          # again once, from a clean state, and the second try is the last.
+          n=0
+          while :; do
+            n=$((n+1)); rc=0
+            VERIFY_OUT=/tmp/verify-out-$n ./scripts/verify.sh /tmp/out "http://@ip@:$PORT/" "$TRIES" "$WAIT" > /tmp/verify-$n.log 2>&1 || rc=$?
+            cat /tmp/verify-$n.log
+            last=$(tail -1 /tmp/verify-$n.log)
+            echo "ROWCHECK try $n: exit status $rc, last line: $last"
+            good=no
+            if [ "$EXPECT" = ok ]; then
+              if [ "$rc" = 0 ] && case "$last" in "VERIFY result=ok "*) true ;; *) false ;; esac; then good=yes; fi
+            else
+              if [ "$rc" != 0 ] && grep -q '^VERIFY result=fail tries=1 .* last=000$' /tmp/verify-$n.log \
+                 && grep -q '^VERIFY ops compose up: ok$' /tmp/verify-$n.log; then good=yes; fi
+            fi
+            if [ "$good" = yes ]; then echo "ROWCHECK accepted on try $n"; exit 0; fi
+            echo "ROWCHECK not accepted on try $n"
+            if [ "$EXPECT" = ok ] || [ "$n" -ge 2 ]; then
+              echo "ASSERT FAILED: row $EXPECT: the probe result is not the expected one"; exit 1
+            fi
+            echo "ROWCHECK second try after ops compose down"
+            (cd /tmp/out && sudo env OPS_HOME="$OPS_HOME" PATH="$PATH" ops compose down) >/dev/null 2>&1 || true
+            sleep 10
+          done
       - name: down
         if: always()
         run: cd /tmp/out && sudo env OPS_HOME="$OPS_HOME" ops compose down 2>&1 | tail -3 || true
@@ -163,6 +208,6 @@ jobs:
         with:
           name: verify-${{ matrix.name }}
           path: |
-            /tmp/verify-out
-            /tmp/verify.log
+            /tmp/verify-out-*
+            /tmp/verify-*.log
           if-no-files-found: ignore

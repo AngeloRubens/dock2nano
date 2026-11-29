@@ -17,11 +17,12 @@
 #   D2N              the dock2nano binary, default dock2nano
 #   VERIFY_INSTANCE  the instance name shown by "ops instance list"; its console is saved and read
 #                    (needed for @ip@ and for diagnose)
-#   VERIFY_PACKAGE   one glob (it may hold spaces) of the package folder that holds sysroot/, for
+#   VERIFY_PACKAGE   one glob (it may hold spaces, not a newline) of the package folder that holds sysroot/, for
 #                    diagnose --repair; the first match is used
 #   VERIFY_IMAGE     image the repair copies files from
 #   VERIFY_PROBE_INTERVAL  seconds between two probes, default 5
 #   VERIFY_UP_GRACE        seconds to wait for "ops compose up" to end after a failed probe, default 30
+# Numbers (TRIES, WAIT_SECONDS, VERIFY_PROBE_INTERVAL, VERIFY_UP_GRACE) have at most nine digits; TRIES is at least 1.
 #
 # Output: console-attempt-N.txt, up-attempt-N.log, diagnose-attempt-N.txt, diagnose-repair-attempt-N.txt
 # and summary.txt in VERIFY_OUT. The last line printed is always
@@ -42,7 +43,9 @@ probe=${2:-none}
 
 # shellcheck disable=SC2317  # called by the trap
 finish() {
-  local line="VERIFY result=$result tries=$attempt probe=$probe last=$last"
+  # one line: no newline or carriage return of the probe (a wrong argument) reaches it
+  local shown=${probe//[$'\n\r']/ }
+  local line="VERIFY result=$result tries=$attempt probe=$shown last=$last"
   echo "$line"
   if [ -d "$out" ]; then echo "$line" >"$out/summary.txt"; fi
 }
@@ -55,8 +58,10 @@ die_usage() {
   exit 2
 }
 
+# a whole number of at most nine digits (a longer one is not a number that the script can count with)
 is_uint() {
-  case "$1" in '' | *[!0-9]*) return 1 ;; *) return 0 ;; esac
+  case "$1" in '' | *[!0-9]*) return 1 ;; esac
+  [ "${#1}" -le 9 ]
 }
 
 if [ "$#" -lt 2 ] || [ "$#" -gt 4 ]; then die_usage "two to four arguments are needed"; fi
@@ -72,6 +77,7 @@ if ! is_uint "$up_grace"; then die_usage "VERIFY_UP_GRACE must be a number"; fi
 if [[ "$probe" =~ ^https?://[^[:space:]]+$ ]] || [[ "$probe" =~ ^[^[:space:]:/]+:[0-9]+$ ]]; then
   :
 else
+  probe=invalid
   die_usage "PROBE must be http(s)://HOST:PORT/path or HOST:PORT"
 fi
 [ -f "$dir/compose.yaml" ] || die_usage "no compose.yaml in $dir"
@@ -81,6 +87,7 @@ d2n=${D2N:-dock2nano}
 instance=${VERIFY_INSTANCE:-}
 pkg_glob=${VERIFY_PACKAGE:-}
 image=${VERIFY_IMAGE:-}
+case "$pkg_glob" in *$'\n'*) die_usage "VERIFY_PACKAGE must not hold a newline" ;; esac
 mkdir -p "$out"
 dir=$(cd "$dir" && pwd)
 compose=$dir/compose.yaml
@@ -138,16 +145,33 @@ repaired_count() {
   echo "${n:-0}"
 }
 
-# stop_up ends an "ops compose up" that is still running
+# alive: the process exists (kill -0 would say "not permitted" for the root process of sudo)
+alive() {
+  [ -d "/proc/$1" ]
+}
+
+# stop_up ends an "ops compose up" that is still running: the whole process group that setsid made
+# (sudo and ops run as root), TERM first, then KILL after ten seconds, and it waits, so that the
+# "ops compose down" of the next attempt cannot race with it
 stop_up() {
-  if [ -n "$up_pid" ] && kill -0 "$up_pid" 2>/dev/null; then
-    kill "$up_pid" 2>/dev/null || true
-    wait "$up_pid" 2>/dev/null || true
+  local i
+  if [ -n "$up_pid" ] && alive "$up_pid"; then
+    sudo kill -TERM -- "-$up_pgid" 2>/dev/null || true
+    for i in 1 2 3 4 5 6 7 8 9 10; do
+      alive "$up_pid" || break
+      sleep 1
+    done
+    if alive "$up_pid"; then
+      sudo kill -KILL -- "-$up_pgid" 2>/dev/null || true
+      sleep 1
+    fi
   fi
+  if [ -n "$up_pid" ]; then wait "$up_pid" 2>/dev/null || true; fi
   up_pid=""
 }
 
 up_pid=""
+up_pgid=""
 while [ "$attempt" -lt "$tries" ]; do
   attempt=$((attempt + 1))
   echo "VERIFY attempt $attempt of $tries: ops compose up -f $compose"
@@ -156,9 +180,12 @@ while [ "$attempt" -lt "$tries" ]; do
     (cd "$dir" && ops compose down) >/dev/null 2>&1 || true
     sleep 5
   fi
-  # in the background, to a file and not a pipe: the qemu processes outlive ops
-  (cd "$dir" && ops compose up -f "$compose") >"$out/up-attempt-$attempt.log" 2>&1 &
+  # in the background, to a file and not a pipe: the qemu processes outlive ops. setsid makes it the
+  # leader of its own process group, so that stop_up can end sudo and ops together.
+  setsid bash -c 'cd "$1" && exec sudo env OPS_HOME="$2" PATH="$PATH" ops compose up -f "$3"' _ \
+    "$dir" "$ops_home" "$compose" >"$out/up-attempt-$attempt.log" 2>&1 &
   up_pid=$!
+  up_pgid=$up_pid
 
   if wait_probe; then
     echo "VERIFY probe answered $last on attempt $attempt"
@@ -169,12 +196,12 @@ while [ "$attempt" -lt "$tries" ]; do
 
   # ops compose up may still be running: wait a bounded time for its end before classifying it
   waited=0
-  while [ "$waited" -lt "$up_grace" ] && kill -0 "$up_pid" 2>/dev/null; do
+  while [ "$waited" -lt "$up_grace" ] && alive "$up_pid"; do
     sleep 1
     waited=$((waited + 1))
   done
   up_ok=ok
-  if kill -0 "$up_pid" 2>/dev/null; then
+  if alive "$up_pid"; then
     up_ok=running
   elif ! wait "$up_pid"; then
     up_ok=failed
@@ -198,13 +225,20 @@ while [ "$attempt" -lt "$tries" ]; do
       pkgs=()
       # compgen -G expands the pattern as a glob without splitting it at spaces
       mapfile -t pkgs < <(compgen -G "$pkg_glob" || true)
-      if [ "${#pkgs[@]}" -gt 0 ] && [ -d "${pkgs[0]}" ]; then
-        "$d2n" diagnose --console "$out/console-attempt-$attempt.txt" --package "${pkgs[0]}" --image "$image" --repair \
+      pkg=""
+      for p in "${pkgs[@]}"; do
+        if [ -d "$p" ]; then
+          pkg=$p
+          break
+        fi
+      done
+      if [ -n "$pkg" ]; then
+        "$d2n" diagnose --console "$out/console-attempt-$attempt.txt" --package "$pkg" --image "$image" --repair \
           >"$out/diagnose-repair-attempt-$attempt.txt" 2>&1 || true
         sed -n '1,80p' "$out/diagnose-repair-attempt-$attempt.txt" | cut -c1-260
         repaired=$(repaired_count "$out/diagnose-repair-attempt-$attempt.txt")
       else
-        echo "VERIFY no package folder matches VERIFY_PACKAGE=$pkg_glob; no repair"
+        echo "VERIFY no folder matches VERIFY_PACKAGE=$pkg_glob (a match that is a file is not one); no repair"
       fi
     fi
   else
