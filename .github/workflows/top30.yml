@@ -6,7 +6,7 @@ name: top30
 # "ROW" lines: that is the measured record. Runs on a push to a check/** branch and by hand.
 on:
   push:
-    branches: ['check/**']
+    branches: ['check/**', '!check/corpus-**']
   workflow_dispatch:
 permissions:
   contents: read
