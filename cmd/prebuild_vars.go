@@ -451,7 +451,7 @@ func assignsOnly(cmd, name string) bool {
 	for _, w := range words {
 		n, ok := assignedName(w)
 		if !ok {
-			return false
+			continue
 		}
 		found = found || n == name
 	}
