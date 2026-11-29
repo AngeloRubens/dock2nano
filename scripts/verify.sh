@@ -104,7 +104,7 @@ probe_once() {
       echo noaddress
       return 0
     fi
-    target=${target//@ip@/$ip}
+    target=$target
   fi
   if [[ "$target" == http://* || "$target" == https://* ]]; then
     curl -s -m 5 -o /dev/null -w '%{http_code}' "$target" || true
