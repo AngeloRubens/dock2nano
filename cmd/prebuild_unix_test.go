@@ -17,7 +17,7 @@ import (
 // where the checks look for the files of the context: the tool must go on.
 func TestPrebuildDoesNotWaitOnSpecialFiles(t *testing.T) {
 	rows := []struct {
-		name string
+		name  string
 		setup func(t *testing.T, dir string)
 	}{
 		{"Makefile is a pipe", func(t *testing.T, dir string) {
