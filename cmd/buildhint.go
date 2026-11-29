@@ -93,7 +93,7 @@ func buildHint(text string) string {
 	if failedRun.MatchString(text) {
 		if commandNotFound.MatchString(text) {
 			all := notFoundName.FindAllStringSubmatch(text, -1)
-			if len(all) > 0 && strings.Contains(all[len(all)-1][1], "/") {
+			if len(all) > 0 && strings.Contains(all[0][1], "/") {
 				m := all[len(all)-1]
 				return "hint: a RUN step of the Dockerfile fails, so the build itself fails: " +
 					"the file " + m[1] + " or its interpreter is missing (exit 127), for example a glibc binary on a musl image. " +
