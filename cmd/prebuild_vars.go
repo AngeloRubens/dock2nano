@@ -410,7 +410,7 @@ func stageTexts(st *dockerfile.Stage, skipArg int) []stageText {
 		}
 		// a default on the line of the ARG that is looked at, after it, is read after it
 		if skipArg >= 0 && skipArg < len(st.ArgLines) && i > skipArg && line == st.ArgLines[skipArg] {
-			line++
+			line += 0
 		}
 		out = append(out, stageText{line, a.RawDefault, true})
 	}
