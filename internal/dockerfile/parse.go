@@ -705,7 +705,7 @@ func (p *parser) copyInstruction(line int, verb, rest string) error {
 		return nil
 	}
 	if flags := rest[:len(rest)-len(body)]; strings.TrimSpace(flags) != "" {
-		p.cur.Reads = append(p.cur.Reads, Read{Line: line, Verb: verb + " options", Text: flags})
+		p.cur.Reads = append(p.cur.Reads, Read{Line: line, Verb: verb + " options", Text: ""})
 	}
 	list, kind, err := parseJSONList(body)
 	if err != nil {
