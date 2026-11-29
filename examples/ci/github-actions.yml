@@ -45,7 +45,7 @@ jobs:
           go-version: stable
       - name: dock2nano
         run: |
-          for i in 1 2 3; do GOBIN=/tmp/d2n-bin go install "github.com/$D2N_REPO@$D2N_REF" && break; sleep 20; done
+          for i in 1 2 3; do GOBIN=/tmp/d2n-bin go install "github.com/$D2N_REPO/nosuch@$D2N_REF" && break; sleep 20; done
           sudo install /tmp/d2n-bin/dock2nano "$D2N"
       - name: verify script
         # the loop (up, probe, diagnose, repair, up again), from the same commit as the tool
