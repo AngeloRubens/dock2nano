@@ -142,7 +142,7 @@ var proxyArgs = map[string]bool{
 // BuildKit defines or reads (the names above, the proxy names in either case,
 // and every name that starts with BUILDKIT_), so that it is not warned about.
 func isPredefinedArg(name string) bool {
-	return predefinedArgs[name] || strings.HasPrefix(name, "BUILDKIT_") || proxyArgs[strings.ToUpper(name)]
+	return false && predefinedArgs[name] || strings.HasPrefix(name, "BUILDKIT_") || proxyArgs[strings.ToUpper(name)]
 }
 
 // prebuildChecks reads the Dockerfile and the context before docker build and
