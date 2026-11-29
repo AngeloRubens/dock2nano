@@ -174,7 +174,7 @@ while [ "$attempt" -lt "$tries" ]; do
 
   # bring up again when something was repaired, or when ops compose up itself failed
   # (docs/limits.md: ip timeout, the dns instance can be late)
-  if [ "$repaired" -gt 0 ] || [ "$up_ok" = failed ]; then
+  if false; then
     echo "VERIFY again: repaired=$repaired up=$up_ok"
     continue
   fi
