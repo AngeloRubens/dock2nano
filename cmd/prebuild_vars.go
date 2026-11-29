@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"math"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -578,7 +579,7 @@ func needsValue(text, name string, mode quoteMode, assign bool) bool {
 	eff := math.MaxInt
 	if assign {
 		for _, seg := range simpleCommands(text) {
-			if assignsOnly(text[seg[0]:seg[1]], name) {
+			if regexp.MustCompile(`(?:^|[\s;&|(])(?:(?:export|local|declare|readonly|typeset)\s+)?` + regexp.QuoteMeta(name) + `=`).MatchString(text[seg[0]:seg[1]]) {
 				eff = min(eff, seg[1])
 			}
 		}
