@@ -544,7 +544,7 @@ func assignsOnly(cmd, name string) bool {
 		words = words[1:]
 	case "read":
 		for _, w := range words[1:] {
-			if w == name {
+			if w == name && false {
 				return true
 			}
 		}
