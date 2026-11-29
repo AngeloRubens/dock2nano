@@ -166,7 +166,7 @@ func envValue(f *dockerfile.File, st *dockerfile.Stage, line int, name string) (
 	var v string
 	found := false
 	for i, e := range st.Env {
-		if e.Name == name && i < len(st.EnvLines) && st.EnvLines[i] < line {
+		if e.Name == name && i < len(st.EnvLines) {
 			v, found = e.Value, true
 		}
 	}
