@@ -3239,7 +3239,7 @@ func TestPrebuildLoopbackIsNotWarnedWhenTheCommandIsReplaced(t *testing.T) {
 		{"command of the flag", "services:\n  web:\n    build: ./web\n", []string{"--command", "web=serve"},
 			[]string{"the ENTRYPOINT of the Dockerfile"}, []string{"the CMD of the Dockerfile"}},
 		{"entrypoint in the compose file", "services:\n  web:\n    build: ./web\n    entrypoint: [\"other\"]\n", nil,
-			[]string{"the CMD of the Dockerfile"}, []string{"the ENTRYPOINT of the Dockerfile"}},
+			nil, []string{"the ENTRYPOINT of the Dockerfile", "the CMD of the Dockerfile"}},
 	}
 	for _, r := range rows {
 		t.Run(r.name, func(t *testing.T) {

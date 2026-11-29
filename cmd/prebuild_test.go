@@ -58,6 +58,8 @@ func TestPrebuildArgs(t *testing.T) {
 		{"global that is only part of a word", "ARG V\nFROM alpine:$VERSION\n", nil, nil},
 		{"inline default with :-", "ARG V\nFROM alpine:${V:-3.19}\n", nil, nil},
 		{"inline default with -", "ARG V\nFROM alpine:${V-3.19}\n", nil, nil},
+		{"empty inline default with :-", "ARG V\nFROM alpine:${V:-}\n", nil, nil},
+		{"empty inline default with -", "ARG V\nFROM alpine:${V-}\n", nil, nil},
 		{"alternative with :+", "ARG V\nFROM alpine${V:+x}\n", nil, nil},
 		{"alternative with +", "ARG V\nFROM alpine${V+x}\n", nil, nil},
 		{"required with :?", "ARG V\nFROM alpine:${V:?needed}\n", nil, []string{"V"}},
@@ -70,7 +72,7 @@ func TestPrebuildArgs(t *testing.T) {
 		{"given", "FROM alpine\nARG VERSION\n", func(in *prebuildInput) { in.Args = map[string]string{"VERSION": "1"} }, nil},
 		{"given empty", "FROM alpine\nARG VERSION\n", func(in *prebuildInput) { in.Args = map[string]string{"VERSION": ""} }, nil},
 		{"predefined", "FROM alpine\nARG TARGETARCH\nARG http_proxy\nARG HTTPS_PROXY\n", nil, nil},
-		{"predefined of buildkit", "FROM alpine\nARG BUILDKIT_INLINE_CACHE\nARG SOURCE_DATE_EPOCH\nARG TARGETSTAGE\n", nil, nil},
+		{"predefined of buildkit", "FROM alpine\nARG BUILDKIT_INLINE_CACHE\nARG SOURCE_DATE_EPOCH\n", nil, nil},
 		{"lower case is not predefined", "FROM alpine\nARG targetarch\n", nil, []string{"targetarch"}},
 		{"twice is one warning", "FROM alpine AS a\nARG X\nFROM alpine\nARG X\nCOPY --from=a /a /a\n", nil, []string{"X"}},
 		{"stage that is not built", "FROM alpine AS a\nARG X\nFROM alpine AS b\nARG Y\n", func(in *prebuildInput) { in.Target = "b" }, []string{"Y"}},
@@ -159,6 +161,9 @@ func TestPrebuildHints(t *testing.T) {
 		{"taskfile with four spaces", map[string]string{"Taskfile.yml": "version: '3'\ntasks:\n    build:\n        cmds:\n            - go build\n    build:docker:\n        cmds: []\n"}, []string{`task "build" (task build)`, `task "build:docker"`}},
 		{"taskfile build outside tasks", map[string]string{"Taskfile.yml": "vars:\n  build:\n    sh: x\ntasks:\n  test:\n    cmds: []\n"}, nil},
 		{"taskfile build below the tasks", map[string]string{"Taskfile.yml": "tasks:\n  test:\n    cmds: []\n    build:\n      x: 1\n"}, nil},
+		{"taskfile with a comment after tasks", map[string]string{"Taskfile.yml": "tasks: # all\n  build:\n    cmds: []\n"}, []string{`task "build"`}},
+		{"workflow block with an indentation indicator", map[string]string{".github/workflows/ci.yml": "steps:\n  - run: |2-\n      make release\n"}, []string{"run: make release"}},
+		{"workflow block with a comment", map[string]string{".github/workflows/ci.yml": "steps:\n  - run: | # build it\n      make release\n"}, []string{"run: make release"}},
 		{"workflow block", map[string]string{".github/workflows/ci.yml": "jobs:\n  b:\n    steps:\n      - run: |\n          go test ./...\n\n          make release\n      - run: echo hi\n"}, []string{"found in .github/workflows/ci.yml: run: make release"}},
 		{"workflow folded block", map[string]string{".github/workflows/ci.yaml": "steps:\n  - name: b\n    run: >-\n      goreleaser build\n"}, []string{"found in .github/workflows/ci.yaml: run: goreleaser build"}},
 		{"workflow block ends at the next key", map[string]string{".github/workflows/ci.yml": "steps:\n  - run: |\n      echo hi\n  - name: make it\n    uses: x\n"}, nil},
@@ -295,7 +300,7 @@ func TestPrebuildLoopbackOverrides(t *testing.T) {
 	}{
 		{"nothing given", nil, []string{"ENTRYPOINT", "CMD"}, "entrypoint: in the compose file"},
 		{"command given", func(in *prebuildInput) { in.CommandSet = true }, []string{"ENTRYPOINT"}, "entrypoint: in the compose file"},
-		{"entrypoint given", func(in *prebuildInput) { in.EntrypointSet = true }, []string{"CMD"}, "--command SERVICE=CMD"},
+		{"entrypoint given", func(in *prebuildInput) { in.EntrypointSet = true }, nil, ""},
 		{"both given", func(in *prebuildInput) { in.CommandSet, in.EntrypointSet = true, true }, nil, ""},
 	}
 	for _, r := range rows {
@@ -339,6 +344,8 @@ func TestShorten(t *testing.T) {
 		{"one hundred and one characters", strings.Repeat("a", 101), strings.Repeat("a", 100) + "..."},
 		{"long, cut between characters", strings.Repeat("\u00e9", 150), strings.Repeat("\u00e9", 100) + "..."},
 		{"control characters are removed", "vite\x1b[31m build\x00\r\x7f", "vite[31m build"},
+		{"C1 control", "a\u009bb", "ab"},
+		{"bidi override", "a\u202eb\u2066c\u2069d", "abcd"},
 		{"a tab stays", "a\tb", "a\tb"},
 	}
 	for _, r := range rows {
@@ -411,5 +418,55 @@ func TestPrebuildGlobInAContextWithPatternCharacters(t *testing.T) {
 	ws := prebuildChecks(prebuildInput{File: f, ContextDir: dir})
 	if len(ws) != 1 || !strings.Contains(ws[0], `"nope/*"`) {
 		t.Errorf("warnings %q", ws)
+	}
+}
+
+func TestPrebuildHintTextOfC1AndBidiControls(t *testing.T) {
+	files := map[string]string{
+		"package.json": `{"scripts":{"build":"vite\u009b2J \u202ebuild"}}`,
+		".github/workflows/ci\u202e.yml": "steps:\n  - run: make\u009b release\n",
+	}
+	ws := runPrebuild(t, "FROM alpine\nCOPY app /app\n", files, nil)
+	if len(ws) != 2 {
+		t.Fatalf("warnings %q", ws)
+	}
+	for _, bad := range []rune{0x9b, 0x202e} {
+		if strings.ContainsRune(ws[1], bad) {
+			t.Errorf("hint has U+%04X: %q", bad, ws[1])
+		}
+	}
+	if !strings.Contains(ws[1], "vite2J build") || !strings.Contains(ws[1], ".github/workflows/ci.yml: run: make release") {
+		t.Errorf("hint %q", ws[1])
+	}
+}
+
+func TestPrebuildPackageJSONOverOneMebibyteIsSaid(t *testing.T) {
+	big := `{"scripts":{"build":"x"},"pad":"` + strings.Repeat("a", maxHintFile) + `"}`
+	ws := runPrebuild(t, "FROM alpine\nCOPY app /app\n", map[string]string{"package.json": big}, nil)
+	if len(ws) != 2 || !strings.Contains(ws[1], "package.json is larger than 1 MiB, not read") || strings.Contains(ws[1], "found in package.json") {
+		t.Errorf("warnings %q", ws)
+	}
+}
+
+// each source of hints stops at maxHints lines by itself
+func TestPrebuildEachSourceStopsAtThreeLines(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, content string) {
+		p := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("Makefile", "build:\nbuild-a:\nbuild-b:\nbuild-c:\nbuild-d:\n")
+	write("Taskfile.yml", "tasks:\n  build:\n  build-a:\n  build-b:\n  build-c:\n  build-d:\n")
+	write(".github/workflows/ci.yml", "steps:\n  - run: make a\n  - run: make b\n  - run: make c\n  - run: make d\n  - run: make e\n")
+	in := prebuildInput{ContextDir: dir, FS: osFS{}}
+	for name, f := range map[string]func(prebuildInput) []string{"Makefile": hintMake, "Taskfile": hintTaskfile, "workflows": hintWorkflows} {
+		if got := f(in); len(got) != maxHints {
+			t.Errorf("%s: %d lines, want %d: %q", name, len(got), maxHints, got)
+		}
 	}
 }

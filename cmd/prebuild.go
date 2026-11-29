@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -9,17 +10,19 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"unicode"
 
 	"github.com/AngeloRubens/dock2nano/internal/dockerfile"
 )
 
 // prebuildFS is what the pre-build checks read from the disk.
 type prebuildFS interface {
-	// Stat follows links; Lstat does not.
+	// Stat follows links.
 	Stat(name string) (fs.FileInfo, error)
-	Lstat(name string) (fs.FileInfo, error)
 	// Glob matches a slash separated pattern against the tree under dir.
 	Glob(dir, pattern string) ([]string, error)
+	// Open opens a regular file, following links; a pipe, a device or a
+	// directory is an error and is never read.
 	Open(name string) (io.ReadCloser, error)
 	ReadDir(name string) ([]os.DirEntry, error)
 }
@@ -31,16 +34,24 @@ func (osFS) Stat(name string) (fs.FileInfo, error) {
 	return os.Stat(name)
 }
 
-func (osFS) Lstat(name string) (fs.FileInfo, error) {
-	return os.Lstat(name)
-}
-
 func (osFS) Glob(dir, pattern string) ([]string, error) {
 	return fs.Glob(os.DirFS(dir), pattern)
 }
 
+// Open opens the file without waiting (a pipe without a writer does not block
+// the open) and checks the opened file, not the name, so that the answer is
+// the one of the file that is read.
 func (osFS) Open(name string) (io.ReadCloser, error) {
-	return os.Open(name)
+	f, err := os.OpenFile(name, os.O_RDONLY|openNonblock, 0)
+	if err != nil {
+		return nil, err
+	}
+	fi, err := f.Stat()
+	if err != nil || !fi.Mode().IsRegular() {
+		f.Close()
+		return nil, errors.New("not a regular file")
+	}
+	return f, nil
 }
 
 func (osFS) ReadDir(name string) ([]os.DirEntry, error) {
@@ -69,10 +80,12 @@ type prebuildInput struct {
 	FS prebuildFS
 }
 
-// predefinedArgs are the build arguments that docker defines itself, written
-// as docker spells them.
+// predefinedArgs are the build arguments that docker gives a value to, written
+// as docker spells them. SOURCE_DATE_EPOCH is not one of them: BuildKit reads
+// it when it is given, so a Dockerfile may declare it, and an ARG of that name
+// is not warned about, like the BUILDKIT_ names below.
 var predefinedArgs = map[string]bool{
-	"TARGETPLATFORM": true, "TARGETOS": true, "TARGETARCH": true, "TARGETVARIANT": true, "TARGETSTAGE": true,
+	"TARGETPLATFORM": true, "TARGETOS": true, "TARGETARCH": true, "TARGETVARIANT": true,
 	"BUILDPLATFORM": true, "BUILDOS": true, "BUILDARCH": true, "BUILDVARIANT": true,
 	"SOURCE_DATE_EPOCH": true,
 }
@@ -83,7 +96,9 @@ var proxyArgs = map[string]bool{
 	"HTTP_PROXY": true, "HTTPS_PROXY": true, "FTP_PROXY": true, "NO_PROXY": true, "ALL_PROXY": true,
 }
 
-// isPredefinedArg tells whether docker gives a value to the build argument.
+// isPredefinedArg tells whether the build argument is one that docker or
+// BuildKit defines or reads (the names above, the proxy names in either case,
+// and every name that starts with BUILDKIT_), so that it is not warned about.
 func isPredefinedArg(name string) bool {
 	return predefinedArgs[name] || strings.HasPrefix(name, "BUILDKIT_") || proxyArgs[strings.ToUpper(name)]
 }
@@ -144,7 +159,9 @@ func builtStages(f *dockerfile.File, target *dockerfile.Stage) []*dockerfile.Sta
 
 // checkArgs warns about an ARG that has no default and is not given. An ARG
 // before the first FROM counts only when a built stage uses it in its FROM,
-// without a default written in the reference (${V:-x}, ${V-x}, ${V:+x}, ${V+x}).
+// without a default written in the reference (${V:-x}, ${V-x}, ${V:+x},
+// ${V+x}). An empty default (${V:-}, ${V-}) is such a default too: it is the
+// choice of the author, like ARG V= .
 func checkArgs(in prebuildInput, built []*dockerfile.Stage) []string {
 	var out []string
 	warned := map[string]bool{}
@@ -244,10 +261,12 @@ func sourceExists(in prebuildInput, rel string) bool {
 }
 
 var (
-	makeTarget = regexp.MustCompile(`^((?:build|all|dist|release|package|binary|binaries|compile)[A-Za-z0-9_.-]*)\s*:($|[^=])`)
-	taskName   = regexp.MustCompile(`^(build[A-Za-z0-9_.:-]*):\s*$`)
-	runKey     = regexp.MustCompile(`^(\s*)(-\s+)?run:\s*(.*)$`)
-	buildCmd   = regexp.MustCompile(`\bmake\b|go build|npm run build|yarn build|pnpm (?:run )?build|goreleaser|cargo build|\bmvn\b|gradlew?\b`)
+	makeTarget  = regexp.MustCompile(`^((?:build|all|dist|release|package|binary|binaries|compile)[A-Za-z0-9_.-]*)\s*:($|[^=])`)
+	taskKey     = regexp.MustCompile(`^tasks:\s*(?:#.*)?$`)
+	blockScalar = regexp.MustCompile(`^[|>](?:[0-9][+-]?|[+-][0-9]?)?\s*(?:#.*)?$`)
+	taskName    = regexp.MustCompile(`^(build[A-Za-z0-9_.:-]*):\s*$`)
+	runKey      = regexp.MustCompile(`^(\s*)(-\s+)?run:\s*(.*)$`)
+	buildCmd    = regexp.MustCompile(`\bmake\b|go build|npm run build|yarn build|pnpm (?:run )?build|goreleaser|cargo build|\bmvn\b|gradlew?\b`)
 )
 
 const (
@@ -276,30 +295,29 @@ func buildHints(in prebuildInput) []string {
 	return out
 }
 
-// readSmall reads a regular file of the context, at most maxHintFile bytes. A
-// link, a pipe, a device or a file that is not there gives nil, so that a
-// strange file cannot make the tool wait.
-func readSmall(in prebuildInput, rel string) []byte {
-	p := filepath.Join(in.ContextDir, rel)
-	fi, err := in.FS.Lstat(p)
-	if err != nil || !fi.Mode().IsRegular() {
-		return nil
-	}
-	r, err := in.FS.Open(p)
+// readSmall reads a file of the context, at most maxHintFile bytes, and tells
+// whether the file is longer. A file that is not a regular file (after links
+// are followed) or is not there gives nil, so that a pipe or a device cannot
+// make the tool wait.
+func readSmall(in prebuildInput, rel string) ([]byte, bool) {
+	r, err := in.FS.Open(filepath.Join(in.ContextDir, rel))
 	if err != nil {
-		return nil
+		return nil, false
 	}
 	defer r.Close()
-	b, _ := io.ReadAll(io.LimitReader(r, maxHintFile))
+	b, _ := io.ReadAll(io.LimitReader(r, maxHintFile+1))
 	if b == nil {
 		b = []byte{}
 	}
-	return b
+	if len(b) > maxHintFile {
+		return b[:maxHintFile], true
+	}
+	return b, false
 }
 
 // readLines is readSmall cut into lines; nil when the file is not read.
 func readLines(in prebuildInput, rel string) []string {
-	b := readSmall(in, rel)
+	b, _ := readSmall(in, rel)
 	if b == nil {
 		return nil
 	}
@@ -346,7 +364,7 @@ func hintTaskfile(in prebuildInput) []string {
 			}
 			ind := len(l) - len(t)
 			if ind == 0 {
-				inTasks = t == "tasks:"
+				inTasks = taskKey.MatchString(t)
 				indent = -1
 				continue
 			}
@@ -381,9 +399,12 @@ func hintGoreleaser(in prebuildInput) []string {
 }
 
 func hintPackageJSON(in prebuildInput) []string {
-	b := readSmall(in, "package.json")
+	b, big := readSmall(in, "package.json")
 	if b == nil {
 		return nil
+	}
+	if big {
+		return []string{"package.json is larger than 1 MiB, not read"}
 	}
 	var pkg struct {
 		Scripts map[string]string `json:"scripts"`
@@ -401,7 +422,7 @@ func hintPackageJSON(in prebuildInput) []string {
 // like a build: the one line form and the lines of a "run: |" block.
 func hintWorkflows(in prebuildInput) []string {
 	dir := filepath.Join(".github", "workflows")
-	fi, err := in.FS.Lstat(filepath.Join(in.ContextDir, dir))
+	fi, err := in.FS.Stat(filepath.Join(in.ContextDir, dir))
 	if err != nil || !fi.IsDir() {
 		return nil
 	}
@@ -413,7 +434,7 @@ func hintWorkflows(in prebuildInput) []string {
 	files := 0
 	for _, e := range ents {
 		n := e.Name()
-		if !e.Type().IsRegular() || (!strings.HasSuffix(n, ".yml") && !strings.HasSuffix(n, ".yaml")) {
+		if e.IsDir() || (!strings.HasSuffix(n, ".yml") && !strings.HasSuffix(n, ".yaml")) {
 			continue
 		}
 		if files == maxWorkflowFiles {
@@ -428,7 +449,7 @@ func hintWorkflows(in prebuildInput) []string {
 			}
 			rest := strings.TrimSpace(m[3])
 			var cands []string
-			if len(rest) > 0 && len(rest) <= 2 && (rest[0] == '|' || rest[0] == '>') {
+			if blockScalar.MatchString(rest) {
 				keyCol := len(m[1]) + len(m[2])
 				for i+1 < len(lines) {
 					l := lines[i+1]
@@ -446,7 +467,7 @@ func hintWorkflows(in prebuildInput) []string {
 				if strings.HasPrefix(c, "#") || !buildCmd.MatchString(c) {
 					continue
 				}
-				out = append(out, fmt.Sprintf("found in .github/workflows/%s: run: %s", n, shorten(c)))
+				out = append(out, fmt.Sprintf("found in .github/workflows/%s: run: %s", clean(n), shorten(c)))
 				if len(out) >= maxHints {
 					return out
 				}
@@ -456,16 +477,25 @@ func hintWorkflows(in prebuildInput) []string {
 	return out
 }
 
-// shorten removes the control characters of a line read from a file of the
-// context (a tab stays) and cuts it at 100 characters.
-func shorten(s string) string {
-	s = strings.Map(func(r rune) rune {
-		if (r < 0x20 && r != '\t') || r == 0x7f {
+// clean removes the characters of a text read from a file of the context that
+// can change what a terminal shows: the control characters (C0, DEL and C1) and
+// the bidirectional controls. A tab stays.
+func clean(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r == '\t':
+			return r
+		case unicode.IsControl(r), r >= 0x202a && r <= 0x202e, r >= 0x2066 && r <= 0x2069:
 			return -1
 		}
 		return r
 	}, s)
-	s = strings.TrimSpace(s)
+}
+
+// shorten cleans a line read from a file of the context and cuts it at 100
+// characters.
+func shorten(s string) string {
+	s = strings.TrimSpace(clean(s))
 	r := []rune(s)
 	if len(r) <= 100 {
 		return s
@@ -536,8 +566,9 @@ func loopbackFlag(argv []string) string {
 
 // checkLoopback warns about a CMD or ENTRYPOINT of the Dockerfile that may make
 // the program listen on the loopback address only. The CMD is not read when
-// the command of the service is given by the compose file or --command, and
-// the ENTRYPOINT is not read when the compose file gives an entrypoint.
+// the command of the service is given by the compose file or --command, or
+// when the compose file gives an entrypoint (which also drops the CMD of the
+// image); the ENTRYPOINT is not read when the compose file gives an entrypoint.
 func checkLoopback(in prebuildInput, st *dockerfile.Stage) []string {
 	var out []string
 	for _, c := range []struct {
@@ -548,7 +579,7 @@ func checkLoopback(in prebuildInput, st *dockerfile.Stage) []string {
 		advice string
 	}{
 		{"ENTRYPOINT", st.Entrypoint, st.EntrypointLine, in.EntrypointSet, "set entrypoint: in the compose file (--command replaces only the CMD)"},
-		{"CMD", st.Cmd, st.CmdLine, in.CommandSet, "give another command with --command SERVICE=CMD"},
+		{"CMD", st.Cmd, st.CmdLine, in.CommandSet || in.EntrypointSet, "give another command with --command SERVICE=CMD"},
 	} {
 		if c.skip {
 			continue
