@@ -191,6 +191,12 @@ func TestPrebuildRefusesLinksOutOfTheContext(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if err := os.WriteFile(filepath.Join(outside, "gr.yaml"), []byte("builds: []\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(outside, "gr.yaml"), filepath.Join(dir, ".goreleaser.yaml")); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.MkdirAll(filepath.Join(dir, ".github"), 0o755); err != nil {
 		t.Fatal(err)
 	}
