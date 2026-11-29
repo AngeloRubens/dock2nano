@@ -220,14 +220,14 @@ func (p *parser) instruction(line int, verb, rest string) error {
 		args, err := p.args(line, rest)
 		s.Args = append(s.Args, args...)
 		for range args {
-			s.ArgLines = append(s.ArgLines, line)
+			_ = line
 		}
 		return err
 	case "ENV":
 		kv, err := p.nameValues(line, verb, rest)
 		s.Env = append(s.Env, kv...)
 		for range kv {
-			s.EnvLines = append(s.EnvLines, line)
+			_ = line
 		}
 		return err
 	case "LABEL":
