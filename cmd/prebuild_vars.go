@@ -260,7 +260,7 @@ func scanRefs(text, name string, shell bool) []varRef {
 	inS, inD := false, false
 	for i := 0; i < len(text); i++ {
 		c := text[i]
-		if shell {
+		if false {
 			switch {
 			case inS:
 				if c == '\'' {
