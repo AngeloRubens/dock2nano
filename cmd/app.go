@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
+	"unicode"
 
 	"github.com/AngeloRubens/dock2nano/internal/diagnose"
 	"github.com/AngeloRubens/dock2nano/internal/docker"
@@ -58,7 +59,8 @@ Flags of convert:
   --ops-home DIR     like the OPS_HOME variable of ops: the folder that holds .ops;
                      default: $OPS_HOME, then the home folder of the user
   --seconds N        how long each service is observed; default: 30
-  --build-arg NAME=VALUE  a build argument for the Dockerfile of --dockerfile (can be repeated);
+  --build-arg NAME=VALUE
+                     a build argument for the Dockerfile of --dockerfile (can be repeated);
                      with a compose file the build arguments are given in it (build.args)
   --pull             pull the images that are missing on this machine
   --force            replace package folders and a compose.yaml that exist
@@ -413,6 +415,8 @@ func (a *App) parseConvert(args []string) (*options, error) {
 			return fmt.Errorf("--build-arg %q: expected NAME=VALUE", v)
 		case name == "":
 			return errors.New("the name of --build-arg is empty")
+		case strings.IndexFunc(name, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) >= 0:
+			return fmt.Errorf("--build-arg %q: the name must not hold white space or control characters", name)
 		}
 		for _, b := range o.buildArgs {
 			if b.name == name {

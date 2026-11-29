@@ -1496,12 +1496,13 @@ func (a *App) prebuild(s *compose.Service, bo docker.BuildOptions, single bool) 
 		return
 	}
 	for _, w := range prebuildChecks(prebuildInput{
-		File:            f,
-		Target:          bo.Target,
-		ContextDir:      bo.Context,
-		Args:            bo.Args,
-		Single:          single,
-		CommandOverride: s.Command.IsSet() || s.Entrypoint.IsSet(),
+		File:          f,
+		Target:        bo.Target,
+		ContextDir:    bo.Context,
+		Args:          bo.Args,
+		Single:        single,
+		CommandSet:    s.Command.IsSet(),
+		EntrypointSet: s.Entrypoint.IsSet(),
 	}) {
 		fmt.Fprintf(a.Stderr, "%s: warning: %s\n", s.Name, w)
 	}

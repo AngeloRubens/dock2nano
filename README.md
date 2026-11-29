@@ -44,7 +44,7 @@ The CI of the project builds it with the same command in the workflow top30.yml 
 ## The two inputs
 
 1. A compose file: dock2nano convert -f docker-compose.yml. Every service with a build section is built with docker; every service with an image is taken from this machine (--pull to pull it). --service NAME converts only that service.
-2. One Dockerfile: dock2nano convert --dockerfile path/to/Dockerfile. The Dockerfile is converted as a single service. --context DIR sets the build context (default: the directory of the Dockerfile) and --name NAME sets the service and project name (default: the name of the context directory). --dockerfile cannot be used with -f.
+2. One Dockerfile: dock2nano convert --dockerfile path/to/Dockerfile. The Dockerfile is converted as a single service. --context DIR sets the build context (default: the directory of the Dockerfile) and --build-arg NAME=VALUE (repeatable) gives a build argument and --name NAME sets the service and project name (default: the name of the context directory). --dockerfile cannot be used with -f.
 
 ## How long the observation lasts (--seconds)
 

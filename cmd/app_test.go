@@ -3149,6 +3149,9 @@ func TestBuildArgFlagErrors(t *testing.T) {
 		{[]string{"convert", "--dockerfile", "Dockerfile", "--build-arg", "A"}, "expected NAME=VALUE"},
 		{[]string{"convert", "--dockerfile", "Dockerfile", "--build-arg", "=1"}, "the name of --build-arg is empty"},
 		{[]string{"convert", "--dockerfile", "Dockerfile", "--build-arg", "A=1", "--build-arg", "A=2"}, "--build-arg A is given twice"},
+		{[]string{"convert", "--dockerfile", "Dockerfile", "--build-arg", "A B=1"}, "the name must not hold white space or control characters"},
+		{[]string{"convert", "--dockerfile", "Dockerfile", "--build-arg", "A\tB=1"}, "the name must not hold white space or control characters"},
+		{[]string{"convert", "--dockerfile", "Dockerfile", "--build-arg", "A\x01=1"}, "the name must not hold white space or control characters"},
 	}
 	for _, r := range rows {
 		h := newHarness(t)
@@ -3190,6 +3193,9 @@ func TestPrebuildWarningsAreOnStderrAndDoNotBlock(t *testing.T) {
 			t.Errorf("stderr does not contain %q:\n%s", w, msg)
 		}
 	}
+	if strings.Contains(h.stdout.String(), "warning:") {
+		t.Errorf("a warning of the checks is on stdout:\n%s", h.stdout)
+	}
 	if strings.Index(msg, "COPY source") > strings.Index(msg, "app: building") {
 		t.Errorf("the warnings come after the build starts:\n%s", msg)
 	}
@@ -3214,5 +3220,44 @@ func TestPrebuildReadsBuildArgsAndCommandOfTheCompose(t *testing.T) {
 	h.mustRun(0, "convert")
 	if !strings.Contains(h.stderr.String(), "web: warning: the CMD of the Dockerfile (line 3)") {
 		t.Errorf("the loopback warning is missing: %q", h.stderr)
+	}
+}
+
+func TestPrebuildLoopbackIsNotWarnedWhenTheCommandIsReplaced(t *testing.T) {
+	const df = "FROM alpine\nENTRYPOINT [\"app\", \"--host=127.0.0.1\"]\nCMD [\"--bind\", \"localhost:80\"]\n"
+	rows := []struct {
+		name    string
+		compose string
+		args    []string
+		want    []string
+		notWant []string
+	}{
+		{"nothing replaced", "services:\n  web:\n    build: ./web\n", nil,
+			[]string{"the ENTRYPOINT of the Dockerfile", "the CMD of the Dockerfile"}, nil},
+		{"command in the compose file", "services:\n  web:\n    build: ./web\n    command: [\"serve\"]\n", nil,
+			[]string{"the ENTRYPOINT of the Dockerfile"}, []string{"the CMD of the Dockerfile"}},
+		{"command of the flag", "services:\n  web:\n    build: ./web\n", []string{"--command", "web=serve"},
+			[]string{"the ENTRYPOINT of the Dockerfile"}, []string{"the CMD of the Dockerfile"}},
+		{"entrypoint in the compose file", "services:\n  web:\n    build: ./web\n    entrypoint: [\"other\"]\n", nil,
+			[]string{"the CMD of the Dockerfile"}, []string{"the ENTRYPOINT of the Dockerfile"}},
+	}
+	for _, r := range rows {
+		t.Run(r.name, func(t *testing.T) {
+			h := newHarness(t)
+			h.write("web/Dockerfile", df)
+			h.write("compose.yaml", r.compose)
+			h.mustRun(0, append([]string{"convert"}, r.args...)...)
+			msg := h.stderr.String()
+			for _, w := range r.want {
+				if !strings.Contains(msg, "web: warning: "+w) {
+					t.Errorf("stderr does not contain a warning %q:\n%s", w, msg)
+				}
+			}
+			for _, w := range r.notWant {
+				if strings.Contains(msg, w) {
+					t.Errorf("stderr has %q:\n%s", w, msg)
+				}
+			}
+		})
 	}
 }

@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -55,6 +56,11 @@ func TestPrebuildArgs(t *testing.T) {
 		{"global used in FROM without braces", "ARG V\nFROM alpine:$V\n", nil, []string{"V"}},
 		{"global not used in FROM", "ARG V\nFROM alpine\n", nil, nil},
 		{"global that is only part of a word", "ARG V\nFROM alpine:$VERSION\n", nil, nil},
+		{"inline default with :-", "ARG V\nFROM alpine:${V:-3.19}\n", nil, nil},
+		{"inline default with -", "ARG V\nFROM alpine:${V-3.19}\n", nil, nil},
+		{"alternative with :+", "ARG V\nFROM alpine${V:+x}\n", nil, nil},
+		{"alternative with +", "ARG V\nFROM alpine${V+x}\n", nil, nil},
+		{"required with :?", "ARG V\nFROM alpine:${V:?needed}\n", nil, []string{"V"}},
 		{"global with default", "ARG V=3\nFROM alpine:${V}\n", nil, nil},
 		{"global with empty default", "ARG V=\nFROM alpine:${V}\n", nil, nil},
 		{"stage without default", "FROM alpine\nARG VERSION\nRUN echo $VERSION\n", nil, []string{"VERSION"}},
@@ -63,7 +69,9 @@ func TestPrebuildArgs(t *testing.T) {
 		{"stage redeclares a global without default", "ARG VERSION\nFROM alpine\nARG VERSION\n", nil, []string{"VERSION"}},
 		{"given", "FROM alpine\nARG VERSION\n", func(in *prebuildInput) { in.Args = map[string]string{"VERSION": "1"} }, nil},
 		{"given empty", "FROM alpine\nARG VERSION\n", func(in *prebuildInput) { in.Args = map[string]string{"VERSION": ""} }, nil},
-		{"predefined", "FROM alpine\nARG TARGETARCH\nARG http_proxy\n", nil, nil},
+		{"predefined", "FROM alpine\nARG TARGETARCH\nARG http_proxy\nARG HTTPS_PROXY\n", nil, nil},
+		{"predefined of buildkit", "FROM alpine\nARG BUILDKIT_INLINE_CACHE\nARG SOURCE_DATE_EPOCH\nARG TARGETSTAGE\n", nil, nil},
+		{"lower case is not predefined", "FROM alpine\nARG targetarch\n", nil, []string{"targetarch"}},
 		{"twice is one warning", "FROM alpine AS a\nARG X\nFROM alpine\nARG X\nCOPY --from=a /a /a\n", nil, []string{"X"}},
 		{"stage that is not built", "FROM alpine AS a\nARG X\nFROM alpine AS b\nARG Y\n", func(in *prebuildInput) { in.Target = "b" }, []string{"Y"}},
 		{"stage copied from is built", "FROM alpine AS a\nARG X\nFROM alpine AS b\nCOPY --from=a /a /a\n", func(in *prebuildInput) { in.Target = "b" }, []string{"X"}},
@@ -107,6 +115,10 @@ func TestPrebuildSources(t *testing.T) {
 		{"two sources one missing", "FROM alpine\nCOPY a b /d/\n", map[string]string{"a": "x"}, "", []string{"b"}},
 		{"same source twice", "FROM alpine\nCOPY a /1\nCOPY a /2\n", nil, "", []string{"a"}},
 		{"stage not built", "FROM alpine AS a\nCOPY gone /g\nFROM alpine AS b\n", nil, "b", nil},
+		{"double star is not checked", "FROM alpine\nCOPY **/x /x\n", nil, "", nil},
+		{"two dots", "FROM alpine\nCOPY .. /x\n", nil, "", nil},
+		{"leaves the context after cleaning", "FROM alpine\nCOPY a/../../x /x\n", nil, "", nil},
+		{"same missing source in two stages", "FROM alpine AS a\nCOPY gone /g\nFROM alpine AS b\nCOPY --from=a /g /g\nCOPY gone /h\n", nil, "", []string{"gone"}},
 	}
 	for _, r := range rows {
 		t.Run(r.name, func(t *testing.T) {
@@ -144,6 +156,12 @@ func TestPrebuildHints(t *testing.T) {
 		{"package json", map[string]string{"package.json": `{"scripts":{"build":"vite build","test":"x"}}`}, []string{`found in package.json: script "build": vite build`}},
 		{"package json without build", map[string]string{"package.json": `{"scripts":{"test":"x"}}`}, nil},
 		{"package json that is not json", map[string]string{"package.json": `{`}, nil},
+		{"taskfile with four spaces", map[string]string{"Taskfile.yml": "version: '3'\ntasks:\n    build:\n        cmds:\n            - go build\n    build:docker:\n        cmds: []\n"}, []string{`task "build" (task build)`, `task "build:docker"`}},
+		{"taskfile build outside tasks", map[string]string{"Taskfile.yml": "vars:\n  build:\n    sh: x\ntasks:\n  test:\n    cmds: []\n"}, nil},
+		{"taskfile build below the tasks", map[string]string{"Taskfile.yml": "tasks:\n  test:\n    cmds: []\n    build:\n      x: 1\n"}, nil},
+		{"workflow block", map[string]string{".github/workflows/ci.yml": "jobs:\n  b:\n    steps:\n      - run: |\n          go test ./...\n\n          make release\n      - run: echo hi\n"}, []string{"found in .github/workflows/ci.yml: run: make release"}},
+		{"workflow folded block", map[string]string{".github/workflows/ci.yaml": "steps:\n  - name: b\n    run: >-\n      goreleaser build\n"}, []string{"found in .github/workflows/ci.yaml: run: goreleaser build"}},
+		{"workflow block ends at the next key", map[string]string{".github/workflows/ci.yml": "steps:\n  - run: |\n      echo hi\n  - name: make it\n    uses: x\n"}, nil},
 		{"workflow", map[string]string{".github/workflows/ci.yml": wf}, []string{"found in .github/workflows/ci.yml: run: make release"}},
 		{"at most three, in the order of the table", map[string]string{
 			"Makefile": mk, "Taskfile.yml": "tasks:\n  build:\n", ".goreleaser.yaml": "x: 1\n", "package.json": `{"scripts":{"build":"x"}}`, ".github/workflows/ci.yml": wf,
@@ -200,7 +218,7 @@ func TestPrebuildEntrypointOnly(t *testing.T) {
 		{"script", "FROM alpine\nENTRYPOINT [\"/entrypoint.sh\"]\n", nil, false},
 		{"no entrypoint", "FROM alpine\n", nil, false},
 		{"more than one service", "FROM alpine\nENTRYPOINT [\"ntfy\"]\n", func(in *prebuildInput) { in.Single = false }, false},
-		{"command given", "FROM alpine\nENTRYPOINT [\"ntfy\"]\n", func(in *prebuildInput) { in.CommandOverride = true }, false},
+		{"command given", "FROM alpine\nENTRYPOINT [\"ntfy\"]\n", func(in *prebuildInput) { in.CommandSet = true }, false},
 		{"entrypoint of an earlier stage", "FROM alpine AS a\nENTRYPOINT [\"ntfy\"]\nFROM alpine\n", nil, false},
 	}
 	for _, r := range rows {
@@ -230,6 +248,8 @@ func TestPrebuildLoopback(t *testing.T) {
 		{"entrypoint", "FROM alpine\nENTRYPOINT [\"app\", \"--listen=localhost:80\"]\n", "--listen=localhost:80"},
 		{"ipv6", "FROM alpine\nCMD [\"app\", \"--addr\", \"[::1]:80\"]\n", "--addr [::1]:80"},
 		{"all addresses", "FROM alpine\nCMD [\"app\", \"--host\", \"0.0.0.0\"]\n", ""},
+		{"hostname is not a bind flag", "FROM alpine\nCMD [\"kc\", \"--hostname=localhost\"]\n", ""},
+		{"address is not a bind flag", "FROM alpine\nCMD [\"app\", \"--address\", \"127.0.0.1\"]\n", ""},
 		{"flag that is not a bind flag", "FROM alpine\nCMD [\"app\", \"--redis\", \"127.0.0.1:6379\"]\n", ""},
 		{"loopback as an argument without a flag", "FROM alpine\nCMD [\"app\", \"127.0.0.1\"]\n", ""},
 		{"flag as the last word", "FROM alpine\nCMD [\"app\", \"--host\"]\n", ""},
@@ -245,7 +265,7 @@ func TestPrebuildLoopback(t *testing.T) {
 				}
 				return
 			}
-			if len(ws) != 1 || !strings.Contains(ws[0], `"`+r.want+`"`) || !strings.Contains(ws[0], "0.0.0.0") {
+			if len(ws) != 1 || !strings.Contains(ws[0], `"`+r.want+`"`) || !strings.Contains(ws[0], "0.0.0.0") || !strings.Contains(ws[0], "may listen") {
 				t.Fatalf("warnings %q, want one with %q", ws, r.want)
 			}
 		})
@@ -262,5 +282,134 @@ func TestPrebuildNoStageOrTarget(t *testing.T) {
 	ws := runPrebuild(t, "FROM alpine\nCOPY gone /g\n", nil, func(in *prebuildInput) { in.Target = "nope" })
 	if ws != nil {
 		t.Errorf("unknown target: %q", ws)
+	}
+}
+
+func TestPrebuildLoopbackOverrides(t *testing.T) {
+	const both = "FROM alpine\nENTRYPOINT [\"app\", \"--host=127.0.0.1\"]\nCMD [\"--bind\", \"localhost:80\"]\n"
+	rows := []struct {
+		name string
+		mut  func(*prebuildInput)
+		want []string // names of the instructions that are warned about
+		sub  string   // text of the advice of the first one
+	}{
+		{"nothing given", nil, []string{"ENTRYPOINT", "CMD"}, "entrypoint: in the compose file"},
+		{"command given", func(in *prebuildInput) { in.CommandSet = true }, []string{"ENTRYPOINT"}, "entrypoint: in the compose file"},
+		{"entrypoint given", func(in *prebuildInput) { in.EntrypointSet = true }, []string{"CMD"}, "--command SERVICE=CMD"},
+		{"both given", func(in *prebuildInput) { in.CommandSet, in.EntrypointSet = true, true }, nil, ""},
+	}
+	for _, r := range rows {
+		t.Run(r.name, func(t *testing.T) {
+			ws := runPrebuild(t, both, nil, r.mut)
+			if len(ws) != len(r.want) {
+				t.Fatalf("warnings %q, want %v", ws, r.want)
+			}
+			for i, n := range r.want {
+				if !strings.HasPrefix(ws[i], "the "+n+" of the Dockerfile") {
+					t.Errorf("warning %d is %q, want %s", i, ws[i], n)
+				}
+			}
+			if r.sub != "" && !strings.Contains(ws[0], r.sub) {
+				t.Errorf("advice %q does not contain %q", ws[0], r.sub)
+			}
+		})
+	}
+	// the advice of the entrypoint does not send to --command, which does not replace it
+	ws := runPrebuild(t, both, nil, func(in *prebuildInput) { in.CommandSet = true })
+	if len(ws) != 1 || strings.Contains(ws[0], "--command SERVICE=CMD") {
+		t.Errorf("warnings %q", ws)
+	}
+}
+
+func TestPrebuildEntrypointOnlyNeedsNoEntrypointOfTheFile(t *testing.T) {
+	ws := runPrebuild(t, "FROM alpine\nENTRYPOINT [\"ntfy\"]\n", nil, func(in *prebuildInput) { in.EntrypointSet = true })
+	if len(ws) != 0 {
+		t.Errorf("warnings %q", ws)
+	}
+}
+
+func TestShorten(t *testing.T) {
+	rows := []struct {
+		name, in, want string
+	}{
+		{"short", "make build", "make build"},
+		{"spaces are trimmed", "  make  ", "make"},
+		{"sixty two-byte characters are not cut", strings.Repeat("\u00e9", 60), strings.Repeat("\u00e9", 60)},
+		{"exactly one hundred characters", strings.Repeat("a", 100), strings.Repeat("a", 100)},
+		{"one hundred and one characters", strings.Repeat("a", 101), strings.Repeat("a", 100) + "..."},
+		{"long, cut between characters", strings.Repeat("\u00e9", 150), strings.Repeat("\u00e9", 100) + "..."},
+		{"control characters are removed", "vite\x1b[31m build\x00\r\x7f", "vite[31m build"},
+		{"a tab stays", "a\tb", "a\tb"},
+	}
+	for _, r := range rows {
+		if got := shorten(r.in); got != r.want {
+			t.Errorf("%s: got %q, want %q", r.name, got, r.want)
+		}
+	}
+}
+
+func TestPrebuildHintTextHasNoControlCharacters(t *testing.T) {
+	ws := runPrebuild(t, "FROM alpine\nCOPY app /app\n", map[string]string{"package.json": `{"scripts":{"build":"vite\u001b[2J build"}}`}, nil)
+	if len(ws) != 2 || strings.ContainsRune(ws[1], 0x1b) || !strings.Contains(ws[1], "vite[2J build") {
+		t.Errorf("warnings %q", ws)
+	}
+}
+
+func TestPrebuildHintsReadAtMostOneMebibyte(t *testing.T) {
+	filler := strings.Repeat("# filler line\n", (maxHintFile/len("# filler line\n"))+10)
+	ws := runPrebuild(t, "FROM alpine\nCOPY app /app\n", map[string]string{"Makefile": filler + "build:\n\ttrue\n"}, nil)
+	if len(ws) != 1 {
+		t.Errorf("a target after the first mebibyte was read: %q", ws)
+	}
+	ws = runPrebuild(t, "FROM alpine\nCOPY app /app\n", map[string]string{"Makefile": "build:\n\ttrue\n" + filler}, nil)
+	if len(ws) != 2 || !strings.Contains(ws[1], `target "build"`) {
+		t.Errorf("a target at the start was not read: %q", ws)
+	}
+}
+
+func TestPrebuildHintsStopAtThree(t *testing.T) {
+	mk := "build:\n\tx\nbuild-a:\n\tx\nbuild-b:\n\tx\nbuild-c:\n\tx\nbuild-d:\n\tx\n"
+	ws := runPrebuild(t, "FROM alpine\nCOPY app /app\n", map[string]string{"Makefile": mk}, nil)
+	if len(ws) != 2 || len(strings.Split(ws[1], "\n")) != 4 {
+		t.Errorf("warnings %q", ws)
+	}
+}
+
+func TestPrebuildReadsAtMostTwentyWorkflowFiles(t *testing.T) {
+	files := map[string]string{}
+	for i := 0; i < 25; i++ {
+		body := "steps:\n  - run: echo hi\n"
+		if i == 24 {
+			body = "steps:\n  - run: make release\n"
+		}
+		files[fmt.Sprintf(".github/workflows/w%02d.yml", i)] = body
+	}
+	ws := runPrebuild(t, "FROM alpine\nCOPY app /app\n", files, nil)
+	if len(ws) != 1 {
+		t.Errorf("the twenty-fifth workflow was read: %q", ws)
+	}
+	delete(files, ".github/workflows/w24.yml")
+	files[".github/workflows/w19.yml"] = "steps:\n  - run: make release\n"
+	ws = runPrebuild(t, "FROM alpine\nCOPY app /app\n", files, nil)
+	if len(ws) != 2 || !strings.Contains(ws[1], "w19.yml") {
+		t.Errorf("the twentieth workflow was not read: %q", ws)
+	}
+}
+
+func TestPrebuildGlobInAContextWithPatternCharacters(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "a[b]*c")
+	if err := os.MkdirAll(filepath.Join(dir, "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "bin", "x"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f, err := dockerfile.Parse(strings.NewReader("FROM alpine\nCOPY bin/* /a\nCOPY nope/* /b\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws := prebuildChecks(prebuildInput{File: f, ContextDir: dir})
+	if len(ws) != 1 || !strings.Contains(ws[0], `"nope/*"`) {
+		t.Errorf("warnings %q", ws)
 	}
 }
