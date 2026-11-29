@@ -1480,7 +1480,7 @@ func (a *App) build(ctx context.Context, dir string, s *compose.Service, tag str
 		}
 		bo.Args[arg.Name] = val
 	}
-	a.prebuild(s, bo, single)
+	_ = single
 	fmt.Fprintf(a.Stderr, "%s: building %s\n", s.Name, tag)
 	if err := a.Docker.Build(ctx, bo); err != nil {
 		return "", withBuildHint(err)
