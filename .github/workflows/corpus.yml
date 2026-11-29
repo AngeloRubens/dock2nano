@@ -188,18 +188,22 @@ jobs:
           PORT: ${{ matrix.port }}
           KIND: ${{ matrix.probe }}
         run: |
-          # ops compose names the instance after the service (the --name)
+          # ops compose shortens long names: the instance is named like the "pkg:" of the compose file
+          INST=$(sed -n 's/^ *- pkg: *//p' "$R/compose/compose.yaml" | head -1)
+          [ -n "$INST" ] || INST=$SLUG
+          echo "$INST" > "$R/instance.txt"; echo "instance $INST"
           if [ "$KIND" = http ]; then P="http://@ip@:$PORT/"; else P="@ip@:$PORT"; fi
           echo "$P" > "$R/probe.txt"
-          VERIFY_OUT="$R/verify-out" VERIFY_INSTANCE="$SLUG" \
+          VERIFY_OUT="$R/verify-out" VERIFY_INSTANCE="$INST" \
             VERIFY_PACKAGE="$OPS_HOME/.ops/local_packages/amd64/*_$SLUG" \
             ./scripts/verify.sh "$R/compose" "$P" "$TRIES" 150 2>&1 | tee "$R/verify.log"
       - name: console and instance list
         if: always()
         run: |
           mkdir -p "$R"
+          INST=$(cat "$R/instance.txt" 2>/dev/null || echo "$SLUG")
           sudo env OPS_HOME="$OPS_HOME" ops instance list > "$R/instances-final.txt" 2>&1 || true
-          sudo env OPS_HOME="$OPS_HOME" ops instance logs "$SLUG" > "$R/console-final.txt" 2>&1 || true
+          sudo env OPS_HOME="$OPS_HOME" ops instance logs "$INST" > "$R/console-final.txt" 2>&1 || true
           echo "console: $(wc -l < "$R/console-final.txt") lines, last 25:"; tail -25 "$R/console-final.txt" | cut -c1-250
           # the diagnosis of the final console
           if [ -s "$R/console-final.txt" ]; then "$D2N" diagnose --console "$R/console-final.txt" > "$R/diagnose-final.txt" 2>&1 || true; fi
