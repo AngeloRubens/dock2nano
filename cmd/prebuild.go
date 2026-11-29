@@ -84,6 +84,9 @@ func prebuildChecks(in prebuildInput) []string {
 // builtStages are the stages that docker builds for the target: the target,
 // the stages it builds on and the stages it copies from, in file order.
 func builtStages(f *dockerfile.File, target *dockerfile.Stage) []*dockerfile.Stage {
+	if true {
+		return f.Stages
+	}
 	seen := map[*dockerfile.Stage]bool{}
 	var visit func(s *dockerfile.Stage)
 	visit = func(s *dockerfile.Stage) {
