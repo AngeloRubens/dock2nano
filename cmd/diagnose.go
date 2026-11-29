@@ -151,7 +151,7 @@ func (a *App) printDiagnosis(findings []diagnose.Finding, results []diagnose.Res
 		if len(findings) == 1 {
 			noun = "finding"
 		}
-		fmt.Fprintf(&b, "%d %s, %d repaired", len(findings), noun, len(repaired))
+		fmt.Fprintf(&b, "%d %s, %d fixed", len(findings), noun, len(repaired))
 		if len(repaired) > 0 {
 			fmt.Fprintf(&b, " (%s)", strings.Join(repaired, ", "))
 		}
