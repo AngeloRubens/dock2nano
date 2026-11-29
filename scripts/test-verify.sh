@@ -105,7 +105,7 @@ run_verify() {
   local rc=0
   (cd "$d" && PATH="$d/bin:$PATH" D2N="$d/bin/dock2nano" OPS_HOME="$d" VERIFY_OUT="$d/out" VERIFY_INSTANCE=web \
     VERIFY_PACKAGE="${ROW_PKG_GLOB:-$d/pkg}" VERIFY_IMAGE=img VERIFY_PROBE_INTERVAL=1 VERIFY_UP_GRACE="${ROW_GRACE:-20}" \
-    "$verify" "$@") >"$d/log" 2>&1 || rc=$?
+    timeout 120 "$verify" "$@") >"$d/log" 2>&1 || rc=$?
   echo "=== $(basename "$d"): exit $rc"
   cat "$d/log"
   ROW_RC=$rc
