@@ -101,6 +101,11 @@ type Stage struct {
 	// EnvLines are the lines of the Env settings, one for each, so that a
 	// caller can tell what is set before an instruction.
 	EnvLines []int
+	// Reads are the arguments of the instructions that can refer to a
+	// variable and that have no field of their own with a line (WORKDIR,
+	// USER, LABEL, EXPOSE, VOLUME, STOPSIGNAL), as written and one for each
+	// instruction, and the bodies of the heredocs of RUN, COPY and ADD.
+	Reads []Read
 	// Args are the ARG instructions of the stage.
 	Args []Arg
 	// ArgLines are the lines of the Args, one for each.
@@ -190,6 +195,14 @@ type Arg struct {
 	HasDefault bool
 }
 
+// Read is the text of an instruction, or the body of a heredoc (Verb
+// "heredoc"), kept as written so that a caller can look for variables.
+type Read struct {
+	Line int
+	Verb string
+	Text string
+}
+
 // Copy is a COPY or an ADD.
 type Copy struct {
 	// Instruction is "COPY" or "ADD".
@@ -198,6 +211,11 @@ type Copy struct {
 	From string
 	// Sources are the sources as written, without the destination.
 	Sources []string
+	// Refs tells, for each source, whether it holds a variable reference (a
+	// $ that is not escaped and not inside single quotes), so that a source
+	// such as \$V is told from $V. DestRef is the same for Dest.
+	Refs    []bool
+	DestRef bool
 	// Dest is the destination as written.
 	Dest string
 	// Chown is the value of --chown.

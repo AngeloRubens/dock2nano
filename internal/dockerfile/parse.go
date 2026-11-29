@@ -231,24 +231,30 @@ func (p *parser) instruction(line int, verb, rest string) error {
 		}
 		return err
 	case "LABEL":
+		s.Reads = append(s.Reads, Read{Line: line, Verb: verb, Text: rest})
 		kv, err := p.nameValues(line, verb, rest)
 		s.Labels = append(s.Labels, kv...)
 		return err
 	case "WORKDIR":
+		s.Reads = append(s.Reads, Read{Line: line, Verb: verb, Text: rest})
 		v, err := p.value(line, verb, rest)
 		s.WorkDir = v
 		return err
 	case "USER":
+		s.Reads = append(s.Reads, Read{Line: line, Verb: verb, Text: rest})
 		v, err := p.value(line, verb, rest)
 		s.User = v
 		return err
 	case "STOPSIGNAL":
+		s.Reads = append(s.Reads, Read{Line: line, Verb: verb, Text: rest})
 		v, err := p.value(line, verb, rest)
 		s.StopSignal = v
 		return err
 	case "EXPOSE":
+		s.Reads = append(s.Reads, Read{Line: line, Verb: verb, Text: rest})
 		return p.expose(line, rest)
 	case "VOLUME":
+		s.Reads = append(s.Reads, Read{Line: line, Verb: verb, Text: rest})
 		return p.volume(line, rest)
 	case "SHELL":
 		list, kind, err := parseJSONList(rest)
@@ -713,6 +719,10 @@ func (p *parser) copyInstruction(line int, verb, rest string) error {
 	vals := values(ws)
 	c.Sources = vals[:len(vals)-1]
 	c.Dest = vals[len(vals)-1]
+	for _, w := range ws[:len(ws)-1] {
+		c.Refs = append(c.Refs, w.ref)
+	}
+	c.DestRef = ws[len(ws)-1].ref
 	p.refs(line, verb, ws...)
 	p.cur.Copies = append(p.cur.Copies, c)
 	return nil
@@ -765,11 +775,13 @@ func (p *parser) heredoc(line int, body string) (bool, error) {
 			marks = append(marks, heredocMark{name: m[3], dash: m[1] == "-"})
 		}
 	}
+	var bodies []string
 	for _, h := range marks {
 		found := false
 		for p.pos < len(p.lines) {
 			l := p.lines[p.pos]
 			p.pos++
+			bodies = append(bodies, l)
 			if h.dash {
 				l = strings.TrimLeft(l, "\t")
 			}
@@ -781,6 +793,9 @@ func (p *parser) heredoc(line int, body string) (bool, error) {
 		if !found {
 			return false, errAt(line, "heredoc <<%s is not terminated", h.name)
 		}
+	}
+	if len(marks) > 0 && p.cur != nil {
+		p.cur.Reads = append(p.cur.Reads, Read{Line: line, Verb: "heredoc", Text: strings.Join(bodies, "\n")})
 	}
 	return len(marks) > 0, nil
 }

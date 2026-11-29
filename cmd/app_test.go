@@ -3113,7 +3113,7 @@ func TestHelpSaysWhatNoJDKLibsDoes(t *testing.T) {
 
 func TestBuildArgFlag(t *testing.T) {
 	h := newHarness(t)
-	h.write("app/Dockerfile", "FROM alpine\nARG VERSION\nARG EMPTY\n")
+	h.write("app/Dockerfile", "FROM alpine\nARG VERSION\nARG EMPTY\nRUN echo $VERSION $EMPTY\n")
 	h.mustRun(0, "convert", "--dockerfile", "app/Dockerfile", "--build-arg", "VERSION=1.2", "--build-arg", "EMPTY=", "--build-arg", "P=a=b$HOME")
 	if len(h.dock.builds) != 1 {
 		t.Fatalf("builds: %+v", h.dock.builds)
@@ -3203,7 +3203,7 @@ func TestPrebuildWarningsAreOnStderrAndDoNotBlock(t *testing.T) {
 
 func TestPrebuildReadsBuildArgsAndCommandOfTheCompose(t *testing.T) {
 	h := newHarness(t)
-	h.write("web/Dockerfile", "FROM alpine\nARG VERSION\nENTRYPOINT [\"prog\"]\n")
+	h.write("web/Dockerfile", "FROM alpine\nARG VERSION\nRUN echo $VERSION\nENTRYPOINT [\"prog\"]\n")
 	h.write("compose.yaml", "services:\n  web:\n    build:\n      context: ./web\n      args:\n        VERSION: \"1\"\n    command: [\"serve\"]\n")
 	h.mustRun(0, "convert")
 	msg := h.stderr.String()

@@ -725,3 +725,19 @@ func TestArgAndEnvLines(t *testing.T) {
 	check(t, "ArgLines", s.ArgLines, []int{3, 6, 6})
 	check(t, "EnvLines", s.EnvLines, []int{4, 4, 7})
 }
+
+func TestReadsAndCopyRefs(t *testing.T) {
+	f := mustParse(t, df("FROM a", "WORKDIR $H", "USER u", "LABEL a=$L", "EXPOSE $P", "VOLUME /v", "STOPSIGNAL TERM",
+		"WORKDIR /x", "RUN <<EOF", "echo $V", "EOF", `COPY \$A '$B' $C ${D}/x /d`))
+	s := f.Final()
+	var got []string
+	for _, r := range s.Reads {
+		got = append(got, fmt.Sprintf("%d %s %s", r.Line, r.Verb, r.Text))
+	}
+	want := []string{"2 WORKDIR $H", "3 USER u", "4 LABEL a=$L", "5 EXPOSE $P", "6 VOLUME /v", "7 STOPSIGNAL TERM", "8 WORKDIR /x", "9 heredoc echo $V\nEOF"}
+	check(t, "Reads", got, want)
+	c := s.Copies[0]
+	check(t, "Sources", c.Sources, []string{"$A", "$B", "$C", "${D}/x"})
+	check(t, "Refs", c.Refs, []bool{false, false, true, true})
+	check(t, "DestRef", c.DestRef, false)
+}

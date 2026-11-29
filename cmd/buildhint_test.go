@@ -180,3 +180,13 @@ func TestBuildHintFailedRunCommandNotFound(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildHintFailedRunFileNotFound(t *testing.T) {
+	h := buildHint("0.2 /bin/sh: 1: ./app: not found\n" + runFail127Out)
+	if !strings.Contains(h, "the file ./app or its interpreter is missing (exit 127), for example a glibc binary on a musl image") {
+		t.Errorf("hint %q", h)
+	}
+	if strings.Contains(h, "a command used by the RUN step") {
+		t.Errorf("hint %q", h)
+	}
+}

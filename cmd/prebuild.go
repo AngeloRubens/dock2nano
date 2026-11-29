@@ -242,24 +242,13 @@ func checkArgs(in prebuildInput, built []*dockerfile.Stage) []string {
 	}
 	for _, st := range built {
 		for i, a := range st.Args {
-			if a.HasDefault || globalDefault[a.Name] || laterDefault(st, i) || !argIsRead(st, i) {
+			if a.HasDefault || globalDefault[a.Name] || !argIsRead(in.File, built, st, i) {
 				continue
 			}
 			warn(a.Name, fmt.Sprintf("in the stage of line %d", st.Line))
 		}
 	}
 	return out
-}
-
-// laterDefault tells whether a later ARG of the same name in the stage has a
-// default (ARG V, then ARG V=${V:-x}): the name always has a value.
-func laterDefault(st *dockerfile.Stage, i int) bool {
-	for _, b := range st.Args[i+1:] {
-		if b.Name == st.Args[i].Name && b.HasDefault {
-			return true
-		}
-	}
-	return false
 }
 
 // hasGlobMeta tells whether p holds a character of a glob pattern.
@@ -277,10 +266,11 @@ func checkSources(in prebuildInput, built []*dockerfile.Stage) []string {
 			if c.From != "" {
 				continue
 			}
-			for _, written := range c.Sources {
+			for k, written := range c.Sources {
 				src := written
-				var usedArgs []string
-				if strings.Contains(src, "$") {
+				var usedArgs []argUse
+				// a $ that is escaped or in single quotes is a character of the name
+				if strings.Contains(src, "$") && (k >= len(c.Refs) || c.Refs[k]) {
 					var ok bool
 					if src, usedArgs, ok = expandSource(in, st, c.Line, src); !ok {
 						continue
@@ -304,9 +294,20 @@ func checkSources(in prebuildInput, built []*dockerfile.Stage) []string {
 				w := fmt.Sprintf("%s source %q (line %d) is not in the build context %s; .dockerignore is not checked here. "+
 					"docker build will fail unless a step before it makes the file", c.Instruction, src, c.Line, in.ContextDir)
 				if src != written {
-					w += fmt.Sprintf(". The source is written %q and is expanded with the values of the Dockerfile", written)
-					if len(usedArgs) > 0 {
-						w += "; it uses ARG " + strings.Join(usedArgs, ", ") + ", which the compose file (build.args) or --build-arg NAME=VALUE can change"
+					w += fmt.Sprintf(". The source is written %q and is expanded with the values of the Dockerfile and the build arguments given", written)
+					var defaults, given []string
+					for _, u := range usedArgs {
+						if u.given {
+							given = append(given, u.name)
+						} else {
+							defaults = append(defaults, u.name)
+						}
+					}
+					if len(defaults) > 0 {
+						w += "; it uses ARG " + strings.Join(defaults, ", ") + " with the default of the Dockerfile, which the compose file (build.args) or --build-arg NAME=VALUE can change"
+					}
+					if len(given) > 0 {
+						w += "; the value of ARG " + strings.Join(given, ", ") + " was given with build.args or --build-arg"
 					}
 				}
 				out = append(out, w)
@@ -428,7 +429,13 @@ func hintBuildFiles(in prebuildInput) []string {
 	for _, b := range buildFiles {
 		fi, err := in.FS.StatIn(in.ContextDir, b.file)
 		if err == nil && fi.Mode().IsRegular() {
-			out = append(out, fmt.Sprintf("found in %s: build file of the project (%s)", b.file, b.cmd))
+			cmd := b.cmd
+			if strings.HasPrefix(cmd, "gradle ") {
+				if wi, err := in.FS.StatIn(in.ContextDir, "gradlew"); err == nil && wi.Mode().IsRegular() {
+					cmd = "./gradlew build"
+				}
+			}
+			out = append(out, fmt.Sprintf("found in %s: build file of the project (%s)", b.file, cmd))
 		}
 	}
 	return out

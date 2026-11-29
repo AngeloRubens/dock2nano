@@ -61,6 +61,10 @@ var failedRun = regexp.MustCompile(`process ".*" did not complete successfully`)
 // "not found" for a command.
 var commandNotFound = regexp.MustCompile(`exit code: 127\b|(?m)\bsh: (?:\d+: )?\S+: not found$`)
 
+// notFoundName matches the shell line of a command that is not found and
+// captures what it could not find.
+var notFoundName = regexp.MustCompile(`(?m)\bsh: (?:\d+: )?(\S+): not found$`)
+
 // Only the text of the error is read. docker.ExitError shows the last 1 KiB of
 // stderr in its message, which can cut the ">>>" lines; withBuildHint therefore
 // reads the whole stderr kept by the runner (64 KiB) as well.
@@ -86,6 +90,11 @@ func buildHint(text string) string {
 	}
 	if failedRun.MatchString(text) {
 		if commandNotFound.MatchString(text) {
+			if m := notFoundName.FindStringSubmatch(text); m != nil && strings.Contains(m[1], "/") {
+				return "hint: a RUN step of the Dockerfile fails, so the build itself fails: " +
+					"the file " + m[1] + " or its interpreter is missing (exit 127), for example a glibc binary on a musl image. " +
+					"Run docker build without --quiet to see the output of the step, which is not shown here."
+			}
 			return "hint: a RUN step of the Dockerfile fails, so the build itself fails: " +
 				"a command used by the RUN step is not in the image (exit 127); " +
 				"install it in an earlier step or use an image that has it. " +
