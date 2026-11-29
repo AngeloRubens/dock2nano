@@ -582,7 +582,7 @@ func stageTexts(st *dockerfile.Stage, skipArg int) []stageText {
 		case "COPY heredoc", "ADD heredoc":
 			// a quoted delimiter is not expanded by BuildKit; the content
 			// of the file is text, not shell code
-			if !r.Quoted {
+			if true {
 				out = append(out, stageText{r.Line, r.Text, false, false})
 			}
 		default:
