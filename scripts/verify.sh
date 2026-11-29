@@ -64,7 +64,7 @@ dir=$1
 tries=${3:-3}
 wait_s=${4:-120}
 interval=${VERIFY_PROBE_INTERVAL:-5}
-up_grace=${VERIFY_UP_GRACE:-30}
+up_grace=0
 if ! is_uint "$tries" || [ "$tries" -eq 0 ]; then die_usage "TRIES must be a positive number"; fi
 if ! is_uint "$wait_s"; then die_usage "WAIT_SECONDS must be a number"; fi
 if ! is_uint "$interval"; then die_usage "VERIFY_PROBE_INTERVAL must be a number"; fi
