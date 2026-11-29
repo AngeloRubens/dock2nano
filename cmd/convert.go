@@ -563,7 +563,7 @@ func (a *App) dockerfileProject(o *options, wd string) (*compose.Project, string
 	b := &compose.Build{Context: ctxDir, Dockerfile: df}
 	for _, ba := range o.buildArgs {
 		// the value is given as it is: $ is escaped so that it is not read as a variable
-		b.Args = append(b.Args, compose.EnvVar{Name: ba.name, Value: strings.ReplaceAll(ba.value, "$", "$$"), Set: true})
+		b.Args = append(b.Args, compose.EnvVar{Name: ba.name, Value: ba.value, Set: true})
 	}
 	s := &compose.Service{Name: name, Build: b}
 	return &compose.Project{Name: name, Services: []*compose.Service{s}}, wd, nil
