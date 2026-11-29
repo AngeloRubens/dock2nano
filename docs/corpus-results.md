@@ -158,3 +158,9 @@ redis-noble | ok | ok | none | failed | none | 46303143935 | tool (ops) | ops co
 registry | ok | ok | none | ok | 200 | 46303143935 |  | answers
 traefik | failed | failed | ENTRYPOINT=1 | not-run | none | 46303143935 | Dockerfile needs a build step | COPY dist/linux/amd64/traefik
 wordpress-apache | ok | ok | none | ok | none | 46303143935 | not examined | started, apache printed the ServerName notice, no answer on 80
+
+Corrections after the first run
+
+- apisix-all-in-one failed because the base image has no wget (the RUN that downloads etcd with wget stops with "wget: not found"). It is not a miss of a check: the ARG ETCD_VERSION is not the cause.
+- dubbo-admin: the category is "needs a subcommand" (the program printed its usage when started with no arguments); the ENTRYPOINT warning is a true hint, not a false one.
+- sclorg-httpd-c9s and sclorg-nginx-c9s: the COPY paths of the Dockerfile start at the repository root (COPY ${HTTPD_VERSION}/s2i/bin/, COPY $NGINX_VERSION/s2i/bin/, with the version fixed by an ENV to 2.4 and 1.22), so the right context is the repository root; rows.tsv now has context "." for both. The two rows were not run again with the corrected context in the first run.

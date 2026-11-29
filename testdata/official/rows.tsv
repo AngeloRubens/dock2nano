@@ -23,8 +23,8 @@ devfile-go	devfile-samples/devfile-sample-go-basic	361ded8edab241bbc2889ab862c49
 devfile-dotnet60	devfile-samples/devfile-sample-dotnet60-basic	08ea3a1a6af442de3d0edbbce450ab0a5bbc8b06	docker/Dockerfile	.	-	8081	http	RedHat	Red Hat devfile .NET 6 sample; archived
 devfile-sample	redhat-developer/devfile-sample	5ffa4845474ed8321cba9b69f47f02ca16210334	src/Dockerfile	src	-	3001	http	RedHat	Red Hat Developer devfile sample
 quarkus-tutorial-app	redhat-developer-demos/quarkus-tutorial	68c6413073a575a80b40d317295acdd85d5f9f7b	apps/tutorial_app/src/main/docker/Dockerfile.jvm	apps/tutorial_app	-	8080	http	RedHat	Quarkus tutorial app, needs mvn package first, context has the app root
-sclorg-nginx-c9s	sclorg/nginx-container	ab2e6dab8db0f2372d94e1be0eb5c02f9bbd77b2	1.22/Dockerfile.c9s	1.22	-	8080	http	RedHat	Software Collections nginx on CentOS Stream 9, s2i layout
-sclorg-httpd-c9s	sclorg/httpd-container	1e67165333042d91a01c884cf0aac508a815c205	2.4/Dockerfile.c9s	2.4	-	8080	http	RedHat	Software Collections httpd on CentOS Stream 9
+sclorg-nginx-c9s	sclorg/nginx-container	ab2e6dab8db0f2372d94e1be0eb5c02f9bbd77b2	1.22/Dockerfile.c9s	.	-	8080	http	RedHat	Software Collections nginx on CentOS Stream 9, s2i layout
+sclorg-httpd-c9s	sclorg/httpd-container	1e67165333042d91a01c884cf0aac508a815c205	2.4/Dockerfile.c9s	.	-	8080	http	RedHat	Software Collections httpd on CentOS Stream 9
 sclorg-redis-c9s	sclorg/redis-container	abad68d31eab661ba762fc6ea91eeb0e0907c134	7/Dockerfile.c9s	7	-	6379	tcp	RedHat	Software Collections Redis on CentOS Stream 9
 quay-web	quay/quay	414317cf4dc2b2a2c11a5a7e146f50884867387f	Dockerfile	.	-	8080	http	RedHat	Quay registry, big multi-stage with Python and Node, needs database and Redis; ARG without default: BUILD_TIMESTAMP
 jetty-temurin-12.1-jdk21	jetty/jetty.docker	fb285a9cc59cfab98af719aad245aaa89947ab75	eclipse-temurin/12.1/jdk21/Dockerfile	eclipse-temurin/12.1/jdk21	-	8080	http	Eclipse	Jetty official image, entrypoint script, no webapp so 404 answers
