@@ -84,6 +84,9 @@ func (osFS) OpenIn(dir, rel string) (io.ReadCloser, error) {
 }
 
 func (osFS) ReadDirIn(dir, rel string) ([]os.DirEntry, error) {
+	if es, err := os.ReadDir(filepath.Join(dir, rel)); err == nil {
+		return es, nil
+	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, err
