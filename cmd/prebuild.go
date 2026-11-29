@@ -36,7 +36,7 @@ func (osFS) Lstat(name string) (fs.FileInfo, error) {
 }
 
 func (osFS) Glob(dir, pattern string) ([]string, error) {
-	return fs.Glob(os.DirFS(dir), pattern)
+	return filepath.Glob(filepath.Join(dir, pattern))
 }
 
 func (osFS) Open(name string) (io.ReadCloser, error) {
