@@ -1504,7 +1504,7 @@ func (a *App) prebuild(s *compose.Service, bo docker.BuildOptions, single bool) 
 		CommandSet:    s.Command.IsSet(),
 		EntrypointSet: s.Entrypoint.IsSet(),
 	}) {
-		fmt.Fprintf(a.Stderr, "%s: warning: %s\n", s.Name, w)
+		fmt.Fprintf(a.Stdout, "%s: warning: %s\n", s.Name, w)
 	}
 }
 
