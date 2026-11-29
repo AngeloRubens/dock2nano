@@ -185,7 +185,7 @@ func stageValue(in prebuildInput, st *dockerfile.Stage, line int, name string) (
 		return v, true, g, known
 	}
 	seen := map[*dockerfile.Stage]bool{st: true}
-	for b := in.File.BaseStage(st); b != nil && !seen[b]; b = in.File.BaseStage(b) {
+	for b := (*dockerfile.Stage)(nil); b != nil && !seen[b]; b = in.File.BaseStage(b) {
 		seen[b] = true
 		if v, g, declared, known := argValue(in, b, math.MaxInt, name); declared {
 			return v, true, g, known
