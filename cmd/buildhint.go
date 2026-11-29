@@ -57,6 +57,16 @@ func failingCopyFrom(text string) bool {
 // failedRun matches the line docker prints when a RUN step ends with an error.
 var failedRun = regexp.MustCompile(`process ".*" did not complete successfully`)
 
+// commandNotFound matches the exit code 127 of a RUN step.
+var commandNotFound = regexp.MustCompile(`exit code: 127\b`)
+
+// notFoundName matches a shell line of a command or file that is not found
+// and captures the name. Only the last such line is the one of the failing
+// command, and it is used only with exit code 127: another line, such as
+// "sh: /etc/profile.d/x.sh: No such file or directory" printed before a
+// failure with another code, says nothing about the failure.
+var notFoundName = regexp.MustCompile(`(?m)\bsh: (?:\d+: )?(\S+): (?:not found|No such file or directory)[ \t\r]*$`)
+
 // Only the text of the error is read. docker.ExitError shows the last 1 KiB of
 // stderr in its message, which can cut the ">>>" lines; withBuildHint therefore
 // reads the whole stderr kept by the runner (64 KiB) as well.
@@ -81,6 +91,19 @@ func buildHint(text string) string {
 			"Another cause: a build argument used in the path is empty (a \"--\" or \"//\" in the path is a sign).", m[1])
 	}
 	if failedRun.MatchString(text) {
+		if commandNotFound.MatchString(text) {
+			all := notFoundName.FindAllStringSubmatch(text, -1)
+			if len(all) > 0 && strings.Contains(all[len(all)-1][1], "/") {
+				m := all[len(all)-1]
+				return "hint: a RUN step of the Dockerfile fails, so the build itself fails: " +
+					"the file " + m[1] + " or its interpreter is missing (exit 127), for example a glibc binary on a musl image. " +
+					"Run docker build without --quiet to see the output of the step, which is not shown here."
+			}
+			return "hint: a RUN step of the Dockerfile fails, so the build itself fails: " +
+				"a command used by the RUN step is not in the image (exit 127); " +
+				"install it in an earlier step or use an image that has it. " +
+				"Run docker build without --quiet to see the output of the step, which is not shown here."
+		}
 		return "hint: a RUN step of the Dockerfile fails, so the build itself fails: " +
 			"run docker build without --quiet to see the output of the step, which is not shown here; " +
 			"a common cause is an ARG without a default that is not given."

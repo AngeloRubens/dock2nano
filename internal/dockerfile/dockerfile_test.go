@@ -718,3 +718,53 @@ func TestDuplicateStageNames(t *testing.T) {
 		t.Errorf("error = %v, want a duplicate stage name at line 3", err)
 	}
 }
+
+func TestArgAndEnvLines(t *testing.T) {
+	f := mustParse(t, df("ARG G=1", "FROM a", "ARG X", "ENV A=1 \\", "  B=2", "ARG Y=3 Z", "ENV A=4"))
+	s := f.Final()
+	check(t, "ArgLines", s.ArgLines, []int{3, 6, 6})
+	check(t, "EnvLines", s.EnvLines, []int{4, 4, 7})
+}
+
+func TestReadsAndCopyRefs(t *testing.T) {
+	f := mustParse(t, df("FROM a", "WORKDIR $H", "USER u", "LABEL a=$L", "EXPOSE $P", "VOLUME /v", "STOPSIGNAL TERM",
+		"WORKDIR /x", "RUN --mount=type=cache,id=$I echo hi", "RUN <<EOF", "echo $V", "EOF", "COPY <<'EOF' /f", "t", "EOF",
+		`COPY \$A '$B' $C ${D}/x \$E-$F`))
+	s := f.Final()
+	var got []string
+	for _, r := range s.Reads {
+		got = append(got, fmt.Sprintf("%d %s %v %s", r.Line, r.Verb, r.Quoted, strings.ReplaceAll(r.Text, "\n", "|")))
+	}
+	want := []string{"2 WORKDIR false $H", "3 USER false u", "4 LABEL false a=$L", "5 EXPOSE false $P", "6 VOLUME false /v", "7 STOPSIGNAL false TERM",
+		"8 WORKDIR false /x", "9 RUN options false --mount=type=cache,id=$I ", "10 RUN heredoc false echo $V|EOF", "10 RUN false <<EOF",
+		"13 COPY heredoc true t|EOF", "13 COPY false <<'EOF' /f"}
+	check(t, "Reads", got, want)
+	if len(s.Copies) != 1 {
+		t.Fatalf("copies %+v", s.Copies)
+	}
+	check(t, "Sources", s.Copies[0].Sources, []string{"$A", "$B", "$C", "${D}/x"})
+	check(t, "CopyRefs", s.CopyRefs, [][][]int{{nil, nil, {0}, {0}, {3}}})
+}
+
+func TestHeredocWords(t *testing.T) {
+	f := mustParse(t, df("FROM a",
+		`RUN cat <<\EOF`, "x", "EOF",
+		`RUN cat <<E"O"F`, "y", "EOF",
+		"RUN cat <<EOF>/f", "z", "EOF",
+		"RUN cat <<-EOF", "\tw", "\tEOF",
+		"RUN --mount=type=cache,target=/c <<EOF", "v", "EOF",
+		"RUN echo $((1<<2))",
+		"RUN cat <<<hello"))
+	s := f.Final()
+	var got []string
+	for _, r := range s.Reads {
+		if r.Verb == "RUN heredoc" {
+			got = append(got, fmt.Sprintf("%d %v %v %s", r.Line, r.Quoted, r.Script, strings.ReplaceAll(r.Text, "\n", "|")))
+		}
+	}
+	want := []string{"2 true false x|EOF", "5 true false y|EOF", "8 false false z|EOF", "11 false false \tw|\tEOF", "14 false true v|EOF"}
+	check(t, "heredoc Reads", got, want)
+	if len(s.Runs) != 2 {
+		t.Errorf("Runs %+v: 1<<2 and <<< are not heredocs", s.Runs)
+	}
+}

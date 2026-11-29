@@ -98,8 +98,21 @@ type Stage struct {
 	// Env are the ENV settings in file order. A name can appear more than
 	// once; Environ gives the result.
 	Env []EnvVar
+	// EnvLines are the lines of the Env settings, one for each, so that a
+	// caller can tell what is set before an instruction.
+	EnvLines []int
+	// Reads are the arguments of the instructions that can refer to a
+	// variable and that have no field of their own with a line (WORKDIR,
+	// USER, LABEL, EXPOSE, VOLUME, STOPSIGNAL), as written and one for each
+	// instruction; the options of RUN, COPY and ADD (Verb "RUN options");
+	// and, for an instruction with a heredoc, the whole line of the
+	// instruction (Verb "RUN", "COPY" or "ADD") and one entry for each
+	// heredoc body (Verb "RUN heredoc" and so on).
+	Reads []Read
 	// Args are the ARG instructions of the stage.
 	Args []Arg
+	// ArgLines are the lines of the Args, one for each.
+	ArgLines []int
 	// WorkDir is the last WORKDIR, as written (it can be relative).
 	WorkDir string
 	// User is the last USER.
@@ -131,6 +144,12 @@ type Stage struct {
 	StopSignal string
 	// Copies are the COPY and ADD instructions in file order.
 	Copies []Copy
+	// CopyRefs has one entry for each of the Copies: for each source, in
+	// order, and then for the destination, the byte offsets, in the value of
+	// the word, of the $ that are variable references (a $ that is not
+	// escaped and not inside single quotes), so that \$V is told from $V,
+	// also inside a word that has both.
+	CopyRefs [][][]int
 	// Runs are the RUN instructions in file order.
 	Runs []Run
 	// Unknown lists, as "line N: what", what the stage has that is not
@@ -183,6 +202,22 @@ type Arg struct {
 	// removed.
 	RawDefault string
 	HasDefault bool
+}
+
+// Read is the text of an instruction, or the body of a heredoc, kept as
+// written so that a caller can look for variables. The text of a heredoc body
+// includes the line of its terminator. Quoted is true for a heredoc whose
+// delimiter is quoted (<<'EOF'), which BuildKit does not expand in COPY and
+// ADD.
+type Read struct {
+	Line   int
+	Verb   string
+	Text   string
+	Quoted bool
+	// Script is true for the body of a RUN whose line holds nothing but
+	// options and heredoc words (RUN <<EOF): the body is the script itself,
+	// not data for another command.
+	Script bool
 }
 
 // Copy is a COPY or an ADD.
