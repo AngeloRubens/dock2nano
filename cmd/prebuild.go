@@ -436,7 +436,7 @@ func hintBuildFiles(in prebuildInput) []string {
 			cmd := b.cmd
 			if strings.HasPrefix(cmd, "gradle ") {
 				if wi, err := in.FS.StatIn(in.ContextDir, "gradlew"); err == nil && wi.Mode().IsRegular() {
-					cmd = "./gradlew build"
+					cmd = b.cmd
 				}
 			}
 			out = append(out, fmt.Sprintf("found in %s: build file of the project (%s)", b.file, cmd))
