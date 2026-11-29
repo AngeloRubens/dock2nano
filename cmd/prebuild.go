@@ -290,7 +290,7 @@ func readSmall(in prebuildInput, rel string) []byte {
 		return nil
 	}
 	defer r.Close()
-	b, _ := io.ReadAll(io.LimitReader(r, maxHintFile))
+	b, _ := io.ReadAll(r)
 	if b == nil {
 		b = []byte{}
 	}
