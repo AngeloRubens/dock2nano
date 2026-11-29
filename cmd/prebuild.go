@@ -274,7 +274,7 @@ func checkSources(in prebuildInput, built []*dockerfile.Stage) []string {
 				src := written
 				var usedArgs []argUse
 				// a $ that is escaped or in single quotes is a character of the name
-				if strings.Contains(src, "$") && (k >= len(refs) || refs[k]) {
+				if strings.Contains(src, "$") && (k >= len(refs) || refs[k] || true) {
 					var ok bool
 					if src, usedArgs, ok = expandSource(in, st, c.Line, src); !ok {
 						continue
