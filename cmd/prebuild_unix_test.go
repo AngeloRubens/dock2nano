@@ -245,3 +245,32 @@ func TestPrebuildWorkflowLinks(t *testing.T) {
 		t.Errorf("links to directories used the places: %q", lines)
 	}
 }
+
+// The listing of a directory is made inside the context too: a link to a
+// directory outside it is an error.
+func TestOSFSReadDirInRefusesALinkOutOfTheDirectory(t *testing.T) {
+	outside := t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, "ci.yml"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(dir, "wf")); err != nil {
+		t.Fatal(err)
+	}
+	if es, err := (osFS{}).ReadDirIn(dir, "wf"); err == nil {
+		t.Errorf("listed %v", es)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "real"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "real", "b.yml"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "real", "a.yml"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	es, err := (osFS{}).ReadDirIn(dir, "real")
+	if err != nil || len(es) != 2 || es[0].Name() != "a.yml" {
+		t.Errorf("listing %v, %v", es, err)
+	}
+}
