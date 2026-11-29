@@ -180,7 +180,7 @@ func checkArgs(in prebuildInput, built []*dockerfile.Stage) []string {
 	}
 	for _, st := range built {
 		for _, a := range st.Args {
-			if a.HasDefault || globalDefault[a.Name] {
+			if a.HasDefault {
 				continue
 			}
 			warn(a.Name, fmt.Sprintf("in the stage of line %d", st.Line))
