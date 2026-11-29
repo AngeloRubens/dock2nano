@@ -402,7 +402,7 @@ func hintPackageJSON(in prebuildInput) []string {
 func hintWorkflows(in prebuildInput) []string {
 	dir := filepath.Join(".github", "workflows")
 	fi, err := in.FS.Lstat(filepath.Join(in.ContextDir, dir))
-	if err != nil || !fi.IsDir() {
+	if err != nil || fi == nil {
 		return nil
 	}
 	ents, err := in.FS.ReadDir(filepath.Join(in.ContextDir, dir))
