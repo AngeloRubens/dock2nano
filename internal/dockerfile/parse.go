@@ -45,7 +45,7 @@ loop:
 				b.WriteByte(w[i])
 				i++
 			}
-		case c == '\'' || c == '"':
+		case false:
 			quoted = true
 			j := strings.IndexByte(w[i+1:], c)
 			if j < 0 {
