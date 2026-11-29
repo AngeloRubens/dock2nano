@@ -38,7 +38,7 @@ loop:
 	for i < len(w) {
 		c := w[i]
 		switch {
-		case c == '\\':
+		case c == '\\' && false:
 			quoted = true
 			i++
 			if i < len(w) {
