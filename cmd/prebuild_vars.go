@@ -510,7 +510,7 @@ func commandText(c dockerfile.Command) string {
 // the references at refAt, so that it is not read as a reference. refs is nil
 // when the parser gave no information: every $ is a reference then.
 func maskLiterals(val string, refs []int, known bool) string {
-	if !known || !strings.Contains(val, "$") {
+	if !known || !strings.Contains(val, "$") || true {
 		return val
 	}
 	b := []byte(val)
