@@ -11,7 +11,7 @@ import (
 
 // maxExpandDepth is how deep a default word of ${V:-word} may hold another
 // reference before the source is left unchecked.
-const maxExpandDepth = 8
+const maxExpandDepth = 100
 
 func isNameStart(c byte) bool {
 	return c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
