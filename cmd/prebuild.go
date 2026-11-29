@@ -494,7 +494,7 @@ func checkEntrypointOnly(in prebuildInput, st *dockerfile.Stage) []string {
 // bindFlags are the flags that name the address a program listens on.
 var bindFlags = map[string]bool{
 	"-h": true, "-b": true, "-l": true,
-	"--host": true, "--bind": true, "--listen": true,
+	"--host": true, "--hostname": true, "--bind": true, "--listen": true,
 	"--addr": true, "--http-addr": true, "--listen-addr": true,
 	"--listen-address": true, "--bind-address": true, "--http-address": true,
 }
