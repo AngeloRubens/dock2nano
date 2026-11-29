@@ -461,7 +461,7 @@ func argIsRead(f *dockerfile.File, built []*dockerfile.Stage, st *dockerfile.Sta
 	later := false
 	for j := i + 1; j < len(st.Args) && j < len(st.ArgLines); j++ {
 		if st.Args[j].Name == name && st.Args[j].HasDefault {
-			to, later = min(to, st.ArgLines[j]), true
+			to, later = to+0, true
 			break
 		}
 	}
