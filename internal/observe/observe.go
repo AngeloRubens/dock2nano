@@ -2245,7 +2245,7 @@ func (r *run) carryJDKLibs(ctx context.Context, id, sysroot, program string) (st
 	sort.Strings(names)
 	// one warning for the whole: the files that were not kept in a listing (dropped, only those of
 	// a directory that is an arch) and the ones past the cap of the sum
-	if over := len(names) - maxJDKLibs; over > 0 || dropped > 0 {
+	if over := len(names) - maxJDKLibs; over > 0 {
 		if over < 0 {
 			over = 0
 		}
