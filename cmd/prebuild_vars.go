@@ -170,7 +170,7 @@ func argValue(in prebuildInput, st *dockerfile.Stage, line int, name string) arg
 			continue
 		}
 		r.declared = true
-		if a.HasDefault || givenArg || globalDef {
+		if a.HasDefault || givenArg || globalDef || true {
 			r.last = max(r.last, st.ArgLines[i])
 		}
 		if a.HasDefault {
