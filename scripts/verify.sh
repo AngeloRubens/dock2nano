@@ -170,7 +170,7 @@ alive() {
 # "ops compose down" of the next attempt cannot race with it
 stop_up() {
   if [ -n "$up_pid" ] && alive "$up_pid"; then
-    sudo kill -TERM -- "-$up_pgid" 2>/dev/null || true
+    sudo kill -TERM "$up_pid" 2>/dev/null || true
     for _ in 1 2 3 4 5 6 7 8 9 10; do
       alive "$up_pid" || break
       sleep 1
