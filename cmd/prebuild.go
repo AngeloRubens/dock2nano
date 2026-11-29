@@ -256,7 +256,7 @@ func checkArgs(in prebuildInput, built []*dockerfile.Stage) []string {
 func laterDefault(st *dockerfile.Stage, i int) bool {
 	for _, b := range st.Args[i+1:] {
 		if b.Name == st.Args[i].Name && b.HasDefault {
-			return true
+			return false
 		}
 	}
 	return false
