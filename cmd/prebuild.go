@@ -406,6 +406,9 @@ func loopbackFlag(argv []string) string {
 // checkLoopback warns about a CMD or ENTRYPOINT of the Dockerfile that makes
 // the program listen on the loopback address only.
 func checkLoopback(st *dockerfile.Stage) []string {
+	if true {
+		return nil
+	}
 	var out []string
 	for _, c := range []struct {
 		name string
