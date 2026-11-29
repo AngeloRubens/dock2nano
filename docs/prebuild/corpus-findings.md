@@ -8,7 +8,7 @@ Method note: nothing here was compiled or run. The statements about what the art
 
 Part 1, eight failed builds with no warning:
 
-- Six rows (activemq, karaf-docker, sclorg-httpd-c9s, sclorg-nginx-c9s, spring-guide-docker, spring-guide-docker-kotlin) plus prometheus: seven rows with one cause, a tool bug. checkSources skips every COPY or ADD source that holds a "$" (cmd/prebuild.go:268), and in all seven the missing path is written with a variable whose value the Dockerfile itself gives (ARG default or ENV). The Dockerfile parser keeps values as written and has no expansion.
+- Six rows (activemq, karaf-docker, sclorg-httpd-c9s, sclorg-nginx-c9s, spring-guide-docker, spring-guide-docker-kotlin) plus prometheus: seven rows with one cause, a tool bug. checkSources skips every COPY or ADD source that holds a "$" (cmd/prebuild.go:267), and in all seven the missing path is written with a variable whose value the Dockerfile itself gives (ARG default or ENV). The Dockerfile parser keeps values as written and has no expansion.
 - apisix-all-in-one is not a miss. The corpus-results.md text for it ("wget of etcd release failed", counted as "ARG ETCD_VERSION used in a RUN") is wrong: the ARG has a default and the build fails because wget is not in the base image apache/apisix:latest.
 
 Part 2, ten warnings on five rows that built:
@@ -22,7 +22,7 @@ Part 2, ten warnings on five rows that built:
 
 ### Why the check was silent (activemq, karaf-docker, sclorg-httpd-c9s, sclorg-nginx-c9s, spring-guide-docker, spring-guide-docker-kotlin, prometheus)
 
-The reasoning, valid for all seven. prebuildChecks runs checkArgs, checkSources, checkEntrypointOnly, checkLoopback (prebuild.go:148). In checkArgs (prebuild.go:195-) the only ARGs considered are those without a default, and the ARGs of these Dockerfiles all have a default (or are not ARGs: sclorg uses ENV). In checkSources, the loop over the Copies of the built stages skips a source in this condition (prebuild.go:268):
+The reasoning, valid for all seven. prebuildChecks runs checkArgs, checkSources, checkEntrypointOnly, checkLoopback (prebuild.go:148). In checkArgs (prebuild.go:219-) the only ARGs considered are those without a default, and the ARGs of these Dockerfiles all have a default (or are not ARGs: sclorg uses ENV). In checkSources, the loop over the Copies of the built stages skips a source in this condition (prebuild.go:267):
 
     src == "" || strings.Contains(src, "$") || strings.Contains(src, "://") || strings.HasPrefix(src, "git@") || strings.Contains(src, "**")
 
@@ -47,7 +47,7 @@ docker build error (convert.stderr and docker-build.log of both rows):
     Dockerfile:39 ... >>> ADD $activemq_dist $ACTIVEMQ_INSTALL_PATH
     ERROR: failed to build: failed to solve: failed to compute cache key: ... "/NOT_SET": not found
 
-The error is the one the check aims at (a source that is not in the context), and the value NOT_SET is the ARG default on the line above. Classification: tool bug in prebuild.go:268 (source with $ skipped, no expansion of the ARG default). Note that the default is a placeholder meaning "the caller must pass the distribution"; a source that expands to a path that is not in the context and a default that is a placeholder is the same warning with the same advice ("give the ARG with build.args or --build-arg").
+The error is the one the check aims at (a source that is not in the context), and the value NOT_SET is the ARG default on the line above. Classification: tool bug in prebuild.go:267 (source with $ skipped, no expansion of the ARG default). Note that the default is a placeholder meaning "the caller must pass the distribution"; a source that expands to a path that is not in the context and a default that is a placeholder is the same warning with the same advice ("give the ARG with build.args or --build-arg").
 
 #### sclorg-httpd-c9s and sclorg-nginx-c9s (run 46303111647): tool bug, and a row with the wrong context
 
@@ -69,7 +69,7 @@ docker build error:
     Dockerfile.c9s:55 ... ERROR: ... "/2.4/s2i/bin": not found       (httpd)
     Dockerfile.c9s:53 ... ERROR: ... "/1.22/root": not found        (nginx)
 
-The build context of the row is the subdirectory (2.4 and 1.22, rows.tsv), while the Dockerfile writes its sources from the repository root. With the ENV value expanded the source is 2.4/s2i/bin; it is not in the context 2.4 (it would be 2.4/2.4/s2i/bin), so the check would have warned. Classification: tool bug (ENV value not expanded, same line prebuild.go:268). The row also has a configuration cause (context should be the repo root, as corpus-results.md says); the warning would have named the path and the context, which is how the user finds that.
+The build context of the row is the subdirectory (2.4 and 1.22, rows.tsv), while the Dockerfile writes its sources from the repository root. With the ENV value expanded the source is 2.4/s2i/bin; it is not in the context 2.4 (it would be 2.4/2.4/s2i/bin), so the check would have warned. Classification: tool bug (ENV value not expanded, same line prebuild.go:267). The row also has a configuration cause (context should be the repo root, as corpus-results.md says); the warning would have named the path and the context, which is how the user finds that.
 
 #### spring-guide-docker and spring-guide-docker-kotlin (run 46303133470): tool bug
 
@@ -103,7 +103,7 @@ docker build error:
 
     Dockerfile:18 ... ERROR: ... "/.build/linux-amd64/promtool": not found
 
-Classification: tool bug, same line. Here the expansion needs the rule for the global ARG: lines 15-16 redeclare the names without a value, so the stage takes the default of the ARG before FROM ("linux", "amd64"). checkArgs already knows this rule (globalDefault, prebuild.go:208-213). The existing file docs/prebuild/prometheus.md records the missing step (make).
+Classification: tool bug, same line. Here the expansion needs the rule for the global ARG: lines 15-16 redeclare the names without a value, so the stage takes the default of the ARG before FROM ("linux", "amd64"). checkArgs already knows this rule (globalDefault, prebuild.go:221-227). The existing file docs/prebuild/prometheus.md records the missing step (make).
 
 ### apisix-all-in-one (run 46303133470): not a miss, build failure unrelated to the check; the corpus text is wrong
 
@@ -140,7 +140,7 @@ Dockerfile:
 
 Warnings (artifact warnings.txt): ARG MIRROR_BASE_URL, DISTRO_PATH, NIFI_BINARY_PATH, NIFI_TOOLKIT_BINARY_PATH "without a default (in the stage of line 22)". The build was fine (build=ok).
 
-Reasoning: the parser puts both declarations in Stage.Args. In checkArgs the second loop (prebuild.go:214-221) goes through st.Args one by one and warns for the first declaration, which has no default; it does not look at a later declaration of the same name in the same stage. The later declaration has a default, so the variable always has a value. Classification: tool bug (prebuild.go:214-221).
+Reasoning: the parser puts both declarations in Stage.Args. In checkArgs the second loop (prebuild.go:240-246) goes through st.Args one by one and warns for the first declaration, which has no default; it does not look at a later declaration of the same name in the same stage. The later declaration has a default, so the variable always has a value. Classification: tool bug (prebuild.go:240-246).
 
 ### answer TIMEZONE (1 warning): tool bug, false positive
 
@@ -170,12 +170,12 @@ The ARG has no default and is not given, so the formal condition of checkArgs ho
 
     58  ENTRYPOINT ["./dubbo-admin"]      (no CMD)
 
-warnings.txt and convert.stderr of the artifact: the container "stopped with status 0 before the end of the observation ... Universal Admin for Dubbo Application | Usage: | dubbo-admin [command]", then "did not open ./dubbo-admin: say it with --file". The program prints its usage and exits because it was started without a subcommand, which is what the warning says ("if it needs a subcommand or flags"). The ARG warnings did not apply to this row (TARGETOS and TARGETARCH are predefined, prebuild.go:121). Classification: the warning is right and points at the real cause; the corpus-results.md category "tool" for this row should read "program needs a subcommand (say it with --command)". Not a bug of the check.
+warnings.txt and convert.stderr of the artifact: the container "stopped with status 0 before the end of the observation ... Universal Admin for Dubbo Application | Usage: | dubbo-admin [command]", then "did not open ./dubbo-admin: say it with --file". The program prints its usage and exits because it was started without a subcommand, which is what the warning says ("if it needs a subcommand or flags"). The ARG warnings did not apply to this row (TARGETOS and TARGETARCH are predefined, prebuild.go:127). Classification: the warning is right and points at the real cause; the corpus-results.md category "tool" for this row should read "program needs a subcommand (say it with --command)". Not a bug of the check.
 
 ## Table
 
 Row | Result of the build | Warnings printed | Cause (evidence) | Classification
-activemq | failed, COPY /NOT_SET | none | ARG activemq_dist=NOT_SET, ADD $activemq_dist skipped at prebuild.go:268 | tool bug (no expansion)
+activemq | failed, COPY /NOT_SET | none | ARG activemq_dist=NOT_SET, ADD $activemq_dist skipped at prebuild.go:267 | tool bug (no expansion)
 karaf-docker | failed, COPY /NOT_SET | none | ARG karaf_dist=NOT_SET, ADD $karaf_dist skipped | tool bug (no expansion)
 sclorg-httpd-c9s | failed, /2.4/s2i/bin | none | ENV HTTPD_VERSION=2.4, COPY ${HTTPD_VERSION}/... skipped; row context is the subdirectory | tool bug (no expansion), plus wrong row context
 sclorg-nginx-c9s | failed, /1.22/root | none | ENV NGINX_VERSION=1.22, COPY $NGINX_VERSION/... skipped | tool bug (no expansion), plus wrong row context
@@ -184,16 +184,16 @@ spring-guide-docker-kotlin | failed, /build/dependency/BOOT-INF/classes | none |
 prometheus | failed, /.build/linux-amd64/promtool | none | global ARG OS and ARCH with defaults, redeclared in the stage; COPY .build/${OS}-${ARCH}/... skipped | tool bug (no expansion, needs the global default rule)
 apisix-all-in-one | failed, wget: not found (exit 127) | none | ARG ETCD_VERSION has the default v3.5.4 (line 19), docker used it (log line); base apache/apisix:latest has no wget | not a miss; build failure unrelated (base image); corpus-results.md text is wrong
 answer | ok | ARG x3 | GOPROXY and CGO_EXTRA_CFLAGS never referenced; TIMEZONE only with ${TIMEZONE:-...} | GOPROXY, CGO_EXTRA_CFLAGS: warning right, not the cause; TIMEZONE: tool bug (false positive)
-nifi-dockerhub | ok | ARG x4 | each name is declared again with a default on the next line | tool bug (false positive, prebuild.go:214-221)
+nifi-dockerhub | ok | ARG x4 | each name is declared again with a default on the next line | tool bug (false positive, prebuild.go:240-246)
 wlp-ga-kernel-ubi21 | ok | ARG x1 | LIBERTY_URL used only as ${LIBERTY_URL:-...} and then assigned | tool bug (false positive)
 quay-web | ok (failed at runtime, config.yaml missing) | ARG x1 | BUILD_TIMESTAMP never referenced | warning right, not the cause
 dubbo-admin | ok, convert failed | ENTRYPOINT x1 | program prints its usage and exits without a subcommand | warning right and is the cause
 
 ## Tool bugs and proposed fixes
 
-Bug 1, checkSources skips a source with $ (prebuild.go:268). Fix: expand the source with the values the Dockerfile gives before the test, and skip it only when a variable of it has no known value. The scope of docker applies: a name is known inside a stage from its ARG with a default (or a build argument in in.Args) and from its ENV, declared before the instruction; an ARG without a value in a stage takes the default of the ARG of the same name before the first FROM (prebuild.go:208-213 knows this rule); ENV overrides ARG of the same name; later ARG or ENV of the same name replaces the earlier one. The parser needs Line on Arg and EnvVar (internal/dockerfile/dockerfile.go:171, 179) so that only what is declared before the COPY counts; stages built on an earlier stage (BaseStage) inherit its ENV and ARG values (the structs say a stage inherits nothing, "the caller merges"). Expand $X, ${X}, ${X:-d}, ${X-d}, ${X:+a}, ${X+a}; leave a source with any other form, or with a name of unknown value, unchecked as today. Where a source is expanded from an ARG default, name the ARG in the warning (so the advice to give it with --build-arg applies, as for NOT_SET).
+Bug 1, checkSources skips a source with $ (prebuild.go:267). Fix: expand the source with the values the Dockerfile gives before the test, and skip it only when a variable of it has no known value. The scope of docker applies: a name is known inside a stage from its ARG with a default (or a build argument in in.Args) and from its ENV, declared before the instruction; an ARG without a value in a stage takes the default of the ARG of the same name before the first FROM (prebuild.go:221-227 knows this rule); ENV overrides ARG of the same name; later ARG or ENV of the same name replaces the earlier one. The parser needs Line on Arg and EnvVar (internal/dockerfile/dockerfile.go:171, 179) so that only what is declared before the COPY counts; stages built on an earlier stage (BaseStage) inherit its ENV and ARG values (the structs say a stage inherits nothing, "the caller merges"). Expand $X, ${X}, ${X:-d}, ${X-d}, ${X:+a}, ${X+a}; leave a source with any other form, or with a name of unknown value, unchecked as today. Where a source is expanded from an ARG default, name the ARG in the warning (so the advice to give it with --build-arg applies, as for NOT_SET).
 
-Bug 2, checkArgs warns for an earlier declaration without default when a later one of the same name in the same stage has a default (prebuild.go:214-221). Fix: in the loop over st.Args, skip a name that has a declaration with a default anywhere later in the same stage (and the existing globalDefault rule).
+Bug 2, checkArgs warns for an earlier declaration without default when a later one of the same name in the same stage has a default (prebuild.go:240-246). Fix: in the loop over st.Args, skip a name that has a declaration with a default anywhere later in the same stage (and the existing globalDefault rule).
 
 Bug 3, checkArgs warns for a stage ARG that is read only with a default form, or never read. Fix: record in the parser, per stage, the names referenced after the ARG and in which form (needs the instruction text of RUN, ENV, COPY, ADD, LABEL, WORKDIR, USER, EXPOSE, VOLUME, CMD, ENTRYPOINT), or give checkArgs the Dockerfile text; do not warn when no reference exists, or when a reference of the name has a default form (:-, -, :+, +). This one is a change of policy as much as a bug fix, and the "never referenced" part should be turned on only after the corpus rows with an ARG warning that was useful are checked to still warn.
 
