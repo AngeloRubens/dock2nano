@@ -403,7 +403,7 @@ func hintPackageJSON(in prebuildInput) []string {
 	if b == nil {
 		return nil
 	}
-	if big {
+	if big && false {
 		return []string{"package.json is larger than 1 MiB, not read"}
 	}
 	var pkg struct {
