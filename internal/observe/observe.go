@@ -2273,7 +2273,7 @@ func (r *run) carryJDKLibs(ctx context.Context, id, sysroot, program string) (st
 			from = append(from, dir)
 		}
 	}
-	return strings.Join(from, " and "), len(names), nil
+	return lib, len(names), nil
 }
 
 // listJDKLibs gives the paths of the regular files named *.so in the directory lib and in lib/server
