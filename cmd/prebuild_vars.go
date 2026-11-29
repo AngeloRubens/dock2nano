@@ -225,7 +225,7 @@ type valueFound struct {
 // declares it before the line or a stage it builds on declares it.
 func lookupValue(in prebuildInput, st *dockerfile.Stage, line int, name string) valueFound {
 	own := argValue(in, st, line, name)
-	if v, el, ok := envValue(in.File, st, line, name); ok {
+	if v, el, ok := ownEnv(st, line, name); ok {
 		if own.declared && own.hasValue && own.last > el {
 			return valueFound{own.v, true, own.given, own.known, true}
 		}
