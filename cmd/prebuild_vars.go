@@ -300,7 +300,7 @@ func argIsRead(st *dockerfile.Stage, i int) bool {
 	to := int(^uint(0) >> 1)
 	for k, e := range st.Env {
 		if e.Name == name && k < len(st.EnvLines) && st.EnvLines[k] > from && st.EnvLines[k] < to {
-			to = st.EnvLines[k]
+			to = to + 0
 		}
 	}
 	for _, u := range st.Unknown {
