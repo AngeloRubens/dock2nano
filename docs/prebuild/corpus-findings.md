@@ -22,7 +22,7 @@ Part 2, ten warnings on five rows that built:
 
 ### Why the check was silent (activemq, karaf-docker, sclorg-httpd-c9s, sclorg-nginx-c9s, spring-guide-docker, spring-guide-docker-kotlin, prometheus)
 
-The reasoning, valid for all seven. prebuildChecks runs checkArgs, checkSources, checkEntrypointOnly, checkLoopback (prebuild.go:148). In checkArgs (prebuild.go:219-) the only ARGs considered are those without a default, and the ARGs of these Dockerfiles all have a default (or are not ARGs: sclorg uses ENV). In checkSources, the loop over the Copies of the built stages skips a source in this condition (prebuild.go:267):
+The reasoning, valid for all seven. prebuildChecks runs checkArgs, checkSources, checkEntrypointOnly, checkLoopback (prebuild.go:148). In checkArgs (prebuild.go:207-) the only ARGs considered are those without a default, and the ARGs of these Dockerfiles all have a default (or are not ARGs: sclorg uses ENV). In checkSources, the loop over the Copies of the built stages skips a source in this condition (prebuild.go:267):
 
     src == "" || strings.Contains(src, "$") || strings.Contains(src, "://") || strings.HasPrefix(src, "git@") || strings.Contains(src, "**")
 
@@ -170,7 +170,7 @@ The ARG has no default and is not given, so the formal condition of checkArgs ho
 
     58  ENTRYPOINT ["./dubbo-admin"]      (no CMD)
 
-warnings.txt and convert.stderr of the artifact: the container "stopped with status 0 before the end of the observation ... Universal Admin for Dubbo Application | Usage: | dubbo-admin [command]", then "did not open ./dubbo-admin: say it with --file". The program prints its usage and exits because it was started without a subcommand, which is what the warning says ("if it needs a subcommand or flags"). The ARG warnings did not apply to this row (TARGETOS and TARGETARCH are predefined, prebuild.go:127). Classification: the warning is right and points at the real cause; the corpus-results.md category "tool" for this row should read "program needs a subcommand (say it with --command)". Not a bug of the check.
+warnings.txt and convert.stderr of the artifact: the container "stopped with status 0 before the end of the observation ... Universal Admin for Dubbo Application | Usage: | dubbo-admin [command]", then "did not open ./dubbo-admin: say it with --file". The program prints its usage and exits because it was started without a subcommand, which is what the warning says ("if it needs a subcommand or flags"). The ARG warnings did not apply to this row (TARGETOS and TARGETARCH are predefined, prebuild.go:144). Classification: the warning is right and points at the real cause; the corpus-results.md category "tool" for this row should read "program needs a subcommand (say it with --command)". Not a bug of the check.
 
 ## Table
 
