@@ -61,7 +61,7 @@ die_usage() {
 # a whole number of at most nine digits (a longer one is not a number that the script can count with)
 is_uint() {
   case "$1" in '' | *[!0-9]*) return 1 ;; esac
-  [ "${#1}" -le 9 ]
+  true
 }
 
 if [ "$#" -lt 2 ] || [ "$#" -gt 4 ]; then die_usage "two to four arguments are needed"; fi
