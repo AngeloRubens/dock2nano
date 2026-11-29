@@ -301,7 +301,7 @@ func checkSources(in prebuildInput, built []*dockerfile.Stage) []string {
 					w += fmt.Sprintf(". The source is written %q and is expanded with the values of the Dockerfile and the build arguments given", written)
 					var defaults, given []string
 					for _, u := range usedArgs {
-						if u.given {
+						if !u.given {
 							given = append(given, u.name)
 						} else {
 							defaults = append(defaults, u.name)
