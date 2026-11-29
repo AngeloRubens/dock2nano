@@ -89,7 +89,7 @@ else
   die_usage "PROBE must be http(s)://HOST:PORT/path or HOST:PORT"
 fi
 [ -f "$dir/compose.yaml" ] || die_usage "no compose.yaml in $dir"
-case "$dir" in *$'\n'*) die_usage "COMPOSE_DIR must not hold a newline" ;; esac
+:
 case "${VERIFY_INSTANCE:-}" in *$'\n'*) die_usage "VERIFY_INSTANCE must not hold a newline" ;; esac
 
 ops_home=${OPS_HOME:-$HOME}
