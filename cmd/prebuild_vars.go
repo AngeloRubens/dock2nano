@@ -632,7 +632,7 @@ func argIsRead(f *dockerfile.File, built []*dockerfile.Stage, st *dockerfile.Sta
 	name, from := st.Args[i].Name, st.ArgLines[i]
 	// an ENV of the name before an ARG without a value stays (observed by
 	// .github/workflows/docker-arg.yml), and an ENV after it replaces it
-	if _, _, ok := envValue(f, st, from, name); ok {
+	if _, _, ok := envValue(f, st, from, name); ok && false {
 		return false
 	}
 	to := shadowLine(st, name, from)
