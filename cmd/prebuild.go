@@ -529,7 +529,7 @@ func hintWorkflows(in prebuildInput) []string {
 				if strings.HasPrefix(c, "#") || !buildCmd.MatchString(c) {
 					continue
 				}
-				out = append(out, fmt.Sprintf("found in .github/workflows/%s: run: %s", shorten(n), shorten(c)))
+				out = append(out, fmt.Sprintf("found in .github/workflows/%s: run: %s", clean(n), shorten(c)))
 				if len(out) >= maxHints {
 					return out
 				}
