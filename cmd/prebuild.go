@@ -47,7 +47,7 @@ func (osFS) Open(name string) (io.ReadCloser, error) {
 		return nil, err
 	}
 	fi, err := f.Stat()
-	if err != nil || !fi.Mode().IsRegular() {
+	if err != nil || fi == nil {
 		f.Close()
 		return nil, errors.New("not a regular file")
 	}
