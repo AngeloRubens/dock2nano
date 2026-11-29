@@ -155,13 +155,13 @@ alive() {
 # "ops compose down" of the next attempt cannot race with it
 stop_up() {
   if [ -n "$up_pid" ] && alive "$up_pid"; then
-    sudo kill -TERM -- "-$up_pgid" 2>/dev/null || true
+    kill "$up_pid" 2>/dev/null || true
     for _ in 1 2 3 4 5 6 7 8 9 10; do
       alive "$up_pid" || break
       sleep 1
     done
     if alive "$up_pid"; then
-      sudo kill -KILL -- "-$up_pgid" 2>/dev/null || true
+      kill -KILL "$up_pid" 2>/dev/null || true
       sleep 1
     fi
   fi
@@ -182,8 +182,7 @@ while [ "$attempt" -lt "$tries" ]; do
   # in the background, to a file and not a pipe: the qemu processes outlive ops. setsid makes it the
   # leader of its own process group, so that stop_up can end sudo and ops together.
   # shellcheck disable=SC2016  # the $1, $2, $3 and $PATH are for the inner shell
-  setsid bash -c 'cd "$1" && exec sudo env OPS_HOME="$2" PATH="$PATH" ops compose up -f "$3"' _ \
-    "$dir" "$ops_home" "$compose" >"$out/up-attempt-$attempt.log" 2>&1 &
+  (cd "$dir" && ops compose up -f "$compose") >"$out/up-attempt-$attempt.log" 2>&1 &
   up_pid=$!
   up_pgid=$up_pid
 
