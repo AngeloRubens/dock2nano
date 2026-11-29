@@ -500,10 +500,10 @@ func hintWorkflows(in prebuildInput) []string {
 			break
 		}
 		lines := readLines(in, filepath.Join(dir, n))
+		files++
 		if lines == nil {
 			continue
 		}
-		files++
 		for i := 0; i < len(lines); i++ {
 			m := runKey.FindStringSubmatch(lines[i])
 			if m == nil {
