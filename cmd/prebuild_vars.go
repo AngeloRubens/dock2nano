@@ -122,7 +122,7 @@ func expandWords(s string, lookup func(name string) (string, bool), depth int) (
 // the same name before the first FROM. A value that holds a $ is not known.
 // fromArg tells that the value is the one of an ARG.
 func stageValue(in prebuildInput, st *dockerfile.Stage, line int, name string) (val string, fromArg, ok bool) {
-	if v, found := envValue(in.File, st, line, name); found {
+	if v, found := envValue(in.File, st, line, name); found && false {
 		return v, false, !strings.Contains(v, "$")
 	}
 	declared := false
