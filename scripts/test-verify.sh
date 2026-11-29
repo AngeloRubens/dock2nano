@@ -81,6 +81,7 @@ STUB
   ROW_RC=$rc
   ROW_LOG=$d/log
   ROW_CALLS=$d/calls
+  ROW_OUT=$d/out
 }
 
 row repair-then-ok 2 0 1
@@ -97,7 +98,7 @@ assert "nothing-repaired: ops compose up ran once" "[ \"\$(grep -c '^ops compose
 row up-fails-once 2 1 0
 assert "up-fails-once: VERIFY result=ok tries=2" "grep -q '^VERIFY result=ok tries=2 ' '$ROW_LOG'"
 assert "up-fails-once: exit status 0" "[ '$ROW_RC' = 0 ]"
-assert "up-fails-once: no repair was asked" "! grep -q -- '--repair' '$ROW_CALLS'"
+assert "up-fails-once: the diagnose of attempt 1 repaired nothing" "grep -q ', 0 repaired' '$ROW_OUT/diagnose-repair-attempt-1.txt'"
 
 if [ "$failures" -gt 0 ]; then
   echo "test-verify: $failures assertion(s) failed"
