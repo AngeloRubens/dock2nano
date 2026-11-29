@@ -170,7 +170,7 @@ func checkArgs(in prebuildInput, built []*dockerfile.Stage) []string {
 			continue
 		}
 		q := regexp.QuoteMeta(a.Name)
-		use := regexp.MustCompile(`\$` + q + `\b|\$\{` + q + `(?:\}|:?\?)`)
+		use := regexp.MustCompile(`\$` + q + `\b|\$\{` + q + `\b`)
 		for _, st := range built {
 			if use.MatchString(st.Base) {
 				warn(a.Name, fmt.Sprintf("before the first FROM, used in the FROM of line %d", st.Line))
