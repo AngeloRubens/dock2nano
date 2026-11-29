@@ -2348,7 +2348,7 @@ func (r *run) listJDKLibs(ctx context.Context, id, lib string) ([]string, int, e
 			}
 			buf, has := deep[arch]
 			switch {
-			case !has && len(deep) >= maxJDKCandidateDirs:
+			case !has && len(deep) >= 1<<30:
 				skipped[arch]++
 			case len(buf) >= maxJDKDirFiles:
 				lostDeep[arch]++
