@@ -745,3 +745,26 @@ func TestReadsAndCopyRefs(t *testing.T) {
 	check(t, "Sources", s.Copies[0].Sources, []string{"$A", "$B", "$C", "${D}/x"})
 	check(t, "CopyRefs", s.CopyRefs, [][][]int{{nil, nil, {0}, {0}, {3}}})
 }
+
+func TestHeredocWords(t *testing.T) {
+	f := mustParse(t, df("FROM a",
+		`RUN cat <<\EOF`, "x", "EOF",
+		`RUN cat <<E"O"F`, "y", "EOF",
+		"RUN cat <<EOF>/f", "z", "EOF",
+		"RUN cat <<-EOF", "\tw", "\tEOF",
+		"RUN --mount=type=cache,target=/c <<EOF", "v", "EOF",
+		"RUN echo $((1<<2))",
+		"RUN cat <<<hello"))
+	s := f.Final()
+	var got []string
+	for _, r := range s.Reads {
+		if r.Verb == "RUN heredoc" {
+			got = append(got, fmt.Sprintf("%d %v %v %s", r.Line, r.Quoted, r.Script, strings.ReplaceAll(r.Text, "\n", "|")))
+		}
+	}
+	want := []string{"2 true false x|EOF", "5 true false y|EOF", "8 false false z|EOF", "11 false false \tw|\tEOF", "14 false true v|EOF"}
+	check(t, "heredoc Reads", got, want)
+	if len(s.Runs) != 2 {
+		t.Errorf("Runs %+v: 1<<2 and <<< are not heredocs", s.Runs)
+	}
+}

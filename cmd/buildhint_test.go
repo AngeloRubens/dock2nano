@@ -168,7 +168,7 @@ const runFail127Out = `ERROR: failed to build: failed to solve: process "/bin/sh
 func TestBuildHintFailedRunCommandNotFound(t *testing.T) {
 	rows := []struct{ name, text string }{
 		{"exit code 127", runFail127Out},
-		{"not found line", "0.173 /bin/sh: 1: wget: not found\n" + runFailOut},
+		{"not found line", "0.173 /bin/sh: 1: wget: not found\n" + runFail127Out},
 	}
 	for _, r := range rows {
 		name, h := r.name, buildHint(r.text)
@@ -201,5 +201,22 @@ func TestBuildHintFileNotFoundForms(t *testing.T) {
 		if !strings.Contains(h, "the file ./app or its interpreter is missing (exit 127)") {
 			t.Errorf("%q: hint %q", line, h)
 		}
+	}
+}
+
+func TestBuildHintStrayNotFoundLines(t *testing.T) {
+	// a line of a failed profile script before a failure with another exit code says nothing about it
+	h := buildHint("0.1 /bin/sh: /etc/profile.d/x.sh: No such file or directory\n" + runFailOut)
+	if strings.Contains(h, "is missing") || strings.Contains(h, "not in the image") || !strings.Contains(h, "an ARG without a default") {
+		t.Errorf("hint %q", h)
+	}
+	// with exit code 127 the last line is the one of the failing command
+	h = buildHint("0.1 /bin/sh: /etc/profile.d/x.sh: No such file or directory\n0.2 /bin/sh: 1: wget: not found\n" + runFail127Out)
+	if !strings.Contains(h, "a command used by the RUN step is not in the image (exit 127)") {
+		t.Errorf("hint %q", h)
+	}
+	h = buildHint("0.1 /bin/sh: 1: wget: not found\n0.2 /bin/sh: 1: ./app: not found\n" + runFail127Out)
+	if !strings.Contains(h, "the file ./app or its interpreter is missing") {
+		t.Errorf("hint %q", h)
 	}
 }
