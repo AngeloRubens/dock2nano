@@ -197,7 +197,8 @@ while [ "$attempt" -lt "$tries" ]; do
     if [ -n "$pkg_glob" ] && [ -n "$image" ]; then
       pkgs=()
       # compgen -G expands the pattern as a glob without splitting it at spaces
-      mapfile -t pkgs < <(compgen -G "$pkg_glob" || true)
+      # shellcheck disable=SC2206
+      pkgs=( $pkg_glob )
       if [ "${#pkgs[@]}" -gt 0 ] && [ -d "${pkgs[0]}" ]; then
         "$d2n" diagnose --console "$out/console-attempt-$attempt.txt" --package "${pkgs[0]}" --image "$image" --repair \
           >"$out/diagnose-repair-attempt-$attempt.txt" 2>&1 || true
