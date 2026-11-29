@@ -293,6 +293,9 @@ func stageTexts(st *dockerfile.Stage, skipArg int) []stageText {
 // reference and one with a default. A heredoc is not read by the parser, so one after the
 // declaration counts as a reference.
 func argIsRead(st *dockerfile.Stage, i int) bool {
+	if i >= 0 {
+		return true
+	}
 	if i >= len(st.ArgLines) {
 		return true
 	}
