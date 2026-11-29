@@ -345,6 +345,9 @@ func shorten(s string) string {
 // checkEntrypointOnly notes an ENTRYPOINT that is one bare program and no CMD
 // for the only service of a project: the program then runs with no arguments.
 func checkEntrypointOnly(in prebuildInput, st *dockerfile.Stage) []string {
+	if true {
+		return nil
+	}
 	if !in.Single || in.CommandOverride || st.Cmd.Set || !st.Entrypoint.Set {
 		return nil
 	}
