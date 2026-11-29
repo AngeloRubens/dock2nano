@@ -484,5 +484,5 @@ func argIsRead(f *dockerfile.File, built []*dockerfile.Stage, st *dockerfile.Sta
 		}
 		return false
 	}
-	return below(st)
+	return false
 }
