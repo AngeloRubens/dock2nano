@@ -289,7 +289,8 @@ func stageTexts(st *dockerfile.Stage, skipArg int) []stageText {
 // argIsRead tells whether the ARG at index i of the stage is read, after its
 // declaration and before an ENV of the same name replaces it, in a way that
 // needs a value. A reference with a default written in it, or no reference,
-// does not need one. A heredoc is not read by the parser, so one after the
+// does not need one, and neither does an instruction that has both a plain
+// reference and one with a default. A heredoc is not read by the parser, so one after the
 // declaration counts as a reference.
 func argIsRead(st *dockerfile.Stage, i int) bool {
 	if i >= len(st.ArgLines) {
@@ -318,7 +319,9 @@ func argIsRead(st *dockerfile.Stage, i int) bool {
 		if t.line != 0 && (t.line <= from || t.line > to) {
 			continue
 		}
-		if plain, _ := refKinds(t.text, name); plain {
+		// an instruction that gives the name its own default (U=${U:-x};
+		// echo $U) does not need the value of the ARG
+		if plain, def := refKinds(t.text, name); plain && !def {
 			return true
 		}
 	}

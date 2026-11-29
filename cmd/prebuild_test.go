@@ -79,6 +79,7 @@ func TestPrebuildArgs(t *testing.T) {
 		{"stage copied from is built", "FROM alpine AS a\nARG X\nRUN echo $X\nFROM alpine AS b\nCOPY --from=a /a /a\n", func(in *prebuildInput) { in.Target = "b" }, []string{"X"}},
 		{"earlier declaration without default, later one with", "FROM alpine\nARG V\nARG V=${V:-x}\nRUN echo $V\n", nil, nil},
 		{"only read with :-", "FROM alpine\nARG U\nRUN U=${U:-http://example.com}; echo $U\n", nil, nil},
+		{"plain and default in the same RUN, then plain in another", "FROM alpine\nARG U\nRUN U=${U:-x}; echo $U\nRUN echo $U\n", nil, []string{"U"}},
 		{"only read with -", "FROM alpine\nARG U\nRUN echo ${U-x}\n", nil, nil},
 		{"only read with :+", "FROM alpine\nARG U\nRUN echo ${U:+x}\n", nil, nil},
 		{"only read with +", "FROM alpine\nARG U\nRUN echo ${U+x}\n", nil, nil},
