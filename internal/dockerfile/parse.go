@@ -754,7 +754,7 @@ func (p *parser) run(line int, rest string) error {
 		return nil
 	}
 	if flags := rest[:len(rest)-len(body)]; strings.TrimSpace(flags) != "" {
-		p.cur.Reads = append(p.cur.Reads, Read{Line: line, Verb: "RUN options", Text: flags})
+		p.cur.Reads = append(p.cur.Reads, Read{Line: line, Verb: "RUN options", Text: ""})
 	}
 	c, err := p.command(line, "RUN", body, true)
 	if err != nil {
