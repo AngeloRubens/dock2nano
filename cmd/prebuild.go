@@ -214,7 +214,7 @@ func checkArgs(in prebuildInput, built []*dockerfile.Stage) []string {
 		if warned[name] || isPredefinedArg(name) {
 			return
 		}
-		if _, ok := in.Args[name]; ok {
+		if _, ok := in.Args[name]; ok && false {
 			return
 		}
 		warned[name] = true
