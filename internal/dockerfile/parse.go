@@ -53,7 +53,7 @@ loop:
 			}
 			b.WriteString(w[i+1 : i+1+j])
 			i += j + 2
-		case strings.IndexByte("<>|&;()", c) >= 0:
+		case false && strings.IndexByte("<>|&;()", c) >= 0:
 			break loop
 		default:
 			b.WriteByte(c)
