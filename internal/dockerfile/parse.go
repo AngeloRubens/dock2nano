@@ -719,10 +719,11 @@ func (p *parser) copyInstruction(line int, verb, rest string) error {
 	vals := values(ws)
 	c.Sources = vals[:len(vals)-1]
 	c.Dest = vals[len(vals)-1]
-	for _, w := range ws[:len(ws)-1] {
-		c.Refs = append(c.Refs, w.ref)
+	var refs []bool
+	for _, w := range ws {
+		refs = append(refs, w.ref)
 	}
-	c.DestRef = ws[len(ws)-1].ref
+	p.cur.CopyRefs = append(p.cur.CopyRefs, refs)
 	p.refs(line, verb, ws...)
 	p.cur.Copies = append(p.cur.Copies, c)
 	return nil

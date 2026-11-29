@@ -141,6 +141,11 @@ type Stage struct {
 	StopSignal string
 	// Copies are the COPY and ADD instructions in file order.
 	Copies []Copy
+	// CopyRefs has one entry for each of the Copies: for each source, in
+	// order, and then for the destination, whether the word holds a variable
+	// reference (a $ that is not escaped and not inside single quotes), so
+	// that a source such as \$V is told from $V.
+	CopyRefs [][]bool
 	// Runs are the RUN instructions in file order.
 	Runs []Run
 	// Unknown lists, as "line N: what", what the stage has that is not
@@ -211,11 +216,6 @@ type Copy struct {
 	From string
 	// Sources are the sources as written, without the destination.
 	Sources []string
-	// Refs tells, for each source, whether it holds a variable reference (a
-	// $ that is not escaped and not inside single quotes), so that a source
-	// such as \$V is told from $V. DestRef is the same for Dest.
-	Refs    []bool
-	DestRef bool
 	// Dest is the destination as written.
 	Dest string
 	// Chown is the value of --chown.

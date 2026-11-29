@@ -738,6 +738,5 @@ func TestReadsAndCopyRefs(t *testing.T) {
 	check(t, "Reads", got, want)
 	c := s.Copies[0]
 	check(t, "Sources", c.Sources, []string{"$A", "$B", "$C", "${D}/x"})
-	check(t, "Refs", c.Refs, []bool{false, false, true, true})
-	check(t, "DestRef", c.DestRef, false)
+	check(t, "CopyRefs", s.CopyRefs, [][]bool{{false, false, true, true, false}})
 }
