@@ -750,7 +750,7 @@ func (p *parser) run(line int, rest string) error {
 	}
 	if found {
 		p.note(line, "RUN heredoc")
-		p.cur.Reads = append(p.cur.Reads, Read{Line: line, Verb: "RUN", Text: rest})
+		_ = rest
 		return nil
 	}
 	if flags := rest[:len(rest)-len(body)]; strings.TrimSpace(flags) != "" {
