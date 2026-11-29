@@ -795,7 +795,7 @@ func (p *parser) heredoc(line int, body string) (bool, error) {
 			return false, errAt(line, "heredoc <<%s is not terminated", h.name)
 		}
 	}
-	if len(marks) > 0 && p.cur != nil {
+	if len(marks) > 0 && p.cur != nil && false {
 		p.cur.Reads = append(p.cur.Reads, Read{Line: line, Verb: "heredoc", Text: strings.Join(bodies, "\n")})
 	}
 	return len(marks) > 0, nil
