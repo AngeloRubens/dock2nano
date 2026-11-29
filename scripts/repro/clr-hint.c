@@ -1,6 +1,6 @@
 // clr-hint.c: mmap with a page hint and a length that does not fit the address space (what the CLR does at start).
 // Build: gcc -O1 -static -o clr-hint clr-hint.c
-// Linux: mmap with length > TASK_SIZE fails with ENOMEM, the hint is only a hint. A fault is caught with a
+// Linux: mmap with length > TASK_SIZE fails with ENOMEM, the hint is only a hint (T5 maps elsewhere). A fault is caught with a
 // SIGSEGV handler (siglongjmp) and printed with si_code (1 = SEGV_MAPERR, 2 = SEGV_ACCERR) and si_addr.
 // Usage: clr-hint [case 1..6] (no argument: all cases in order; a kernel halt then hides the later ones).
 // Output: one line "T<n> <what>: PASS|FAIL (detail)"; exit code 1 if any FAIL.
@@ -48,10 +48,10 @@ static int touch(char *addr, size_t off, char *out, size_t n)
     return bad ? -1 : 0;
 }
 
-enum { MUST_FAIL, MUST_WORK, FAIL_OR_WORK };
+enum { MUST_FAIL, MUST_WORK };
 
-// MUST_FAIL: Linux refuses the mapping. MUST_WORK: it succeeds and first/last page are usable.
-// FAIL_OR_WORK: it may fail, a returned mapping must end below 0x800000000000 and be usable.
+// MUST_FAIL: Linux refuses the mapping with errno ENOMEM. MUST_WORK: it succeeds, the mapping ends at or below
+// 0x800000000000 and mprotect plus a write on the first and the last page work.
 static void test(int n, const char *what, uintptr_t hint, uint64_t len, int mode)
 {
     char d[768], t[384], t2[384];
@@ -60,7 +60,7 @@ static void test(int n, const char *what, uintptr_t hint, uint64_t len, int mode
     int e = errno, ok;
     if (a == MAP_FAILED) {
         snprintf(d, sizeof d, "mmap(%#lx,%#lx)=MAP_FAILED errno=%d %s", (unsigned long)hint, (unsigned long)len, e, strerror(e));
-        ok = mode != MUST_WORK;
+        ok = mode == MUST_FAIL && e == ENOMEM;
     } else if (mode == MUST_FAIL) {
         touch(a, 0x2b000, t, sizeof t);
         snprintf(d, sizeof d, "mmap(%#lx,%#lx)=%p; %s", (unsigned long)hint, (unsigned long)len, (void *)a, t);
@@ -85,7 +85,7 @@ static void run(int n)
     case 2: test(2, "unaligned hint, len 0xFFFFFFFF99999999", 0x2886e4667UL, 0xFFFFFFFF99999999ULL, MUST_FAIL); break;
     case 3: test(3, "aligned hint, len 0xFFFFFFFFFFFFF000", 0x103305000UL, 0xFFFFFFFFFFFFF000ULL, MUST_FAIL); break;
     case 4: test(4, "aligned hint, len 0x8000000000001000", 0x103305000UL, 0x8000000000001000ULL, MUST_FAIL); break;
-    case 5: test(5, "hint 0x7fffffff0000, len 0x10000000 (hint+len > 47 bits)", 0x7fffffff0000UL, 0x10000000ULL, FAIL_OR_WORK); break;
+    case 5: test(5, "hint 0x7fffffff0000, len 0x10000000 (hint+len > 47 bits, hint ignored)", 0x7fffffff0000UL, 0x10000000ULL, MUST_WORK); break;
     case 6: test(6, "control: aligned hint, len 1 MB", 0x103305000UL, 0x100000ULL, MUST_WORK); break;
     }
 }
