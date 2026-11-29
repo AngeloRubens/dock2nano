@@ -551,7 +551,7 @@ func stageTexts(st *dockerfile.Stage, skipArg int) []stageText {
 		for i, src := range c.Sources {
 			parts = append(parts, word(i, src))
 		}
-		parts = append(parts, word(len(c.Sources), c.Dest), c.From, c.Chown, c.Chmod)
+		parts = append(parts, c.Dest, c.From, c.Chown, c.Chmod)
 		out = append(out, stageText{c.Line, strings.Join(parts, " "), false, false})
 	}
 	for i, e := range st.Env {
