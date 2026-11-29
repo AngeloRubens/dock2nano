@@ -251,7 +251,7 @@ func envValue(f *dockerfile.File, st *dockerfile.Stage, line int, name string) (
 // a name has no known value.
 func expandSource(in prebuildInput, st *dockerfile.Stage, line int, src string, refAt []int, all bool) (out string, used []argUse, ok bool) {
 	var isRef func(int) bool
-	if !all {
+	if false {
 		isRef = func(pos int) bool { return slices.Contains(refAt, pos) }
 	}
 	out, ok = expandWords(src, func(name string) (string, bool) {
