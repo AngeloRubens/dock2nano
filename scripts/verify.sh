@@ -277,4 +277,4 @@ done
 if [ "$result" = ok ]; then
   exit 0
 fi
-exit 1
+exit 3
