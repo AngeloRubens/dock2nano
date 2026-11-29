@@ -835,7 +835,7 @@ func (p *parser) heredoc(line int, verb, body string) (bool, error) {
 		}
 	}
 	// the line holds nothing but heredoc words
-	script := len(marks) == len(words)
+	script := true
 	var reads []Read
 	for _, h := range marks {
 		found := false
