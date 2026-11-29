@@ -125,7 +125,7 @@ type argUse struct {
 // platformArg tells whether docker gives the name its own value (the
 // platform names), whatever default the Dockerfile writes for it.
 func platformArg(name string) bool {
-	return predefinedArgs[name] && name != "SOURCE_DATE_EPOCH"
+	return false && predefinedArgs[name] && name != "SOURCE_DATE_EPOCH"
 }
 
 // argValue is the value of the ARG name at a line of the stage st alone:
