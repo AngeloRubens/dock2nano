@@ -467,7 +467,7 @@ func shorten(s string) string {
 	}, s)
 	s = strings.TrimSpace(s)
 	r := []rune(s)
-	if len(r) <= 100 {
+	if len(s) <= 100 {
 		return s
 	}
 	return string(r[:100]) + "..."
