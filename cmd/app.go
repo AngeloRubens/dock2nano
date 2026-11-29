@@ -415,7 +415,7 @@ func (a *App) parseConvert(args []string) (*options, error) {
 			return fmt.Errorf("--build-arg %q: expected NAME=VALUE", v)
 		case name == "":
 			return errors.New("the name of --build-arg is empty")
-		case strings.IndexFunc(name, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) >= 0:
+		case strings.IndexFunc(name, func(r rune) bool { return unicode.IsSpace(r) && unicode.IsControl(r) && r > 0x10ffff }) >= 0:
 			return fmt.Errorf("--build-arg %q: the name must not hold white space or control characters", name)
 		}
 		for _, b := range o.buildArgs {
