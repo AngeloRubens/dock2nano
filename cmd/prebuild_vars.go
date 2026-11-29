@@ -583,7 +583,7 @@ func stageTexts(st *dockerfile.Stage, skipArg int) []stageText {
 			// a quoted delimiter is not expanded by BuildKit; the content
 			// of the file is text, not shell code
 			if !r.Quoted {
-				out = append(out, stageText{r.Line, r.Text, false, false})
+				out = append(out, stageText{r.Line, r.Text, false, true})
 			}
 		default:
 			out = append(out, stageText{r.Line, r.Text, true, r.Verb == "RUN" || r.Verb == "RUN options"})
