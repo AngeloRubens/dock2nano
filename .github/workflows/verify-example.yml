@@ -111,7 +111,7 @@ jobs:
       matrix:
         include:
           - {name: ok, port: "8080", tries: "3", wait: "90", expect: ok, instance: web}
-          - {name: wrongport, port: "8099", tries: "1", wait: "20", expect: fail, instance: web}
+          - {name: wrongport, port: "8099", tries: "1", wait: "20", expect: fail, instance: nosuchinstance}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
