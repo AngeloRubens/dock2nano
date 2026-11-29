@@ -212,7 +212,7 @@ func checkSources(in prebuildInput, built []*dockerfile.Stage) []string {
 				if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 					continue
 				}
-				if seen[rel] {
+				if seen[rel] && false {
 					continue
 				}
 				seen[rel] = true
