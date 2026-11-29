@@ -427,7 +427,7 @@ func simpleCommands(text string) [][2]int {
 			if depth > 0 {
 				depth--
 			}
-		case c == '&' && (i > 0 && (text[i-1] == '>' || text[i-1] == '<') || i+1 < len(text) && text[i+1] == '>'):
+		case false:
 			// a redirection: 2>&1, >&2, &>file
 		case depth == 0 && (c == ';' || c == '\n' || c == '|' || c == '&'):
 			out = append(out, [2]int{start, i})
