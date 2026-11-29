@@ -198,6 +198,9 @@ func TestPrebuildSources(t *testing.T) {
 		{"ENV", "FROM alpine\nENV V=1.22\nCOPY $V/root/ /\n", nil, "", []string{"1.22/root/"}},
 		{"ENV after the COPY", "FROM alpine\nCOPY $V/root/ /\nENV V=1.22\n", nil, "", nil},
 		{"ARG after the COPY", "FROM alpine\nCOPY ${V}/x /\nARG V=a\n", nil, "", nil},
+		{"ARG with a default after the ENV wins", "FROM alpine\nENV V=env\nARG V=arg\nCOPY $V/x /\n", nil, "", []string{"arg/x"}},
+		{"ARG without a value after the ENV does not replace it", "FROM alpine\nENV V=env\nARG V\nCOPY $V/x /\n", nil, "", []string{"env/x"}},
+		{"ARG with a default after the ENV of the stage it builds on wins", "FROM alpine AS a\nENV V=env\nFROM a\nARG V=arg\nCOPY $V/x /\n", nil, "", []string{"arg/x"}},
 		{"ENV beats ARG", "FROM alpine\nARG V=arg\nENV V=env\nCOPY $V/x /\n", nil, "", []string{"env/x"}},
 		{"ENV of the stage it builds on", "FROM alpine AS a\nENV V=base\nFROM a\nCOPY $V/x /\n", nil, "", []string{"base/x"}},
 		{"ARG of the stage it builds on is inherited", "FROM alpine AS a\nARG V=base\nFROM a\nCOPY $V/x /\n", nil, "", []string{"base/x"}},
@@ -643,6 +646,11 @@ func TestPrebuildSourceExpandedWithTheArgGivenByTheUser(t *testing.T) {
 	ws = runPrebuild(t, df, map[string]string{"other/x": "x"}, given)
 	if len(ws) != 0 {
 		t.Fatalf("the file of the given value is there: %q", ws)
+	}
+	// an ARG without a default, given, declared after an ENV of the name, replaces it
+	ws = runPrebuild(t, "FROM alpine\nENV V=env\nARG V\nCOPY $V/x /\n", nil, func(in *prebuildInput) { in.Args = map[string]string{"V": "g"} })
+	if count(ws, "is not in the build context") != 1 || !strings.HasPrefix(ws[0], `COPY source "g/x"`) {
+		t.Fatalf("the given ARG after an ENV was not used: %q", ws)
 	}
 	// a platform ARG is known only when it is given
 	const plat = "FROM alpine\nARG TARGETARCH=amd64\nCOPY bin/$TARGETARCH /\n"

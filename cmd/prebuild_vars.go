@@ -129,84 +129,106 @@ func platformArg(name string) bool {
 	return predefinedArgs[name] && name != "SOURCE_DATE_EPOCH"
 }
 
+// argVal is what argValue finds: the value v, whether the user gave it, whether
+// the stage declares the ARG, whether the declaration gives it a value (given,
+// a default or a default before the first FROM), whether the value is known
+// and the line of the last declaration.
+type argVal struct {
+	v                         string
+	given, declared, hasValue bool
+	known                     bool
+	last                      int
+}
+
 // argValue is the value of the ARG name at a line of the stage st alone:
-// declared tells that the stage declares it before the line, given that the
-// user gave it, known that the value is known. The value is the one given by
-// the user, else the last default of the stage, else the default of the ARG
-// of the same name before the first FROM. The platform names are not known
-// unless given, and a value that holds a $ is not known.
-func argValue(in prebuildInput, st *dockerfile.Stage, line int, name string) (v string, given, declared, known bool) {
+// declared tells that the stage declares it before the line. The value is
+// the one given by the user, else the last default of the stage, else the
+// default of the ARG of the same name before the first FROM. The platform
+// names are not known unless given, and a value that holds a $ is not known.
+func argValue(in prebuildInput, st *dockerfile.Stage, line int, name string) argVal {
+	var r argVal
 	var def *string
 	for i, a := range st.Args {
 		if a.Name != name || i >= len(st.ArgLines) || st.ArgLines[i] >= line {
 			continue
 		}
-		declared = true
+		r.declared = true
+		r.last = max(r.last, st.ArgLines[i])
 		if a.HasDefault {
 			d := a.Default
 			def = &d
 		}
 	}
-	if !declared {
-		return "", false, false, false
+	if !r.declared {
+		return r
 	}
 	if g, ok := in.Args[name]; ok {
-		return g, true, true, !strings.Contains(g, "$")
+		r.v, r.given, r.hasValue, r.known = g, true, true, !strings.Contains(g, "$")
+		return r
 	}
 	if platformArg(name) {
-		return "", false, true, false
+		r.hasValue = true
+		return r
 	}
 	if def != nil {
-		v = *def
+		r.v = *def
 	} else {
 		found := false
 		for _, a := range in.File.Args {
 			if a.Name == name && a.HasDefault {
-				v, found = a.Default, true
+				r.v, found = a.Default, true
 			}
 		}
 		if !found {
-			return "", false, true, false
+			return r
 		}
 	}
-	return v, false, true, !strings.Contains(v, "$")
+	r.hasValue, r.known = true, !strings.Contains(r.v, "$")
+	return r
 }
 
 // stageValue is what the Dockerfile says a name is worth at a line of a
-// stage. An ENV set before the line wins over an ARG of the same name, and
-// the ENV of the stage it builds on is inherited. An ARG counts when it is
-// declared in the stage before the line or, as BuildKit does, in a stage it
-// builds on (any line there). fromArg tells that the value is the one of an
-// ARG and given that the user gave it.
+// stage. An ENV set before the line wins over an ARG of the same name, unless
+// an ARG of the stage with a value (a default or a given one) is declared
+// after that ENV: docker then takes the value of the ARG (observed by
+// .github/workflows/docker-arg.yml). The ENV of the stage it builds on is
+// inherited. An ARG counts when it is declared in the stage before the line
+// or, as BuildKit does, in a stage it builds on (any line there). fromArg
+// tells that the value is the one of an ARG and given that the user gave it.
 func stageValue(in prebuildInput, st *dockerfile.Stage, line int, name string) (val string, fromArg, given, ok bool) {
-	if v, found := envValue(in.File, st, line, name); found {
+	own := argValue(in, st, line, name)
+	if v, el, found := envValue(in.File, st, line, name); found {
+		if own.declared && own.hasValue && own.last > el {
+			return own.v, true, own.given, own.known
+		}
 		return v, false, false, !strings.Contains(v, "$")
 	}
-	if v, g, declared, known := argValue(in, st, line, name); declared {
-		return v, true, g, known
+	if own.declared {
+		return own.v, true, own.given, own.known
 	}
 	seen := map[*dockerfile.Stage]bool{st: true}
 	for b := in.File.BaseStage(st); b != nil && !seen[b]; b = in.File.BaseStage(b) {
 		seen[b] = true
-		if v, g, declared, known := argValue(in, b, math.MaxInt, name); declared {
-			return v, true, g, known
+		if r := argValue(in, b, math.MaxInt, name); r.declared {
+			return r.v, true, r.given, r.known
 		}
 	}
 	return "", false, false, false
 }
 
-// envValue is the last ENV of name before line in the stage or, when the stage
-// has none, the last ENV of the stage it builds on.
-func envValue(f *dockerfile.File, st *dockerfile.Stage, line int, name string) (string, bool) {
+// envValue is the last ENV of name before line in the stage with its line or,
+// when the stage has none, the last ENV of the stage it builds on (line 0).
+func envValue(f *dockerfile.File, st *dockerfile.Stage, line int, name string) (string, int, bool) {
 	var v string
+	el := 0
 	found := false
 	for i, e := range st.Env {
 		if e.Name == name && i < len(st.EnvLines) && st.EnvLines[i] < line {
-			v, found = e.Value, true
+			v, el, found = e.Value, st.EnvLines[i], true
 		}
 	}
 	if found {
-		return v, true
+		return v, el, true
 	}
 	seen := map[*dockerfile.Stage]bool{st: true}
 	for b := f.BaseStage(st); b != nil && !seen[b]; b = f.BaseStage(b) {
@@ -217,10 +239,10 @@ func envValue(f *dockerfile.File, st *dockerfile.Stage, line int, name string) (
 			}
 		}
 		if found {
-			return v, true
+			return v, 0, true
 		}
 	}
-	return "", false
+	return "", 0, false
 }
 
 // expandSource expands the variables of a COPY or ADD source with the values
@@ -608,8 +630,9 @@ func argIsRead(f *dockerfile.File, built []*dockerfile.Stage, st *dockerfile.Sta
 		return true
 	}
 	name, from := st.Args[i].Name, st.ArgLines[i]
-	// an ENV of the name wins over the ARG, set before it or after it
-	if _, ok := envValue(f, st, from, name); ok {
+	// an ENV of the name before an ARG without a value stays (observed by
+	// .github/workflows/docker-arg.yml), and an ENV after it replaces it
+	if _, _, ok := envValue(f, st, from, name); ok {
 		return false
 	}
 	to := shadowLine(st, name, from)
