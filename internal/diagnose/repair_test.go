@@ -591,6 +591,35 @@ func TestRepairRemovesStaleTemporaryFiles(t *testing.T) {
 	}
 }
 
+// A temporary file that is exactly staleTempAge old is stale (only a younger one is left alone).
+func TestRepairRemovesATemporaryFileOfExactlyTheStaleAge(t *testing.T) {
+	now := time.Now().Truncate(time.Second)
+	old := tempClock
+	tempClock = func() time.Time { return now }
+	t.Cleanup(func() { tempClock = old })
+	pkg, sys := newPackage(t)
+	dir := filepath.Join(sys, "opt/x")
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	tmp := filepath.Join(dir, ".diagnose-4242")
+	if err := os.WriteFile(tmp, []byte("old"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	at := now.Add(-staleTempAge)
+	if err := os.Chtimes(tmp, at, at); err != nil {
+		t.Fatal(err)
+	}
+	img := &fakeImage{files: map[string]imgEntry{"/opt/x/a": {data: "v1"}}}
+	res := Repair(context.Background(), img, "i", pkg, []Finding{missing("/opt/x/a")})
+	if len(res) != 1 || !res[0].Repaired {
+		t.Fatalf("%+v", res)
+	}
+	if _, err := os.Lstat(tmp); err == nil {
+		t.Error("a temporary file of exactly the stale age is still there")
+	}
+}
+
 // Two findings that name the same file are written once and both are repaired: the second is not
 // reported as already in the package, which would say that the cause is elsewhere.
 func TestRepairTwoFindingsOfTheSameFileWriteItOnce(t *testing.T) {

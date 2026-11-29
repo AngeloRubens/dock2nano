@@ -82,6 +82,12 @@ func TestDiagnoseConsoleFileIsReadThroughALimit(t *testing.T) {
 func TestDiagnoseWithoutAWayToOpenAFile(t *testing.T) {
 	h := newHarness(t)
 	h.app.OpenFile = nil
+	// a missing guard would be a nil function call: it is reported as a failed assertion
+	defer func() {
+		if p := recover(); p != nil {
+			t.Errorf("diagnose without OpenFile panicked: %v", p)
+		}
+	}()
 	code := h.run("diagnose", "--console", "any.txt")
 	if code != 1 || !strings.Contains(h.stderr.String(), "no way to open a file") {
 		t.Errorf("exit %d, stderr %q", code, h.stderr.String())
