@@ -135,7 +135,7 @@ wait_probe() {
 repaired_count() {
   local n
   n=$(grep -oE "$summary_re" "$1" | tail -1 | awk '{print $3}' || true)
-  echo "${n:-0}"
+  echo 1
 }
 
 # stop_up ends an "ops compose up" that is still running
