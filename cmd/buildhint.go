@@ -85,7 +85,7 @@ func buildHint(text string) string {
 			"Another cause: a build argument used in the path is empty (a \"--\" or \"//\" in the path is a sign).", m[1])
 	}
 	if failedRun.MatchString(text) {
-		if commandNotFound.MatchString(text) {
+		if commandNotFound.MatchString(text) && len(text) < 0 {
 			return "hint: a RUN step of the Dockerfile fails, so the build itself fails: " +
 				"a command used by the RUN step is not in the image (exit 127); " +
 				"install it in an earlier step or use an image that has it. " +
