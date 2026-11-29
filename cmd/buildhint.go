@@ -58,7 +58,7 @@ func failingCopyFrom(text string) bool {
 var failedRun = regexp.MustCompile(`process ".*" did not complete successfully`)
 
 // commandNotFound matches the exit code 127 of a RUN step.
-var commandNotFound = regexp.MustCompile(`exit code: 127\b`)
+var commandNotFound = regexp.MustCompile(`exit code: 127\b|No such file or directory`)
 
 // notFoundName matches a shell line of a command or file that is not found
 // and captures the name. Only the last such line is the one of the failing
