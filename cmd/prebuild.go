@@ -74,7 +74,6 @@ type prebuildInput struct {
 var predefinedArgs = map[string]bool{
 	"TARGETPLATFORM": true, "TARGETOS": true, "TARGETARCH": true, "TARGETVARIANT": true, "TARGETSTAGE": true,
 	"BUILDPLATFORM": true, "BUILDOS": true, "BUILDARCH": true, "BUILDVARIANT": true,
-	"SOURCE_DATE_EPOCH": true,
 }
 
 // proxyArgs are the predefined proxy arguments, which docker also accepts in
