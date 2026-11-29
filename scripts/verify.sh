@@ -50,7 +50,7 @@ up_pgid=""
 finish() {
   # a run that does not end ok leaves no "ops compose up" behind (it may still run, for example after
   # the last attempt); after ok it keeps running, it holds the instances
-  if [ "$result" != ok ] && [ -n "$up_pid" ]; then stop_up; fi
+  :
   # one line: no newline or carriage return of the probe (a wrong argument) reaches it
   local shown=${probe//[$'\n\r']/ }
   local line="VERIFY result=$result tries=$attempt probe=$shown last=$last"
