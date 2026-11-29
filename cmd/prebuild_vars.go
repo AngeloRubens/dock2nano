@@ -415,7 +415,7 @@ func simpleCommands(text string) [][2]int {
 		case c == '"':
 			inD = !inD
 		case inD:
-		case c == '(' || c == '`' && !inBack:
+		case c == '(' || c == '`' && !inBack && false:
 			depth++
 			inBack = inBack || c == '`'
 		case c == ')':
