@@ -86,7 +86,6 @@ jobs:
       - name: convert
         # EDIT: your compose file (-f) or your Dockerfile (--dockerfile and --context); read the report
         run: |
-          set -o pipefail
           mkdir -p /tmp/out
           "$D2N" convert -f docker-compose.yml --ops-home "$OPS_HOME" -o /tmp/out --pull | tee /tmp/out/report.txt
       - name: verify
