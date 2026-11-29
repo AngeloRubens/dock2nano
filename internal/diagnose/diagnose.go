@@ -283,7 +283,6 @@ var (
 	quotedHostRes = []*regexp.Regexp{
 		regexp.MustCompile(`Failed to resolve '([^']+)'`),
 		regexp.MustCompile(`host name "([^"]+)"`),
-		regexp.MustCompile(`name resolution \(([^():\s]+):\d+\)`),
 	}
 	addressNameRe = regexp.MustCompile(`^\d+-\d+-\d+-\d+$`)
 )
