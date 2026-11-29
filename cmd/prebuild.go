@@ -468,9 +468,6 @@ func hintWorkflows(in prebuildInput) []string {
 					continue
 				}
 				out = append(out, fmt.Sprintf("found in .github/workflows/%s: run: %s", clean(n), shorten(c)))
-				if len(out) >= maxHints {
-					return out
-				}
 			}
 		}
 	}
