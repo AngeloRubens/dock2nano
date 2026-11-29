@@ -218,7 +218,7 @@ jobs:
           wl=$(grep -E '^[^ ]+: warning: ' "$R/convert.stderr" || true)
           cnt() { printf '%s\n' "$wl" | grep -c -E "$1" || true; }
           a=$(cnt 'has ARG '); s=$(cnt 'is not in the build context'); e=$(cnt 'sets ENTRYPOINT'); l=$(cnt 'listen on the loopback')
-          total=$(printf '%s\n' "$wl" | grep -c . || true)
+          total=$((a+s+e+l))
           v=$(grep -a '^VERIFY result=' "$R/verify.log" 2>/dev/null | tail -1 || true)
           [ -n "$v" ] || v="VERIFY not-run"
           last=$(printf '%s' "$v" | sed -n 's/.* last=\([^ ]*\).*/\1/p')
