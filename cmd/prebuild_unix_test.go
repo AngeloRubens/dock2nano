@@ -78,3 +78,30 @@ func TestPrebuildDoesNotWaitOnSpecialFiles(t *testing.T) {
 		})
 	}
 }
+
+// TestPrebuildDoesNotFollowALinkedWorkflowsDirectory: the directory of the
+// workflows is read only when it is a directory, not a link to one.
+func TestPrebuildDoesNotFollowALinkedWorkflowsDirectory(t *testing.T) {
+	dir := t.TempDir()
+	other := filepath.Join(dir, "other")
+	if err := os.MkdirAll(other, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(other, "ci.yml"), []byte("steps:\n  - run: make release\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, ".github"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(other, filepath.Join(dir, ".github", "workflows")); err != nil {
+		t.Fatal(err)
+	}
+	f, err := dockerfile.Parse(strings.NewReader("FROM alpine\nCOPY app /app\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws := prebuildChecks(prebuildInput{File: f, ContextDir: dir})
+	if len(ws) != 1 {
+		t.Errorf("warnings %q", ws)
+	}
+}
