@@ -128,7 +128,7 @@ func stageValue(in prebuildInput, st *dockerfile.Stage, line int, name string) (
 	declared := false
 	var def *string
 	for i, a := range st.Args {
-		if a.Name != name || i >= len(st.ArgLines) || st.ArgLines[i] >= line {
+		if a.Name != name || i >= len(st.ArgLines) {
 			continue
 		}
 		declared = true
