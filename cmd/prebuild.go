@@ -205,7 +205,7 @@ func checkSources(in prebuildInput, built []*dockerfile.Stage) []string {
 				continue
 			}
 			for _, src := range c.Sources {
-				if src == "" || strings.Contains(src, "$") || strings.Contains(src, "://") || strings.HasPrefix(src, "git@") || strings.Contains(src, "**") {
+				if src == "" || strings.Contains(src, "$") || strings.Contains(src, "://") || strings.HasPrefix(src, "git@") {
 					continue
 				}
 				rel := filepath.Clean(filepath.FromSlash(strings.TrimLeft(src, "/")))
