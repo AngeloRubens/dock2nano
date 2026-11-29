@@ -1,0 +1,425 @@
+package cmd
+
+import (
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+
+	"github.com/AngeloRubens/dock2nano/internal/dockerfile"
+)
+
+// prebuildFS is what the pre-build checks read from the disk.
+type prebuildFS interface {
+	Stat(name string) (fs.FileInfo, error)
+	Glob(pattern string) ([]string, error)
+	ReadFile(name string) ([]byte, error)
+	ReadDir(name string) ([]os.DirEntry, error)
+}
+
+// osFS is prebuildFS on the real disk.
+type osFS struct{}
+
+func (osFS) Stat(name string) (fs.FileInfo, error) { return os.Stat(name) }
+func (osFS) Glob(pattern string) ([]string, error) { return filepath.Glob(pattern) }
+func (osFS) ReadFile(name string) ([]byte, error) { return os.ReadFile(name) }
+func (osFS) ReadDir(name string) ([]os.DirEntry, error) { return os.ReadDir(name) }
+
+// prebuildInput is what the checks before docker build need.
+type prebuildInput struct {
+	// File is the parsed Dockerfile.
+	File *dockerfile.File
+	// Target is the stage that is built; empty for the last one.
+	Target string
+	// ContextDir is the absolute build context.
+	ContextDir string
+	// Args are the build arguments that are passed to docker build.
+	Args map[string]string
+	// Single is true when the project has one service only.
+	Single bool
+	// CommandOverride is true when the command or the entrypoint of the
+	// service is given by the compose file or by --command.
+	CommandOverride bool
+	// FS reads the disk; nil means the real disk.
+	FS prebuildFS
+}
+
+// predefinedArgs are the build arguments that docker defines itself.
+var predefinedArgs = map[string]bool{
+	"TARGETPLATFORM": true, "TARGETOS": true, "TARGETARCH": true, "TARGETVARIANT": true,
+	"BUILDPLATFORM": true, "BUILDOS": true, "BUILDARCH": true, "BUILDVARIANT": true,
+	"HTTP_PROXY": true, "HTTPS_PROXY": true, "FTP_PROXY": true, "NO_PROXY": true, "ALL_PROXY": true,
+}
+
+// prebuildChecks reads the Dockerfile and the context before docker build and
+// returns what is likely to fail or to give an image that does not run. It
+// never blocks: docker decides. Every text is a warning for the caller to
+// print.
+func prebuildChecks(in prebuildInput) []string {
+	if in.File == nil || len(in.File.Stages) == 0 {
+		return nil
+	}
+	if in.FS == nil {
+		in.FS = osFS{}
+	}
+	target := in.File.Final()
+	if in.Target != "" {
+		target = in.File.Stage(in.Target)
+	}
+	if target == nil {
+		return nil
+	}
+	built := builtStages(in.File, target)
+	var out []string
+	out = append(out, checkArgs(in, built)...)
+	out = append(out, checkSources(in, built)...)
+	out = append(out, checkEntrypointOnly(in, target)...)
+	out = append(out, checkLoopback(target)...)
+	return out
+}
+
+// builtStages are the stages that docker builds for the target: the target,
+// the stages it builds on and the stages it copies from, in file order.
+func builtStages(f *dockerfile.File, target *dockerfile.Stage) []*dockerfile.Stage {
+	seen := map[*dockerfile.Stage]bool{}
+	var visit func(s *dockerfile.Stage)
+	visit = func(s *dockerfile.Stage) {
+		if s == nil || seen[s] {
+			return
+		}
+		seen[s] = true
+		visit(f.BaseStage(s))
+		for _, c := range s.Copies {
+			if c.From != "" {
+				visit(f.Stage(c.From))
+			}
+		}
+	}
+	visit(target)
+	var out []*dockerfile.Stage
+	for _, s := range f.Stages {
+		if seen[s] {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// checkArgs warns about an ARG that has no default and is not given. An ARG
+// before the first FROM counts only when a built stage uses it in its FROM.
+func checkArgs(in prebuildInput, built []*dockerfile.Stage) []string {
+	var out []string
+	warned := map[string]bool{}
+	warn := func(name, where string) {
+		if warned[name] || predefinedArgs[strings.ToUpper(name)] {
+			return
+		}
+		if _, ok := in.Args[name]; ok {
+			return
+		}
+		warned[name] = true
+		out = append(out, fmt.Sprintf("the Dockerfile has ARG %s without a default (%s) and it is not given: docker build gets an empty value. "+
+			"Give it in the compose file (build.args) or, with --dockerfile, with --build-arg %s=VALUE", name, where, name))
+	}
+	globalDefault := map[string]bool{}
+	for _, a := range in.File.Args {
+		if a.HasDefault {
+			globalDefault[a.Name] = true
+		}
+	}
+	for _, a := range in.File.Args {
+		if a.HasDefault {
+			continue
+		}
+		use := regexp.MustCompile(`\$\{?` + regexp.QuoteMeta(a.Name) + `\b`)
+		for _, st := range built {
+			if use.MatchString(st.Base) {
+				warn(a.Name, fmt.Sprintf("before the first FROM, used in the FROM of line %d", st.Line))
+				break
+			}
+		}
+	}
+	for _, st := range built {
+		for _, a := range st.Args {
+			if a.HasDefault || globalDefault[a.Name] {
+				continue
+			}
+			warn(a.Name, fmt.Sprintf("in the stage of line %d", st.Line))
+		}
+	}
+	return out
+}
+
+// hasGlobMeta tells whether p holds a character of a glob pattern.
+func hasGlobMeta(p string) bool { return strings.ContainsAny(p, "*?[") }
+
+// escapeGlob escapes the characters of a glob pattern in a directory name.
+func escapeGlob(dir string) string {
+	if filepath.Separator == '\\' {
+		return dir
+	}
+	r := strings.NewReplacer(`\`, `\\`, "*", `\*`, "?", `\?`, "[", `\[`)
+	return r.Replace(dir)
+}
+
+// checkSources warns about the COPY and ADD sources that are not in the
+// context, and adds what is found there that looks like the build step.
+func checkSources(in prebuildInput, built []*dockerfile.Stage) []string {
+	var out []string
+	seen := map[string]bool{}
+	missing := false
+	for _, st := range built {
+		for _, c := range st.Copies {
+			if c.From != "" {
+				continue
+			}
+			for _, src := range c.Sources {
+				if src == "" || strings.Contains(src, "$") || strings.Contains(src, "://") || strings.HasPrefix(src, "git@") {
+					continue
+				}
+				rel := filepath.Clean(filepath.FromSlash(strings.TrimLeft(src, "/")))
+				if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+					continue
+				}
+				if seen[rel] {
+					continue
+				}
+				seen[rel] = true
+				if sourceExists(in, rel) {
+					continue
+				}
+				missing = true
+				out = append(out, fmt.Sprintf("%s source %q (line %d) is not in the build context %s; .dockerignore is not checked here. "+
+					"docker build will fail unless a step before it makes the file", c.Instruction, src, c.Line, in.ContextDir))
+			}
+		}
+	}
+	if missing {
+		if lines := buildHints(in); len(lines) > 0 {
+			out = append(out, "candidates for the step that makes the missing files, found in the context (not run by this tool, a hint only):\n  "+strings.Join(lines, "\n  "))
+		}
+	}
+	return out
+}
+
+func sourceExists(in prebuildInput, rel string) bool {
+	full := filepath.Join(in.ContextDir, rel)
+	if hasGlobMeta(rel) {
+		m, err := in.FS.Glob(filepath.Join(escapeGlob(in.ContextDir), rel))
+		// a pattern that cannot be read is not reported as missing
+		return err != nil || len(m) > 0
+	}
+	_, err := in.FS.Stat(full)
+	return err == nil
+}
+
+var (
+	makeTarget  = regexp.MustCompile(`^((?:build|all|dist|release|package|binary|binaries|compile)[A-Za-z0-9_.-]*)\s*:($|[^=])`)
+	taskTarget  = regexp.MustCompile(`^  (build[A-Za-z0-9_.:-]*):\s*$`)
+	workflowRun = regexp.MustCompile(`^\s*(?:-\s*)?run:\s*(.*(?:\bmake\b|go build|npm run build|yarn build|pnpm (?:run )?build|goreleaser|cargo build|\bmvn\b|gradlew?\b).*)$`)
+)
+
+// maxHints is the number of candidate lines that are printed.
+const maxHints = 3
+
+// buildHints looks in the context for what makes the files that a Dockerfile
+// copies. Each source of a hint is one entry of a small table; the first lines
+// found are returned, at most maxHints.
+func buildHints(in prebuildInput) []string {
+	sources := []func(prebuildInput) []string{hintMake, hintTaskfile, hintGoreleaser, hintPackageJSON, hintWorkflows}
+	var out []string
+	for _, f := range sources {
+		for _, l := range f(in) {
+			out = append(out, l)
+			if len(out) == maxHints {
+				return out
+			}
+		}
+	}
+	return out
+}
+
+func readLines(in prebuildInput, rel string) []string {
+	b, err := in.FS.ReadFile(filepath.Join(in.ContextDir, rel))
+	if err != nil {
+		return nil
+	}
+	return strings.Split(strings.ReplaceAll(string(b), "\r\n", "\n"), "\n")
+}
+
+func hintMake(in prebuildInput) []string {
+	for _, name := range []string{"Makefile", "makefile", "GNUmakefile"} {
+		lines := readLines(in, name)
+		var out []string
+		for _, l := range lines {
+			if m := makeTarget.FindStringSubmatch(l); m != nil {
+				out = append(out, fmt.Sprintf("found in %s: target %q (make %s)", name, m[1], m[1]))
+			}
+		}
+		if len(lines) > 0 {
+			return out
+		}
+	}
+	return nil
+}
+
+func hintTaskfile(in prebuildInput) []string {
+	for _, name := range []string{"Taskfile.yml", "Taskfile.yaml"} {
+		lines := readLines(in, name)
+		var out []string
+		for _, l := range lines {
+			if m := taskTarget.FindStringSubmatch(strings.TrimRight(l, " \t")); m != nil {
+				out = append(out, fmt.Sprintf("found in %s: task %q (task %s)", name, m[1], m[1]))
+			}
+		}
+		if len(lines) > 0 {
+			return out
+		}
+	}
+	return nil
+}
+
+func hintGoreleaser(in prebuildInput) []string {
+	for _, name := range []string{".goreleaser.yaml", ".goreleaser.yml"} {
+		if _, err := in.FS.Stat(filepath.Join(in.ContextDir, name)); err == nil {
+			return []string{fmt.Sprintf("found in %s: a goreleaser configuration (goreleaser build --snapshot --clean)", name)}
+		}
+	}
+	return nil
+}
+
+func hintPackageJSON(in prebuildInput) []string {
+	b, err := in.FS.ReadFile(filepath.Join(in.ContextDir, "package.json"))
+	if err != nil {
+		return nil
+	}
+	var pkg struct {
+		Scripts map[string]string `json:"scripts"`
+	}
+	if json.Unmarshal(b, &pkg) != nil {
+		return nil
+	}
+	if s, ok := pkg.Scripts["build"]; ok {
+		return []string{fmt.Sprintf("found in package.json: script \"build\": %s", shorten(s))}
+	}
+	return nil
+}
+
+func hintWorkflows(in prebuildInput) []string {
+	dir := filepath.Join(in.ContextDir, ".github", "workflows")
+	ents, err := in.FS.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, e := range ents {
+		n := e.Name()
+		if e.IsDir() || (!strings.HasSuffix(n, ".yml") && !strings.HasSuffix(n, ".yaml")) {
+			continue
+		}
+		for _, l := range readLines(in, filepath.Join(".github", "workflows", n)) {
+			if m := workflowRun.FindStringSubmatch(l); m != nil {
+				out = append(out, fmt.Sprintf("found in .github/workflows/%s: run: %s", n, shorten(strings.TrimSpace(m[1]))))
+			}
+		}
+	}
+	return out
+}
+
+// shorten cuts a line that is longer than 100 bytes at a rune boundary.
+func shorten(s string) string {
+	s = strings.TrimSpace(s)
+	if len(s) <= 100 {
+		return s
+	}
+	r := []rune(s)
+	if len(r) > 100 {
+		r = r[:100]
+	}
+	return string(r) + "..."
+}
+
+// checkEntrypointOnly notes an ENTRYPOINT that is one bare program and no CMD
+// for the only service of a project: the program then runs with no arguments.
+func checkEntrypointOnly(in prebuildInput, st *dockerfile.Stage) []string {
+	if !in.Single || in.CommandOverride || st.Cmd.Set || !st.Entrypoint.Set {
+		return nil
+	}
+	ep := st.Entrypoint
+	if ep.Shell != "" || len(ep.Exec) != 1 {
+		return nil
+	}
+	prog := ep.Exec[0]
+	if prog == "" || strings.ContainsAny(prog, " \t") || strings.HasSuffix(prog, ".sh") {
+		return nil
+	}
+	return []string{fmt.Sprintf("the Dockerfile sets ENTRYPOINT [%q] (line %d) and no CMD, so the program runs with no arguments; "+
+		"if it needs a subcommand or flags, give them with --command SERVICE=ARGS", prog, st.EntrypointLine)}
+}
+
+// bindFlags are the flags that name the address a program listens on.
+var bindFlags = map[string]bool{
+	"-h": true, "-b": true, "-l": true,
+	"--host": true, "--hostname": true, "--bind": true, "--listen": true,
+	"--address": true, "--addr": true, "--http-addr": true, "--listen-addr": true,
+	"--listen-address": true, "--bind-address": true, "--http-address": true,
+}
+
+// loopbackHost tells whether v is a loopback address, with or without a port.
+func loopbackHost(v string) bool {
+	v = strings.Trim(v, `"'`)
+	v = strings.TrimPrefix(v, "http://")
+	switch {
+	case v == "::1" || strings.HasPrefix(v, "[::1]"):
+		return true
+	}
+	if i := strings.LastIndex(v, ":"); i >= 0 {
+		v = v[:i]
+	}
+	return v == "127.0.0.1" || strings.EqualFold(v, "localhost")
+}
+
+// loopbackFlag returns the flag and its value when argv has a bind flag with a
+// loopback address, and "" otherwise.
+func loopbackFlag(argv []string) string {
+	for i, a := range argv {
+		a = strings.Trim(a, `"'`)
+		if !strings.HasPrefix(a, "-") {
+			continue
+		}
+		if flag, val, ok := strings.Cut(a, "="); ok {
+			if bindFlags[flag] && loopbackHost(val) {
+				return a
+			}
+			continue
+		}
+		if bindFlags[a] && i+1 < len(argv) && loopbackHost(argv[i+1]) {
+			return a + " " + strings.Trim(argv[i+1], `"'`)
+		}
+	}
+	return ""
+}
+
+// checkLoopback warns about a CMD or ENTRYPOINT of the Dockerfile that makes
+// the program listen on the loopback address only.
+func checkLoopback(st *dockerfile.Stage) []string {
+	var out []string
+	for _, c := range []struct {
+		name string
+		cmd  dockerfile.Command
+		line int
+	}{{"ENTRYPOINT", st.Entrypoint, st.EntrypointLine}, {"CMD", st.Cmd, st.CmdLine}} {
+		argv := c.cmd.Exec
+		if c.cmd.Shell != "" {
+			argv = strings.Fields(c.cmd.Shell)
+		}
+		if f := loopbackFlag(argv); f != "" {
+			out = append(out, fmt.Sprintf("the %s of the Dockerfile (line %d) has %q: the program listens on the loopback address only, "+
+				"and on nanos it must listen on 0.0.0.0 to be reached; change the address, or give another command with --command SERVICE=CMD", c.name, c.line, f))
+		}
+	}
+	return out
+}

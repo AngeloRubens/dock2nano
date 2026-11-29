@@ -3110,3 +3110,109 @@ func TestHelpSaysWhatNoJDKLibsDoes(t *testing.T) {
 		t.Fatalf("%+v %v", o, err)
 	}
 }
+
+func TestBuildArgFlag(t *testing.T) {
+	h := newHarness(t)
+	h.write("app/Dockerfile", "FROM alpine\nARG VERSION\nARG EMPTY\n")
+	h.mustRun(0, "convert", "--dockerfile", "app/Dockerfile", "--build-arg", "VERSION=1.2", "--build-arg", "EMPTY=", "--build-arg", "P=a=b$HOME")
+	if len(h.dock.builds) != 1 {
+		t.Fatalf("builds: %+v", h.dock.builds)
+	}
+	want := map[string]string{"VERSION": "1.2", "EMPTY": "", "P": "a=b$HOME"}
+	if !reflect.DeepEqual(h.dock.builds[0].Args, want) {
+		t.Errorf("args %v, want %v", h.dock.builds[0].Args, want)
+	}
+	if strings.Contains(h.stderr.String(), "without a default") {
+		t.Errorf("an ARG that is given was warned about: %q", h.stderr)
+	}
+}
+
+func TestBuildArgFlagParse(t *testing.T) {
+	h := newHarness(t)
+	o, err := h.app.parseConvert([]string{"--dockerfile", "d/Dockerfile", "--build-arg", "A=1", "--build-arg", "B="})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []buildArg{{name: "A", value: "1"}, {name: "B", value: ""}}
+	if !reflect.DeepEqual(o.buildArgs, want) {
+		t.Errorf("build args %+v, want %+v", o.buildArgs, want)
+	}
+}
+
+func TestBuildArgFlagErrors(t *testing.T) {
+	rows := []struct {
+		args []string
+		want string
+	}{
+		{[]string{"convert", "--build-arg", "A=1"}, "--build-arg goes with --dockerfile"},
+		{[]string{"convert", "-f", "a.yml", "--build-arg", "A=1"}, "--build-arg goes with --dockerfile"},
+		{[]string{"convert", "--dockerfile", "Dockerfile", "--build-arg", "A"}, "expected NAME=VALUE"},
+		{[]string{"convert", "--dockerfile", "Dockerfile", "--build-arg", "=1"}, "the name of --build-arg is empty"},
+		{[]string{"convert", "--dockerfile", "Dockerfile", "--build-arg", "A=1", "--build-arg", "A=2"}, "--build-arg A is given twice"},
+	}
+	for _, r := range rows {
+		h := newHarness(t)
+		h.mustRun(1, r.args...)
+		if !strings.Contains(h.stderr.String(), r.want) {
+			t.Errorf("%v: stderr %q does not contain %q", r.args, h.stderr, r.want)
+		}
+		if len(h.dock.calls) != 0 {
+			t.Errorf("%v: something ran: %v", r.args, h.dock.calls)
+		}
+	}
+}
+
+func TestUsageTextHasBuildArg(t *testing.T) {
+	h := newHarness(t)
+	h.mustRun(0, "help")
+	if !strings.Contains(h.stdout.String(), "--build-arg NAME=VALUE") {
+		t.Errorf("usage does not describe --build-arg")
+	}
+}
+
+func TestPrebuildWarningsAreOnStderrAndDoNotBlock(t *testing.T) {
+	h := newHarness(t)
+	h.write("app/Dockerfile", "FROM alpine\nARG VERSION\nCOPY gone /gone\nENTRYPOINT [\"prog\"]\n")
+	h.write("app/Makefile", "build:\n\ttrue\n")
+	h.mustRun(0, "convert", "--dockerfile", "app/Dockerfile")
+	if len(h.dock.builds) != 1 {
+		t.Fatalf("the build did not run: %+v", h.dock.builds)
+	}
+	msg := h.stderr.String()
+	for _, w := range []string{
+		"app: warning: the Dockerfile has ARG VERSION without a default",
+		"app: warning: COPY source \"gone\"",
+		"app: warning: candidates for the step",
+		"found in Makefile",
+		"app: warning: the Dockerfile sets ENTRYPOINT [\"prog\"]",
+	} {
+		if !strings.Contains(msg, w) {
+			t.Errorf("stderr does not contain %q:\n%s", w, msg)
+		}
+	}
+	if strings.Index(msg, "COPY source") > strings.Index(msg, "app: building") {
+		t.Errorf("the warnings come after the build starts:\n%s", msg)
+	}
+}
+
+func TestPrebuildReadsBuildArgsAndCommandOfTheCompose(t *testing.T) {
+	h := newHarness(t)
+	h.write("web/Dockerfile", "FROM alpine\nARG VERSION\nENTRYPOINT [\"prog\"]\n")
+	h.write("compose.yaml", "services:\n  web:\n    build:\n      context: ./web\n      args:\n        VERSION: \"1\"\n    command: [\"serve\"]\n")
+	h.mustRun(0, "convert")
+	msg := h.stderr.String()
+	if strings.Contains(msg, "without a default") {
+		t.Errorf("a build arg of the compose file was warned about: %q", msg)
+	}
+	if strings.Contains(msg, "and no CMD") {
+		t.Errorf("the entrypoint note is given although the file has a command: %q", msg)
+	}
+
+	h = newHarness(t)
+	h.write("web/Dockerfile", "FROM alpine\nENTRYPOINT [\"prog\"]\nCMD [\"x\", \"--host\", \"127.0.0.1\"]\n")
+	h.write("compose.yaml", "services:\n  web:\n    build: ./web\n")
+	h.mustRun(0, "convert")
+	if !strings.Contains(h.stderr.String(), "web: warning: the CMD of the Dockerfile (line 3)") {
+		t.Errorf("the loopback warning is missing: %q", h.stderr)
+	}
+}
