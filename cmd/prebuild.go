@@ -422,7 +422,7 @@ func hintPackageJSON(in prebuildInput) []string {
 // like a build: the one line form and the lines of a "run: |" block.
 func hintWorkflows(in prebuildInput) []string {
 	dir := filepath.Join(".github", "workflows")
-	fi, err := in.FS.Stat(filepath.Join(in.ContextDir, dir))
+	fi, err := os.Lstat(filepath.Join(in.ContextDir, dir))
 	if err != nil || !fi.IsDir() {
 		return nil
 	}
