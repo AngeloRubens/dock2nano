@@ -102,7 +102,7 @@ func expandWords(s string, lookup func(name string) (string, bool), depth int, i
 				b.WriteString(v)
 				break
 			}
-			w, ok := expandWords(word, lookup, depth+1, shiftRef(isRef, i+1+n+len(rest)-len(word)))
+			w, ok := expandWords(word, lookup, depth+1, nil)
 			if !ok {
 				return "", false
 			}
