@@ -68,16 +68,28 @@ func TestPrebuildArgs(t *testing.T) {
 		{"stage without default", "FROM alpine\nARG VERSION\nRUN echo $VERSION\n", nil, []string{"VERSION"}},
 		{"stage with default", "FROM alpine\nARG VERSION=1\n", nil, nil},
 		{"stage redeclares a global default", "ARG VERSION=1\nFROM alpine\nARG VERSION\n", nil, nil},
-		{"stage redeclares a global without default", "ARG VERSION\nFROM alpine\nARG VERSION\n", nil, []string{"VERSION"}},
+		{"stage redeclares a global without default", "ARG VERSION\nFROM alpine\nARG VERSION\nRUN echo $VERSION\n", nil, []string{"VERSION"}},
 		{"given", "FROM alpine\nARG VERSION\n", func(in *prebuildInput) { in.Args = map[string]string{"VERSION": "1"} }, nil},
 		{"given empty", "FROM alpine\nARG VERSION\n", func(in *prebuildInput) { in.Args = map[string]string{"VERSION": ""} }, nil},
 		{"predefined", "FROM alpine\nARG TARGETARCH\nARG http_proxy\nARG HTTPS_PROXY\n", nil, nil},
 		{"predefined of buildkit", "FROM alpine\nARG BUILDKIT_INLINE_CACHE\nARG SOURCE_DATE_EPOCH\n", nil, nil},
-		{"lower case is not predefined", "FROM alpine\nARG targetarch\n", nil, []string{"targetarch"}},
-		{"twice is one warning", "FROM alpine AS a\nARG X\nFROM alpine\nARG X\nCOPY --from=a /a /a\n", nil, []string{"X"}},
-		{"stage that is not built", "FROM alpine AS a\nARG X\nFROM alpine AS b\nARG Y\n", func(in *prebuildInput) { in.Target = "b" }, []string{"Y"}},
-		{"stage copied from is built", "FROM alpine AS a\nARG X\nFROM alpine AS b\nCOPY --from=a /a /a\n", func(in *prebuildInput) { in.Target = "b" }, []string{"X"}},
-		{"stage it builds on is built", "FROM alpine AS a\nARG X\nFROM a AS b\n", func(in *prebuildInput) { in.Target = "b" }, []string{"X"}},
+		{"lower case is not predefined", "FROM alpine\nARG targetarch\nRUN echo $targetarch\n", nil, []string{"targetarch"}},
+		{"twice is one warning", "FROM alpine AS a\nARG X\nRUN echo $X\nFROM alpine\nARG X\nRUN echo $X\nCOPY --from=a /a /a\n", nil, []string{"X"}},
+		{"stage that is not built", "FROM alpine AS a\nARG X\nRUN echo $X\nFROM alpine AS b\nARG Y\nRUN echo $Y\n", func(in *prebuildInput) { in.Target = "b" }, []string{"Y"}},
+		{"stage copied from is built", "FROM alpine AS a\nARG X\nRUN echo $X\nFROM alpine AS b\nCOPY --from=a /a /a\n", func(in *prebuildInput) { in.Target = "b" }, []string{"X"}},
+		{"earlier declaration without default, later one with", "FROM alpine\nARG V\nARG V=${V:-x}\nRUN echo $V\n", nil, nil},
+		{"only read with :-", "FROM alpine\nARG U\nRUN U=${U:-http://example.com}; echo $U\n", nil, nil},
+		{"only read with -", "FROM alpine\nARG U\nRUN echo ${U-x}\n", nil, nil},
+		{"only read with :+", "FROM alpine\nARG U\nRUN echo ${U:+x}\n", nil, nil},
+		{"only read with +", "FROM alpine\nARG U\nRUN echo ${U+x}\n", nil, nil},
+		{"read with a default and plain", "FROM alpine\nARG U\nRUN echo ${U:-x}\nRUN echo $U\n", nil, []string{"U"}},
+		{"default form in ENV, then ENV replaces the ARG", "FROM alpine\nARG T\nENV T=${T:-Asia}\nRUN ln -sf /z/${T} /l\n", nil, nil},
+		{"never referenced", "FROM alpine\nARG B\nRUN date\n", nil, nil},
+		{"referenced before the declaration only", "FROM alpine\nRUN echo $B\nARG B\n", nil, nil},
+		{"read in a COPY", "FROM alpine\nARG V\nCOPY /app-$V.tar.gz /\n", nil, []string{"V"}},
+		{"read in a later ARG default", "FROM alpine\nARG V\nARG W=$V\n", nil, []string{"V"}},
+		{"read in a heredoc", "FROM alpine\nARG V\nRUN <<EOF\necho $V\nEOF\n", nil, []string{"V"}},
+		{"stage it builds on is built", "FROM alpine AS a\nARG X\nRUN echo $X\nFROM a AS b\n", func(in *prebuildInput) { in.Target = "b" }, []string{"X"}},
 	}
 	for _, r := range rows {
 		t.Run(r.name, func(t *testing.T) {
@@ -120,6 +132,24 @@ func TestPrebuildSources(t *testing.T) {
 		{"double star is not checked", "FROM alpine\nCOPY **/x /x\n", nil, "", nil},
 		{"two dots", "FROM alpine\nCOPY .. /x\n", nil, "", nil},
 		{"leaves the context after cleaning", "FROM alpine\nCOPY a/../../x /x\n", nil, "", nil},
+		{"ARG default", "FROM alpine\nARG DEP=target/dependency\nCOPY ${DEP}/x /x\n", nil, "", []string{"target/dependency/x"}},
+		{"ARG default NOT_SET", "FROM alpine\nARG activemq_dist=NOT_SET\nADD $activemq_dist /opt/\n", nil, "", []string{"NOT_SET"}},
+		{"ARG default, file present", "FROM alpine\nARG DEP=target/dependency\nCOPY ${DEP}/x /x\n", map[string]string{"target/dependency/x": "x"}, "", nil},
+		{"ARG without a default", "FROM alpine\nARG DEP\nCOPY ${DEP}/x /x\n", nil, "", nil},
+		{"ENV", "FROM alpine\nENV V=1.22\nCOPY $V/root/ /\n", nil, "", []string{"1.22/root/"}},
+		{"ENV after the COPY", "FROM alpine\nCOPY $V/root/ /\nENV V=1.22\n", nil, "", nil},
+		{"ARG after the COPY", "FROM alpine\nCOPY ${V}/x /\nARG V=a\n", nil, "", nil},
+		{"ENV beats ARG", "FROM alpine\nARG V=arg\nENV V=env\nCOPY $V/x /\n", nil, "", []string{"env/x"}},
+		{"ENV of the stage it builds on", "FROM alpine AS a\nENV V=base\nFROM a\nCOPY $V/x /\n", nil, "", []string{"base/x"}},
+		{"ARG of the stage it builds on is not inherited", "FROM alpine AS a\nARG V=base\nFROM a\nCOPY $V/x /\n", nil, "", nil},
+		{"global ARG redeclared in the stage", "ARG OS=\"linux\"\nARG ARCH=\"amd64\"\nFROM alpine\nARG OS\nARG ARCH\nCOPY .build/${OS}-${ARCH}/tool /bin/tool\n", nil, "", []string{".build/linux-amd64/tool"}},
+		{"global ARG not redeclared", "ARG OS=linux\nFROM alpine\nCOPY .build/${OS}/tool /bin/tool\n", nil, "", nil},
+		{"default form with a default word", "FROM alpine\nARG D=\nCOPY ${D:-dist}/x /x\n", nil, "", []string{"dist/x"}},
+		{"default form with a value", "FROM alpine\nARG D=out\nCOPY ${D:-dist}/x /x\n", nil, "", []string{"out/x"}},
+		{"alternative form", "FROM alpine\nARG D=y\nCOPY ${D:+alt}/x /x\n", nil, "", []string{"alt/x"}},
+		{"alternative form with an empty value", "FROM alpine\nARG D=\nCOPY a${D:+alt}/x /x\n", nil, "", []string{"a/x"}},
+		{"form that is not expanded", "FROM alpine\nARG D=abc\nCOPY ${D#a}/x /x\n", nil, "", nil},
+		{"value that holds a reference", "FROM alpine\nARG A=b\nARG D=$A\nCOPY ${D}/x /x\n", nil, "", nil},
 		{"same missing source in two stages", "FROM alpine AS a\nCOPY gone /g\nFROM alpine AS b\nCOPY --from=a /g /g\nCOPY gone /h\n", nil, "", []string{"gone"}},
 	}
 	for _, r := range rows {
@@ -168,6 +198,10 @@ func TestPrebuildHints(t *testing.T) {
 		{"workflow folded block", map[string]string{".github/workflows/ci.yaml": "steps:\n  - name: b\n    run: >-\n      goreleaser build\n"}, []string{"found in .github/workflows/ci.yaml: run: goreleaser build"}},
 		{"workflow block ends at the next key", map[string]string{".github/workflows/ci.yml": "steps:\n  - run: |\n      echo hi\n  - name: make it\n    uses: x\n"}, nil},
 		{"workflow", map[string]string{".github/workflows/ci.yml": wf}, []string{"found in .github/workflows/ci.yml: run: make release"}},
+		{"pom.xml", map[string]string{"pom.xml": "<project/>"}, []string{`found in pom.xml: build file of the project (mvn package)`}},
+		{"build.gradle", map[string]string{"build.gradle": "x"}, []string{`found in build.gradle: build file of the project (gradle build)`}},
+		{"build.gradle.kts", map[string]string{"build.gradle.kts": "x"}, []string{`found in build.gradle.kts: build file of the project (gradle build)`}},
+		{"Cargo.toml", map[string]string{"Cargo.toml": "x"}, []string{`found in Cargo.toml: build file of the project (cargo build)`}},
 		{"at most three, in the order of the table", map[string]string{
 			"Makefile": mk, "Taskfile.yml": "tasks:\n  build:\n", ".goreleaser.yaml": "x: 1\n", "package.json": `{"scripts":{"build":"x"}}`, ".github/workflows/ci.yml": wf,
 		}, []string{"found in Makefile", "found in Makefile", "found in Taskfile.yml"}},
@@ -497,5 +531,72 @@ func TestPrebuildLongWorkflowNameIsCut(t *testing.T) {
 	ws := runPrebuild(t, "FROM alpine\nCOPY app /app\n", map[string]string{name: "steps:\n  - run: make release\n"}, nil)
 	if len(ws) != 2 || !strings.Contains(ws[1], "...: run: make release") || strings.Contains(ws[1], strings.Repeat("a", 110)) {
 		t.Errorf("warnings %q", ws)
+	}
+}
+
+func TestPrebuildSourceExpandedWithTheArgGivenByTheUser(t *testing.T) {
+	const df = "FROM alpine\nARG DEP=target/dependency\nCOPY ${DEP}/x /x\n"
+	given := func(in *prebuildInput) { in.Args = map[string]string{"DEP": "other"} }
+	ws := runPrebuild(t, df, map[string]string{"target/dependency/x": "x"}, given)
+	if count(ws, "is not in the build context") != 1 || !strings.HasPrefix(ws[0], `COPY source "other/x"`) {
+		t.Fatalf("the value given by the user was not used: %q", ws)
+	}
+	ws = runPrebuild(t, df, map[string]string{"other/x": "x"}, given)
+	if len(ws) != 0 {
+		t.Fatalf("the file of the given value is there: %q", ws)
+	}
+}
+
+func TestPrebuildExpandedSourceSaysHowItIsWrittenAndWhichArg(t *testing.T) {
+	ws := runPrebuild(t, "FROM alpine\nARG DEP=target/dependency\nCOPY ${DEP}/x /x\n", nil, nil)
+	if len(ws) != 1 {
+		t.Fatalf("warnings %q", ws)
+	}
+	for _, w := range []string{`COPY source "target/dependency/x" (line 3)`, `written "${DEP}/x"`, "uses ARG DEP", "--build-arg NAME=VALUE"} {
+		if !strings.Contains(ws[0], w) {
+			t.Errorf("warning %q lacks %q", ws[0], w)
+		}
+	}
+	ws = runPrebuild(t, "FROM alpine\nENV V=1.22\nCOPY $V/root/ /\n", nil, nil)
+	if len(ws) != 1 || strings.Contains(ws[0], "uses ARG") || !strings.Contains(ws[0], `written "$V/root/"`) {
+		t.Errorf("warning %q: an ENV value is not an ARG", ws)
+	}
+}
+
+func TestExpandWords(t *testing.T) {
+	vals := map[string]string{"A": "a", "E": "", "N": "$x"}
+	look := func(n string) (string, bool) {
+		v, ok := vals[n]
+		return v, ok && !strings.Contains(v, "$")
+	}
+	rows := []struct {
+		in, want string
+		ok       bool
+	}{
+		{"x", "x", true},
+		{"$A/b", "a/b", true},
+		{"${A}b", "ab", true},
+		{"$A_b", "", false},
+		{"${E:-d}", "d", true},
+		{"${E-d}", "", true},
+		{"${A:-d}", "a", true},
+		{"${E:+d}", "", true},
+		{"${E+d}", "d", true},
+		{"${A:+d}", "d", true},
+		{"${U:-d}", "", false},
+		{"${E:-${A}}", "a", true},
+		{"${E:-${U}}", "", false},
+		{"${A#a}", "", false},
+		{"${A", "", false},
+		{"$", "", false},
+		{"$1", "", false},
+		{"${}", "", false},
+		{"$N", "", false},
+	}
+	for _, r := range rows {
+		got, ok := expandWords(r.in, look, 0)
+		if ok != r.ok || got != r.want {
+			t.Errorf("expandWords(%q) = %q, %v, want %q, %v", r.in, got, ok, r.want, r.ok)
+		}
 	}
 }

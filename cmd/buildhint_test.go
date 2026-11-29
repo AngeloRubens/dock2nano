@@ -161,3 +161,22 @@ func TestBuildErrorHintReadsFullStderr(t *testing.T) {
 		t.Errorf("out %q", out)
 	}
 }
+
+// a RUN step that ends with exit code 127 (a command that is not in the image)
+const runFail127Out = `ERROR: failed to build: failed to solve: process "/bin/sh -c wget https://example.com/etcd.tar.gz" did not complete successfully: exit code: 127`
+
+func TestBuildHintFailedRunCommandNotFound(t *testing.T) {
+	rows := []struct{ name, text string }{
+		{"exit code 127", runFail127Out},
+		{"not found line", "0.173 /bin/sh: 1: wget: not found\n" + runFailOut},
+	}
+	for _, r := range rows {
+		name, h := r.name, buildHint(r.text)
+		if !strings.Contains(h, "a command used by the RUN step is not in the image (exit 127)") {
+			t.Errorf("%s: hint %q", name, h)
+		}
+		if strings.Contains(h, "an ARG without a default") {
+			t.Errorf("%s: hint %q names an ARG as the cause", name, h)
+		}
+	}
+}

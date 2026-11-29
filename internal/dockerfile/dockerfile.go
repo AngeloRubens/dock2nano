@@ -98,8 +98,13 @@ type Stage struct {
 	// Env are the ENV settings in file order. A name can appear more than
 	// once; Environ gives the result.
 	Env []EnvVar
+	// EnvLines are the lines of the Env settings, one for each, so that a
+	// caller can tell what is set before an instruction.
+	EnvLines []int
 	// Args are the ARG instructions of the stage.
 	Args []Arg
+	// ArgLines are the lines of the Args, one for each.
+	ArgLines []int
 	// WorkDir is the last WORKDIR, as written (it can be relative).
 	WorkDir string
 	// User is the last USER.

@@ -57,6 +57,10 @@ func failingCopyFrom(text string) bool {
 // failedRun matches the line docker prints when a RUN step ends with an error.
 var failedRun = regexp.MustCompile(`process ".*" did not complete successfully`)
 
+// commandNotFound matches the exit code 127 of a RUN step, or the shell text
+// "not found" for a command.
+var commandNotFound = regexp.MustCompile(`exit code: 127\b|(?m)\bsh: (?:\d+: )?\S+: not found$`)
+
 // Only the text of the error is read. docker.ExitError shows the last 1 KiB of
 // stderr in its message, which can cut the ">>>" lines; withBuildHint therefore
 // reads the whole stderr kept by the runner (64 KiB) as well.
@@ -81,6 +85,12 @@ func buildHint(text string) string {
 			"Another cause: a build argument used in the path is empty (a \"--\" or \"//\" in the path is a sign).", m[1])
 	}
 	if failedRun.MatchString(text) {
+		if commandNotFound.MatchString(text) {
+			return "hint: a RUN step of the Dockerfile fails, so the build itself fails: " +
+				"a command used by the RUN step is not in the image (exit 127); " +
+				"install it in an earlier step or use an image that has it. " +
+				"Run docker build without --quiet to see the output of the step, which is not shown here."
+		}
 		return "hint: a RUN step of the Dockerfile fails, so the build itself fails: " +
 			"run docker build without --quiet to see the output of the step, which is not shown here; " +
 			"a common cause is an ARG without a default that is not given."

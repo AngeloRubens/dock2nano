@@ -3175,7 +3175,7 @@ func TestUsageTextHasBuildArg(t *testing.T) {
 
 func TestPrebuildWarningsAreOnStderrAndDoNotBlock(t *testing.T) {
 	h := newHarness(t)
-	h.write("app/Dockerfile", "FROM alpine\nARG VERSION\nCOPY gone /gone\nENTRYPOINT [\"prog\"]\n")
+	h.write("app/Dockerfile", "FROM alpine\nARG VERSION\nRUN echo $VERSION\nCOPY gone /gone\nENTRYPOINT [\"prog\"]\n")
 	h.write("app/Makefile", "build:\n\ttrue\n")
 	h.mustRun(0, "convert", "--dockerfile", "app/Dockerfile")
 	if len(h.dock.builds) != 1 {

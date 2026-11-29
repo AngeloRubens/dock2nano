@@ -203,7 +203,10 @@ func builtStages(f *dockerfile.File, target *dockerfile.Stage) []*dockerfile.Sta
 // before the first FROM counts only when a built stage uses it in its FROM,
 // without a default written in the reference (${V:-x}, ${V-x}, ${V:+x},
 // ${V+x}). An empty default (${V:-}, ${V-}) is such a default too: it is the
-// choice of the author, like ARG V= .
+// choice of the author, like ARG V= . An ARG of a stage is warned about only
+// when a later instruction of the stage reads it without a default written in
+// the reference (before an ENV of the same name replaces it), and not when a
+// later ARG of the same name has a default.
 func checkArgs(in prebuildInput, built []*dockerfile.Stage) []string {
 	var out []string
 	warned := map[string]bool{}
@@ -238,14 +241,25 @@ func checkArgs(in prebuildInput, built []*dockerfile.Stage) []string {
 		}
 	}
 	for _, st := range built {
-		for _, a := range st.Args {
-			if a.HasDefault || globalDefault[a.Name] {
+		for i, a := range st.Args {
+			if a.HasDefault || globalDefault[a.Name] || laterDefault(st, i) || !argIsRead(st, i) {
 				continue
 			}
 			warn(a.Name, fmt.Sprintf("in the stage of line %d", st.Line))
 		}
 	}
 	return out
+}
+
+// laterDefault tells whether a later ARG of the same name in the stage has a
+// default (ARG V, then ARG V=${V:-x}): the name always has a value.
+func laterDefault(st *dockerfile.Stage, i int) bool {
+	for _, b := range st.Args[i+1:] {
+		if b.Name == st.Args[i].Name && b.HasDefault {
+			return true
+		}
+	}
+	return false
 }
 
 // hasGlobMeta tells whether p holds a character of a glob pattern.
@@ -263,7 +277,15 @@ func checkSources(in prebuildInput, built []*dockerfile.Stage) []string {
 			if c.From != "" {
 				continue
 			}
-			for _, src := range c.Sources {
+			for _, written := range c.Sources {
+				src := written
+				var usedArgs []string
+				if strings.Contains(src, "$") {
+					var ok bool
+					if src, usedArgs, ok = expandSource(in, st, c.Line, src); !ok {
+						continue
+					}
+				}
 				if src == "" || strings.Contains(src, "$") || strings.Contains(src, "://") || strings.HasPrefix(src, "git@") || strings.Contains(src, "**") {
 					continue
 				}
@@ -279,8 +301,15 @@ func checkSources(in prebuildInput, built []*dockerfile.Stage) []string {
 					continue
 				}
 				missing = true
-				out = append(out, fmt.Sprintf("%s source %q (line %d) is not in the build context %s; .dockerignore is not checked here. "+
-					"docker build will fail unless a step before it makes the file", c.Instruction, src, c.Line, in.ContextDir))
+				w := fmt.Sprintf("%s source %q (line %d) is not in the build context %s; .dockerignore is not checked here. "+
+					"docker build will fail unless a step before it makes the file", c.Instruction, src, c.Line, in.ContextDir)
+				if src != written {
+					w += fmt.Sprintf(". The source is written %q and is expanded with the values of the Dockerfile", written)
+					if len(usedArgs) > 0 {
+						w += "; it uses ARG " + strings.Join(usedArgs, ", ") + ", which the compose file (build.args) or --build-arg NAME=VALUE can change"
+					}
+				}
+				out = append(out, w)
 			}
 		}
 	}
@@ -336,7 +365,7 @@ func plainHint(f func(prebuildInput) []string) hintSource {
 // found are returned, at most maxHints, and the sources after the third line
 // are not read. The notes are those of the sources that were read.
 func buildHints(in prebuildInput) (lines, notes []string) {
-	sources := []hintSource{plainHint(hintMake), plainHint(hintTaskfile), plainHint(hintGoreleaser), hintPackageJSON, plainHint(hintWorkflows)}
+	sources := []hintSource{plainHint(hintMake), plainHint(hintTaskfile), plainHint(hintGoreleaser), hintPackageJSON, plainHint(hintWorkflows), plainHint(hintBuildFiles)}
 	for _, f := range sources {
 		if len(lines) >= maxHints {
 			break
@@ -381,6 +410,28 @@ func readLines(in prebuildInput, rel string) []string {
 		return nil
 	}
 	return strings.Split(strings.ReplaceAll(string(b), "\r\n", "\n"), "\n")
+}
+
+// buildFiles are the project files that name a build tool, with the command
+// of that tool.
+var buildFiles = []struct{ file, cmd string }{
+	{"pom.xml", "mvn package"},
+	{"build.gradle", "gradle build"},
+	{"build.gradle.kts", "gradle build"},
+	{"Cargo.toml", "cargo build"},
+}
+
+// hintBuildFiles names the build tool of a project file that is in the
+// context. The command is a guess from the name of the file.
+func hintBuildFiles(in prebuildInput) []string {
+	var out []string
+	for _, b := range buildFiles {
+		fi, err := in.FS.StatIn(in.ContextDir, b.file)
+		if err == nil && fi.Mode().IsRegular() {
+			out = append(out, fmt.Sprintf("found in %s: build file of the project (%s)", b.file, b.cmd))
+		}
+	}
+	return out
 }
 
 func hintMake(in prebuildInput) []string {

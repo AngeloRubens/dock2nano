@@ -718,3 +718,10 @@ func TestDuplicateStageNames(t *testing.T) {
 		t.Errorf("error = %v, want a duplicate stage name at line 3", err)
 	}
 }
+
+func TestArgAndEnvLines(t *testing.T) {
+	f := mustParse(t, df("ARG G=1", "FROM a", "ARG X", "ENV A=1 \\", "  B=2", "ARG Y=3 Z", "ENV A=4"))
+	s := f.Final()
+	check(t, "ArgLines", s.ArgLines, []int{3, 6, 6})
+	check(t, "EnvLines", s.EnvLines, []int{4, 4, 7})
+}
