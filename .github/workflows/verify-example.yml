@@ -1,0 +1,112 @@
+name: verify-example
+# Runs scripts/verify.sh (the loop of examples/ci) on examples/two-services: a row that answers, and a row with a
+# wrong probe port that must end in "VERIFY result=fail" with a status other than 0. shellcheck runs on the script.
+on:
+  push:
+    branches: ['feat/ci-example', 'mut/ci-**']
+    paths:
+      - 'scripts/verify.sh'
+      - 'examples/ci/**'
+      - '.github/workflows/verify-example.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  shellcheck:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck >/dev/null
+      - run: shellcheck --version && shellcheck -s bash scripts/verify.sh && echo "shellcheck: clean"
+  row:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      OPS_HOME: /home/runner
+      D2N: /tmp/d2n
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: ok, port: "8080", tries: "3", wait: "90", expect: ok}
+          - {name: wrongport, port: "8099", tries: "2", wait: "20", expect: fail}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: the tool
+        run: for i in 1 2 3; do go build -o "$D2N" . && break; sleep 20; done; test -x "$D2N"
+      - name: kvm
+        run: |
+          echo "kvm before: $(ls -l /dev/kvm 2>&1)"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sleep 2
+          sudo tee /usr/local/bin/qemu-system-x86_64 >/dev/null <<'WRAP'
+          #!/bin/bash
+          args=(); prev=""
+          for a in "$@"; do
+            if [ "$prev" = -machine ] && [ "$a" = q35 ]; then a="q35,accel=kvm"; fi
+            if [ "$prev" = -cpu ] && [ "$a" = max ]; then a="host"; fi
+            args+=("$a"); prev="$a"
+          done
+          echo "$(date +%T) qemu ${args[*]}" >> /tmp/qemu-wrapper.log
+          exec /usr/bin/qemu-system-x86_64 "${args[@]}"
+          WRAP
+          sudo chmod 755 /usr/local/bin/qemu-system-x86_64
+          echo "kvm after: $(ls -l /dev/kvm 2>&1)"
+      - name: qemu
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 qemu-utils iproute2 dnsutils dnsmasq >/dev/null
+      - name: ops from source (nanovms/ops master 2177c549)
+        run: |
+          git clone https://github.com/nanovms/ops /tmp/ops-src
+          git -C /tmp/ops-src checkout 2177c549df3fab2662d6386042c74bec859275bd
+          cd /tmp/ops-src
+          for i in 1 2 3; do go build -o /tmp/ops . && break; echo "go build of ops failed, try $i"; sleep 20; done
+          test -x /tmp/ops && sudo install /tmp/ops /usr/local/bin/ops
+      - name: nanos kernel (nightly)
+        run: |
+          ops update 2>&1 | tail -3
+          mkdir -p /tmp/nightly
+          curl -fsSL https://storage.googleapis.com/nanos/release/nightly/nanos-nightly-linux.tar.gz | tar xz -C /tmp/nightly
+          rel="$OPS_HOME/.ops/$(cat "$OPS_HOME/.ops/latest.txt")"
+          for f in kernel.img boot.img; do
+            src=$(find /tmp/nightly -name "$f" | head -1)
+            [ -n "$src" ] && cp -f "$src" "$rel/$f" && echo "replaced $f"
+          done
+          ops pkg get eyberg/ops-dns:0.0.1
+      - name: convert
+        run: |
+          mkdir -p /tmp/out
+          "$D2N" convert -f examples/two-services/docker-compose.yml --ops-home "$OPS_HOME" -o /tmp/out --pull --seconds 20 | tee /tmp/out/report.txt
+      - name: verify
+        env:
+          VERIFY_OUT: /tmp/verify-out
+          VERIFY_INSTANCE: web
+          PORT: ${{ matrix.port }}
+          EXPECT: ${{ matrix.expect }}
+        run: |
+          rc=0
+          ./scripts/verify.sh /tmp/out "http://@ip@:$PORT/" "${{ matrix.tries }}" "${{ matrix.wait }}" | tee /tmp/verify.log || rc=${PIPESTATUS[0]}
+          echo "verify exit status: $rc"
+          last=$(tail -1 /tmp/verify.log)
+          echo "last line: $last"
+          if [ "$EXPECT" = ok ]; then
+            [ "$rc" = 0 ] && case "$last" in "VERIFY result=ok "*) true ;; *) false ;; esac
+          else
+            [ "$rc" != 0 ] && case "$last" in "VERIFY result=fail "*) true ;; *) false ;; esac
+          fi
+      - name: down
+        if: always()
+        run: cd /tmp/out && sudo env OPS_HOME="$OPS_HOME" ops compose down 2>&1 | tail -3 || true
+      - name: artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-${{ matrix.name }}
+          path: |
+            /tmp/verify-out
+            /tmp/verify.log
+          if-no-files-found: ignore

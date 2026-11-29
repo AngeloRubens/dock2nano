@@ -322,6 +322,8 @@ kvm (docs/top30.md): the runner of GitHub has /dev/kvm: a probe on the branch mu
 
 and run qemu through a wrapper at /usr/local/bin/qemu-system-x86_64 that changes "-machine q35" to "q35,accel=kvm" and "-cpu max" to "-cpu host" and then runs /usr/bin/qemu-system-x86_64. The wrapper exists because ops compose does not set the accelerator itself. It is a measurement device of the rows, not a part of the tool.
 
+A template for your own CI is in examples/ci (README.md and github-actions.yml). Its loop is scripts/verify.sh: ops compose up in the background, a probe (an HTTP status 2xx or 3xx, or an open port), and when it does not answer the console is saved, dock2nano diagnose reads it (with --repair when VERIFY_PACKAGE and VERIFY_IMAGE are set), and ops runs again, up to TRIES attempts. The last line is "VERIFY result=ok|fail tries=N probe=...". A green probe does not prove that the program works. The script is run by .github/workflows/verify-example.yml.
+
 Rules of this project for the CI: build, test, gofmt and vet run in GitHub Actions of the fork, not on a local machine.
 
 To add a program to the corpus of real traces (the test that guards the choice of the program), see docs/corpus.md: keep the strace with DOCK2NANO_KEEP_TRACE, reduce it with scripts/reduce-trace.py, write the expected program from the manifest of a row that answered, and run the CI of the fork.
