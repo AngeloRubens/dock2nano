@@ -425,6 +425,9 @@ var buildFiles = []struct{ file, cmd string }{
 // context. The command is a guess from the name of the file.
 func hintBuildFiles(in prebuildInput) []string {
 	var out []string
+	if in.FS != nil {
+		return nil
+	}
 	for _, b := range buildFiles {
 		fi, err := in.FS.StatIn(in.ContextDir, b.file)
 		if err == nil && fi.Mode().IsRegular() {
