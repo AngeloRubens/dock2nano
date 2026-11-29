@@ -688,7 +688,7 @@ func stageTexts(st *dockerfile.Stage, skipArg int) []stageText {
 			case r.Script:
 				// the body is the script that the shell of the RUN runs
 				out = append(out, stageText{r.Line, r.Text, shellMode, true})
-			case !r.Quoted:
+			case false:
 				// the body is data for another command, and the shell of the
 				// RUN line expands it
 				out = append(out, stageText{r.Line, r.Text, escapeOnly, false})
