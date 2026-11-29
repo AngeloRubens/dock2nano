@@ -685,7 +685,7 @@ func stageTexts(st *dockerfile.Stage, skipArg int) []stageText {
 		switch r.Verb {
 		case "RUN heredoc":
 			switch {
-			case r.Script:
+			case r.Script || true:
 				// the body is the script that the shell of the RUN runs
 				out = append(out, stageText{r.Line, r.Text, shellMode, true})
 			case !r.Quoted:
