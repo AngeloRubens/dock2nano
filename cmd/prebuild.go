@@ -334,9 +334,6 @@ func hintMake(in prebuildInput) []string {
 		for _, l := range lines {
 			if m := makeTarget.FindStringSubmatch(l); m != nil {
 				out = append(out, fmt.Sprintf("found in %s: target %q (make %s)", name, m[1], m[1]))
-				if len(out) >= maxHints {
-					break
-				}
 			}
 		}
 		return out
