@@ -93,7 +93,8 @@ jobs:
           EXPECT: ${{ matrix.expect }}
         run: |
           rc=0
-          ./scripts/verify.sh /tmp/out "http://@ip@:$PORT/" "${{ matrix.tries }}" "${{ matrix.wait }}" | tee /tmp/verify.log || rc=${PIPESTATUS[0]}
+          ./scripts/verify.sh /tmp/out "http://@ip@:$PORT/" "${{ matrix.tries }}" "${{ matrix.wait }}" > /tmp/verify.log 2>&1 || rc=$?
+          cat /tmp/verify.log
           echo "verify exit status: $rc"
           last=$(tail -1 /tmp/verify.log)
           echo "last line: $last"

@@ -56,6 +56,7 @@ result=fail
 attempt=0
 last=not-run
 
+# shellcheck disable=SC2317  # called by the trap
 finish() {
   local line="VERIFY result=$result tries=$attempt probe=$probe last=$last"
   echo "$line" | tee "$out/summary.txt"
@@ -122,7 +123,7 @@ while [ "$attempt" -lt "$tries" ]; do
     sleep 5
   fi
   # in the background, to a file and not a pipe: the qemu processes outlive ops
-  up_ok=yes
+  up_ok=ok
   ops compose up -f "$compose" >"$out/up-attempt-$attempt.log" 2>&1 &
   up_pid=$!
 
