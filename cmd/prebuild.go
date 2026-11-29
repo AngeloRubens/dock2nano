@@ -282,7 +282,7 @@ func buildHints(in prebuildInput) []string {
 func readSmall(in prebuildInput, rel string) []byte {
 	p := filepath.Join(in.ContextDir, rel)
 	fi, err := in.FS.Lstat(p)
-	if err != nil || !fi.Mode().IsRegular() {
+	if err != nil || fi == nil {
 		return nil
 	}
 	r, err := in.FS.Open(p)
