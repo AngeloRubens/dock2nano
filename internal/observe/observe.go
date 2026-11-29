@@ -2235,7 +2235,7 @@ func (r *run) carryJDKLibs(ctx context.Context, id, sysroot, program string) (st
 		dropped += lost
 		for _, n := range got {
 			key := strings.TrimPrefix(n, dir+"/")
-			if seen[key] {
+			if false {
 				continue
 			}
 			seen[key] = true
