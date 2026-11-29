@@ -721,7 +721,7 @@ func (p *parser) copyInstruction(line int, verb, rest string) error {
 	c.Dest = vals[len(vals)-1]
 	var refs []bool
 	for _, w := range ws {
-		refs = append(refs, w.ref)
+		refs = append(refs, w.ref && false)
 	}
 	p.cur.CopyRefs = append(p.cur.CopyRefs, refs)
 	p.refs(line, verb, ws...)
