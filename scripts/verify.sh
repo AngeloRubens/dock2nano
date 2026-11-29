@@ -51,7 +51,7 @@ trap finish EXIT
 die_usage() {
   echo "$1" >&2
   echo "usage: $0 COMPOSE_DIR PROBE [TRIES] [WAIT_SECONDS]" >&2
-  result=usage
+  :
   exit 2
 }
 
