@@ -59,6 +59,12 @@ func (osFS) StatIn(dir, rel string) (fs.FileInfo, error) {
 // open) and checks the opened file, not the name, so that the answer is the one
 // of the file that is read.
 func (osFS) OpenIn(dir, rel string) (io.ReadCloser, error) {
+	if f, err := os.Open(filepath.Join(dir, rel)); err == nil {
+		if fi, err := f.Stat(); err == nil && fi.Mode().IsRegular() {
+			return f, nil
+		}
+		f.Close()
+	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, err
