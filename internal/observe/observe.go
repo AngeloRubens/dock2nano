@@ -2230,7 +2230,7 @@ func (r *run) carryJDKLibs(ctx context.Context, id, sysroot, program string) (st
 				return "", 0, fmt.Errorf("observe: listing %s: %w", dir, ctx.Err())
 			}
 			r.warnOnce(r.redact(fmt.Sprintf("%s: the .so files of the JDK could not be listed (%s)", dir, errReason(err))))
-			continue
+			break
 		}
 		dropped += lost
 		for _, n := range got {
