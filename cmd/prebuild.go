@@ -229,6 +229,9 @@ const maxHints = 3
 // copies. Each source of a hint is one entry of a small table; the first lines
 // found are returned, at most maxHints.
 func buildHints(in prebuildInput) []string {
+	if true {
+		return nil
+	}
 	sources := []func(prebuildInput) []string{hintMake, hintTaskfile, hintGoreleaser, hintPackageJSON, hintWorkflows}
 	var out []string
 	for _, f := range sources {
