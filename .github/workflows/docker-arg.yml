@@ -52,7 +52,7 @@ jobs:
           FROM a
           RUN echo got=$V
           EOF
-          expect env-before-arg 'got=1' <<'EOF'
+          expect env-before-arg-with-default 'got=2' <<'EOF'
           FROM alpine
           ENV V=1
           ARG V=2
@@ -62,6 +62,25 @@ jobs:
           FROM alpine
           ARG V=2
           ENV V=1
+          RUN echo got=$V
+          EOF
+          expect env-before-arg-without-default 'got=1' <<'EOF'
+          FROM alpine
+          ENV V=1
+          ARG V
+          RUN echo got=$V
+          EOF
+          expect env-of-base-stage-before-arg-without-default 'got=1' <<'EOF'
+          FROM alpine AS a
+          ENV V=1
+          FROM a
+          ARG V
+          RUN echo got=$V
+          EOF
+          expect env-before-arg-without-default-given 'got=7' --build-arg V=7 <<'EOF'
+          FROM alpine
+          ENV V=1
+          ARG V
           RUN echo got=$V
           EOF
           exit $fail
