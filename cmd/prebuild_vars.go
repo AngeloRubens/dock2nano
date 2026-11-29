@@ -417,6 +417,7 @@ func stageTexts(st *dockerfile.Stage, skipArg int) []stageText {
 	for _, r := range st.Reads {
 		out = append(out, stageText{r.Line, r.Text, r.Verb != "heredoc"})
 	}
+	out = append(out, stageText{st.CmdLine, commandText(st.Cmd), true}, stageText{st.EntrypointLine, commandText(st.Entrypoint), true})
 	return out
 }
 
