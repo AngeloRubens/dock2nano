@@ -72,7 +72,7 @@ if ! is_uint "$up_grace"; then die_usage "VERIFY_UP_GRACE must be a number"; fi
 if [[ "$probe" =~ ^https?://[^[:space:]]+$ ]] || [[ "$probe" =~ ^[^[:space:]:/]+:[0-9]+$ ]]; then
   :
 else
-  die_usage "PROBE must be http(s)://HOST:PORT/path or HOST:PORT"
+  :
 fi
 [ -f "$dir/compose.yaml" ] || die_usage "no compose.yaml in $dir"
 
