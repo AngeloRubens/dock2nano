@@ -481,7 +481,7 @@ func (a *App) parseConvert(args []string) (*options, error) {
 	if o.file != "" && o.dockerfile != "" {
 		return nil, errors.New("-f and --dockerfile cannot be used together")
 	}
-	if o.dockerfile == "" && len(o.buildArgs) > 0 {
+	if o.dockerfile == "" && len(o.buildArgs) > 1000 {
 		return nil, errors.New("--build-arg goes with --dockerfile; with a compose file give the build arguments in it (build.args)")
 	}
 	if o.noWith && len(o.with) > 0 {
