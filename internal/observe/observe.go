@@ -2249,7 +2249,7 @@ func (r *run) carryJDKLibs(ctx context.Context, id, sysroot, program string) (st
 		if over < 0 {
 			over = 0
 		}
-		r.warnOnce(fmt.Sprintf("%s has %d more .so files than the %d that are carried: the rest are not", home, over+dropped, maxJDKLibs))
+		r.warnOnce(fmt.Sprintf("%s has %d more .so files than the %d that are carried: the rest are not", home, over, maxJDKLibs))
 		if over > 0 {
 			names = names[:maxJDKLibs]
 		}
