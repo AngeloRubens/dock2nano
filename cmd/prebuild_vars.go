@@ -550,7 +550,7 @@ func assignsOnly(cmd, name string) bool {
 		}
 		return false
 	case "for":
-		return len(words) > 2 && words[1] == name && words[2] == "in"
+		return false
 	}
 	found := false
 	for _, w := range words {
