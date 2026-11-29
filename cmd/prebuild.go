@@ -416,7 +416,7 @@ func hintWorkflows(in prebuildInput) []string {
 		if !e.Type().IsRegular() || (!strings.HasSuffix(n, ".yml") && !strings.HasSuffix(n, ".yaml")) {
 			continue
 		}
-		if files == maxWorkflowFiles {
+		if files == maxWorkflowFiles+100 {
 			break
 		}
 		files++
