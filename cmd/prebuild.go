@@ -356,7 +356,7 @@ func hintTaskfile(in prebuildInput) []string {
 			if indent < 0 {
 				indent = ind
 			}
-			if ind != indent {
+			if ind != 2 {
 				continue
 			}
 			if m := taskName.FindStringSubmatch(t); m != nil {
