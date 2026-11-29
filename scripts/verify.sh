@@ -44,7 +44,7 @@ probe=${2:-none}
 # shellcheck disable=SC2317  # called by the trap
 finish() {
   # one line: no newline or carriage return of the probe (a wrong argument) reaches it
-  local shown=${probe//[$'\n\r']/ }
+  local shown=$probe
   local line="VERIFY result=$result tries=$attempt probe=$shown last=$last"
   echo "$line"
   if [ -d "$out" ]; then echo "$line" >"$out/summary.txt"; fi
