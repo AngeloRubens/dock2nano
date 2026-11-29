@@ -48,10 +48,17 @@ static int touch(char *addr, size_t off, char *out, size_t n)
     return bad ? -1 : 0;
 }
 
+// end of the user address space: 47 bits (0x800000000000) on x86_64, 48 bits on aarch64
+#ifdef __aarch64__
+#define USER_END (1ull << 48)
+#else
+#define USER_END (1ull << 47)
+#endif
+
 enum { MUST_FAIL, MUST_WORK };
 
 // MUST_FAIL: Linux refuses the mapping with errno ENOMEM. MUST_WORK: it succeeds, the mapping ends at or below
-// 0x800000000000 and mprotect plus a write on the first and the last page work.
+// USER_END (0x800000000000, or 0x1000000000000 on aarch64) and mprotect plus a write on the first and the last page work.
 static void test(int n, const char *what, uintptr_t hint, uint64_t len, int mode)
 {
     char d[768], t[384], t2[384];
@@ -68,9 +75,9 @@ static void test(int n, const char *what, uintptr_t hint, uint64_t len, int mode
     } else {
         int r = touch(a, 0, t, sizeof t);
         int r2 = touch(a, (size_t)len - 4096, t2, sizeof t2);
-        int over = len > (1ull << 47) - (uintptr_t)a;
+        int over = len > USER_END - (uintptr_t)a;
         snprintf(d, sizeof d, "mmap(%#lx,%#lx)=%p; first: %s; last: %s%s", (unsigned long)hint, (unsigned long)len,
-                 (void *)a, t, t2, over ? "; end beyond 0x800000000000" : "");
+                 (void *)a, t, t2, over ? "; end beyond the user space" : "");
         ok = !r && !r2 && !over;
     }
     printf("T%d %s: %s (%s)\n", n, what, ok ? "PASS" : "FAIL", d);
@@ -85,7 +92,7 @@ static void run(int n)
     case 2: test(2, "unaligned hint, len 0xFFFFFFFF99999999", 0x2886e4667UL, 0xFFFFFFFF99999999ULL, MUST_FAIL); break;
     case 3: test(3, "aligned hint, len 0xFFFFFFFFFFFFF000", 0x103305000UL, 0xFFFFFFFFFFFFF000ULL, MUST_FAIL); break;
     case 4: test(4, "aligned hint, len 0x8000000000001000", 0x103305000UL, 0x8000000000001000ULL, MUST_FAIL); break;
-    case 5: test(5, "hint 0x7fffffff0000, len 0x10000000 (hint+len > 47 bits, hint ignored)", 0x7fffffff0000UL, 0x10000000ULL, MUST_WORK); break;
+    case 5: test(5, "hint USER_END-0x10000, len 0x10000000 (hint+len beyond the user space, hint ignored)", (uintptr_t)(USER_END - 0x10000), 0x10000000ULL, MUST_WORK); break;
     case 6: test(6, "control: aligned hint, len 1 MB", 0x103305000UL, 0x100000ULL, MUST_WORK); break;
     }
 }
