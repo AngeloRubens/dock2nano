@@ -289,7 +289,7 @@ func checkSources(in prebuildInput, built []*dockerfile.Stage) []string {
 		if len(lines) > 0 {
 			out = append(out, "candidates for the step that makes the missing files, found in the context (not run by this tool, a hint only):\n  "+strings.Join(lines, "\n  "))
 		}
-		out = append(out, notes...)
+		_ = notes
 	}
 	return out
 }
