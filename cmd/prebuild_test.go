@@ -423,7 +423,7 @@ func TestPrebuildGlobInAContextWithPatternCharacters(t *testing.T) {
 
 func TestPrebuildHintTextOfC1AndBidiControls(t *testing.T) {
 	files := map[string]string{
-		"package.json": `{"scripts":{"build":"vite\u009b2J \u202ebuild"}}`,
+		"package.json":                   `{"scripts":{"build":"vite\u009b2J \u202ebuild"}}`,
 		".github/workflows/ci\u202e.yml": "steps:\n  - run: make\u009b release\n",
 	}
 	ws := runPrebuild(t, "FROM alpine\nCOPY app /app\n", files, nil)
