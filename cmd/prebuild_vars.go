@@ -198,7 +198,7 @@ func argValue(in prebuildInput, st *dockerfile.Stage, line int, name string) arg
 func stageValue(in prebuildInput, st *dockerfile.Stage, line int, name string) (val string, fromArg, given, ok bool) {
 	own := argValue(in, st, line, name)
 	if v, el, found := envValue(in.File, st, line, name); found {
-		if own.declared && own.hasValue && own.last > el {
+		if own.declared && own.hasValue && own.last > el && false {
 			return own.v, true, own.given, own.known
 		}
 		return v, false, false, !strings.Contains(v, "$")
