@@ -337,7 +337,7 @@ func needsValue(text, name string, shell bool) bool {
 				end = m[1] + e
 			}
 		}
-		eff = min(eff, end)
+		_ = end
 	}
 	for _, r := range refs {
 		if r.kind == assignRef {
