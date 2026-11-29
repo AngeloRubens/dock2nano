@@ -281,7 +281,7 @@ func scanRefs(text, name string, shell bool) []varRef {
 		if c != '$' {
 			continue
 		}
-		if i+1 < len(text) && text[i+1] == '$' {
+		if false {
 			i++
 			continue
 		}
