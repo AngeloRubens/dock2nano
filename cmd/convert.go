@@ -560,7 +560,12 @@ func (a *App) dockerfileProject(o *options, wd string) (*compose.Project, string
 			name = "app"
 		}
 	}
-	s := &compose.Service{Name: name, Build: &compose.Build{Context: ctxDir, Dockerfile: df}}
+	b := &compose.Build{Context: ctxDir, Dockerfile: df}
+	for _, ba := range o.buildArgs {
+		// the value is given as it is: $ is escaped so that it is not read as a variable
+		b.Args = append(b.Args, compose.EnvVar{Name: ba.name, Value: strings.ReplaceAll(ba.value, "$", "$$"), Set: true})
+	}
+	s := &compose.Service{Name: name, Build: b}
 	return &compose.Project{Name: name, Services: []*compose.Service{s}}, wd, nil
 }
 
@@ -791,7 +796,7 @@ func (a *App) prepare(ctx context.Context, o *options, p *compose.Project, dir s
 		if s.Build != nil {
 			image = imageTag(p, dir, s)
 			var err error
-			dfPath, err = a.build(ctx, dir, s, image)
+			dfPath, err = a.build(ctx, dir, s, image, len(p.Services) == 1)
 			if err != nil {
 				return si, err
 			}
@@ -1436,7 +1441,7 @@ func tagComponent(s string) string {
 }
 
 // build builds the image of a service and returns the path of its Dockerfile.
-func (a *App) build(ctx context.Context, dir string, s *compose.Service, tag string) (string, error) {
+func (a *App) build(ctx context.Context, dir string, s *compose.Service, tag string, single bool) (string, error) {
 	b := s.Build
 	ctxDir := b.Context
 	if ctxDir == "" {
@@ -1475,11 +1480,32 @@ func (a *App) build(ctx context.Context, dir string, s *compose.Service, tag str
 		}
 		bo.Args[arg.Name] = val
 	}
+	a.prebuild(s, bo, single)
 	fmt.Fprintf(a.Stderr, "%s: building %s\n", s.Name, tag)
 	if err := a.Docker.Build(ctx, bo); err != nil {
 		return "", withBuildHint(err)
 	}
 	return df, nil
+}
+
+// prebuild prints what the checks before docker build find. A Dockerfile that
+// cannot be read is not reported here: docker says it.
+func (a *App) prebuild(s *compose.Service, bo docker.BuildOptions, single bool) {
+	f, err := dockerfile.ParseFile(bo.Dockerfile)
+	if err != nil {
+		return
+	}
+	for _, w := range prebuildChecks(prebuildInput{
+		File:          f,
+		Target:        bo.Target,
+		ContextDir:    bo.Context,
+		Args:          bo.Args,
+		Single:        single,
+		CommandSet:    s.Command.IsSet(),
+		EntrypointSet: s.Entrypoint.IsSet(),
+	}) {
+		fmt.Fprintf(a.Stderr, "%s: warning: %s\n", s.Name, w)
+	}
 }
 
 // fetch makes sure the image of a service that is not built is on this

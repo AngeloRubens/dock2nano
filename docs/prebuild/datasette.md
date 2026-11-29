@@ -4,7 +4,7 @@ What failed
 The Dockerfile has "ARG VERSION" with no default (line 5) and installs
 https://github.com/simonw/datasette/archive/refs/tags/${VERSION}.zip (line 13). With no value the URL ends in
 "tags/.zip" and the docker build fails with HTTP 404 (first round, docs/top30.md). The tool reads ARG defaults only,
-so the value has to come from a compose file with build.args.
+so the value has to come from a compose file with build.args or, with --dockerfile, from --build-arg VERSION=VALUE.
 
 Steps that fixed it (as run in CI)
 1. Build argument VERSION=1.0a44 (a tag of the repository; it is the newest tag listed by the GitHub API on the day of

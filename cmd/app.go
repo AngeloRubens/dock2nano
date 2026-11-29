@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
+	"unicode"
 
 	"github.com/AngeloRubens/dock2nano/internal/diagnose"
 	"github.com/AngeloRubens/dock2nano/internal/docker"
@@ -58,6 +59,9 @@ Flags of convert:
   --ops-home DIR     like the OPS_HOME variable of ops: the folder that holds .ops;
                      default: $OPS_HOME, then the home folder of the user
   --seconds N        how long each service is observed; default: 30
+  --build-arg NAME=VALUE
+                     a build argument for the Dockerfile of --dockerfile (can be repeated);
+                     with a compose file the build arguments are given in it (build.args)
   --pull             pull the images that are missing on this machine
   --force            replace package folders and a compose.yaml that exist
   --strict           exit with status 2 if the report has an unsupported item
@@ -297,7 +301,14 @@ type options struct {
 	exerciseHosts []exerciseHost
 	with          []string
 	commands      []commandOverride
+	buildArgs     []buildArg
 	services      []string
+}
+
+// buildArg is one --build-arg: the name and the value of a build argument.
+type buildArg struct {
+	name  string
+	value string
 }
 
 // exerciseHost is one --exercise-host: the Host header and the service it is for ("" for all
@@ -397,6 +408,24 @@ func (a *App) parseConvert(args []string) (*options, error) {
 		o.commands = append(o.commands, commandOverride{service: name, command: cmd})
 		return nil
 	})
+	set.Func("build-arg", "", func(v string) error {
+		name, val, ok := strings.Cut(v, "=")
+		switch {
+		case !ok:
+			return fmt.Errorf("--build-arg %q: expected NAME=VALUE", v)
+		case name == "":
+			return errors.New("the name of --build-arg is empty")
+		case strings.IndexFunc(name, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) >= 0:
+			return fmt.Errorf("--build-arg %q: the name must not hold white space or control characters", name)
+		}
+		for _, b := range o.buildArgs {
+			if b.name == name {
+				return fmt.Errorf("--build-arg %s is given twice", name)
+			}
+		}
+		o.buildArgs = append(o.buildArgs, buildArg{name: name, value: val})
+		return nil
+	})
 	set.Func("exercise", "", func(v string) error {
 		if v == "" {
 			return errors.New("the request of --exercise is empty")
@@ -455,6 +484,9 @@ func (a *App) parseConvert(args []string) (*options, error) {
 	}
 	if o.file != "" && o.dockerfile != "" {
 		return nil, errors.New("-f and --dockerfile cannot be used together")
+	}
+	if o.dockerfile == "" && len(o.buildArgs) > 0 {
+		return nil, errors.New("--build-arg goes with --dockerfile; with a compose file give the build arguments in it (build.args)")
 	}
 	if o.noWith && len(o.with) > 0 {
 		return nil, errors.New("--no-with and --with cannot be used together")
