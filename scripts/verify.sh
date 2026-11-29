@@ -153,7 +153,7 @@ while [ "$attempt" -lt "$tries" ]; do
   echo "VERIFY attempt $attempt of $tries: ops compose up -f $compose"
   if [ "$attempt" -gt 1 ]; then
     stop_up
-    (cd "$dir" && ops compose down) >/dev/null 2>&1 || true
+    ops compose down >/dev/null 2>&1 || true
     sleep 5
   fi
   # in the background, to a file and not a pipe: the qemu processes outlive ops
