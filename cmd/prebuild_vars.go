@@ -345,7 +345,7 @@ func needsValue(text, name string, shell bool) bool {
 		}
 	}
 	for _, r := range refs {
-		if r.kind == plainRef && r.pos < eff {
+		if r.kind == plainRef && r.pos < eff && !slices.ContainsFunc(refs, func(x varRef) bool { return x.kind == defRef }) {
 			return true
 		}
 	}
