@@ -6,6 +6,7 @@ on:
     branches: ['feat/ci-example', 'mut/ci-**']
     paths:
       - 'scripts/verify.sh'
+      - 'scripts/test-verify.sh'
       - 'examples/ci/**'
       - '.github/workflows/verify-example.yml'
   workflow_dispatch:
@@ -20,8 +21,15 @@ jobs:
       - name: shellcheck
         run: |
           shellcheck --version
-          shellcheck -s bash scripts/verify.sh
+          shellcheck -s bash scripts/verify.sh scripts/test-verify.sh
           echo "shellcheck clean"
+  stubs:
+    # no ops, no kvm: stub ops, dock2nano and curl in PATH; tests the retry and repair branches of verify.sh
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: test-verify
+        run: ./scripts/test-verify.sh
   row:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
