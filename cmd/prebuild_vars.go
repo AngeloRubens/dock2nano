@@ -321,9 +321,9 @@ type quoteMode int
 const (
 	// noQuote: every $ is a reference.
 	noQuote quoteMode = iota
-	// shellQuote: the quoting of a shell; a $ in single quotes or after a
+	// shellMode: the quoting of a shell; a $ in single quotes or after a
 	// backslash is not a reference.
-	shellQuote
+	shellMode
 	// escapeOnly: only the backslash counts (the body of an unquoted heredoc,
 	// where a quote is an ordinary character).
 	escapeOnly
@@ -339,7 +339,7 @@ func scanRefs(text, name string, mode quoteMode) []varRef {
 			i++
 			continue
 		}
-		if mode == shellQuote {
+		if mode == shellMode {
 			switch {
 			case inS:
 				if c == '\'' {
@@ -637,7 +637,7 @@ func maskLiterals(val string, refs []int, known bool) string {
 func stageTexts(st *dockerfile.Stage, skipArg int) []stageText {
 	var out []stageText
 	for _, r := range st.Runs {
-		out = append(out, stageText{r.Line, commandText(r.Command), shellQuote, true})
+		out = append(out, stageText{r.Line, commandText(r.Command), shellMode, true})
 	}
 	for ci, c := range st.Copies {
 		var refs [][]int
@@ -665,7 +665,7 @@ func stageTexts(st *dockerfile.Stage, skipArg int) []stageText {
 		if i < len(st.EnvLines) {
 			line = st.EnvLines[i]
 		}
-		out = append(out, stageText{line, e.Raw, shellQuote, false})
+		out = append(out, stageText{line, e.Raw, shellMode, false})
 	}
 	for i, a := range st.Args {
 		if i == skipArg {
@@ -679,7 +679,7 @@ func stageTexts(st *dockerfile.Stage, skipArg int) []stageText {
 		if skipArg >= 0 && skipArg < len(st.ArgLines) && i > skipArg && line == st.ArgLines[skipArg] {
 			line++
 		}
-		out = append(out, stageText{line, a.RawDefault, shellQuote, false})
+		out = append(out, stageText{line, a.RawDefault, shellMode, false})
 	}
 	for _, r := range st.Reads {
 		switch r.Verb {
@@ -687,7 +687,7 @@ func stageTexts(st *dockerfile.Stage, skipArg int) []stageText {
 			switch {
 			case r.Script:
 				// the body is the script that the shell of the RUN runs
-				out = append(out, stageText{r.Line, r.Text, shellQuote, true})
+				out = append(out, stageText{r.Line, r.Text, shellMode, true})
 			case !r.Quoted:
 				// the body is data for another command, and the shell of the
 				// RUN line expands it
@@ -700,7 +700,7 @@ func stageTexts(st *dockerfile.Stage, skipArg int) []stageText {
 				out = append(out, stageText{r.Line, r.Text, escapeOnly, false})
 			}
 		default:
-			out = append(out, stageText{r.Line, r.Text, shellQuote, r.Verb == "RUN" || r.Verb == "RUN options"})
+			out = append(out, stageText{r.Line, r.Text, shellMode, r.Verb == "RUN" || r.Verb == "RUN options"})
 		}
 	}
 	return out
