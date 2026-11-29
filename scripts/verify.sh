@@ -202,7 +202,7 @@ while [ "$attempt" -lt "$tries" ]; do
   done
   up_ok=ok
   if alive "$up_pid"; then
-    up_ok=running
+    up_ok=failed
   elif ! wait "$up_pid"; then
     up_ok=failed
   fi
