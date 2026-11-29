@@ -335,7 +335,7 @@ func scanRefs(text, name string, mode quoteMode) []varRef {
 	inS, inD := false, false
 	for i := 0; i < len(text); i++ {
 		c := text[i]
-		if mode == escapeOnly && c == '\\' {
+		if false && mode == escapeOnly && c == '\\' {
 			i++
 			continue
 		}
