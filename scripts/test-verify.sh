@@ -4,9 +4,10 @@
 # the last line of "diagnose --repair" in the format of cmd/diagnose.go:
 #   "N finding(s), M repaired (kind path, ...), K remaining"   and, when M > 0,
 #   "dock2nano did not run ops: run ops again to see whether the repair is enough."
-# Needs: bash, python3 (one row listens on a port) and passwordless sudo (verify.sh runs ops as
-# "sudo env ... ops"; the runners of GitHub have it). Every ASSERT line is printed with its
-# result; the script exits 1 when one fails.
+# A stub "sudo" runs its arguments as they are (no root, no pty), so that the process group of
+# "ops compose up" is the one that setsid made and a kill of the group can be told from a kill of one pid.
+# Needs: bash, python3 (one row listens on a port), GNU timeout, setsid, kill (Linux). Every ASSERT line
+# is printed with its result; the script exits 1 when one fails.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -19,6 +20,11 @@ cleanup() {
 }
 trap cleanup EXIT
 failures=0
+
+# isrun PID: the process exists and is not a zombie
+isrun() {
+  [ -d "/proc/$1" ] && ! grep -q '^State:[[:space:]]*Z' "/proc/$1/status"
+}
 
 assert() {
   local what=$1 cond=$2
@@ -33,8 +39,9 @@ assert() {
 # stubs DIR PASS_FROM UP_FAILS UP_DELAY DIAG [UP_HANG]
 #   PASS_FROM  the probe answers 200 from this attempt of ops compose up on (99: never)
 #   UP_FAILS   1: ops compose up exits 1 on its first run (ip timeout), after UP_DELAY seconds
-#   UP_HANG    1: the first ops compose up runs until it gets TERM (it writes up1.pid, and up1.killed from its
-#              trap); the second one writes up2.saw: "alive" or "gone" for the first
+#   UP_HANG    1: the first ops compose up runs until it gets TERM (it writes up1.pid, starts a child that its
+#              TERM trap does not kill and writes up1.child, and up1.killed from its trap); the second one
+#              writes up2.saw and up2.sawchild: "alive" or "gone" for the first process and for its child
 #   DIAG       repair: diagnose --repair repairs one finding; none: nothing; nosummary: no summary line at all
 stubs() {
   local d=$1 pass_from=$2 up_fails=$3 delay=$4 diag=$5 hang=${6:-0}
@@ -50,13 +57,16 @@ case "\$1 \$2" in
     if [ "$up_fails" = 1 ] && [ "\$n" = 1 ]; then sleep $delay; echo "ip timeout"; exit 1; fi
     if [ "$hang" = 1 ] && [ "\$n" = 1 ]; then
       echo \$\$ >"$d/up1.pid"
-      sleep 120 & sp=\$!
-      trap 'echo killed >"$d/up1.killed"; kill \$sp; exit 143' TERM
-      wait \$sp
+      sleep 130 &
+      echo \$! >"$d/up1.child"
+      trap 'echo killed >"$d/up1.killed"; exit 143' TERM
+      wait
       exit 1
     fi
     if [ "$hang" = 1 ] && [ "\$n" = 2 ]; then
-      if [ -d "/proc/\$(cat "$d/up1.pid")" ]; then echo alive >"$d/up2.saw"; else echo gone >"$d/up2.saw"; fi
+      isrun() { [ -d "/proc/\$1" ] && ! grep -q '^State:[[:space:]]*Z' "/proc/\$1/status"; }
+      if isrun "\$(cat "$d/up1.pid")"; then echo alive >"$d/up2.saw"; else echo gone >"$d/up2.saw"; fi
+      if isrun "\$(cat "$d/up1.child")"; then echo alive >"$d/up2.sawchild"; else echo gone >"$d/up2.sawchild"; fi
     fi
     exit 0 ;;
   "compose down")
@@ -95,7 +105,8 @@ case " \$* " in
   *) echo "finding 1: sharedlib"; echo "1 finding, 0 repaired, 1 remaining"; exit 1 ;;
 esac
 STUB
-  chmod +x "$d/bin/ops" "$d/bin/curl" "$d/bin/dock2nano"
+  printf '#!/bin/bash\nexec "$@"\n' >"$d/bin/sudo"
+  chmod +x "$d/bin/ops" "$d/bin/curl" "$d/bin/dock2nano" "$d/bin/sudo"
 }
 
 # run_verify DIR ARGS...: runs verify.sh from DIR (not from the compose directory)
@@ -103,18 +114,19 @@ run_verify() {
   local d=$1
   shift
   local rc=0
-  (cd "$d" && PATH="$d/bin:$PATH" D2N="$d/bin/dock2nano" OPS_HOME="$d" VERIFY_OUT="$d/out" VERIFY_INSTANCE=web \
+  (cd "$d" && PATH="$d/bin:$PATH" D2N="$d/bin/dock2nano" OPS_HOME="$d" VERIFY_OUT="$d/out" VERIFY_INSTANCE="${ROW_INSTANCE-web}" \
     VERIFY_PACKAGE="${ROW_PKG_GLOB:-$d/pkg}" VERIFY_IMAGE=img VERIFY_PROBE_INTERVAL=1 VERIFY_UP_GRACE="${ROW_GRACE:-20}" \
     timeout 120 "$verify" "$@") >"$d/log" 2>&1 || rc=$?
   echo "=== $(basename "$d"): exit $rc"
   cat "$d/log"
+  assert "$(basename "$d"): verify.sh did not time out (exit 124)" "[ '$rc' != 124 ]"
   ROW_RC=$rc
   ROW_LOG=$d/log
   ROW_CALLS=$d/calls
   ROW_OUT=$d/out
 }
 
-# row NAME PASS_FROM UP_FAILS DIAG [UP_DELAY] [WAIT] [UP_HANG] [GRACE]
+# row NAME PASS_FROM UP_FAILS DIAG [UP_DELAY] [WAIT] [UP_HANG] [GRACE] [TRIES]
 row() {
   local name=$1 pass_from=$2 up_fails=$3 diag=$4 delay=${5:-0} wait_s=${6:-6} hang=${7:-0}
   ROW_GRACE=${8:-20}
@@ -122,7 +134,7 @@ row() {
   mkdir -p "$d/compose" "$d/pkg/sysroot" "$d/out"
   : >"$d/compose/compose.yaml"
   stubs "$d" "$pass_from" "$up_fails" "$delay" "$diag" "$hang"
-  run_verify "$d" "$d/compose" "http://@ip@:8080/" 3 "$wait_s"
+  run_verify "$d" "$d/compose" "http://@ip@:8080/" "${9:-3}" "$wait_s"
   ROW_GRACE=20
 }
 
@@ -158,7 +170,10 @@ assert "up-fails-late: ops compose up was classified failed" "grep -q '^VERIFY o
 row up-keeps-running 99 0 none 0 3 1 3
 assert "up-keeps-running: ops compose up was classified running" "grep -q '^VERIFY ops compose up: running' '$ROW_LOG'"
 assert "up-keeps-running: VERIFY result=fail tries=1" "grep -q '^VERIFY result=fail tries=1 ' '$ROW_LOG'"
-sudo kill "$(cat "$root/up-keeps-running/up1.pid")" 2>/dev/null || true
+assert "up-keeps-running: exit status 1 (not 124, a timeout)" "[ '$ROW_RC' = 1 ]"
+assert "up-keeps-running: the process group of ops compose up was written to up.pgid" "[ -s '$ROW_OUT/up.pgid' ]"
+assert "up-keeps-running: the ops compose up that still ran got TERM at the exit of verify.sh" "[ -f '$root/up-keeps-running/up1.killed' ]"
+assert "up-keeps-running: its child is gone too (the group was ended)" "! isrun \"\$(cat '$root/up-keeps-running/up1.child')\""
 
 # ops compose up still runs after the grace and a repair brings a second attempt: the first process (root,
 # started through sudo) must be ended, and be gone when the second ops compose up starts
@@ -166,7 +181,14 @@ row stop-up 2 0 repair 0 3 1 3
 assert "stop-up: VERIFY result=ok tries=2" "grep -q '^VERIFY result=ok tries=2 ' '$ROW_LOG'"
 assert "stop-up: the first ops compose up got TERM (its trap wrote the marker)" "[ -f '$root/stop-up/up1.killed' ]"
 assert "stop-up: the first process was gone when the second ops compose up started" "[ \"\$(cat '$root/stop-up/up2.saw' 2>/dev/null)\" = gone ]"
-assert "stop-up: the first process does not exist at the end" "[ ! -d \"/proc/\$(cat '$root/stop-up/up1.pid')\" ]"
+assert "stop-up: the child of the first process was gone when the second ops compose up started (group kill, not pid kill)" "[ \"\$(cat '$root/stop-up/up2.sawchild' 2>/dev/null)\" = gone ]"
+assert "stop-up: the first process does not exist at the end" "! isrun \"\$(cat '$root/stop-up/up1.pid')\""
+
+# the last attempt of TRIES=1 failed: no second attempt is announced
+row no-attempts-left 2 1 none 0 6 0 20 1
+assert "no-attempts-left: VERIFY result=fail tries=1" "grep -q '^VERIFY result=fail tries=1 ' '$ROW_LOG'"
+assert "no-attempts-left: the log says no attempts left" "grep -q '^VERIFY no attempts left: repaired=0 up=failed' '$ROW_LOG'"
+assert "no-attempts-left: the log does not announce another attempt" "! grep -q '^VERIFY again' '$ROW_LOG'"
 
 # a package pattern that matches a file first and a folder second, and has a space in it
 d=$root/glob-with-space
@@ -232,6 +254,25 @@ stubs "$d" 99 0 0 none
 rc=0
 (cd "$d" && PATH="$d/bin:$PATH" VERIFY_OUT="$d/out" VERIFY_PROBE_INTERVAL=x "$verify" "$d/compose" "http://@ip@:80/") >"$d/log" 2>&1 || rc=$?
 assert "usage interval: exit status 2 and VERIFY result=usage" "[ '$rc' = 2 ] && tail -1 '$d/log' | grep -q '^VERIFY result=usage '"
+
+# a newline in COMPOSE_DIR (a folder that exists and holds compose.yaml) and in VERIFY_INSTANCE
+d=$root/usage-nl-dir
+nl=$d/nl$'\n'dir
+mkdir -p "$nl" "$d/out"
+: >"$nl/compose.yaml"
+stubs "$d" 99 0 0 none
+run_verify "$d" "$nl" "http://@ip@:80/"
+assert "usage nl-dir: exit status 2" "[ '$ROW_RC' = 2 ]"
+assert "usage nl-dir: last line is VERIFY result=usage" "tail -1 '$ROW_LOG' | grep -q '^VERIFY result=usage tries=0 '"
+assert "usage nl-dir: ops was not run" "! grep -q '^ops ' '$ROW_CALLS'"
+d=$root/usage-nl-instance
+mkdir -p "$d/compose" "$d/out"
+: >"$d/compose/compose.yaml"
+stubs "$d" 99 0 0 none
+ROW_INSTANCE=$'web\nx' run_verify "$d" "$d/compose" "http://@ip@:80/"
+assert "usage nl-instance: exit status 2" "[ '$ROW_RC' = 2 ]"
+assert "usage nl-instance: last line is VERIFY result=usage" "tail -1 '$ROW_LOG' | grep -q '^VERIFY result=usage tries=0 '"
+assert "usage nl-instance: ops was not run" "! grep -q '^ops ' '$ROW_CALLS'"
 
 # VERIFY_UP_GRACE is validated like the other numbers
 d=$root/usage-grace

@@ -3,8 +3,8 @@ name: verify-example
 # wrong probe port that must end in "VERIFY result=fail" with a status other than 0. shellcheck runs on the scripts,
 # the job stubs tests the retry and repair branches with stub executables, and the job template runs the fetch step
 # and the convert step of examples/ci/github-actions.yml. It runs on a push to feat/ci-example, to main and to
-# mut/ci-** branches (the rows with ops and kvm only on feat/ci-example and main, and by hand) when one of the paths
-# below changes, and by hand.
+# mut/ci-** branches (the rows with ops and kvm only on feat/ci-example, main, mut/ci-rows-* branches, which are
+# the mutation tests of the rows, and by hand) when one of the paths below changes, and by hand.
 on:
   push:
     branches: ['feat/ci-example', 'main', 'mut/ci-**']
@@ -66,11 +66,12 @@ jobs:
           PY
           echo "--- the fetch step of the template"; cat /tmp/template-fetch.sh
           # the ref check: a sha passes; a branch, a tag-like name and the placeholder stop with the message
-          D2N_REF=$GITHUB_SHA bash -e /tmp/template-check.sh && echo "ASSERT ok: template check D2N_REF: a sha is accepted"
-          for bad in main v1.0.0 REPLACE_WITH_A_COMMIT_SHA "${GITHUB_SHA:0:12}"; do
+          D2N_REF=$GITHUB_SHA bash -e /tmp/template-check.sh || { echo "ASSERT FAILED: template check D2N_REF: the sha $GITHUB_SHA was rejected"; exit 1; }
+          echo "ASSERT ok: template check D2N_REF: a sha is accepted"
+          for bad in main v1.0.0 REPLACE_WITH_A_COMMIT_SHA "${GITHUB_SHA:0:12}" ABCDEF0123456789ABCDEF0123456789ABCDEF01; do
             rc=0
             out=$(D2N_REF=$bad bash -e /tmp/template-check.sh 2>&1) || rc=$?
-            if [ "$rc" != 0 ] && printf '%s' "$out" | grep -q 'D2N_REF must be a full 40-character commit sha'; then
+            if [ "$rc" != 0 ] && printf '%s' "$out" | grep -q 'D2N_REF must be a full 40-character lowercase hex commit sha'; then
               echo "ASSERT ok: template check D2N_REF: rejected $bad with the message"
             else
               echo "ASSERT FAILED: template check D2N_REF: $bad was not rejected (exit $rc)"; exit 1
@@ -85,10 +86,12 @@ jobs:
             echo "TEMPLATE install: the repository $GITHUB_REPOSITORY is not the module path $(go list -m): go build of the checkout instead of go install"
             mkdir -p /tmp/d2n-bin && go build -o /tmp/d2n-bin/dock2nano . && sudo install /tmp/d2n-bin/dock2nano /usr/local/bin/dock2nano
           fi
-          test -x /usr/local/bin/dock2nano && echo "TEMPLATE install: dock2nano is installed"
+          test -x /usr/local/bin/dock2nano || { echo "ASSERT FAILED: template install: dock2nano is not installed"; exit 1; }
+          echo "TEMPLATE install: dock2nano is installed"
           # the commit under test is on the fork when this job runs (a push)
           bash -e /tmp/template-fetch.sh
-          cmp /usr/local/bin/verify.sh scripts/verify.sh && echo "TEMPLATE fetched verify.sh is the file of this commit"
+          cmp /usr/local/bin/verify.sh scripts/verify.sh || { echo "ASSERT FAILED: template fetch: the fetched verify.sh is not the file of this commit"; exit 1; }
+          echo "TEMPLATE fetched verify.sh is the file of this commit"
           # the fetched copy runs the stub tests
           VERIFY_SH=/usr/local/bin/verify.sh ./scripts/test-verify.sh
           # the convert step must fail when dock2nano fails (pipefail, the shell of a step is bash -e)
@@ -100,7 +103,7 @@ jobs:
           [ "$rc" != 0 ] || { echo "ASSERT FAILED: template convert: a failing convert did not fail the step"; exit 1; }
           echo "ASSERT ok: template convert: a failing convert fails the step"
   row:
-    if: github.ref == 'refs/heads/feat/ci-example' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/mut/ci-14' || github.event_name == 'workflow_dispatch'
+    if: github.ref == 'refs/heads/feat/ci-example' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/mut/ci-rows') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
@@ -192,8 +195,15 @@ jobs:
             fi
             if [ "$good" = yes ]; then echo "ROWCHECK accepted on try $n"; exit 0; fi
             echo "ROWCHECK not accepted on try $n"
-            if [ "$EXPECT" = ok ] || [ "$n" -ge 2 ]; then
-              echo "ASSERT FAILED: row $EXPECT: the probe result is not the expected one"; exit 1
+            # only a try that did not reach the probe is tried again: the last answer was noaddress or ops
+            # compose up failed (ip timeout). A try that ended ok (the wrong port answered), or reached the
+            # probe and got another answer than 000, is a result and fails the row at once.
+            retry=no
+            if [ "$EXPECT" != ok ] && [ "$n" -lt 2 ]; then
+              if grep -q 'last=noaddress$' /tmp/verify-$n.log || grep -q '^VERIFY ops compose up: failed$' /tmp/verify-$n.log; then retry=yes; fi
+            fi
+            if [ "$retry" != yes ]; then
+              echo "ASSERT FAILED: row $EXPECT: the probe result is not the expected one and it is not a try that failed before the probe"; exit 1
             fi
             echo "ROWCHECK second try after ops compose down"
             (cd /tmp/out && sudo env OPS_HOME="$OPS_HOME" PATH="$PATH" ops compose down) >/dev/null 2>&1 || true

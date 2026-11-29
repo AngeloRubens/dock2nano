@@ -37,7 +37,7 @@ jobs:
       - name: check D2N_REF
         run: |
           if ! printf '%s' "$D2N_REF" | grep -Eq '^[0-9a-f]{40}$'; then
-            echo "::error::D2N_REF must be a full 40-character commit sha, not a branch, a tag or the placeholder (got: $D2N_REF)"
+            echo "::error::D2N_REF must be a full 40-character lowercase hex commit sha, not a branch, a tag or the placeholder (got: $D2N_REF)"
             exit 1
           fi
       - uses: actions/setup-go@v5

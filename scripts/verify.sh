@@ -22,8 +22,11 @@
 #   VERIFY_IMAGE     image the repair copies files from
 #   VERIFY_PROBE_INTERVAL  seconds between two probes, default 5
 #   VERIFY_UP_GRACE        seconds to wait for "ops compose up" to end after a failed probe, default 30
+# Linux only: it uses setsid, GNU timeout and sudo kill on a process group.
 # Numbers (TRIES, WAIT_SECONDS, VERIFY_PROBE_INTERVAL, VERIFY_UP_GRACE) have at most nine digits; TRIES is at least 1.
 #
+# After a run that does not end ok, the "ops compose up" that still runs is ended (its process group
+# id is in VERIFY_OUT/up.pgid). After ok it keeps running.
 # Output: console-attempt-N.txt, up-attempt-N.log, diagnose-attempt-N.txt, diagnose-repair-attempt-N.txt
 # and summary.txt in VERIFY_OUT. The last line printed is always
 #   VERIFY result=ok|fail|usage tries=N probe=... last=...
@@ -40,9 +43,14 @@ result=fail
 attempt=0
 last=not-run
 probe=${2:-none}
+up_pid=""
+up_pgid=""
 
 # shellcheck disable=SC2317  # called by the trap
 finish() {
+  # a run that does not end ok leaves no "ops compose up" behind (it may still run, for example after
+  # the last attempt); after ok it keeps running, it holds the instances
+  if [ "$result" != ok ] && [ -n "$up_pid" ]; then stop_up; fi
   # one line: no newline or carriage return of the probe (a wrong argument) reaches it
   local shown=${probe//[$'\n\r']/ }
   local line="VERIFY result=$result tries=$attempt probe=$shown last=$last"
@@ -81,6 +89,8 @@ else
   die_usage "PROBE must be http(s)://HOST:PORT/path or HOST:PORT"
 fi
 [ -f "$dir/compose.yaml" ] || die_usage "no compose.yaml in $dir"
+case "$dir" in *$'\n'*) die_usage "COMPOSE_DIR must not hold a newline" ;; esac
+case "${VERIFY_INSTANCE:-}" in *$'\n'*) die_usage "VERIFY_INSTANCE must not hold a newline" ;; esac
 
 ops_home=${OPS_HOME:-$HOME}
 d2n=${D2N:-dock2nano}
@@ -145,9 +155,14 @@ repaired_count() {
   echo "${n:-0}"
 }
 
-# alive: the process exists (kill -0 would say "not permitted" for the root process of sudo)
+# alive: the pid is a running background job of this shell. The job table is used, not /proc
+# (a /proc mounted with hidepid hides the process) and not kill -0 (not permitted for a root process).
 alive() {
-  [ -d "/proc/$1" ]
+  local p
+  for p in $(jobs -rp); do
+    [ "$p" = "$1" ] && return 0
+  done
+  return 1
 }
 
 # stop_up ends an "ops compose up" that is still running: the whole process group that setsid made
@@ -165,12 +180,11 @@ stop_up() {
       sleep 1
     fi
   fi
-  if [ -n "$up_pid" ]; then wait "$up_pid" 2>/dev/null || true; fi
+  # wait only for a process that has ended (it would not return for one that is still there)
+  if [ -n "$up_pid" ] && ! alive "$up_pid"; then wait "$up_pid" 2>/dev/null || true; fi
   up_pid=""
 }
 
-up_pid=""
-up_pgid=""
 while [ "$attempt" -lt "$tries" ]; do
   attempt=$((attempt + 1))
   echo "VERIFY attempt $attempt of $tries: ops compose up -f $compose"
@@ -186,6 +200,7 @@ while [ "$attempt" -lt "$tries" ]; do
     "$dir" "$ops_home" "$compose" >"$out/up-attempt-$attempt.log" 2>&1 &
   up_pid=$!
   up_pgid=$up_pid
+  echo "$up_pgid" >"$out/up.pgid"
 
   if wait_probe; then
     echo "VERIFY probe answered $last on attempt $attempt"
@@ -248,7 +263,11 @@ while [ "$attempt" -lt "$tries" ]; do
   # bring up again when something was repaired, or when ops compose up itself failed
   # (docs/limits.md: ip timeout, the dns instance can be late)
   if [ "$repaired" -gt 0 ] || [ "$up_ok" = failed ]; then
-    echo "VERIFY again: repaired=$repaired up=$up_ok"
+    if [ "$attempt" -lt "$tries" ]; then
+      echo "VERIFY again: repaired=$repaired up=$up_ok"
+    else
+      echo "VERIFY no attempts left: repaired=$repaired up=$up_ok"
+    fi
     continue
   fi
   echo "VERIFY nothing repaired and ops did not fail: another attempt would change nothing"
