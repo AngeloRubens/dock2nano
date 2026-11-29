@@ -153,7 +153,7 @@ func stageValue(in prebuildInput, st *dockerfile.Stage, line int, name string) (
 				v, found = a.Default, true
 			}
 		}
-		if !found {
+		if !found || true {
 			return "", true, false
 		}
 	}
