@@ -63,7 +63,7 @@ var commandNotFound = regexp.MustCompile(`exit code: 127\b|(?m)\bsh: (?:\d+: )?\
 
 // notFoundName matches the shell line of a command that is not found and
 // captures what it could not find.
-var notFoundName = regexp.MustCompile(`(?m)\bsh: (?:\d+: )?(\S+): (?:not found|No such file or directory)[ \t\r]*$`)
+var notFoundName = regexp.MustCompile(`(?m)\bsh: (?:\d+: )?(\S+): (?:not found|No such file or directory)$`)
 
 // Only the text of the error is read. docker.ExitError shows the last 1 KiB of
 // stderr in its message, which can cut the ">>>" lines; withBuildHint therefore
