@@ -1,13 +1,19 @@
 name: verify-example
 # Runs scripts/verify.sh (the loop of examples/ci) on examples/two-services: a row that answers, and a row with a
-# wrong probe port that must end in "VERIFY result=fail" with a status other than 0. shellcheck runs on the script.
+# wrong probe port that must end in "VERIFY result=fail" with a status other than 0. shellcheck runs on the scripts,
+# the job stubs tests the retry and repair branches with stub executables, and the job template runs the fetch step
+# and the convert step of examples/ci/github-actions.yml. It runs on a push to feat/ci-example, to main and to
+# mut/ci-** branches (the rows with ops and kvm only on feat/ci-example and main, and by hand) when one of the paths
+# below changes, and by hand.
 on:
   push:
-    branches: ['feat/ci-example', 'mut/ci-**']
+    branches: ['feat/ci-example', 'main', 'mut/ci-**']
     paths:
       - 'scripts/verify.sh'
       - 'scripts/test-verify.sh'
       - 'examples/ci/**'
+      - 'cmd/diagnose.go'
+      - 'internal/diagnose/**'
       - '.github/workflows/verify-example.yml'
   workflow_dispatch:
 permissions:
@@ -30,7 +36,43 @@ jobs:
       - uses: actions/checkout@v4
       - name: test-verify
         run: ./scripts/test-verify.sh
+  template:
+    # the fetch step and the convert step of the template, run as they are written in it
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: steps of the template
+        env:
+          D2N_REPO: ${{ github.repository }}
+          D2N_REF: ${{ github.sha }}
+          VERIFY_SH: /usr/local/bin/verify.sh
+        run: |
+          python3 -c 'import yaml' 2>/dev/null || sudo apt-get install -y -qq python3-yaml >/dev/null
+          python3 - <<'PY'
+          import yaml
+          d = yaml.safe_load(open("examples/ci/github-actions.yml"))
+          for s in d["jobs"]["verify"]["steps"]:
+              if s.get("name") == "verify script":
+                  open("/tmp/template-fetch.sh", "w").write(s["run"])
+              if s.get("name") == "convert":
+                  open("/tmp/template-convert.sh", "w").write(s["run"])
+          PY
+          echo "--- the fetch step of the template"; cat /tmp/template-fetch.sh
+          # the commit under test is on the fork when this job runs (a push)
+          bash -e /tmp/template-fetch.sh
+          cmp /usr/local/bin/verify.sh scripts/verify.sh && echo "TEMPLATE fetched verify.sh is the file of this commit"
+          # the fetched copy runs the stub tests
+          VERIFY_SH=/usr/local/bin/verify.sh ./scripts/test-verify.sh
+          # the convert step must fail when dock2nano fails (pipefail, the shell of a step is bash -e)
+          printf '#!/bin/bash\necho converting\nexit 1\n' | sudo tee /usr/local/bin/dock2nano-stub >/dev/null
+          sudo chmod 755 /usr/local/bin/dock2nano-stub
+          rc=0
+          D2N=/usr/local/bin/dock2nano-stub OPS_HOME=/tmp bash -e /tmp/template-convert.sh || rc=$?
+          echo "TEMPLATE convert step exit status with a failing convert: $rc"
+          [ "$rc" != 0 ] || { echo "ASSERT FAILED: template convert: a failing convert did not fail the step"; exit 1; }
+          echo "ASSERT ok: template convert: a failing convert fails the step"
   row:
+    if: github.ref == 'refs/heads/feat/ci-example' || github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
@@ -91,6 +133,7 @@ jobs:
           ops pkg get eyberg/ops-dns:0.0.1
       - name: convert
         run: |
+          set -o pipefail
           mkdir -p /tmp/out
           "$D2N" convert -f examples/two-services/docker-compose.yml --ops-home "$OPS_HOME" -o /tmp/out --pull --seconds 20 | tee /tmp/out/report.txt
       - name: verify

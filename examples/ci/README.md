@@ -3,11 +3,11 @@
 This is a template for a CI that was built on Docker or docker compose and now runs the same project on nanos. It has two files:
 
 - examples/ci/github-actions.yml: a GitHub Actions workflow to copy into .github/workflows/.
-- scripts/verify.sh: the loop that the workflow runs after the conversion.
+- scripts/verify.sh: the loop that the workflow runs after the conversion. It is not in your repository: the workflow fetches it from the dock2nano repository, at the same commit as the tool (step "verify script").
 
 ## What it does
 
-1. Builds dock2nano and ops, and makes kvm usable on the runner. These steps are the ones that the CI rows of this repository run (.github/workflows/top30.yml, and the wrapper of qemu in docs/usage.md section 8).
+1. Installs dock2nano (go install at a pinned commit), fetches scripts/verify.sh from that commit, builds ops and makes kvm usable on the runner. The kvm step (udev rule and qemu wrapper), the qemu packages, the ops build at commit 2177c549 and the nightly nanos kernel are copied from the CI rows of this repository (.github/workflows/top30.yml on the branch check/top30-kvm, and docs/usage.md section 8). What differs from the rows: the rows build dock2nano from the checkout, the template installs it with go install at D2N_REF; the rows run the "ops compose up" line that the report prints, verify.sh runs "ops compose up -f COMPOSE_DIR/compose.yaml" itself (as e2e.yml does); the rows probe after a fixed sleep and a count of tries, verify.sh probes for WAIT_SECONDS; the rows build the packages with their own flags (--pull and --seconds as given in each row), the template has the convert flags you write.
 2. Runs "dock2nano convert" on your docker-compose.yml or Dockerfile. This builds the packages and writes compose.yaml. The report says what was not converted; read it.
 3. Runs scripts/verify.sh COMPOSE_DIR PROBE [TRIES] [WAIT_SECONDS]:
    - ops compose up -f COMPOSE_DIR/compose.yaml, in the background;
@@ -16,7 +16,7 @@ This is a template for a CI that was built on Docker or docker compose and now r
    - ops compose up again when something was repaired or when ops compose up itself failed (ip timeout, the dns instance can be late); the loop stops at TRIES;
    - the last line is always "VERIFY result=ok|fail tries=N probe=... last=...". The exit status is 0 for ok, 1 for fail, 2 for a usage error.
 
-In the probe, the text @ip@ stands for the address of the guest. The address is read again at every probe from the console of the instance named in VERIFY_INSTANCE ("assigned 192.168.33.N").
+In the probe, the text @ip@ stands for the address of the guest. The address is read again at every probe from the console of the instance named in VERIFY_INSTANCE ("assigned 192.168.33.N"). The subnet 192.168.33.0/24 is the one that ops compose gives its instances; the script looks for that prefix only, so on a setup with another subnet @ip@ finds no address (the probe answer is "noaddress") and you give the address yourself in PROBE.
 
 The output directory (VERIFY_OUT, default ./verify-out) holds up-attempt-N.log, instances-attempt-N.txt, console-attempt-N.txt, diagnose-attempt-N.txt, diagnose-repair-attempt-N.txt and summary.txt. The workflow uploads it as an artifact.
 
@@ -28,10 +28,11 @@ The output directory (VERIFY_OUT, default ./verify-out) holds up-attempt-N.log, 
 
 ## What to edit
 
-- The convert step: your compose file or Dockerfile.
-- VERIFY_INSTANCE: the name of the service whose console is read.
+- D2N_REF: a full commit sha of dock2nano. It selects the tool (go install) and the script (scripts/verify.sh fetched from raw.githubusercontent.com/D2N_REPO/D2N_REF/scripts/verify.sh). The template holds a placeholder, REPLACE_WITH_A_COMMIT_SHA; D2N_REPO is the repository that holds the commits (the fork or the repository you use).
+- The convert step: your compose file or Dockerfile. The step has set -o pipefail so that a failed convert fails the step.
+- VERIFY_INSTANCE: the instance name shown by "ops instance list" (not the name of the service in the compose file; for a compose project it is the name that ops compose gave the instance).
 - PROBE: for a web service http://@ip@:PORT/path; for a plain port @ip@:PORT.
-- For the repair: VERIFY_PACKAGE (the package folder under $OPS_HOME/.ops/local_packages/amd64/, a glob is allowed) and VERIFY_IMAGE (the image convert built for that service).
+- For the repair: VERIFY_PACKAGE (the package folder under $OPS_HOME/.ops/local_packages/amd64/; the folder is named PROJECT_SERVICE, so the pattern is like .../amd64/*_web; one glob, spaces are allowed, the first match is used) and VERIFY_IMAGE (the image convert built for that service).
 - The pins of ops and dock2nano.
 
 ## What it does not prove
@@ -42,4 +43,8 @@ The output directory (VERIFY_OUT, default ./verify-out) holds up-attempt-N.log, 
 - The convert report lists what was not converted (volumes that are not simple, networks, replicas, healthcheck). This script does not read it.
 - Reaching the probe on the first attempt means that no repair was needed, not that the repair branch works.
 
-The script is run on this repository by .github/workflows/verify-example.yml (a row that answers, and a row with a wrong port that must end in VERIFY result=fail).
+The last line of verify.sh is "VERIFY result=ok|fail|usage ...". usage (exit status 2) is a wrong argument or variable: the probe must be http(s)://HOST:PORT/path or HOST:PORT, TRIES, WAIT_SECONDS and VERIFY_PROBE_INTERVAL are whole numbers.
+
+## What is tested, and when
+
+.github/workflows/verify-example.yml runs on a push to feat/ci-example, to main and to mut/ci-** branches when scripts/verify.sh, scripts/test-verify.sh, examples/ci, cmd/diagnose.go, internal/diagnose or the workflow change, and by hand. It has: shellcheck on the two scripts; stubs (scripts/test-verify.sh: fake ops, dock2nano and curl; the retry after a repair, the stop when nothing was repaired, the retry after a failed "ops compose up", the usage errors); template (the fetch step and the convert step of the template, run as written); and, on feat/ci-example, main and by hand only, two rows with the real ops and kvm (examples/two-services: one that answers, one with a wrong port that must end in VERIFY result=fail). A Go test (cmd/diagnose_test.go) reads the pattern of the summary line from scripts/verify.sh and checks it against what dock2nano diagnose prints.

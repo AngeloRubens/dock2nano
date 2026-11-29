@@ -1,8 +1,9 @@
 # Template: a CI job that converts a Docker or docker compose project with dock2nano, starts it with
 # "ops compose up" and checks it with scripts/verify.sh (up, probe, diagnose, repair, up again).
 # Copy it to .github/workflows/ in your repository and edit the lines marked EDIT.
-# The kvm step and the ops steps are the ones that the rows of this project run (top30.yml).
-# dock2nano itself never runs ops: the loop is in scripts/verify.sh.
+# The kvm step and the ops steps are copied from the rows of this project (top30.yml); see examples/ci/README.md
+# for what differs. dock2nano itself never runs ops: the loop is in verify.sh, which the "verify script" step
+# fetches from the dock2nano repository (it is not in your repository).
 name: nanos-verify
 on:
   push:
@@ -15,20 +16,31 @@ jobs:
     timeout-minutes: 60
     env:
       OPS_HOME: /home/runner
-      # EDIT: the service whose console is read, and the probe (http://@ip@:PORT/path or @ip@:PORT)
+      # EDIT: the instance name shown by "ops instance list" (it is read for its address and its console),
+      # and the probe (http://@ip@:PORT/path or @ip@:PORT; @ip@ is the address of that instance)
       VERIFY_INSTANCE: web
       PROBE: http://@ip@:8080/
+      # EDIT: the commit of dock2nano that is installed and whose scripts/verify.sh is fetched. Put a full
+      # commit sha here (git rev-parse HEAD of a checkout of dock2nano that you have read). A branch name
+      # such as main also works, but then the script and the tool change under you.
+      D2N_REPO: AngeloRubens/dock2nano
+      D2N_REF: REPLACE_WITH_A_COMMIT_SHA
       D2N: /usr/local/bin/dock2nano
+      VERIFY_SH: /usr/local/bin/verify.sh
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version: stable
       - name: dock2nano
-        # EDIT: pin a commit or a tag instead of main
         run: |
-          for i in 1 2 3; do GOBIN=/tmp/d2n-bin go install github.com/AngeloRubens/dock2nano@main && break; sleep 20; done
+          for i in 1 2 3; do GOBIN=/tmp/d2n-bin go install "github.com/$D2N_REPO@$D2N_REF" && break; sleep 20; done
           sudo install /tmp/d2n-bin/dock2nano "$D2N"
+      - name: verify script
+        # the loop (up, probe, diagnose, repair, up again), from the same commit as the tool
+        run: |
+          curl -fsSL "https://raw.githubusercontent.com/$D2N_REPO/$D2N_REF/scripts/verify.sh" -o /tmp/verify.sh
+          sudo install -m 755 /tmp/verify.sh "$VERIFY_SH"
       - name: kvm
         run: |
           echo "kvm before: $(ls -l /dev/kvm 2>&1)"
@@ -74,15 +86,16 @@ jobs:
       - name: convert
         # EDIT: your compose file (-f) or your Dockerfile (--dockerfile and --context); read the report
         run: |
+          set -o pipefail
           mkdir -p /tmp/out
           "$D2N" convert -f docker-compose.yml --ops-home "$OPS_HOME" -o /tmp/out --pull | tee /tmp/out/report.txt
       - name: verify
         env:
           VERIFY_OUT: /tmp/verify-out
           # EDIT: for the repair, the package folder (a glob) and the image of the service
-          # VERIFY_PACKAGE: /home/runner/.ops/local_packages/amd64/web_*
+          # VERIFY_PACKAGE: /home/runner/.ops/local_packages/amd64/*_web   (the folder is PROJECT_SERVICE)
           # VERIFY_IMAGE: my-web-image
-        run: ./scripts/verify.sh /tmp/out "$PROBE" 3 120
+        run: '"$VERIFY_SH" /tmp/out "$PROBE" 3 120'
       - name: down
         if: always()
         run: cd /tmp/out && sudo env OPS_HOME="$OPS_HOME" ops compose down 2>&1 | tail -3 || true

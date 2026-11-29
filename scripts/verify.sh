@@ -5,9 +5,9 @@
 # usage: scripts/verify.sh COMPOSE_DIR PROBE [TRIES] [WAIT_SECONDS]
 #
 #   COMPOSE_DIR   the directory that "dock2nano convert -o" wrote (it holds compose.yaml)
-#   PROBE         http://HOST:PORT/path (green: status 2xx or 3xx) or HOST:PORT (green: the port is open).
-#                 The text @ip@ in HOST is replaced by the address that the guest of VERIFY_INSTANCE
-#                 printed on its console ("assigned 192.168.33.N"), read again at every probe.
+#   PROBE         http://HOST:PORT/path or https://... (green: status 2xx or 3xx) or HOST:PORT (green:
+#                 the port is open). The text @ip@ in the probe is replaced by the address that the guest of
+#                 VERIFY_INSTANCE printed on its console ("assigned 192.168.33.N"), read again at every probe.
 #   TRIES         attempts, default 3
 #   WAIT_SECONDS  how long one attempt waits for the probe, default 120
 #
@@ -15,53 +15,75 @@
 #   VERIFY_OUT       output directory, default ./verify-out
 #   OPS_HOME         ops home, default $HOME
 #   D2N              the dock2nano binary, default dock2nano
-#   VERIFY_INSTANCE  instance whose console is saved and read (needed for @ip@ and for diagnose)
-#   VERIFY_PACKAGE   package folder that holds sysroot/ (a glob is fine), for diagnose --repair
+#   VERIFY_INSTANCE  the instance name shown by "ops instance list"; its console is saved and read
+#                    (needed for @ip@ and for diagnose)
+#   VERIFY_PACKAGE   one glob (it may hold spaces) of the package folder that holds sysroot/, for
+#                    diagnose --repair; the first match is used
 #   VERIFY_IMAGE     image the repair copies files from
 #   VERIFY_PROBE_INTERVAL  seconds between two probes, default 5
+#   VERIFY_UP_GRACE        seconds to wait for "ops compose up" to end after a failed probe, default 30
 #
 # Output: console-attempt-N.txt, up-attempt-N.log, diagnose-attempt-N.txt, diagnose-repair-attempt-N.txt
 # and summary.txt in VERIFY_OUT. The last line printed is always
-#   VERIFY result=ok|fail tries=N probe=...
+#   VERIFY result=ok|fail|usage tries=N probe=... last=...
 # Exit status: 0 ok, 1 fail, 2 usage error.
 # A green probe says that a port answered. It does not say that the program works.
 set -euo pipefail
 
-if [ "$#" -lt 2 ] || [ "$#" -gt 4 ]; then
-  echo "usage: $0 COMPOSE_DIR PROBE [TRIES] [WAIT_SECONDS]" >&2
-  exit 2
-fi
-dir=$1
-probe=$2
-tries=${3:-3}
-wait_s=${4:-120}
-case "$tries" in '' | *[!0-9]* | 0) echo "TRIES must be a positive number" >&2; exit 2 ;; esac
-case "$wait_s" in '' | *[!0-9]*) echo "WAIT_SECONDS must be a number" >&2; exit 2 ;; esac
-if [ ! -f "$dir/compose.yaml" ]; then
-  echo "no compose.yaml in $dir" >&2
-  exit 2
-fi
+# The last line of "dock2nano diagnose --repair" is "N finding(s), M repaired[ (...)], K remaining"
+# (cmd/diagnose.go, printDiagnosis). This is the only place of the pattern; cmd/diagnose_test.go reads it from here.
+summary_re='^[0-9]+ findings?, [0-9]+ repaired'
 
 out=${VERIFY_OUT:-./verify-out}
+result=fail
+attempt=0
+last=not-run
+probe=${2:-none}
+
+# shellcheck disable=SC2317  # called by the trap
+finish() {
+  local line="VERIFY result=$result tries=$attempt probe=$probe last=$last"
+  echo "$line"
+  if [ -d "$out" ]; then echo "$line" >"$out/summary.txt"; fi
+}
+trap finish EXIT
+
+die_usage() {
+  echo "$1" >&2
+  echo "usage: $0 COMPOSE_DIR PROBE [TRIES] [WAIT_SECONDS]" >&2
+  result=usage
+  exit 2
+}
+
+is_uint() {
+  case "$1" in '' | *[!0-9]*) return 1 ;; *) return 0 ;; esac
+}
+
+[ "$#" -ge 2 ] && [ "$#" -le 4 ] || die_usage "two to four arguments are needed"
+dir=$1
+tries=${3:-3}
+wait_s=${4:-120}
+interval=${VERIFY_PROBE_INTERVAL:-5}
+up_grace=${VERIFY_UP_GRACE:-30}
+is_uint "$tries" && [ "$tries" -gt 0 ] || die_usage "TRIES must be a positive number"
+is_uint "$wait_s" || die_usage "WAIT_SECONDS must be a number"
+is_uint "$interval" || die_usage "VERIFY_PROBE_INTERVAL must be a number"
+is_uint "$up_grace" || die_usage "VERIFY_UP_GRACE must be a number"
+if [[ "$probe" =~ ^https?://[^[:space:]]+$ ]] || [[ "$probe" =~ ^[^[:space:]:/]+:[0-9]+$ ]]; then
+  :
+else
+  die_usage "PROBE must be http(s)://HOST:PORT/path or HOST:PORT"
+fi
+[ -f "$dir/compose.yaml" ] || die_usage "no compose.yaml in $dir"
+
 ops_home=${OPS_HOME:-$HOME}
 d2n=${D2N:-dock2nano}
 instance=${VERIFY_INSTANCE:-}
 pkg_glob=${VERIFY_PACKAGE:-}
 image=${VERIFY_IMAGE:-}
-interval=${VERIFY_PROBE_INTERVAL:-5}
 mkdir -p "$out"
-compose=$(cd "$dir" && pwd)/compose.yaml
-
-result=fail
-attempt=0
-last=not-run
-
-# shellcheck disable=SC2317  # called by the trap
-finish() {
-  local line="VERIFY result=$result tries=$attempt probe=$probe last=$last"
-  echo "$line" | tee "$out/summary.txt"
-}
-trap finish EXIT
+dir=$(cd "$dir" && pwd)
+compose=$dir/compose.yaml
 
 ops() {
   sudo env OPS_HOME="$ops_home" PATH="$PATH" ops "$@"
@@ -87,7 +109,8 @@ probe_once() {
   if [[ "$target" == http://* || "$target" == https://* ]]; then
     curl -s -m 5 -o /dev/null -w '%{http_code}' "$target" || true
   else
-    if timeout 5 bash -c "exec 3<>/dev/tcp/${target%:*}/${target##*:}" 2>/dev/null; then
+    # host and port are arguments of the inner shell, not part of its code
+    if timeout 5 bash -c 'exec 3<>"/dev/tcp/$1/$2"' _ "${target%:*}" "${target##*:}" 2>/dev/null; then
       echo open
     else
       echo closed
@@ -107,11 +130,20 @@ wait_probe() {
   done
 }
 
-# repaired_count reads the last line of diagnose: "N finding(s), M repaired (...), K remaining"
+# repaired_count reads only the summary line of diagnose; no summary line is 0
 repaired_count() {
   local n
-  n=$(grep -o '[0-9]* repaired' "$1" | tail -1 | awk '{print $1}' || true)
+  n=$(grep -oE "$summary_re" "$1" | tail -1 | awk '{print $3}' || true)
   echo "${n:-0}"
+}
+
+# stop_up ends an "ops compose up" that is still running
+stop_up() {
+  if [ -n "$up_pid" ] && kill -0 "$up_pid" 2>/dev/null; then
+    kill "$up_pid" 2>/dev/null || true
+    wait "$up_pid" 2>/dev/null || true
+  fi
+  up_pid=""
 }
 
 up_pid=""
@@ -119,12 +151,12 @@ while [ "$attempt" -lt "$tries" ]; do
   attempt=$((attempt + 1))
   echo "VERIFY attempt $attempt of $tries: ops compose up -f $compose"
   if [ "$attempt" -gt 1 ]; then
-    ops compose down >/dev/null 2>&1 || true
+    stop_up
+    (cd "$dir" && ops compose down) >/dev/null 2>&1 || true
     sleep 5
   fi
   # in the background, to a file and not a pipe: the qemu processes outlive ops
-  up_ok=ok
-  ops compose up -f "$compose" >"$out/up-attempt-$attempt.log" 2>&1 &
+  (cd "$dir" && ops compose up -f "$compose") >"$out/up-attempt-$attempt.log" 2>&1 &
   up_pid=$!
 
   if wait_probe; then
@@ -134,7 +166,13 @@ while [ "$attempt" -lt "$tries" ]; do
   fi
   echo "VERIFY probe did not answer on attempt $attempt (last answer: $last)"
 
-  # ops compose up may have ended; collect its status without blocking when it still runs
+  # ops compose up may still be running: wait a bounded time for its end before classifying it
+  waited=0
+  while [ "$waited" -lt "$up_grace" ] && kill -0 "$up_pid" 2>/dev/null; do
+    sleep 1
+    waited=$((waited + 1))
+  done
+  up_ok=ok
   if kill -0 "$up_pid" 2>/dev/null; then
     up_ok=running
   elif ! wait "$up_pid"; then
@@ -156,11 +194,11 @@ while [ "$attempt" -lt "$tries" ]; do
     "$d2n" diagnose --console "$out/console-attempt-$attempt.txt" >"$out/diagnose-attempt-$attempt.txt" 2>&1 || true
     sed -n '1,60p' "$out/diagnose-attempt-$attempt.txt" | cut -c1-260
     if [ -n "$pkg_glob" ] && [ -n "$image" ]; then
-      pkg=""
-      # shellcheck disable=SC2086  # the glob is wanted
-      for pkg in $pkg_glob; do break; done
-      if [ -n "$pkg" ] && [ -d "$pkg" ]; then
-        "$d2n" diagnose --console "$out/console-attempt-$attempt.txt" --package "$pkg" --image "$image" --repair \
+      pkgs=()
+      # compgen -G expands the pattern as a glob without splitting it at spaces
+      mapfile -t pkgs < <(compgen -G "$pkg_glob" || true)
+      if [ "${#pkgs[@]}" -gt 0 ] && [ -d "${pkgs[0]}" ]; then
+        "$d2n" diagnose --console "$out/console-attempt-$attempt.txt" --package "${pkgs[0]}" --image "$image" --repair \
           >"$out/diagnose-repair-attempt-$attempt.txt" 2>&1 || true
         sed -n '1,80p' "$out/diagnose-repair-attempt-$attempt.txt" | cut -c1-260
         repaired=$(repaired_count "$out/diagnose-repair-attempt-$attempt.txt")

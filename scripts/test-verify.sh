@@ -1,16 +1,23 @@
 #!/usr/bin/env bash
-# test-verify.sh: tests the retry and repair branches of scripts/verify.sh without ops, qemu or kvm.
+# test-verify.sh: tests scripts/verify.sh without ops, qemu or kvm (VERIFY_SH names another copy of the script).
 # Stub executables of ops, dock2nano and curl are put first in PATH. The stub of dock2nano prints
 # the last line of "diagnose --repair" in the format of cmd/diagnose.go:
 #   "N finding(s), M repaired (kind path, ...), K remaining"   and, when M > 0,
 #   "dock2nano did not run ops: run ops again to see whether the repair is enough."
-# Every ASSERT line is printed with its result; the script exits 1 when one fails.
+# Needs: bash, python3 (one row listens on a port) and passwordless sudo (verify.sh runs ops as
+# "sudo env ... ops"; the runners of GitHub have it). Every ASSERT line is printed with its
+# result; the script exits 1 when one fails.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
-verify=$here/verify.sh
+verify=${VERIFY_SH:-$here/verify.sh}
 root=$(mktemp -d)
-trap 'rm -rf "$root"' EXIT
+listener=""
+cleanup() {
+  [ -z "$listener" ] || kill "$listener" 2>/dev/null || true
+  rm -rf "$root"
+}
+trap cleanup EXIT
 failures=0
 
 assert() {
@@ -23,26 +30,25 @@ assert() {
   fi
 }
 
-# row NAME PASS_FROM UP_FAILS_FIRST REPAIR
-#   PASS_FROM        the probe answers 200 from this attempt of ops compose up on (99: never)
-#   UP_FAILS_FIRST   1: ops compose up exits 1 on its first run (ip timeout)
-#   REPAIR           1: diagnose --repair repairs one finding, 0: nothing
-row() {
-  local name=$1 pass_from=$2 up_fails=$3 repair=$4
-  local d=$root/$name
-  mkdir -p "$d/bin" "$d/compose" "$d/pkg/sysroot" "$d/out"
-  : >"$d/compose/compose.yaml"
+# stubs DIR PASS_FROM UP_FAILS UP_DELAY DIAG
+#   PASS_FROM  the probe answers 200 from this attempt of ops compose up on (99: never)
+#   UP_FAILS   1: ops compose up exits 1 on its first run (ip timeout), after UP_DELAY seconds
+#   DIAG       repair: diagnose --repair repairs one finding; none: nothing; nosummary: no summary line at all
+stubs() {
+  local d=$1 pass_from=$2 up_fails=$3 delay=$4 diag=$5
+  mkdir -p "$d/bin"
   echo 0 >"$d/ups"
   : >"$d/calls"
-
   cat >"$d/bin/ops" <<STUB
 #!/bin/bash
 echo "ops \$*" >>"$d/calls"
 case "\$1 \$2" in
   "compose up")
     n=\$(( \$(cat "$d/ups") + 1 )); echo "\$n" >"$d/ups"
-    if [ "$up_fails" = 1 ] && [ "\$n" = 1 ]; then echo "ip timeout"; exit 1; fi
+    if [ "$up_fails" = 1 ] && [ "\$n" = 1 ]; then sleep $delay; echo "ip timeout"; exit 1; fi
     exit 0 ;;
+  "compose down")
+    echo "down-cwd \$PWD" >>"$d/calls" ;;
   "instance logs")
     echo "booting"; echo "en1: assigned 192.168.33.9" ;;
 esac
@@ -50,33 +56,45 @@ exit 0
 STUB
   cat >"$d/bin/curl" <<STUB
 #!/bin/bash
-if [ "\$(cat "$d/ups")" -ge "$pass_from" ]; then printf 200; else printf 000; fi
+url=\${@: -1}
+echo "curl \$url" >>"$d/calls"
+if [ "\$url" = "http://192.168.33.9:8080/" ] && [ "\$(cat "$d/ups")" -ge "$pass_from" ]; then printf 200; else printf 000; fi
 STUB
   cat >"$d/bin/dock2nano" <<STUB
 #!/bin/bash
 echo "dock2nano \$*" >>"$d/calls"
 case " \$* " in
   *" --repair "*)
-    if [ "$repair" = 1 ]; then
-      echo "finding 1: sharedlib"
-      echo "repair: copied /lib/libjli.so"
-      echo "1 finding, 1 repaired (sharedlib libjli.so), 0 remaining"
-      echo "dock2nano did not run ops: run ops again to see whether the repair is enough."
-    else
-      echo "finding 1: sharedlib"
-      echo "1 finding, 0 repaired, 1 remaining"
-      exit 1
-    fi ;;
+    case "$diag" in
+      repair)
+        echo "finding 1: sharedlib"
+        echo "  repair: copied /lib/libjli.so"
+        echo "1 finding, 1 repaired (sharedlib libjli.so), 0 remaining"
+        echo "dock2nano did not run ops: run ops again to see whether the repair is enough." ;;
+      nosummary)
+        echo "finding 1: sharedlib"
+        echo "  repair: not repaired: 2 repaired files could not be copied, 1 repaired earlier"
+        exit 1 ;;
+      *)
+        echo "finding 1: sharedlib"
+        echo "1 finding, 0 repaired, 1 remaining"
+        exit 1 ;;
+    esac ;;
   *) echo "finding 1: sharedlib"; echo "1 finding, 0 repaired, 1 remaining"; exit 1 ;;
 esac
 STUB
   chmod +x "$d/bin/ops" "$d/bin/curl" "$d/bin/dock2nano"
+}
 
+# run_verify DIR ARGS...: runs verify.sh from DIR (not from the compose directory)
+run_verify() {
+  local d=$1
+  shift
   local rc=0
-  PATH="$d/bin:$PATH" D2N="$d/bin/dock2nano" OPS_HOME="$d" VERIFY_OUT="$d/out" VERIFY_INSTANCE=web \
-    VERIFY_PACKAGE="$d/pkg" VERIFY_IMAGE=img VERIFY_PROBE_INTERVAL=1 \
-    "$verify" "$d/compose" "http://@ip@:8080/" 3 6 >"$d/log" 2>&1 || rc=$?
-  echo "=== row $name: exit $rc"
+  (cd "$d" && PATH="$d/bin:$PATH" D2N="$d/bin/dock2nano" OPS_HOME="$d" VERIFY_OUT="$d/out" VERIFY_INSTANCE=web \
+    VERIFY_PACKAGE="${ROW_PKG_GLOB:-$d/pkg}" VERIFY_IMAGE=img VERIFY_PROBE_INTERVAL=1 VERIFY_UP_GRACE=20 \
+    "$verify" "$@") >"$d/log" 2>&1 || rc=$?
+  echo "=== $(basename "$d"): exit $rc"
   cat "$d/log"
   ROW_RC=$rc
   ROW_LOG=$d/log
@@ -84,21 +102,99 @@ STUB
   ROW_OUT=$d/out
 }
 
-row repair-then-ok 2 0 1
+# row NAME PASS_FROM UP_FAILS DIAG [UP_DELAY] [WAIT]
+row() {
+  local name=$1 pass_from=$2 up_fails=$3 diag=$4 delay=${5:-0} wait_s=${6:-6}
+  local d=$root/$name
+  mkdir -p "$d/compose" "$d/pkg/sysroot" "$d/out"
+  : >"$d/compose/compose.yaml"
+  stubs "$d" "$pass_from" "$up_fails" "$delay" "$diag"
+  run_verify "$d" "$d/compose" "http://@ip@:8080/" 3 "$wait_s"
+}
+
+row repair-then-ok 2 0 repair
 assert "repair-then-ok: VERIFY result=ok tries=2" "grep -q '^VERIFY result=ok tries=2 ' '$ROW_LOG'"
 assert "repair-then-ok: exit status 0" "[ '$ROW_RC' = 0 ]"
 assert "repair-then-ok: diagnose --repair was called" "grep -q 'dock2nano diagnose .*--repair' '$ROW_CALLS'"
 assert "repair-then-ok: ops compose up ran twice" "[ \"\$(grep -c '^ops compose up' '$ROW_CALLS')\" = 2 ]"
+assert "repair-then-ok: curl got the address of the guest (192.168.33.9)" "grep -q '^curl http://192.168.33.9:8080/\$' '$ROW_CALLS' && ! grep -q '@ip@' '$ROW_CALLS'"
+assert "repair-then-ok: ops compose down ran in the compose directory" "grep -q '^down-cwd $root/repair-then-ok/compose\$' '$ROW_CALLS'"
 
-row nothing-repaired 2 0 0
+row nothing-repaired 2 0 none
 assert "nothing-repaired: VERIFY result=fail tries=1" "grep -q '^VERIFY result=fail tries=1 ' '$ROW_LOG'"
 assert "nothing-repaired: exit status 1" "[ '$ROW_RC' = 1 ]"
 assert "nothing-repaired: ops compose up ran once" "[ \"\$(grep -c '^ops compose up' '$ROW_CALLS')\" = 1 ]"
 
-row up-fails-once 2 1 0
+row no-summary-line 2 0 nosummary
+assert "no-summary-line: VERIFY result=fail tries=1 (a line with the word repaired is not a summary)" "grep -q '^VERIFY result=fail tries=1 ' '$ROW_LOG'"
+assert "no-summary-line: exit status 1" "[ '$ROW_RC' = 1 ]"
+
+row up-fails-once 2 1 none
 assert "up-fails-once: VERIFY result=ok tries=2" "grep -q '^VERIFY result=ok tries=2 ' '$ROW_LOG'"
 assert "up-fails-once: exit status 0" "[ '$ROW_RC' = 0 ]"
 assert "up-fails-once: the diagnose of attempt 1 repaired nothing" "grep -q ', 0 repaired' '$ROW_OUT/diagnose-repair-attempt-1.txt'"
+
+# ops compose up fails 8 seconds in, after the probe window of 3 seconds: it must be waited for
+row up-fails-late 2 1 none 8 3
+assert "up-fails-late: VERIFY result=ok tries=2 (ops up failed after the probe window)" "grep -q '^VERIFY result=ok tries=2 ' '$ROW_LOG'"
+assert "up-fails-late: ops compose up was classified failed" "grep -q '^VERIFY ops compose up: failed' '$ROW_LOG'"
+
+# a package pattern with a space in it
+d=$root/glob-with-space
+mkdir -p "$d/compose" "$d/pkg dir/proj_web/sysroot" "$d/out"
+: >"$d/compose/compose.yaml"
+stubs "$d" 2 0 0 repair
+ROW_PKG_GLOB="$d/pkg dir/*_web" run_verify "$d" "$d/compose" "http://@ip@:8080/" 3 6
+assert "glob-with-space: VERIFY result=ok tries=2" "grep -q '^VERIFY result=ok tries=2 ' '$ROW_LOG'"
+assert "glob-with-space: --package is the folder that matched" "grep -qF -- '--package $d/pkg dir/proj_web --image img --repair' '$ROW_CALLS'"
+
+# a port probe (HOST:PORT) on a port that is open
+port=$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')
+python3 -c 'import socket,sys,time
+s=socket.socket();s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1);s.bind(("127.0.0.1",int(sys.argv[1])));s.listen(5);time.sleep(120)' "$port" &
+listener=$!
+sleep 1
+d=$root/tcp-open
+mkdir -p "$d/compose" "$d/out"
+: >"$d/compose/compose.yaml"
+stubs "$d" 99 0 0 none
+run_verify "$d" "$d/compose" "127.0.0.1:$port" 2 6
+assert "tcp-open: VERIFY result=ok tries=1 last=open" "grep -q '^VERIFY result=ok tries=1 .* last=open\$' '$ROW_LOG'"
+kill "$listener" 2>/dev/null || true
+listener=""
+
+# usage errors: exit 2, the last line says usage, ops was not run
+usage_row() {
+  local name=$1
+  shift
+  local d=$root/usage-$name
+  mkdir -p "$d/compose" "$d/out"
+  : >"$d/compose/compose.yaml"
+  stubs "$d" 99 0 0 none
+  local args=()
+  local a
+  for a in "$@"; do args+=("${a//@D@/$d}"); done
+  run_verify "$d" "${args[@]}"
+  assert "usage $name: exit status 2" "[ '$ROW_RC' = 2 ]"
+  assert "usage $name: last line is VERIFY result=usage" "[ \"\$(tail -1 '$ROW_LOG' | cut -c1-30)\" = 'VERIFY result=usage tries=0 ' ]"
+  assert "usage $name: ops was not run" "! grep -q '^ops ' '$ROW_CALLS'"
+}
+usage_row bad-scheme "@D@/compose" "ftp://host:1/"
+usage_row no-port "@D@/compose" "host"
+usage_row shell-text "@D@/compose" '127.0.0.1:1;touch @D@/pwned'
+assert "usage shell-text: nothing was executed from the probe" "[ ! -e '$root/usage-shell-text/pwned' ]"
+usage_row tries-not-a-number "@D@/compose" "http://@ip@:80/" abc
+usage_row tries-zero "@D@/compose" "http://@ip@:80/" 0
+usage_row wait-negative "@D@/compose" "http://@ip@:80/" 3 -1
+usage_row no-compose "@D@/nothing" "http://@ip@:80/"
+usage_row one-argument "@D@/compose"
+d=$root/usage-interval
+mkdir -p "$d/compose" "$d/out"
+: >"$d/compose/compose.yaml"
+stubs "$d" 99 0 0 none
+rc=0
+(cd "$d" && PATH="$d/bin:$PATH" VERIFY_OUT="$d/out" VERIFY_PROBE_INTERVAL=x "$verify" "$d/compose" "http://@ip@:80/") >"$d/log" 2>&1 || rc=$?
+assert "usage interval: exit status 2 and VERIFY result=usage" "[ '$rc' = 2 ] && tail -1 '$d/log' | grep -q '^VERIFY result=usage '"
 
 if [ "$failures" -gt 0 ]; then
   echo "test-verify: $failures assertion(s) failed"

@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -235,6 +236,61 @@ func TestUsageNamesDiagnose(t *testing.T) {
 	for _, w := range []string{"dock2nano diagnose --console FILE", "--repair", "never runs ops"} {
 		if !strings.Contains(h.stdout.String(), w) {
 			t.Errorf("the help lacks %q", w)
+		}
+	}
+}
+
+// verifySummaryRe reads the pattern of the summary line from scripts/verify.sh (the only place of it):
+// verify.sh decides from it whether a repair happened, so the wording of printDiagnosis must keep matching it.
+func verifySummaryRe(t *testing.T) *regexp.Regexp {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("..", "scripts", "verify.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		if strings.HasPrefix(line, "summary_re='") {
+			pat := strings.TrimSuffix(strings.TrimPrefix(line, "summary_re='"), "'")
+			return regexp.MustCompile("(?m)" + pat)
+		}
+	}
+	t.Fatal("scripts/verify.sh has no summary_re line")
+	return nil
+}
+
+func TestDiagnoseSummaryLineMatchesVerifyScript(t *testing.T) {
+	re := verifySummaryRe(t)
+	h := newHarness(t)
+	pkg := filepath.Join(h.dir, "pkg")
+	if err := os.MkdirAll(filepath.Join(pkg, "sysroot"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	h.app.Images = &diagImage{files: map[string]string{"/opt/a.jar": "a"}}
+	cases := []struct {
+		name, console string
+		args          []string
+		repaired      string
+	}{
+		{"one repaired", "java.nio.file.NoSuchFileException: /opt/a.jar\n", []string{"--package", pkg, "--image", "i", "--repair"}, "1"},
+		{"mixed", "java.nio.file.NoSuchFileException: /opt/a.jar\nCannot run program \"x\"\n", []string{"--package", pkg, "--image", "i", "--repair"}, "1"},
+		{"none repaired", "Cannot run program \"x\"\n", nil, "0"},
+	}
+	for _, c := range cases {
+		// each case starts from an empty package, so the file is copied again
+		_ = os.RemoveAll(filepath.Join(pkg, "sysroot", "opt"))
+		h.stdout.Reset()
+		p := h.write("console-"+strings.ReplaceAll(c.name, " ", "-")+".txt", c.console)
+		h.run(append([]string{"diagnose", "--console", p}, c.args...)...)
+		out := h.stdout.String()
+		m := re.FindAllString(out, -1)
+		if len(m) == 0 {
+			t.Errorf("%s: no line of the output matches %q:\n%s", c.name, re, out)
+			continue
+		}
+		// verify.sh takes the third field of the last match
+		fields := strings.Fields(m[len(m)-1])
+		if len(fields) < 3 || fields[2] != c.repaired {
+			t.Errorf("%s: third field of %q is not %s", c.name, m[len(m)-1], c.repaired)
 		}
 	}
 }
