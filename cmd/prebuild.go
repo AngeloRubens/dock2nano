@@ -364,7 +364,7 @@ func hintTaskfile(in prebuildInput) []string {
 			}
 			ind := len(l) - len(t)
 			if ind == 0 {
-				inTasks = taskKey.MatchString(t)
+				inTasks = t == "tasks:"
 				indent = -1
 				continue
 			}
