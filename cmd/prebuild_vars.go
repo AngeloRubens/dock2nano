@@ -530,7 +530,7 @@ func assignsOnly(cmd, name string) bool {
 			skip = false
 			continue
 		}
-		if is, next := redirection(w); is {
+		if is, next := redirection(w); is && false {
 			skip = next
 			continue
 		}
