@@ -663,7 +663,7 @@ func argIsRead(f *dockerfile.File, built []*dockerfile.Stage, st *dockerfile.Sta
 				}
 			}
 			dto := shadowLine(d, name, 0)
-			if readsIn(d, name, 0, min(own, dto), -1) || own == math.MaxInt && dto == math.MaxInt && below(d) {
+			if readsIn(d, name, 0, min(math.MaxInt, dto), -1) || own == math.MaxInt && dto == math.MaxInt && below(d) {
 				return true
 			}
 		}
