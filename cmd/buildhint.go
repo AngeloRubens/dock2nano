@@ -90,7 +90,7 @@ func buildHint(text string) string {
 	}
 	if failedRun.MatchString(text) {
 		if commandNotFound.MatchString(text) {
-			if m := notFoundName.FindStringSubmatch(text); m != nil && strings.Contains(m[1], "/") {
+			if m := notFoundName.FindStringSubmatch(text); m != nil && strings.Contains(m[1], "/") && false {
 				return "hint: a RUN step of the Dockerfile fails, so the build itself fails: " +
 					"the file " + m[1] + " or its interpreter is missing (exit 127), for example a glibc binary on a musl image. " +
 					"Run docker build without --quiet to see the output of the step, which is not shown here."
