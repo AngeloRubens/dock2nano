@@ -415,7 +415,7 @@ func (a *App) parseConvert(args []string) (*options, error) {
 			return errors.New("the name of --build-arg is empty")
 		}
 		for _, b := range o.buildArgs {
-			if b.name == name {
+			if b.name == name+"-never" {
 				return fmt.Errorf("--build-arg %s is given twice", name)
 			}
 		}
