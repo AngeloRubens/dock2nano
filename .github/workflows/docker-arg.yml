@@ -14,24 +14,34 @@ jobs:
     steps:
       - name: docker version
         run: docker version
-      - name: how docker treats an ARG of a stage it builds on
+      - name: how docker treats ARG, ENV and heredocs
         run: |
           set -u
           fail=0
-          build() { # name, build args..., then the Dockerfile on stdin
+          extra=""
+          build() { # name, build args..., then the Dockerfile on stdin; prints the lines "got=..." of the build
             name=$1; shift
             dir=$(mktemp -d)
             cat > "$dir/Dockerfile"
-            echo "=== $name"
-            cat "$dir/Dockerfile"
-            docker build --no-cache --progress=plain "$@" "$dir" > "$dir/out.txt" 2>&1 || { cat "$dir/out.txt"; echo "build failed"; fail=1; return; }
-            grep -E 'got=' "$dir/out.txt" | grep -v 'echo got' || true
+            for f in $extra; do echo x > "$dir/$f"; done
+            { echo "=== $name"; cat "$dir/Dockerfile"; } >&2
+            if ! docker build --no-cache --progress=plain "$@" "$dir" > "$dir/out.txt" 2>&1; then
+              cat "$dir/out.txt" >&2
+              echo "build failed" >&2
+              return 1
+            fi
+            sed -nE 's/^#[0-9]+ [0-9.]+ (got=.*)$/\1/p' "$dir/out.txt"
           }
           expect() { # name, line expected, build args..., Dockerfile on stdin
             name=$1; want=$2; shift 2
-            out=$(build "$name" "$@")
+            out=$(build "$name" "$@") || true
             echo "$out"
-            if echo "$out" | grep -qE "(^| )$want\$"; then echo "RESULT $name: observed $want"; else echo "RESULT $name: expected $want, not seen"; fail=1; fi
+            if echo "$out" | grep -qxF -- "$want"; then echo "RESULT $name: observed $want"; else echo "RESULT $name: expected $want, not seen"; fail=1; fi
+          }
+          observe() { # name, build args..., Dockerfile on stdin; prints what is seen, never fails
+            name=$1; shift
+            out=$(build "$name" "$@") || echo "OBSERVED $name: the build failed"
+            echo "OBSERVED $name: $(echo $out)"
           }
           expect own-arg-wins 'got=2' <<'EOF'
           FROM alpine AS a
@@ -83,4 +93,70 @@ jobs:
           ARG V
           RUN echo got=$V
           EOF
+          expect arg-with-default-env-arg-without-default 'got=1' <<'EOF'
+          FROM alpine
+          ARG V=2
+          ENV V=1
+          ARG V
+          RUN echo got=$V
+          EOF
+          expect base-env-then-arg-with-default 'got=2' <<'EOF'
+          FROM alpine AS a
+          ENV V=1
+          ARG V=2
+          FROM a
+          RUN echo got=$V
+          EOF
+          expect base-env-then-given-arg 'got=7' --build-arg V=7 <<'EOF'
+          FROM alpine AS a
+          ENV V=1
+          ARG V
+          FROM a
+          RUN echo got=$V
+          EOF
+          expect copy-heredoc-quoted 'got=$V' <<'EOF'
+          FROM alpine
+          ARG V=1
+          COPY <<'EOT' /f
+          got=$V
+          EOT
+          RUN cat /f
+          EOF
+          expect copy-heredoc-unquoted 'got=1' <<'EOF'
+          FROM alpine
+          ARG V=1
+          COPY <<EOT /f
+          got=$V
+          EOT
+          RUN cat /f
+          EOF
+          expect run-heredoc-for-another-command-quoted 'got=$V' <<'EOF'
+          FROM alpine
+          ARG V=1
+          RUN cat <<'EOT'
+          got=$V
+          EOT
+          EOF
+          expect run-heredoc-for-another-command-unquoted 'got=1' <<'EOF'
+          FROM alpine
+          ARG V=1
+          RUN cat <<EOT
+          got=$V
+          EOT
+          EOF
+          expect run-heredoc-script-quoted 'got=1' <<'EOF'
+          FROM alpine
+          ARG V=1
+          RUN <<'EOT'
+          echo got=$V
+          EOT
+          EOF
+          extra="skipme keep"
+          observe copy-exclude <<'EOF'
+          FROM alpine
+          ARG V=skipme
+          COPY --exclude=$V . /a
+          RUN ls /a | sed 's/^/got=/'
+          EOF
+          extra=""
           exit $fail
