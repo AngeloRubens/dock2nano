@@ -281,7 +281,6 @@ var (
 	// CI console (the jenkins console on disk has only the UnknownHostException line): the wording is
 	// from the source and the documentation of the libraries.
 	quotedHostRes = []*regexp.Regexp{
-		regexp.MustCompile(`Failed to resolve '([^']+)'`),
 		regexp.MustCompile(`host name "([^"]+)"`),
 		regexp.MustCompile(`name resolution \(([^():\s]+):\d+\)`),
 	}
