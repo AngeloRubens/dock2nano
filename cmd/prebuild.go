@@ -42,7 +42,7 @@ func (osFS) Glob(dir, pattern string) ([]string, error) {
 // the open) and checks the opened file, not the name, so that the answer is
 // the one of the file that is read.
 func (osFS) Open(name string) (io.ReadCloser, error) {
-	f, err := os.OpenFile(name, os.O_RDONLY|openNonblock, 0)
+	f, err := os.OpenFile(name, os.O_RDONLY, 0)
 	if err != nil {
 		return nil, err
 	}
