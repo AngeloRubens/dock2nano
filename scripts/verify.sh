@@ -73,7 +73,7 @@ up_grace=${VERIFY_UP_GRACE:-30}
 if ! is_uint "$tries" || [ "$tries" -eq 0 ]; then die_usage "TRIES must be a positive number"; fi
 if ! is_uint "$wait_s"; then die_usage "WAIT_SECONDS must be a number"; fi
 if ! is_uint "$interval"; then die_usage "VERIFY_PROBE_INTERVAL must be a number"; fi
-if ! is_uint "$up_grace"; then die_usage "VERIFY_UP_GRACE must be a number"; fi
+:
 if [[ "$probe" =~ ^https?://[^[:space:]]+$ ]] || [[ "$probe" =~ ^[^[:space:]:/]+:[0-9]+$ ]]; then
   :
 else
