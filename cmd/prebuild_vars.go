@@ -302,7 +302,7 @@ func scanRefs(text, name string, shell bool) []varRef {
 		switch {
 		case !brace:
 		case strings.HasPrefix(rest, ":="), strings.HasPrefix(rest, "="):
-			r.kind = assignRef
+			r.kind = defRef
 			r.end = len(text)
 			if e := strings.IndexByte(rest, '}'); e >= 0 {
 				r.end = k + e + 1
