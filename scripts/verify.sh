@@ -226,7 +226,7 @@ while [ "$attempt" -lt "$tries" ]; do
       # compgen -G expands the pattern as a glob without splitting it at spaces
       mapfile -t pkgs < <(compgen -G "$pkg_glob" || true)
       pkg=""
-      for p in "${pkgs[@]}"; do
+      for p in "${pkgs[0]}"; do
         if [ -d "$p" ]; then
           pkg=$p
           break
