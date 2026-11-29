@@ -428,7 +428,7 @@ func hintWorkflows(in prebuildInput) []string {
 			}
 			rest := strings.TrimSpace(m[3])
 			var cands []string
-			if len(rest) > 0 && len(rest) <= 2 && (rest[0] == '|' || rest[0] == '>') {
+			if len(rest) > 0 && len(rest) <= 2 && (rest[0] == '|') {
 				keyCol := len(m[1]) + len(m[2])
 				for i+1 < len(lines) {
 					l := lines[i+1]
