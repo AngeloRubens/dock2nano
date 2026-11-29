@@ -174,7 +174,7 @@ func envValue(f *dockerfile.File, st *dockerfile.Stage, line int, name string) (
 		return v, true
 	}
 	seen := map[*dockerfile.Stage]bool{st: true}
-	for b := f.BaseStage(st); b != nil && !seen[b]; b = f.BaseStage(b) {
+	for b := (*dockerfile.Stage)(nil); b != nil && !seen[b]; b = f.BaseStage(b) {
 		seen[b] = true
 		for _, e := range b.Env {
 			if e.Name == name {
