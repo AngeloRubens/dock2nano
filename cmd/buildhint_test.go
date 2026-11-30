@@ -162,6 +162,35 @@ func TestBuildErrorHintReadsFullStderr(t *testing.T) {
 	}
 }
 
+// banyandb: COPY --from=reporoot, a named build context that the tool does not
+// pass to docker: docker takes it for an image and the pull fails. Only then is
+// the named context said.
+func TestBuildHintPullDenied(t *testing.T) {
+	rows := []struct{ name, stderr, want string }{
+		{"buildkit", "ERROR: failed to solve: reporoot: failed to resolve source metadata for docker.io/library/reporoot:latest: pull access denied, repository does not exist or may require authorization: server message: insufficient_scope: authorization failed", "reporoot"},
+		{"older", "pull access denied for reporoot, repository does not exist or may require authorization", "reporoot"},
+	}
+	for _, r := range rows {
+		err := &docker.ExitError{Args: []string{"build"}, Code: 1, Stderr: r.stderr}
+		out := withBuildHint(err).Error()
+		for _, w := range []string{"could not pull " + r.want + " as an image", "--build-context", "additional_contexts"} {
+			if !strings.Contains(out, w) {
+				t.Errorf("%s: no %q in %q", r.name, w, out)
+			}
+		}
+	}
+	// a name with a namespace or a registry is not a named context, and other failures say nothing of it
+	for _, s := range []string{
+		"failed to resolve source metadata for docker.io/kiegroup/workbench:7.74: pull access denied, repository does not exist",
+		"pull access denied for kiegroup/workbench, repository does not exist",
+		"failed to resolve source metadata for docker.io/library/alpine:3.1: not found",
+	} {
+		if h := buildHint(s); strings.Contains(h, "could not pull") {
+			t.Errorf("%q: hint %q", s, h)
+		}
+	}
+}
+
 // a RUN step that ends with exit code 127 (a command that is not in the image)
 const runFail127Out = `ERROR: failed to build: failed to solve: process "/bin/sh -c wget https://example.com/etcd.tar.gz" did not complete successfully: exit code: 127`
 

@@ -211,3 +211,42 @@ func TestExpandInvalidBodyStartsWithDigit(t *testing.T) {
 		t.Errorf("error = %v, want %q", err, "invalid variable expression ${1A}")
 	}
 }
+
+func TestParseEnvFileEntrySeesEarlierEntry(t *testing.T) {
+	// the lookup (the process environment) wins; then the entries above
+	kvs, unset, err := ParseEnvFile([]byte("BASE=web\nCTX=${BASE}/x\nP=${PROC}\nLATE=${LATER}\nLATER=l\n"), env("PROC", "fromenv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, kv := range kvs {
+		got[kv.Name] = kv.Value
+	}
+	if got["CTX"] != "web/x" || got["P"] != "fromenv" || got["LATE"] != "" {
+		t.Errorf("values = %v", got)
+	}
+	if len(unset) != 1 || unset[0] != "LATER" {
+		t.Errorf("unset = %v, want only LATER (a later entry is not seen)", unset)
+	}
+	kvs, _, _ = ParseEnvFile([]byte("BASE=file\nX=${BASE}\n"), env("BASE", "proc"))
+	if kvs[1].Value != "proc" {
+		t.Errorf("the environment must win over an earlier entry: %q", kvs[1].Value)
+	}
+}
+
+func TestExpandStrict(t *testing.T) {
+	look := env("A", "a")
+	for _, in := range []string{"x$1", "cost $ 5", "end$", "$-x"} {
+		if _, _, err := ExpandStrict(in, look); err == nil || !strings.Contains(err.Error(), "invalid interpolation format") {
+			t.Errorf("ExpandStrict(%q) error = %v", in, err)
+		}
+	}
+	got, unset, err := ExpandStrict("$$1 ${A} $A $NOPE", look)
+	if err != nil || got != "$1 a a " || len(unset) != 1 || unset[0] != "NOPE" {
+		t.Errorf("got %q, %v, %v", got, unset, err)
+	}
+	// the lenient form keeps a lone dollar
+	if got, _, err := Expand("x$1", look); err != nil || got != "x$1" {
+		t.Errorf("Expand = %q, %v", got, err)
+	}
+}

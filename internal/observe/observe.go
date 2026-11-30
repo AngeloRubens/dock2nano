@@ -48,6 +48,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/AngeloRubens/dock2nano/internal/docker"
 	"github.com/AngeloRubens/dock2nano/internal/trace"
@@ -378,10 +379,15 @@ type run struct {
 	// probeFailed holds the probes that failed once for a reason other than a missing path: they
 	// are asked again only if a later copyTouched call (an interpreter) carries a path below them.
 	probeFailed map[string]bool
+	// optional holds the paths the tool added itself: when the image has none, nothing is said.
+	optional map[string]bool
 
-	stopped    bool
+	stopped   bool
 	exitCode   int
 	stoppedLog string
+	// stoppedUsage is true when the whole output asked for (not only the kept tail) holds a usage
+	// text.
+	stoppedUsage bool
 }
 
 // maxProbes is how many directories above the carried paths are asked for, in one observation, to
@@ -599,7 +605,7 @@ func Observe(ctx context.Context, d Docker, o Options) (res *Result, err error) 
 	if err := checkBinds(o.Binds); err != nil {
 		return nil, err
 	}
-	r := &run{d: d, o: o, once: map[string]bool{}, created: map[string]bool{}, gone: map[string]bool{}, links: map[string]string{}, probed: map[string]bool{}, notProbed: map[string]bool{}, probeFailed: map[string]bool{}}
+	r := &run{d: d, o: o, once: map[string]bool{}, created: map[string]bool{}, gone: map[string]bool{}, links: map[string]string{}, probed: map[string]bool{}, notProbed: map[string]bool{}, probeFailed: map[string]bool{}, optional: map[string]bool{}}
 
 	sysroot, err := os.MkdirTemp("", "dock2nano-sysroot-")
 	if err != nil {
@@ -659,6 +665,22 @@ func checkBinds(binds []string) error {
 		}
 	}
 	return nil
+}
+
+// bindTargets returns the container paths that Options.Binds mount (cleaned): the second field of
+// "host:container[:ro]", or the path of an anonymous volume.
+func bindTargets(binds []string) map[string]bool {
+	out := map[string]bool{}
+	for _, b := range binds {
+		parts := strings.Split(b, ":")
+		switch {
+		case len(parts) == 1:
+			out[path.Clean(b)] = true
+		case len(parts) >= 2:
+			out[path.Clean(parts[1])] = true
+		}
+	}
+	return out
 }
 
 func effectiveArgv(imageEntrypoint, imageCmd []string, o Options) []string {
@@ -998,11 +1020,21 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 	// that name it. They are carried so that the name resolves in the package (the console of
 	// nginx-hello-nonroot: getpwnam("nginx") failed).
 	if asUser != "" {
+		bound := bindTargets(r.o.Binds)
 		for _, f := range []string{"/etc/passwd", "/etc/group"} {
-			if !slices.Contains(touched, f) {
-				touched = append(touched, f)
-				r.vlogf("%s is carried: the image runs the program as %s, and nanos as root\n", f, asUser)
+			if slices.Contains(touched, f) {
+				continue
 			}
+			if bound[f] {
+				// what is there is the file the user mounted, not the one of the image
+				r.warnOnce(fmt.Sprintf("%s is the target of a bind mount, so it is not added to the package for the user %s (nanos runs the program as root): the program may not find that user by name", f, asUser))
+				continue
+			}
+			touched = append(touched, f)
+			// an image can have /etc/passwd and no /etc/group (a scratch image): the program never
+			// opened the file and docker runs it, so its absence is not said
+			r.optional[f] = true
+			r.vlogf("%s is carried: the image runs the program as %s, and nanos as root\n", f, asUser)
 		}
 	}
 
@@ -1095,7 +1127,7 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 		}
 	}
 	if _, err := os.Stat(filepath.Join(sysroot, filepath.FromSlash(program))); err != nil {
-		if printsUsage(r.stoppedLog) {
+		if r.stoppedUsage {
 			return nil, fmt.Errorf("observe: %s did not open %s: say it with --file. %s", image, program, usageNote)
 		}
 		return nil, fmt.Errorf("observe: %s did not open %s: say it with --file", image, program)
@@ -1610,6 +1642,16 @@ func (r *run) noteStopped(ctx context.Context, id string) error {
 	defer cancel()
 	if out, lerr := r.d.LogsTail(lctx, id, logLines); lerr == nil {
 		text := strings.TrimSpace(r.redact(string(out)))
+		// the usage text of a program with many flags is longer than the tail that is kept
+		r.stoppedUsage = printsUsage(text)
+		// the output of the program is not trusted: a control character (an escape sequence, a
+		// carriage return) would change what a terminal shows of the warning
+		text = strings.Map(func(c rune) rune {
+			if c != '\n' && c != '\t' && unicode.IsControl(c) {
+				return -1
+			}
+			return c
+		}, text)
 		if len(text) > stoppedLogBytes {
 			text = text[len(text)-stoppedLogBytes:]
 			// the cut can fall inside a line: that line is dropped
@@ -1633,7 +1675,7 @@ func (r *run) noteStopped(ctx context.Context, id string) error {
 	if len(first) > 0 {
 		text += ": " + strings.Join(first, " | ")
 	}
-	if printsUsage(r.stoppedLog) {
+	if r.stoppedUsage {
 		text += ". " + usageNote
 	}
 	r.warnOnce(text)
@@ -1641,12 +1683,12 @@ func (r *run) noteStopped(ctx context.Context, id string) error {
 }
 
 // usageNote is said when the program that stopped printed its usage text.
-const usageNote = "The program printed its usage and stopped: it needs a subcommand or arguments that neither the image nor the compose file give, " +
-	"and what was observed is not the server. Say them with --command SERVICE=ARGS (they replace the CMD; an ENTRYPOINT of the image stays and receives them)"
+const usageNote = "The program printed its usage and stopped: it needs a subcommand or arguments, and the command that was run did not give them " +
+	"(the image or the compose file gives none, or a command given is not the one the program needs), so what was observed is not the server. " +
+	"Say them with --command SERVICE=ARGS (they replace the CMD; an ENTRYPOINT of the image stays and receives them)"
 
-// usageLine is a line that starts the usage text of a program, with or without
-// log prefixes in brackets ("[Name] [main] Usage: ...").
-var usageLine = regexp.MustCompile(`(?im)^(?:\[[^\]\n]*\]\s*)*usage:`)
+// usageLine is a line that starts with "Usage:", in any case.
+var usageLine = regexp.MustCompile(`(?im)^usage:`)
 
 // printsUsage tells whether the output of a program that stopped holds a line
 // that starts with "Usage:", which a program prints when it is started without
@@ -2145,6 +2187,10 @@ func (r *run) copyTouched(ctx context.Context, id string, sysroot string, paths 
 				// a temporary file the program made and removed again
 				r.gone[p] = true
 				r.vlogf("gone at the end: %s\n", p)
+				continue
+			}
+			if r.optional[p] && isNotFound(err) {
+				r.vlogf("%s is not in the image: nothing to carry\n", p)
 				continue
 			}
 			notCarried(p, err.Error())

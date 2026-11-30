@@ -199,6 +199,10 @@ type App struct {
 	Stat func(string) (fs.FileInfo, error)
 	// ReadFile reads a file, for env_file.
 	ReadFile func(string) ([]byte, error)
+	// composeEnv finds a variable for the values of the compose file of this
+	// run (the environment, then the .env beside it). load sets it; the .env
+	// is read at the first use.
+	composeEnv func(string) (string, bool)
 	// OpenFile opens a file to read it in part, for the console of diagnose.
 	OpenFile func(string) (io.ReadCloser, error)
 	// UserHomeDir returns the home folder of the user.

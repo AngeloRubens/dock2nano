@@ -67,6 +67,23 @@ var commandNotFound = regexp.MustCompile(`exit code: 127\b`)
 // failure with another code, says nothing about the failure.
 var notFoundName = regexp.MustCompile(`(?m)\bsh: (?:\d+: )?(\S+): (?:not found|No such file or directory)[ \t\r]*$`)
 
+// pullDenied matches the two forms of the line docker prints when it cannot
+// pull a short image name (a bare word, no registry and no namespace): the
+// BuildKit one, which names docker.io/library/NAME, and the older one.
+var pullDenied = regexp.MustCompile(`docker\.io/library/([a-z0-9][a-z0-9._-]{0,127})(?::[^\s:]*)?: [^\n]*(?:pull access denied|repository does not exist)|pull access denied for ([a-z0-9][a-z0-9._-]{0,127}),`)
+
+// pullDeniedName returns the short image name that docker could not pull, or "".
+func pullDeniedName(text string) string {
+	m := pullDenied.FindStringSubmatch(text)
+	if m == nil {
+		return ""
+	}
+	if m[1] != "" {
+		return m[1]
+	}
+	return m[2]
+}
+
 // Only the text of the error is read. docker.ExitError shows the last 1 KiB of
 // stderr in its message, which can cut the ">>>" lines; withBuildHint therefore
 // reads the whole stderr kept by the runner (64 KiB) as well.
@@ -89,6 +106,13 @@ func buildHint(text string) string {
 			"It is probably made by a step that runs before docker build (make, goreleaser, npm build): "+
 			"run that step first, then convert again. "+
 			"Another cause: a build argument used in the path is empty (a \"--\" or \"//\" in the path is a sign).", m[1])
+	}
+	if name := pullDeniedName(text); name != "" {
+		return fmt.Sprintf("hint: docker could not pull %s as an image. If %s is a named build context of the Dockerfile "+
+			"(COPY --from=%s, with docker build --build-context %s=DIR or build.additional_contexts in the compose file), "+
+			"this tool does not pass named contexts to docker, so the build cannot work here: "+
+			"build the image yourself (docker compose build, or docker build --build-context) and convert from that image. "+
+			"If %s should be an image, check its name.", name, name, name, name, name)
 	}
 	if failedRun.MatchString(text) {
 		if commandNotFound.MatchString(text) {

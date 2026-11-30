@@ -19,13 +19,22 @@ type state struct {
 	lookup func(string) (string, bool)
 	unset  []string
 	seen   map[string]bool
+	// strict makes a $ that starts nothing an error, as docker compose does
+	// for the values of a compose file.
+	strict bool
+	// local holds the entries of the env file already read: a later entry
+	// sees them when the lookup does not know the name.
+	local map[string]string
 }
 
 func (st *state) get(name string) (string, bool) {
-	if st.lookup == nil {
-		return "", false
+	if st.lookup != nil {
+		if v, ok := st.lookup(name); ok {
+			return v, true
+		}
 	}
-	return st.lookup(name)
+	v, ok := st.local[name]
+	return v, ok
 }
 
 func (st *state) markUnset(name string) {
@@ -53,6 +62,21 @@ func Expand(s string, lookup func(string) (string, bool)) (out string, unset []s
 	return out, st.unset, nil
 }
 
+// ExpandStrict is Expand with the rule of docker compose for the values of a
+// compose file: a $ that is followed by nothing a variable can start with (a
+// digit, a space, the end of the text) is an error ("invalid interpolation
+// format"); write $$ for a literal dollar sign. Expand keeps such a $.
+func ExpandStrict(s string, lookup func(string) (string, bool)) (out string, unset []string, err error) {
+	st := &state{lookup: lookup, strict: true}
+	out, err = st.expand(s)
+	if err != nil {
+		return "", st.unset, err
+	}
+	return out, st.unset, nil
+}
+
+var errInvalidDollar = errors.New("invalid interpolation format: a $ must be followed by a name, { or $ (write $$ for a literal dollar sign)")
+
 func isNameStart(c byte) bool {
 	return c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
 }
@@ -71,6 +95,9 @@ func (st *state) expand(s string) (string, error) {
 			continue
 		}
 		if i+1 >= len(s) {
+			if st.strict {
+				return "", errInvalidDollar
+			}
 			b.WriteByte('$')
 			i++
 			continue
@@ -103,6 +130,9 @@ func (st *state) expand(s string) (string, error) {
 			b.WriteString(v)
 			i = j
 		default:
+			if st.strict {
+				return "", errInvalidDollar
+			}
 			b.WriteByte('$')
 			i++
 		}
@@ -202,6 +232,8 @@ type KV struct {
 // in single quotes is literal. A value in double quotes understands \n, \r,
 // \t, \\, \" and \$ and is interpolated; both quoted forms may span lines. An
 // unquoted value is interpolated. A bare NAME takes its value from lookup. A
+// variable is looked up first with lookup, then among the entries above it
+// in the file. A
 // byte order mark at the start and CRLF line ends are accepted.
 //
 // It returns the entries in file order (a name may appear twice) and the names
@@ -211,7 +243,7 @@ func ParseEnvFile(data []byte, lookup func(string) (string, bool)) ([]KV, []stri
 	text := strings.TrimPrefix(string(data), "\xef\xbb\xbf")
 	text = strings.ReplaceAll(text, "\r\n", "\n")
 	lines := strings.Split(text, "\n")
-	st := &state{lookup: lookup}
+	st := &state{lookup: lookup, local: map[string]string{}}
 	var out []KV
 	for n := 0; n < len(lines); n++ {
 		line := strings.TrimLeft(lines[n], " \t")
@@ -229,6 +261,9 @@ func ParseEnvFile(data []byte, lookup func(string) (string, bool)) ([]KV, []stri
 		if !hasValue {
 			v, ok := st.get(name)
 			out = append(out, KV{Name: name, Value: v, Set: ok})
+			if ok {
+				st.local[name] = v
+			}
 			continue
 		}
 		start := n
@@ -238,6 +273,7 @@ func ParseEnvFile(data []byte, lookup func(string) (string, bool)) ([]KV, []stri
 		}
 		n += consumed
 		out = append(out, KV{Name: name, Value: val, Set: true})
+		st.local[name] = val
 	}
 	return out, st.unset, nil
 }

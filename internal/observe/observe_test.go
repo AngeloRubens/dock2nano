@@ -4596,7 +4596,7 @@ func TestObserveDirectoryLinkOutOfThePackageIsNotMade(t *testing.T) {
 }
 
 func TestObserveStoppedWithItsUsageSaysToGiveTheCommand(t *testing.T) {
-	// dubbo-admin and pinot: the program prints its usage and stops
+	// dubbo-admin: the program prints its usage and stops
 	s := newScene(t)
 	s.d.notRunning = true
 	s.d.tracedCode = 0
@@ -4606,17 +4606,6 @@ func TestObserveStoppedWithItsUsageSaysToGiveTheCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	if n := stoppedWarnings(res.Warnings, "Usage: | dubbo-admin [command]. The program printed its usage and stopped"); n != 1 || stoppedWarnings(res.Warnings, "--command SERVICE=ARGS") != 1 {
-		t.Errorf("warnings = %q", res.Warnings)
-	}
-	// a log prefix in brackets, as pinot-admin writes it
-	s = newScene(t)
-	s.d.notRunning = true
-	s.d.logs = "[PinotAdministrator] [main] Usage: pinot-admin.sh <subCommand>\n"
-	res, err = s.observe(t, context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if stoppedWarnings(res.Warnings, "The program printed its usage and stopped") != 1 {
 		t.Errorf("warnings = %q", res.Warnings)
 	}
 	// the word in the middle of a line is not a usage text
@@ -4673,6 +4662,128 @@ func TestObserveUserOfTheImageCarriesPasswdAndGroup(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(res.Sysroot, f)); err == nil {
 			t.Errorf("%s was carried for an image that runs as root", f)
 		}
+	}
+}
+
+// an image with USER and an /etc/passwd but no /etc/group (a scratch image that copies only
+// /etc/passwd) runs under docker; the program never opened /etc/group, so nothing is said of it.
+func TestObserveNoGroupFileIsNotWarned(t *testing.T) {
+	s := newScene(t)
+	s.d.cfg.User = "app"
+	s.d.files["/etc/passwd"] = entry{data: "root:x:0:0:root:/root:/bin/sh\napp:x:1000:1000::/home/app:/bin/sh\n"}
+	res, err := s.observe(t, context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range res.Warnings {
+		if strings.Contains(w, "/etc/group") {
+			t.Errorf("a warning about a file the tool added itself: %q", w)
+		}
+	}
+	// the file is carried when the image has it, and /etc/passwd was carried either way
+	if _, err := os.Stat(filepath.Join(res.Sysroot, "etc/passwd")); err != nil {
+		t.Errorf("etc/passwd is not in the sysroot: %v", err)
+	}
+	// a file that the program opened itself, and that is not there, is still said
+	s = newScene(t)
+	s.d.cfg.User = "app"
+	s.d.files["/etc/passwd"] = entry{data: "app:x:1000:1000::/home/app:/bin/sh\n"}
+	delete(s.d.files, "/etc/app.conf")
+	res, err = s.observe(t, context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stoppedWarnings(res.Warnings, "/etc/app.conf") == 0 {
+		t.Errorf("no warning about a file the program opened: %q", res.Warnings)
+	}
+}
+
+// a path that is the target of a bind mount holds the file the user mounted: it is not added
+// for the user of the image, and that is said.
+func TestObserveUserFilesOfABindTargetAreNotAdded(t *testing.T) {
+	s := newScene(t)
+	s.d.cfg.User = "nginx"
+	s.o.Binds = []string{"/srv/site/passwd:/etc/passwd:ro"}
+	s.d.files["/etc/passwd"] = entry{data: "root:x:0:0:root:/root:/bin/sh\nnginx:x:101:101::/nonexistent:/bin/false\n"}
+	s.d.files["/etc/group"] = entry{data: "root:x:0:\nnginx:x:101:\n"}
+	res, err := s.observe(t, context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stoppedWarnings(res.Warnings, "/etc/passwd is the target of a bind mount") != 1 {
+		t.Errorf("warnings = %q", res.Warnings)
+	}
+	if _, err := os.Stat(filepath.Join(res.Sysroot, "etc/passwd")); err == nil {
+		t.Errorf("etc/passwd of a bind mount was carried")
+	}
+	if _, err := os.Stat(filepath.Join(res.Sysroot, "etc/group")); err != nil {
+		t.Errorf("etc/group is not carried: %v", err)
+	}
+}
+
+// a usage text longer than the kept tail of the log (cobra with its flags)
+func TestObserveLongUsageTextIsSeen(t *testing.T) {
+	s := newScene(t)
+	s.d.notRunning = true
+	var b strings.Builder
+	b.WriteString("Usage:\n  app [command]\n\nFlags:\n")
+	for i := 0; i < 40; i++ {
+		fmt.Fprintf(&b, "  --flag-%02d string   what the flag number %02d does\n", i, i)
+	}
+	s.d.logs = b.String()
+	res, err := s.observe(t, context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stoppedWarnings(res.Warnings, "printed its usage") != 1 {
+		t.Errorf("warnings = %q", res.Warnings)
+	}
+	// the same when the program is not found in the sysroot: the error carries the note
+	s = newScene(t)
+	s.d.notRunning = true
+	s.d.logs = b.String()
+	delete(s.d.files, "/usr/bin/app")
+	_, err = s.observe(t, context.Background())
+	if err == nil || !strings.Contains(err.Error(), "The program printed its usage") {
+		t.Errorf("error = %v", err)
+	}
+}
+
+// the output of the program is not trusted: control characters do not reach the warning
+func TestObserveStoppedLogHasNoControlCharacters(t *testing.T) {
+	s := newScene(t)
+	s.d.notRunning = true
+	s.d.logs = "\x1b[2Jfatal:\x07 no config\r\nUsage: app\n"
+	res, err := s.observe(t, context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range res.Warnings {
+		if strings.ContainsAny(w, "\x1b\x07\r") {
+			t.Errorf("a control character in the warning %q", w)
+		}
+	}
+	if strings.ContainsAny(res.StoppedLog, "\x1b\x07\r") {
+		t.Errorf("a control character in StoppedLog %q", res.StoppedLog)
+	}
+	if stoppedWarnings(res.Warnings, "printed its usage") != 1 {
+		t.Errorf("warnings = %q", res.Warnings)
+	}
+}
+
+// "usage:" in the middle of a line, with or without a prefix in front of it, is a log line (a
+// memory usage), not the usage text of a program
+func TestObserveMemoryUsageLogLineWithPrefixIsNotUsage(t *testing.T) {
+	for _, log := range []string{
+		"[metrics] usage: heap 312 MB of 512 MB\nfatal: cannot bind :80",
+		"2026/11/30 20:03:51.483 INFO [Main] [main] memory usage: 12 percent",
+	} {
+		if printsUsage(log) {
+			t.Errorf("a log line about memory was taken for a usage text: %q", log)
+		}
+	}
+	if !printsUsage("started\nUSAGE: app <cmd>\n") {
+		t.Error("a Usage: line in any case is a usage text")
 	}
 }
 

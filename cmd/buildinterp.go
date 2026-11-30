@@ -1,34 +1,78 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
-	"path/filepath"
+	"io"
+	"io/fs"
 	"strings"
 
 	"github.com/AngeloRubens/dock2nano/internal/compose"
 	"github.com/AngeloRubens/dock2nano/internal/interp"
 )
 
+// maxDotEnv is the largest .env file that is read.
+const maxDotEnv = 1 << 20
+
+// readDotEnv reads the .env file in dir: a regular file only (a pipe or a
+// device is not opened), without waiting, and at most maxDotEnv bytes.
+func readDotEnv(dir string) ([]byte, error) {
+	f, err := osFS{}.OpenIn(dir, ".env")
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, maxDotEnv+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > maxDotEnv {
+		return nil, fmt.Errorf("it is larger than %d bytes", maxDotEnv)
+	}
+	return data, nil
+}
+
 // composeLookup finds a variable the way docker compose does for the values of
 // a compose file: the environment first, then the .env file beside the compose
-// file. A .env that cannot be parsed is a warning, not an error.
+// file (an entry of the .env sees the entries above it; the environment comes
+// first there too). The .env is read at the first call and once: a file that
+// cannot be read or parsed is a warning, and a variable that an entry uses and
+// nothing sets is named in a warning, as for an env_file. A .env that is not
+// there is not said. The file named by --env-file or COMPOSE_ENV_FILES of
+// docker compose is not read.
 func (a *App) composeLookup(dir string) func(string) (string, bool) {
-	env := map[string]string{}
-	if data, err := a.ReadFile(filepath.Join(dir, ".env")); err == nil {
-		kvs, _, perr := interp.ParseEnvFile(data, a.LookupEnv)
+	var env map[string]string
+	loaded := false
+	load := func() {
+		loaded = true
+		env = map[string]string{}
+		data, err := readDotEnv(dir)
+		if err != nil {
+			if !errors.Is(err, fs.ErrNotExist) {
+				fmt.Fprintf(a.Stderr, "warning: the .env file beside the compose file is not read: %v\n", err)
+			}
+			return
+		}
+		kvs, unset, perr := interp.ParseEnvFile(data, a.LookupEnv)
 		if perr != nil {
 			fmt.Fprintf(a.Stderr, "warning: the .env file beside the compose file is not read: %v\n", perr)
-		} else {
-			for _, kv := range kvs {
-				if kv.Set {
-					env[kv.Name] = kv.Value
-				}
+			return
+		}
+		if len(unset) > 0 {
+			fmt.Fprintf(a.Stderr, "warning: the .env file beside the compose file uses variables that are not set on this machine; they became empty: %s\n", strings.Join(unset, ", "))
+		}
+		for _, kv := range kvs {
+			if kv.Set {
+				env[kv.Name] = kv.Value
 			}
 		}
 	}
 	return func(name string) (string, bool) {
 		if v, ok := a.LookupEnv(name); ok {
 			return v, true
+		}
+		if !loaded {
+			load()
 		}
 		v, ok := env[name]
 		return v, ok
@@ -39,9 +83,9 @@ func (a *App) composeLookup(dir string) func(string) (string, bool) {
 // $$) in the context, dockerfile and target of the build sections, as docker
 // compose does before it builds (quarkus-quickstarts:
 // dockerfile: Dockerfile.${QUARKUS_MODE:-jvm}). The build args are expanded
-// when the image is built.
-func (a *App) interpolateBuilds(p *compose.Project, dir string) error {
-	var lookup func(string) (string, bool)
+// when the image is built, with the same lookup. A $ that starts nothing is an
+// error, as in docker compose.
+func (a *App) interpolateBuilds(p *compose.Project) error {
 	for _, s := range p.Services {
 		if s.Build == nil {
 			continue
@@ -53,10 +97,7 @@ func (a *App) interpolateBuilds(p *compose.Project, dir string) error {
 			if !strings.Contains(*f.v, "$") {
 				continue
 			}
-			if lookup == nil {
-				lookup = a.composeLookup(dir)
-			}
-			v, unset, err := interp.Expand(*f.v, lookup)
+			v, unset, err := interp.ExpandStrict(*f.v, a.composeEnv)
 			if err != nil {
 				return fmt.Errorf("service %s: build.%s: %w", s.Name, f.key, err)
 			}

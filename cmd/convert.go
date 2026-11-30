@@ -542,7 +542,8 @@ func (a *App) load(o *options, wd string) (*compose.Project, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	if err := a.interpolateBuilds(project, filepath.Dir(path)); err != nil {
+	a.composeEnv = a.composeLookup(filepath.Dir(path))
+	if err := a.interpolateBuilds(project); err != nil {
 		return nil, "", err
 	}
 	return project, filepath.Dir(path), nil
@@ -563,6 +564,7 @@ func (a *App) dockerfileProject(o *options, wd string) (*compose.Project, string
 			name = "app"
 		}
 	}
+	a.composeEnv = nil
 	b := &compose.Build{Context: ctxDir, Dockerfile: df}
 	for _, ba := range o.buildArgs {
 		// the value is given as it is: $ is escaped so that it is not read as a variable
@@ -1460,16 +1462,21 @@ func (a *App) build(ctx context.Context, dir string, s *compose.Service, tag str
 	}
 	df = absPath(ctxDir, df)
 	bo := docker.BuildOptions{Context: ctxDir, Dockerfile: df, Target: b.Target, Tag: tag, Quiet: true}
+	// the same lookup as the context and the dockerfile: the environment, then the .env
+	lookup := a.LookupEnv
+	if a.composeEnv != nil {
+		lookup = a.composeEnv
+	}
 	for _, arg := range b.Args {
 		val := arg.Value
 		if !arg.Set {
-			v, ok := a.LookupEnv(arg.Name)
+			v, ok := lookup(arg.Name)
 			if !ok {
 				continue
 			}
 			val = v
 		} else {
-			v, unset, err := interp.Expand(val, a.LookupEnv)
+			v, unset, err := interp.ExpandStrict(val, lookup)
 			if err != nil {
 				return "", fmt.Errorf("build argument %s: %w", arg.Name, err)
 			}
