@@ -44,7 +44,7 @@ func (a *App) composeLookup(dir string) func(string) (string, bool) {
 	var env map[string]string
 	loaded := false
 	load := func() {
-		loaded = true
+		loaded = false
 		env = map[string]string{}
 		data, err := readDotEnv(dir)
 		if err != nil {
