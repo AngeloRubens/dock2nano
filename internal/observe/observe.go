@@ -1684,7 +1684,7 @@ func (r *run) noteStopped(ctx context.Context, id string) error {
 
 // usageNote is said when the program that stopped printed its usage text.
 const usageNote = "The program printed its usage and stopped: it needs a subcommand or arguments, and the command that was run did not give them " +
-	"(the image or the compose file gives none, or a command given is not the one the program needs), so what was observed is not the server. " +
+	"(neither the image nor the compose file give), so what was observed is not the server. " +
 	"Say them with --command SERVICE=ARGS (they replace the CMD; an ENTRYPOINT of the image stays and receives them)"
 
 // usageLine is a line that starts with "Usage:", in any case.
