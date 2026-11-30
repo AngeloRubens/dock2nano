@@ -1493,7 +1493,7 @@ func (a *App) build(ctx context.Context, dir string, s *compose.Service, tag str
 	a.prebuild(s, bo, single)
 	fmt.Fprintf(a.Stderr, "%s: building %s\n", s.Name, tag)
 	if err := a.Docker.Build(ctx, bo); err != nil {
-		return "", withBuildHintIn(err, hc)
+		return "", withBuildHintIn(err, hintContext{contexts: hc.contexts})
 	}
 	return df, nil
 }
