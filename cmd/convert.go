@@ -801,7 +801,7 @@ func (a *App) prepare(ctx context.Context, o *options, p *compose.Project, dir s
 		if s.Build != nil {
 			image = imageTag(p, dir, s)
 			var err error
-			dfPath, err = a.build(ctx, dir, s, image, len(p.Services) == 1)
+			dfPath, err = a.build(ctx, dir, s, image, len(p.Services) == 1, hintContextFor(p, s))
 			if err != nil {
 				return si, err
 			}
@@ -1446,7 +1446,7 @@ func tagComponent(s string) string {
 }
 
 // build builds the image of a service and returns the path of its Dockerfile.
-func (a *App) build(ctx context.Context, dir string, s *compose.Service, tag string, single bool) (string, error) {
+func (a *App) build(ctx context.Context, dir string, s *compose.Service, tag string, single bool, hc hintContext) (string, error) {
 	b := s.Build
 	ctxDir := b.Context
 	if ctxDir == "" {
@@ -1476,7 +1476,7 @@ func (a *App) build(ctx context.Context, dir string, s *compose.Service, tag str
 			}
 			val = v
 		} else {
-			v, unset, err := interp.ExpandStrict(val, lookup)
+			v, unset, err := interp.Expand(val, lookup)
 			if err != nil {
 				return "", fmt.Errorf("build argument %s: %w", arg.Name, err)
 			}
@@ -1493,7 +1493,7 @@ func (a *App) build(ctx context.Context, dir string, s *compose.Service, tag str
 	a.prebuild(s, bo, single)
 	fmt.Fprintf(a.Stderr, "%s: building %s\n", s.Name, tag)
 	if err := a.Docker.Build(ctx, bo); err != nil {
-		return "", withBuildHint(err)
+		return "", withBuildHintIn(err, hc)
 	}
 	return df, nil
 }

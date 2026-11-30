@@ -19,9 +19,6 @@ type state struct {
 	lookup func(string) (string, bool)
 	unset  []string
 	seen   map[string]bool
-	// strict makes a $ that starts nothing an error, as docker compose does
-	// for the values of a compose file.
-	strict bool
 	// local holds the entries of the env file already read: a later entry
 	// sees them when the lookup does not know the name.
 	local map[string]string
@@ -47,7 +44,10 @@ func (st *state) markUnset(name string) {
 	}
 }
 
-// Expand expands the variables in s. A variable that is not set expands to the
+// Expand expands the variables in s. As in docker compose, a $ that is not
+// followed by a name, { or $ stays as it is ("a$1b", "cost $ 5", "end$"); only
+// a ${ whose body is not a valid expression (${1}, ${}, ${A B}) is an error,
+// "invalid interpolation format". A variable that is not set expands to the
 // empty string and its name is returned in unset (once, in order of first use),
 // unless the expression gives a default, a replacement or a required message
 // for it. ${NAME:?msg} and ${NAME?msg} are errors that name the variable. The
@@ -61,21 +61,6 @@ func Expand(s string, lookup func(string) (string, bool)) (out string, unset []s
 	}
 	return out, st.unset, nil
 }
-
-// ExpandStrict is Expand with the rule of docker compose for the values of a
-// compose file: a $ that is followed by nothing a variable can start with (a
-// digit, a space, the end of the text) is an error ("invalid interpolation
-// format"); write $$ for a literal dollar sign. Expand keeps such a $.
-func ExpandStrict(s string, lookup func(string) (string, bool)) (out string, unset []string, err error) {
-	st := &state{lookup: lookup, strict: true}
-	out, err = st.expand(s)
-	if err != nil {
-		return "", st.unset, err
-	}
-	return out, st.unset, nil
-}
-
-var errInvalidDollar = errors.New("invalid interpolation format: a $ must be followed by a name, { or $ (write $$ for a literal dollar sign)")
 
 func isNameStart(c byte) bool {
 	return c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
@@ -95,9 +80,6 @@ func (st *state) expand(s string) (string, error) {
 			continue
 		}
 		if i+1 >= len(s) {
-			if st.strict {
-				return "", errInvalidDollar
-			}
 			b.WriteByte('$')
 			i++
 			continue
@@ -130,9 +112,7 @@ func (st *state) expand(s string) (string, error) {
 			b.WriteString(v)
 			i = j
 		default:
-			if st.strict {
-				return "", errInvalidDollar
-			}
+			// a $ that starts nothing stays, as in docker compose
 			b.WriteByte('$')
 			i++
 		}
@@ -163,7 +143,7 @@ func closing(s string, start int) (int, error) {
 
 func (st *state) braced(body string) (string, error) {
 	if body == "" || !isNameStart(body[0]) {
-		return "", fmt.Errorf("invalid variable expression ${%s}", body)
+		return "", fmt.Errorf("invalid interpolation format: ${%s}", body)
 	}
 	j := 1
 	for j < len(body) && isNameChar(body[j]) {
@@ -208,7 +188,7 @@ func (st *state) braced(body string) (string, error) {
 		}
 		return v, nil
 	}
-	return "", fmt.Errorf("invalid variable expression for %s", name)
+	return "", fmt.Errorf("invalid interpolation format: ${%s}", body)
 }
 
 func requiredError(name, msg string) error {

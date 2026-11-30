@@ -54,11 +54,32 @@ func TestBuildArgsBareNameSeesDotEnv(t *testing.T) {
 	}
 }
 
-// a $ that starts nothing is an error in docker compose ("invalid interpolation format")
+// docker compose keeps a $ that is not followed by a name, { or $: it is a
+// literal dollar, not an error (docker compose v5.5.1 config: args "pa$5",
+// "a $ b" and "end$" pass through). Only a ${ with a bad body is "invalid
+// interpolation format".
 func TestBuildInterpolationInvalidDollar(t *testing.T) {
+	h := newHarness(t)
+	h.write("compose.yaml", "services:\n  web:\n    build:\n      context: web\n      args:\n        X: pa$5\n        Y: \"a $ b\"\n        Z: end$\n        W: pa$$5\n")
+	h.write("web/Dockerfile", "FROM alpine\nARG X\nARG Y\nARG Z\nARG W\nEXPOSE 80\n")
+	h.mustRun(0, "convert")
+	a := h.dock.builds[0].Args
+	if a["X"] != "pa$5" || a["Y"] != "a $ b" || a["Z"] != "end$" || a["W"] != "pa$5" {
+		t.Fatalf("args = %v", a)
+	}
+	// a lone $ in a build field is literal too (the directory is called web$1)
+	h = newHarness(t)
+	h.write("compose.yaml", "services:\n  web:\n    build:\n      context: web$1\n")
+	h.write("web$1/Dockerfile", "FROM alpine\nEXPOSE 80\n")
+	h.mustRun(0, "convert")
+	if h.dock.builds[0].Context != filepath.Join(h.dir, "web$1") {
+		t.Fatalf("builds = %+v", h.dock.builds)
+	}
+	// ${1}, ${} and ${A B} are errors, in a build field and in an argument
 	for _, doc := range []string{
-		"services:\n  web:\n    build:\n      context: web$1\n",
-		"services:\n  web:\n    build:\n      context: web\n      args:\n        X: pa$5\n",
+		"services:\n  web:\n    build:\n      context: web${1}\n",
+		"services:\n  web:\n    build:\n      context: web\n      args:\n        X: pa${}\n",
+		"services:\n  web:\n    build:\n      context: web\n      args:\n        X: ${A B}\n",
 	} {
 		h := newHarness(t)
 		h.write("compose.yaml", doc)
@@ -66,14 +87,6 @@ func TestBuildInterpolationInvalidDollar(t *testing.T) {
 		if got := h.run("convert"); got == 0 || !strings.Contains(h.stderr.String(), "invalid interpolation format") {
 			t.Errorf("status %d, stderr %q", got, h.stderr.String())
 		}
-	}
-	// $$ is a literal dollar sign
-	h := newHarness(t)
-	h.write("compose.yaml", "services:\n  web:\n    build:\n      context: web\n      args:\n        X: pa$$5\n")
-	h.write("web/Dockerfile", "FROM alpine\nARG X\nEXPOSE 80\n")
-	h.mustRun(0, "convert")
-	if h.dock.builds[0].Args["X"] != "pa$5" {
-		t.Fatalf("args = %v", h.dock.builds[0].Args)
 	}
 }
 

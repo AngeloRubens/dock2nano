@@ -249,3 +249,49 @@ func TestBuildHintStrayNotFoundLines(t *testing.T) {
 		t.Errorf("hint %q", h)
 	}
 }
+
+// FROM mybase, where mybase is the image: of another service of the project:
+// the tool tags built images with its own name, so docker pulls mybase and is
+// denied. That is not a named build context and must not be called one.
+func TestBuildHintPullDeniedOfAServiceImage(t *testing.T) {
+	h := newHarness(t)
+	h.write("compose.yaml", "services:\n  base:\n    image: mybase\n    build: base\n  app:\n    build: app\n")
+	h.write("base/Dockerfile", "FROM alpine\nEXPOSE 80\n")
+	h.write("app/Dockerfile", "FROM mybase\nEXPOSE 81\n")
+	h.dock.buildErr = &docker.ExitError{Args: []string{"build"}, Code: 1, Stderr: "ERROR: failed to solve: mybase: failed to resolve source metadata for docker.io/library/mybase:latest: pull access denied, repository does not exist or may require authorization"}
+	h.run("convert")
+	out := h.stderr.String()
+	if strings.Contains(out, "named build context") {
+		t.Fatalf("the image of a service is called a named build context: %q", out)
+	}
+	if !strings.Contains(out, "mybase is the image: of the service base") {
+		t.Fatalf("the hint does not name the service: %q", out)
+	}
+}
+
+// build.additional_contexts names the contexts: a pull of one of them is said to be that
+func TestBuildHintPullDeniedOfAnAdditionalContext(t *testing.T) {
+	for _, build := range []string{
+		"build:\n      context: app\n      additional_contexts:\n        reporoot: ..\n",
+		"build:\n      context: app\n      additional_contexts:\n        - reporoot=..\n",
+	} {
+		h := newHarness(t)
+		h.write("compose.yaml", "services:\n  app:\n    "+build)
+		h.write("app/Dockerfile", "FROM alpine\nCOPY --from=reporoot /x /x\nEXPOSE 81\n")
+		h.dock.buildErr = &docker.ExitError{Args: []string{"build"}, Code: 1, Stderr: "ERROR: failed to solve: reporoot: failed to resolve source metadata for docker.io/library/reporoot:latest: pull access denied, repository does not exist or may require authorization"}
+		h.run("convert")
+		out := h.stderr.String()
+		if !strings.Contains(out, "reporoot is a named build context of this service (build.additional_contexts)") {
+			t.Errorf("%q: %q", build, out)
+		}
+	}
+	// a name that is not one of them keeps the general hint
+	h := newHarness(t)
+	h.write("compose.yaml", "services:\n  app:\n    build:\n      context: app\n      additional_contexts:\n        other: ..\n")
+	h.write("app/Dockerfile", "FROM alpine\nEXPOSE 81\n")
+	h.dock.buildErr = &docker.ExitError{Args: []string{"build"}, Code: 1, Stderr: "ERROR: failed to solve: reporoot: failed to resolve source metadata for docker.io/library/reporoot:latest: pull access denied, repository does not exist or may require authorization"}
+	h.run("convert")
+	if out := h.stderr.String(); strings.Contains(out, "reporoot is a named build context of this service") || !strings.Contains(out, "If reporoot is a named build context") {
+		t.Errorf("out %q", out)
+	}
+}

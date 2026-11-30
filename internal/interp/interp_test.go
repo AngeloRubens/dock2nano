@@ -200,15 +200,15 @@ func TestExpandDoubleDollarInsideBraces(t *testing.T) {
 
 func TestExpandInvalidBodyEmpty(t *testing.T) {
 	_, _, err := Expand("${}", env())
-	if err == nil || err.Error() != "invalid variable expression ${}" {
-		t.Errorf("error = %v, want %q", err, "invalid variable expression ${}")
+	if err == nil || err.Error() != "invalid interpolation format: ${}" {
+		t.Errorf("error = %v, want %q", err, "invalid interpolation format: ${}")
 	}
 }
 
 func TestExpandInvalidBodyStartsWithDigit(t *testing.T) {
 	_, _, err := Expand("${1A}", env("1", "x"))
-	if err == nil || err.Error() != "invalid variable expression ${1A}" {
-		t.Errorf("error = %v, want %q", err, "invalid variable expression ${1A}")
+	if err == nil || err.Error() != "invalid interpolation format: ${1A}" {
+		t.Errorf("error = %v, want %q", err, "invalid interpolation format: ${1A}")
 	}
 }
 
@@ -234,19 +234,22 @@ func TestParseEnvFileEntrySeesEarlierEntry(t *testing.T) {
 	}
 }
 
-func TestExpandStrict(t *testing.T) {
+// docker compose keeps a $ that starts nothing; only a bad ${...} is an error
+func TestExpandLoneDollarIsLiteral(t *testing.T) {
 	look := env("A", "a")
-	for _, in := range []string{"x$1", "cost $ 5", "end$", "$-x"} {
-		if _, _, err := ExpandStrict(in, look); err == nil || !strings.Contains(err.Error(), "invalid interpolation format") {
-			t.Errorf("ExpandStrict(%q) error = %v", in, err)
+	for _, in := range []string{"a$1b", "cost $ 5", "end$", "$-x"} {
+		got, _, err := Expand(in, look)
+		if err != nil || got != in {
+			t.Errorf("Expand(%q) = %q, %v", in, got, err)
 		}
 	}
-	got, unset, err := ExpandStrict("$$1 ${A} $A $NOPE", look)
+	got, unset, err := Expand("$$1 ${A} $A $NOPE", look)
 	if err != nil || got != "$1 a a " || len(unset) != 1 || unset[0] != "NOPE" {
 		t.Errorf("got %q, %v, %v", got, unset, err)
 	}
-	// the lenient form keeps a lone dollar
-	if got, _, err := Expand("x$1", look); err != nil || got != "x$1" {
-		t.Errorf("Expand = %q, %v", got, err)
+	for _, in := range []string{"${1}", "${}", "${A B}"} {
+		if _, _, err := Expand(in, look); err == nil || !strings.Contains(err.Error(), "invalid interpolation format") {
+			t.Errorf("Expand(%q) error = %v", in, err)
+		}
 	}
 }

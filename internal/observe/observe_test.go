@@ -4721,6 +4721,39 @@ func TestObserveUserFilesOfABindTargetAreNotAdded(t *testing.T) {
 	}
 }
 
+// a bind of a whole directory above /etc/passwd holds the file the user mounted too
+func TestObserveUserFilesUnderABindedDirectoryAreNotAdded(t *testing.T) {
+	s := newScene(t)
+	s.d.cfg.User = "nginx"
+	s.o.Binds = []string{"/srv/site/etc:/etc"}
+	s.d.files["/etc/passwd"] = entry{data: "root:x:0:0:root:/root:/bin/sh\nnginx:x:101:101::/nonexistent:/bin/false\n"}
+	s.d.files["/etc/group"] = entry{data: "root:x:0:\nnginx:x:101:\n"}
+	res, err := s.observe(t, context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stoppedWarnings(res.Warnings, "/etc/passwd is under the bind mount of /etc") != 1 {
+		t.Errorf("warnings = %q", res.Warnings)
+	}
+	for _, f := range []string{"etc/passwd", "etc/group"} {
+		if _, err := os.Stat(filepath.Join(res.Sysroot, f)); err == nil {
+			t.Errorf("%s under a bind mount was carried", f)
+		}
+	}
+	// a bind of a sibling directory (/etc2) does not cover /etc/passwd
+	s = newScene(t)
+	s.d.cfg.User = "nginx"
+	s.o.Binds = []string{"/srv/site/etc:/etc2"}
+	s.d.files["/etc/passwd"] = entry{data: "root:x:0:0:root:/root:/bin/sh\nnginx:x:101:101::/nonexistent:/bin/false\n"}
+	res, err = s.observe(t, context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(res.Sysroot, "etc/passwd")); err != nil {
+		t.Errorf("etc/passwd is not carried when only /etc2 is bound: %v", err)
+	}
+}
+
 // a usage text longer than the kept tail of the log (cobra with its flags)
 func TestObserveLongUsageTextIsSeen(t *testing.T) {
 	s := newScene(t)
@@ -4768,6 +4801,29 @@ func TestObserveStoppedLogHasNoControlCharacters(t *testing.T) {
 	}
 	if stoppedWarnings(res.Warnings, "printed its usage") != 1 {
 		t.Errorf("warnings = %q", res.Warnings)
+	}
+}
+
+// bidirectional and other format characters, and the line separators, do not reach the warning
+func TestObserveStoppedLogHasNoFormatCharacters(t *testing.T) {
+	s := newScene(t)
+	s.d.notRunning = true
+	s.d.logs = "fatal: \u202eevil\u2066x\u2069 a\u2028b\u2029c\u200bd\nUsage: app\n"
+	res, err := s.observe(t, context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const bad = "\u202e\u2066\u2067\u2068\u2069\u2028\u2029\u200b"
+	for _, w := range res.Warnings {
+		if strings.ContainsAny(w, bad) {
+			t.Errorf("a format character in the warning %q", w)
+		}
+	}
+	if strings.ContainsAny(res.StoppedLog, bad) {
+		t.Errorf("a format character in StoppedLog %q", res.StoppedLog)
+	}
+	if !strings.Contains(res.StoppedLog, "evil") {
+		t.Errorf("the text around them is lost: %q", res.StoppedLog)
 	}
 }
 

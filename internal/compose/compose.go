@@ -80,6 +80,11 @@ type Build struct {
 	Dockerfile string
 	Target     string
 	Args       []EnvVar
+
+	// ContextNames are the names of build.additional_contexts (the keys of the
+	// mapping, or the part before "=" of a list entry). The contexts are not
+	// passed to docker; the names are only used to explain a failed build.
+	ContextNames []string
 }
 
 // Command is a command or entrypoint, either as a shell string or as a list.
@@ -552,12 +557,47 @@ func parseBuild(n *yaml.Node, s *Service) (*Build, error) {
 			if !isExtension(e.key) {
 				s.Unknown = append(s.Unknown, "build."+e.key)
 			}
+			if e.key == "additional_contexts" {
+				b.ContextNames = contextNames(e.val)
+			}
 		}
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", e.key, err)
 		}
 	}
 	return b, nil
+}
+
+// contextNames returns the names in build.additional_contexts, a mapping
+// NAME: PATH or a list of NAME=PATH. A value of another shape gives none: the
+// key stays in Unknown either way.
+func contextNames(n *yaml.Node) []string {
+	d := deref(n)
+	if d == nil {
+		return nil
+	}
+	var out []string
+	switch d.Kind {
+	case yaml.MappingNode:
+		es, err := entries(d)
+		if err != nil {
+			return nil
+		}
+		for _, e := range es {
+			out = append(out, e.key)
+		}
+	case yaml.SequenceNode:
+		l, err := stringList(d)
+		if err != nil {
+			return nil
+		}
+		for _, item := range l {
+			if name, _, ok := strings.Cut(item, "="); ok && name != "" {
+				out = append(out, name)
+			}
+		}
+	}
+	return out
 }
 
 func parseCommand(n *yaml.Node) (Command, error) {

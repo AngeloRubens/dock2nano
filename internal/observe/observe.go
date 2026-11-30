@@ -683,6 +683,19 @@ func bindTargets(binds []string) map[string]bool {
 	return out
 }
 
+// bindCovering returns the target of a bind mount that holds the path f: f
+// itself, or a directory above it (host:/etc covers /etc/passwd), or "".
+func bindCovering(bound map[string]bool, f string) string {
+	for t := f; ; t = path.Dir(t) {
+		if bound[t] {
+			return t
+		}
+		if t == "/" || t == "." {
+			return ""
+		}
+	}
+}
+
 func effectiveArgv(imageEntrypoint, imageCmd []string, o Options) []string {
 	entrypoint := imageEntrypoint
 	cmd := imageCmd
@@ -1025,9 +1038,13 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 			if slices.Contains(touched, f) {
 				continue
 			}
-			if bound[f] {
+			if t := bindCovering(bound, f); t != "" {
 				// what is there is the file the user mounted, not the one of the image
-				r.warnOnce(fmt.Sprintf("%s is the target of a bind mount, so it is not added to the package for the user %s (nanos runs the program as root): the program may not find that user by name", f, asUser))
+				what := f + " is the target of a bind mount"
+				if t != f {
+					what = f + " is under the bind mount of " + t
+				}
+				r.warnOnce(fmt.Sprintf("%s, so it is not added to the package for the user %s (nanos runs the program as root): the program may not find that user by name", what, asUser))
 				continue
 			}
 			touched = append(touched, f)
@@ -1647,7 +1664,9 @@ func (r *run) noteStopped(ctx context.Context, id string) error {
 		// the output of the program is not trusted: a control character (an escape sequence, a
 		// carriage return) would change what a terminal shows of the warning
 		text = strings.Map(func(c rune) rune {
-			if c != '\n' && c != '\t' && unicode.IsControl(c) {
+			// control characters, and the format characters that reorder or hide text
+			// (U+202E, U+2066 to U+2069, zero width) and the line separators U+2028, U+2029
+			if c != '\n' && c != '\t' && (unicode.IsControl(c) || unicode.Is(unicode.Cf, c) || c == '\u2028' || c == '\u2029') {
 				return -1
 			}
 			return c
@@ -1687,7 +1706,8 @@ const usageNote = "The program printed its usage and stopped: it needs a subcomm
 	"(the image or the compose file gives none, or a command given is not the one the program needs), so what was observed is not the server. " +
 	"Say them with --command SERVICE=ARGS (they replace the CMD; an ENTRYPOINT of the image stays and receives them)"
 
-// usageLine is a line that starts with "Usage:", in any case.
+// usageLine is a line that starts with "Usage:", in any case, at the first
+// column (no indentation).
 var usageLine = regexp.MustCompile(`(?im)^usage:`)
 
 // printsUsage tells whether the output of a program that stopped holds a line
