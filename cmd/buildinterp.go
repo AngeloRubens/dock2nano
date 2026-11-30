@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/AngeloRubens/dock2nano/internal/compose"
@@ -21,26 +19,11 @@ const maxDotEnv = 1 << 20
 // regular file (a pipe or a device is not opened), it is opened without waiting
 // and checked again once open, and at most maxDotEnv bytes are read.
 func readDotEnv(dir string) ([]byte, error) {
-	p := filepath.Join(dir, ".env")
-	fi, err := os.Stat(p)
-	if err != nil {
-		return nil, err
-	}
-	if !fi.Mode().IsRegular() {
-		return nil, errors.New("it is not a regular file")
-	}
-	f, err := os.OpenFile(p, os.O_RDONLY|openNonblock, 0)
+	f, err := osFS{}.OpenIn(dir, ".env")
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	// the file may have been replaced between the two calls
-	if fi, err = f.Stat(); err != nil {
-		return nil, err
-	}
-	if !fi.Mode().IsRegular() {
-		return nil, errors.New("it is not a regular file")
-	}
 	data, err := io.ReadAll(io.LimitReader(f, maxDotEnv+1))
 	if err != nil {
 		return nil, err
