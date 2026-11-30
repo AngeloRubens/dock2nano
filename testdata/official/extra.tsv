@@ -1,0 +1,14 @@
+# Extra, optional settings of rows of rows.tsv (a row not listed here has none). Read by .github/workflows/corpus.yml,
+# which gives the values to the tool; the Dockerfile and the compose file are not changed.
+#   prepare:    shell commands run in the checkout root after the checkout and before docker build (the documented
+#               prepare step of the repository, for example the download of a release archive); - is none
+#   build_args: NAME=VALUE pairs joined by |, given to docker build and to the tool with --build-arg; - is none
+#   command:    the command given to the tool with --command NAME=COMMAND (the service is named like the row); - is none
+name	prepare	build_args	command
+rocketmq-ubuntu	-	version=4.5.0	sh mqnamesrv
+rocketmq-alpine	-	version=4.5.0	sh mqnamesrv
+dubbo-quickstart	-	APP_FILE=quickstart-service-0.0.1-SNAPSHOT.jar	-
+dubbo-admin-run	-	-	./dubbo-admin run
+activemq	curl -fsSL -o assembly/src/docker/apache-activemq-6.2.0-bin.tar.gz https://archive.apache.org/dist/activemq/6.2.0/apache-activemq-6.2.0-bin.tar.gz	activemq_dist=apache-activemq-6.2.0-bin.tar.gz	-
+artemis-ubuntu-jre	cd artemis-docker && ./prepare-docker.sh --from-release --artemis-version 2.57.0	-	-
+artemis-alpine-jre	cd artemis-docker && ./prepare-docker.sh --from-release --artemis-version 2.57.0	-	-

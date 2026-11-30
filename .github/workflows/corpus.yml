@@ -49,15 +49,18 @@ jobs:
           rows = [r for r in cr.read_rows("testdata/official/rows.tsv") if r["dockerfile"] != "-"]
           rx = re.compile(os.environ.get("ROWS") or ".")
           rows = [r for r in rows if rx.search(r["name"])]
+          extra = cr.read_extra("testdata/official/extra.tsv")
           sl = os.environ.get("SLICE", "").strip()
           if sl:
               a, b = sl.split(":")
               rows = rows[int(a) if a else None : int(b) if b else None]
           inc = []
           for r in rows:
+              x = extra.get(r["name"], {})
               inc.append({"name": r["name"], "slug": re.sub(r"[^a-z0-9-]", "-", r["name"].lower()),
                           "repo": r["repo"], "sha": r["sha"], "dockerfile": r["dockerfile"],
-                          "context": r["context"], "port": r["port"], "probe": r["probe"]})
+                          "context": r["context"], "port": r["port"], "probe": r["probe"],
+                          "prepare": x.get("prepare", ""), "bargs": x.get("build_args", ""), "cmd": x.get("command", "")})
           print("rows selected:", len(inc), [r["name"] for r in inc])
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
               f.write("matrix=" + json.dumps({"include": inc}) + "\n")
@@ -138,6 +141,7 @@ jobs:
           REPO: ${{ matrix.repo }}
           SHA: ${{ matrix.sha }}
           DOCKERFILE: ${{ matrix.dockerfile }}
+          PREPARE: ${{ matrix.prepare }}
         run: |
           mkdir -p "$R"; echo nosource > "$R/build.state"
           W=/tmp/w/$SLUG
@@ -145,6 +149,7 @@ jobs:
           git init -q && git remote add origin "https://github.com/$REPO.git"
           git fetch -q --depth 1 origin "$SHA" && git checkout -q FETCH_HEAD
           echo "source ok: $(git log --oneline -1 | cut -c1-100)"
+          if [ -n "$PREPARE" ]; then echo "prepare: $PREPARE"; bash -e -c "$PREPARE" > "$R/prepare.log" 2>&1 || { tail -20 "$R/prepare.log"; echo "prepare FAILED"; exit 1; }; tail -5 "$R/prepare.log"; fi
           [ -f "$DOCKERFILE" ] || { echo "no Dockerfile at $DOCKERFILE"; exit 1; }
           echo notrun > "$R/build.state"
       - name: docker build (a failure is recorded, not fatal)
@@ -153,9 +158,11 @@ jobs:
         env:
           DOCKERFILE: ${{ matrix.dockerfile }}
           CTX: ${{ matrix.context }}
+          BARGS: ${{ matrix.bargs }}
         run: |
           W=/tmp/w/$SLUG
-          if docker build -t "corpus-$SLUG" -f "$W/$DOCKERFILE" "$W/$CTX" > "$R/docker-build.log" 2>&1; then
+          ba=(); if [ -n "$BARGS" ]; then IFS='|' read -ra parts <<< "$BARGS"; for a in "${parts[@]}"; do ba+=(--build-arg "$a"); done; fi
+          if docker build "${ba[@]}" -t "corpus-$SLUG" -f "$W/$DOCKERFILE" "$W/$CTX" > "$R/docker-build.log" 2>&1; then
             echo ok > "$R/build.state"; echo "docker build ok"
           else
             echo failed > "$R/build.state"
@@ -169,11 +176,15 @@ jobs:
         env:
           DOCKERFILE: ${{ matrix.dockerfile }}
           CTX: ${{ matrix.context }}
+          BARGS: ${{ matrix.bargs }}
+          CMDX: ${{ matrix.cmd }}
         run: |
           W=/tmp/w/$SLUG
           echo failed > "$R/convert.state"
           rc=0
-          "$D2N" convert --dockerfile "$W/$DOCKERFILE" --context "$W/$CTX" --name "$SLUG" -o "$R/compose" \
+          ba=(); if [ -n "$BARGS" ]; then IFS='|' read -ra parts <<< "$BARGS"; for a in "${parts[@]}"; do ba+=(--build-arg "$a"); done; fi
+          if [ -n "$CMDX" ]; then ba+=(--command "$SLUG=$CMDX"); fi
+          "$D2N" convert --dockerfile "$W/$DOCKERFILE" --context "$W/$CTX" --name "$SLUG" "${ba[@]}" -o "$R/compose" \
             --ops-home "$OPS_HOME" --pull --seconds 90 > "$R/report.txt" 2> "$R/convert.stderr" || rc=$?
           echo "convert exit $rc"
           echo "--- stderr (first 60 lines)"; head -60 "$R/convert.stderr" | cut -c1-300
