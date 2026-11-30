@@ -22,7 +22,7 @@ on:
         description: 'ref of the tool "fixtool" (fix/corpus-tool)'
         default: '2b907e7f342e5558034db44659cb8af0af9e8a77'
       dockerfiles:
-        description: 'jvm, native or both'
+        description: 'jvm, native, both, or extra (diagnostic variants jvmroot and nativex)'
         default: 'jvm'
       reps:
         description: 'runs per tool and Dockerfile'
@@ -70,11 +70,21 @@ jobs:
           for t, ref in tools.items():
               if want not in ("both", t):
                   continue
+              plan = []
               if dfs in ("jvm", "both"):
-                  for k in range(1, reps + 1):
-                      inc.append({"tool": t, "ref": ref, "kind": "jvm", "df": "Dockerfile", "reps": str(k), "slug": "mn-%s-jvm-%d" % (t, k), "timeout": 60})
+                  plan.append(("jvm", "Dockerfile", "jvm", 60))
               if dfs in ("native", "both"):
-                  inc.append({"tool": t, "ref": ref, "kind": "native", "df": "Dockerfile.native", "reps": " ".join(str(k) for k in range(1, reps + 1)), "slug": "mn-%s-native" % t, "timeout": 120})
+                  plan.append(("native", "Dockerfile.native", "native", 120))
+              if dfs == "extra":
+                  # diagnostic variants, NOT the Dockerfiles of the user (see docs/corpus-micronaut.md)
+                  plan.append(("jvmroot", "Dockerfile.jvmroot", "jvm", 60))
+                  plan.append(("nativex", "Dockerfile.nativex", "native", 120))
+              for key, df, kind, tmo in plan:
+                  if kind == "jvm":
+                      for k in range(1, reps + 1):
+                          inc.append({"tool": t, "ref": ref, "kind": kind, "df": df, "reps": str(k), "slug": "mn-%s-%s-%d" % (t, key, k), "timeout": tmo})
+                  else:
+                      inc.append({"tool": t, "ref": ref, "kind": kind, "df": df, "reps": " ".join(str(k) for k in range(1, reps + 1)), "slug": "mn-%s-%s" % (t, key), "timeout": tmo})
           print("jobs:", len(inc))
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
               f.write("matrix=" + json.dumps({"include": inc}) + "\n")
@@ -186,7 +196,7 @@ jobs:
       - name: the runs (convert, up, probes)
         run: |
           for rep in ${{ matrix.reps }}; do
-            if [ "${{ matrix.kind }}" = native ]; then slug="mn-$TOOL-native-$rep"; else slug="${{ matrix.slug }}"; fi
+            if [ "${{ matrix.kind }}" = native ]; then slug="${{ matrix.slug }}-$rep"; else slug="${{ matrix.slug }}"; fi
             DF=${{ matrix.df }} ./scripts/micronaut-run.sh "$slug" "$rep"
           done
       - name: artifacts
