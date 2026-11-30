@@ -17,6 +17,9 @@ on:
       reps:
         description: 'tries per row (one job each)'
         default: '5'
+      variant:
+        description: 'compose rows only. asis: the compose file of the repo as it is. resolved: a copy in which ${QUARKUS_MODE:-jvm} is replaced by jvm (the tool does not interpolate build.dockerfile)'
+        default: 'asis'
       mvn:
         description: 'yes: mvn package before the tool; no: no build step (measures the pre-build warning)'
         default: 'yes'
@@ -39,6 +42,7 @@ jobs:
           ROWS: ${{ github.event_name == 'push' && '^qk-getting-started$' || inputs.rows }}
           REPS: ${{ github.event_name == 'push' && '1' || inputs.reps }}
           MVN: ${{ github.event_name == 'push' && 'yes' || inputs.mvn }}
+          VARIANT: ${{ github.event_name == 'push' && 'asis' || inputs.variant }}
         run: |
           python3 - <<'PY'
           import json, os, re
@@ -46,13 +50,15 @@ jobs:
           rx = re.compile(os.environ.get("ROWS") or ".")
           reps = int(os.environ.get("REPS") or "5")
           mvn = os.environ.get("MVN") or "yes"
+          variant = os.environ.get("VARIANT") or "asis"
           inc = []
           for r in d["rows"]:
               if not rx.search(r["name"]):
                   continue
               for k in range(1, reps + 1):
-                  slug = "%s-%d%s" % (r["name"], k, "" if mvn == "yes" else "-nomvn")
-                  inc.append({"name": r["name"], "slug": slug, "rep": str(k), "mvn": mvn, "kind": r["kind"],
+                  slug = "%s-%d%s%s" % (r["name"], k, "" if mvn == "yes" else "-nomvn",
+                                        "-res" if (variant == "resolved" and r["kind"] == "compose") else "")
+                  inc.append({"name": r["name"], "slug": slug, "rep": str(k), "mvn": mvn, "variant": variant if r["kind"] == "compose" else "-", "kind": r["kind"],
                               "repo": d["repo"], "sha": d["sha"], "qdir": r["qdir"],
                               "dockerfile": r.get("dockerfile", "-"), "context": r.get("context", "-"),
                               "compose": r.get("compose", "-"), "svc": r.get("svc", "-"), "path": r["path"]})
@@ -74,6 +80,7 @@ jobs:
       SLUG: ${{ matrix.slug }}
       REP: ${{ matrix.rep }}
       MVN: ${{ matrix.mvn }}
+      VARIANT: ${{ matrix.variant }}
       KIND: ${{ matrix.kind }}
       SVC: ${{ matrix.svc }}
       APP: ${{ matrix.path }}
@@ -152,6 +159,10 @@ jobs:
           echo "source ok: $(git log --oneline -1 | cut -c1-100)"
           echo notrun > "$R/build.state"
           echo skipped > "$R/mvn.state"
+          if [ "$KIND" = compose ] && [ "$VARIANT" = resolved ]; then
+            sed -i 's/\${QUARKUS_MODE:-jvm}/jvm/g' "$W/${{ matrix.compose }}"
+            echo "variant resolved: $(grep -c 'Dockerfile.jvm' "$W/${{ matrix.compose }}") lines name Dockerfile.jvm now"
+          fi
       - name: mvn package (before the tool, the tool is not changed)
         id: mvn
         if: matrix.mvn == 'yes'
@@ -162,8 +173,16 @@ jobs:
           W=/tmp/w/$SLUG
           echo failed > "$R/mvn.state"
           cd "$W/$QDIR"
-          if ./mvnw -B -ntp -DskipTests package > "$R/mvn.log" 2>&1; then
-            echo ok > "$R/mvn.state"; echo "mvn package ok"
+          # the wrapper downloads maven from maven central with wget: three tries, the tries are counted
+          ok=0
+          for t in 1 2 3; do
+            if ./mvnw -B -ntp -DskipTests package > "$R/mvn.log" 2>&1; then ok=1; break; fi
+            echo "mvn package try $t failed: $(tail -2 "$R/mvn.log" | cut -c1-200 | tr '\n' ' ')"
+            cp "$R/mvn.log" "$R/mvn-try$t.log"; sleep 15
+          done
+          echo "$t" > "$R/mvn.tries"
+          if [ "$ok" = 1 ]; then
+            echo ok > "$R/mvn.state"; echo "mvn package ok (try $t)"
           else
             echo "mvn package FAILED"; grep -m20 'ERROR' "$R/mvn.log" | cut -c1-240; exit 1
           fi
@@ -299,7 +318,7 @@ jobs:
           flake=none
           if grep -a -q 'ip timeout' "$R"/verify-out/up-attempt-*.log "$R/verify.log" 2>/dev/null; then flake=iptimeout; fi
           if grep -a -q 'panic:\|goroutine [0-9]' "$R"/verify-out/up-attempt-*.log 2>/dev/null; then flake=panic; fi
-          line="QUARKUS name=$NAME rep=$REP mvn=$mvn build=$build convert=$c warnings=$nwarn src=$src up=$up app=${a:-none} health=${h:-none} root=${r:-none} tcp=$tcp flake=$flake verify=[$v] run=$GITHUB_RUN_ID"
+          line="QUARKUS name=$NAME variant=$VARIANT rep=$REP mvn=$mvn(tries=$(st mvn.tries 0)) build=$build convert=$c warnings=$nwarn src=$src up=$up app=${a:-none} health=${h:-none} root=${r:-none} tcp=$tcp flake=$flake verify=[$v] run=$GITHUB_RUN_ID"
           echo "$line"
           echo "$line" > "$R/quarkus-line.txt"
           mkdir -p /tmp/line && echo "$line" > "/tmp/line/$SLUG.txt"
