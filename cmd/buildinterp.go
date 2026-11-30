@@ -41,12 +41,6 @@ func readDotEnv(dir string) ([]byte, error) {
 	}
 	defer f.Close()
 	// the file may have been replaced between the two calls
-	if fi, err = f.Stat(); err != nil {
-		return nil, err
-	}
-	if !fi.Mode().IsRegular() {
-		return nil, errors.New("it is not a regular file")
-	}
 	data, err := io.ReadAll(io.LimitReader(f, maxDotEnv+1))
 	if err != nil {
 		return nil, err
