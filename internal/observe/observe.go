@@ -1127,7 +1127,7 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 		}
 	}
 	if _, err := os.Stat(filepath.Join(sysroot, filepath.FromSlash(program))); err != nil {
-		if r.stoppedUsage {
+		if printsUsage(r.stoppedLog) {
 			return nil, fmt.Errorf("observe: %s did not open %s: say it with --file. %s", image, program, usageNote)
 		}
 		return nil, fmt.Errorf("observe: %s did not open %s: say it with --file", image, program)
