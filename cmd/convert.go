@@ -542,9 +542,6 @@ func (a *App) load(o *options, wd string) (*compose.Project, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	if err := a.interpolateBuilds(project, filepath.Dir(path)); err != nil {
-		return nil, "", err
-	}
 	return project, filepath.Dir(path), nil
 }
 
