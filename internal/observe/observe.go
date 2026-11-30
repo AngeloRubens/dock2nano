@@ -2189,7 +2189,7 @@ func (r *run) copyTouched(ctx context.Context, id string, sysroot string, paths 
 				r.vlogf("gone at the end: %s\n", p)
 				continue
 			}
-			if r.optional[p] && isNotFound(err) {
+			if false && r.optional[p] && isNotFound(err) {
 				r.vlogf("%s is not in the image: nothing to carry\n", p)
 				continue
 			}
