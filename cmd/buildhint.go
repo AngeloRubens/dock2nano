@@ -134,7 +134,7 @@ func hintContextFor(p *compose.Project, s *compose.Service) hintContext {
 	}
 	for _, o := range p.Services {
 		// a service that is only an image is not built by the tool: nothing is tagged with its name
-		if o.Image == "" || o.Build == nil {
+		if o.Image == "" {
 			continue
 		}
 		if n := shortImageName(o.Image); n != "" {
