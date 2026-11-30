@@ -176,7 +176,7 @@ jobs:
             echo "$t" > "$B/build.tries"
             if timeout 100m docker build -t "corpus-mn-$KIND" -f "$W/$DF" "$W" > "$B/docker-build.log" 2>&1; then ok=1; break; fi
             echo "docker build try $t failed: $(tail -3 "$B/docker-build.log" | cut -c1-240 | tr '\n' ' ')"
-            cp "$B/docker-build.log" "$B/docker-build-try$t.log"; sleep 15
+            cp "$B/docker-build.log" "$B/docker-build-try$t.log"; sleep 60
           done
           echo $(( $(date +%s) - t0 )) > "$B/build.secs"
           free -m > "$B/free-after-build.txt"

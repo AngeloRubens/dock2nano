@@ -1,13 +1,11 @@
 plugins {
-    id("io.micronaut.application") version "5.0.2"
-    id("com.gradleup.shadow") version "9.4.1"
-    id("io.micronaut.aot") version "5.0.2"
+    id("io.micronaut.application") version "4.5.4"
+    id("com.gradleup.shadow") version "8.3.6"
+    id("io.micronaut.aot") version "4.5.4"
 }
 
 version = "0.1"
 group = "demo"
-
-
 
 repositories {
     mavenCentral()
@@ -20,10 +18,7 @@ dependencies {
     compileOnly("io.micronaut:micronaut-http-client")
     runtimeOnly("ch.qos.logback:logback-classic")
     testImplementation("io.micronaut:micronaut-http-client")
-    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
-
-
 
 application {
     mainClass = "demo.Application"
@@ -34,20 +29,7 @@ java {
     targetCompatibility = JavaVersion.toVersion("21")
 }
 
-
-
-
 graalvmNative.toolchainDetection = false
-graalvmNative {
-    binaries {
-        all {
-            buildArgs.add("-H:+SharedArenaSupport")
-        }
-    }
-}
-
-
-
 
 micronaut {
     runtime("netty")
@@ -57,39 +39,13 @@ micronaut {
         annotations("demo.*")
     }
     aot {
-        // Please review carefully the optimizations enabled below
-        // Check https://micronaut-projects.github.io/micronaut-aot/latest/guide/ for more details
+        optimizeServiceLoading = false
         convertYamlToJava = false
-        precomputeOperations = false
-        cacheEnvironment = false
+        precomputeOperations = true
+        cacheEnvironment = true
         optimizeClassLoading = true
-        deduceEnvironment = false
+        deduceEnvironment = true
         optimizeNetty = true
         replaceLogbackXml = true
     }
-
 }
-
-tasks.named("dockerfile") {
-
-    baseImage = "eclipse-temurin:25-jre"
-}
-
-
-
-tasks.named("dockerfileNative") {
-    jdkVersion = "21"
-}
-
-
-
-
-
-// https://docs.gradle.org/current/userguide/upgrading_major_version_9.html#test_task_fails_when_no_tests_are_discovered
-tasks.withType(AbstractTestTask).configureEach {
-    failOnNoDiscoveredTests = false
-}
-
-
-
-
