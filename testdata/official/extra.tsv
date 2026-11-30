@@ -16,7 +16,7 @@ dubbo-metrics-mvn	cd 4-governance/dubbo-samples-metrics-spring-boot && mvn -q -B
 liberty-guide-getting-started	cd finish && mvn -q -B package	-	-
 liberty-guide-containerize-system	cd finish/system && mvn -q -B package	-	-
 liberty-guide-containerize-inventory	cd finish/inventory && mvn -q -B package	-	-
-liberty-nosql-game	cd start && mvn -q -B package -DskipTests	-	-
+liberty-nosql-game	cd start && JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH" mvn -q -B package -DskipTests	-	-
 daytrader7	mvn -q -B package -DskipTests	-	-
 skywalking-oap	curl -fsSL -o docker/oap/apache-skywalking-apm-10.3.0-bin.tar.gz https://archive.apache.org/dist/skywalking/10.3.0/apache-skywalking-apm-10.3.0-bin.tar.gz	DIST=apache-skywalking-apm-10.3.0-bin.tar.gz	-
 shardingsphere-proxy	mkdir -p distribution/proxy/target && curl -fsSL -o distribution/proxy/target/apache-shardingsphere-5.5.2-shardingsphere-proxy-bin.tar.gz https://archive.apache.org/dist/shardingsphere/5.5.2/apache-shardingsphere-5.5.2-shardingsphere-proxy-bin.tar.gz	APP_NAME=apache-shardingsphere-5.5.2-shardingsphere-proxy-bin	-
