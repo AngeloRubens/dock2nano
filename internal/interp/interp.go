@@ -143,7 +143,7 @@ func closing(s string, start int) (int, error) {
 
 func (st *state) braced(body string) (string, error) {
 	if body == "" || !isNameStart(body[0]) {
-		return "", fmt.Errorf("invalid interpolation format: ${%s}", body)
+		return "", fmt.Errorf("invalid variable expression ${%s}", body)
 	}
 	j := 1
 	for j < len(body) && isNameChar(body[j]) {
@@ -188,7 +188,7 @@ func (st *state) braced(body string) (string, error) {
 		}
 		return v, nil
 	}
-	return "", fmt.Errorf("invalid interpolation format: ${%s}", body)
+	return "", fmt.Errorf("invalid variable expression ${%s}", body)
 }
 
 func requiredError(name, msg string) error {
