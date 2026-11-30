@@ -292,12 +292,12 @@ jobs:
               for i in 1 2 3; do
                 c=$(curl -s -m 5 -o "$R/body.tmp" -w '%{http_code}' "http://$ip:8080$p" || true)
                 codes="$codes $c"
-                [ "$c" != 000 ] && cp "$R/body.tmp" "$R/body-$(echo "$p" | tr '/' '_').txt" 2>/dev/null
+                if [ "$c" != 000 ]; then cp "$R/body.tmp" "$R/body-$(echo "$p" | tr '/' '_').txt" 2>/dev/null || true; fi
                 case "$c" in 2*|3*) break;; esac
                 sleep 3
               done
               echo "probe $p codes:$codes" | tee -a "$R/extra-probes.txt"
-              head -c 300 "$R/body-$(echo "$p" | tr '/' '_').txt" 2>/dev/null; echo
+              head -c 300 "$R/body-$(echo "$p" | tr '/' '_').txt" 2>/dev/null || true; echo
             done
             if timeout 5 bash -c "exec 3<>/dev/tcp/$ip/8080" 2>/dev/null; then echo "tcp 8080 open" | tee -a "$R/extra-probes.txt"; else echo "tcp 8080 closed" | tee -a "$R/extra-probes.txt"; fi
           fi
