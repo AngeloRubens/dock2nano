@@ -382,7 +382,7 @@ type run struct {
 	// optional holds the paths the tool added itself: when the image has none, nothing is said.
 	optional map[string]bool
 
-	stopped   bool
+	stopped    bool
 	exitCode   int
 	stoppedLog string
 	// stoppedUsage is true when the whole output asked for (not only the kept tail) holds a usage
