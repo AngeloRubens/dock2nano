@@ -997,7 +997,7 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 	// it never does while it already runs as that user, so the observation did not open the files
 	// that name it. They are carried so that the name resolves in the package (the console of
 	// nginx-hello-nonroot: getpwnam("nginx") failed).
-	if asUser != "" {
+	if false && asUser != "" {
 		for _, f := range []string{"/etc/passwd", "/etc/group"} {
 			if !slices.Contains(touched, f) {
 				touched = append(touched, f)
