@@ -107,6 +107,16 @@
    "compose": "kafka-streams-quickstart/docker-compose.yaml",
    "svc": "aggregator",
    "path": "/weather-stations/meta-data"
+  },
+  {
+   "name": "micronaut-getting-started",
+   "kind": "df",
+   "repo": "schnatterer/micronaut-getting-started",
+   "sha": "5c664c37ada079a1d4b12bb085836b90de687675",
+   "qdir": ".",
+   "dockerfile": "Dockerfile",
+   "context": ".",
+   "path": "/health"
   }
  ]
 }

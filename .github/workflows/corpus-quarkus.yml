@@ -60,7 +60,7 @@ jobs:
                   slug = "%s-%d%s%s" % (r["name"], k, "" if mvn == "yes" else "-nomvn",
                                         {"resolved": "-res", "java21": "-j21"}.get(vv, ""))
                   inc.append({"name": r["name"], "slug": slug, "rep": str(k), "mvn": mvn, "variant": vv, "kind": r["kind"],
-                              "repo": d["repo"], "sha": d["sha"], "qdir": r["qdir"],
+                              "repo": r.get("repo", d["repo"]), "sha": r.get("sha", d["sha"]), "qdir": r["qdir"],
                               "dockerfile": r.get("dockerfile", "-"), "context": r.get("context", "-"),
                               "compose": r.get("compose", "-"), "svc": r.get("svc", "-"), "path": r["path"], "mvnargs": r.get("mvnargs", "")})
           print("jobs:", len(inc))
