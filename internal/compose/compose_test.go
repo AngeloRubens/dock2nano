@@ -816,3 +816,18 @@ func TestDuplicateKeysInOtherPlaces(t *testing.T) {
 		}
 	}
 }
+
+// the names of build.additional_contexts are read (a mapping or a list); the
+// key stays in Unknown, as the tool does not pass the contexts to docker
+func TestParseBuildAdditionalContextNames(t *testing.T) {
+	p := mustParse(t, "services:\n  a:\n    build:\n      context: .\n      additional_contexts:\n        one: ../x\n        two: docker-image://alpine\n  b:\n    build:\n      context: .\n      additional_contexts:\n        - three=../y\n        - bad\n")
+	if got := p.Services[0].Build.ContextNames; !reflect.DeepEqual(got, []string{"one", "two"}) {
+		t.Errorf("a: %v", got)
+	}
+	if got := p.Services[1].Build.ContextNames; !reflect.DeepEqual(got, []string{"three"}) {
+		t.Errorf("b: %v", got)
+	}
+	if !reflect.DeepEqual(p.Services[0].Unknown, []string{"build.additional_contexts"}) {
+		t.Errorf("unknown: %v", p.Services[0].Unknown)
+	}
+}
