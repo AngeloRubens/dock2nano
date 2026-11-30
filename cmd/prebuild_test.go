@@ -199,7 +199,7 @@ func TestPrebuildSources(t *testing.T) {
 		{"glob without match", "FROM alpine\nCOPY bin/* /app\n", map[string]string{"other/a": "x"}, "", []string{"bin/*"}},
 		{"from stage", "FROM alpine AS a\nFROM alpine\nCOPY --from=a /nope /app\n", nil, "", nil},
 		{"url", "FROM alpine\nADD https://example.com/x.tgz /x\n", nil, "", nil},
-		{"variable", "FROM alpine\nCOPY bin/$T/app /app\n", nil, "", nil},
+		{"variable", "FROM alpine\nCOPY bin/$T/app /app\n", map[string]string{"bin/x": "x"}, "", nil},
 		{"outside the context", "FROM alpine\nCOPY ../x /x\n", nil, "", nil},
 		{"two sources one missing", "FROM alpine\nCOPY a b /d/\n", map[string]string{"a": "x"}, "", []string{"b"}},
 		{"same source twice", "FROM alpine\nCOPY a /1\nCOPY a /2\n", nil, "", []string{"a"}},
@@ -226,13 +226,13 @@ func TestPrebuildSources(t *testing.T) {
 		{"ARG of the stage it builds on without a default", "FROM alpine AS a\nARG V\nFROM a\nCOPY $V/x /\n", nil, "", nil},
 		{"own ARG wins over the one it builds on", "FROM alpine AS a\nARG V=base\nFROM a\nARG V=own\nCOPY $V/x /\n", nil, "", []string{"own/x"}},
 		{"ARG of a stage that is not its base is not seen", "FROM alpine AS a\nARG V=base\nFROM alpine\nCOPY $V/x /\n", nil, "", nil},
-		{"platform ARG with a default is not known", "FROM alpine\nARG TARGETARCH=amd64\nCOPY bin/$TARGETARCH /\n", nil, "", nil},
-		{"BUILDPLATFORM ARG with a default is not known", "FROM alpine\nARG BUILDOS=linux\nCOPY bin/${BUILDOS}/x /\n", nil, "", nil},
+		{"platform ARG with a default is not known", "FROM alpine\nARG TARGETARCH=amd64\nCOPY bin/$TARGETARCH /\n", map[string]string{"bin/x": "x"}, "", nil},
+		{"BUILDPLATFORM ARG with a default is not known", "FROM alpine\nARG BUILDOS=linux\nCOPY bin/${BUILDOS}/x /\n", map[string]string{"bin/y": "x"}, "", nil},
 		{"escaped dollar is a character of the name", "FROM alpine\nARG V=a\nCOPY \\$V/x /x\n", nil, "", nil},
 		{"single quoted dollar is a character of the name", "FROM alpine\nARG V=a\nCOPY '$V/x' /x\n", nil, "", nil},
 		{"expanded source with a dollar left in a value", "FROM alpine\nARG A=$B\nCOPY ${A}/x /x\n", nil, "", nil},
 		{"global ARG redeclared in the stage", "ARG OS=\"linux\"\nARG ARCH=\"amd64\"\nFROM alpine\nARG OS\nARG ARCH\nCOPY .build/${OS}-${ARCH}/tool /bin/tool\n", nil, "", []string{".build/linux-amd64/tool"}},
-		{"global ARG not redeclared", "ARG OS=linux\nFROM alpine\nCOPY .build/${OS}/tool /bin/tool\n", nil, "", nil},
+		{"global ARG not redeclared", "ARG OS=linux\nFROM alpine\nCOPY .build/${OS}/tool /bin/tool\n", map[string]string{".build/y": "x"}, "", nil},
 		{"default form with a default word", "FROM alpine\nARG D=\nCOPY ${D:-dist}/x /x\n", nil, "", []string{"dist/x"}},
 		{"default form with a value", "FROM alpine\nARG D=out\nCOPY ${D:-dist}/x /x\n", nil, "", []string{"out/x"}},
 		{"alternative form", "FROM alpine\nARG D=y\nCOPY ${D:+alt}/x /x\n", nil, "", []string{"alt/x"}},
@@ -754,5 +754,35 @@ func TestExpandWords(t *testing.T) {
 		if ok != r.ok || got != r.want {
 			t.Errorf("expandWords(%q) = %q, %v, want %q, %v", r.in, got, ok, r.want, r.ok)
 		}
+	}
+}
+
+func TestPrebuildSourceWithAVariableOfNoKnownValueChecksItsDirectory(t *testing.T) {
+	// traefik: COPY ./dist/$TARGETPLATFORM/traefik, the platform names have no known value, dist is made by a build step
+	const df = "FROM alpine\nARG TARGETPLATFORM\nCOPY ./dist/$TARGETPLATFORM/traefik /\n"
+	ws := runPrebuild(t, df, nil, nil)
+	if count(ws, "is not in the build context") != 1 || !strings.HasPrefix(ws[0], `COPY source "./dist/$TARGETPLATFORM/traefik"`) ||
+		!strings.Contains(ws[0], `directory "dist"`) || !strings.Contains(ws[0], "whatever the value is") {
+		t.Fatalf("the missing directory before the variable was not warned about: %q", ws)
+	}
+	// the directory is there: the value decides, and it is not known: no warning
+	if ws := runPrebuild(t, df, map[string]string{"dist/x": "x"}, nil); len(ws) != 0 {
+		t.Fatalf("the directory is in the context: %q", ws)
+	}
+	// ARG without a default in the middle of the path
+	ws = runPrebuild(t, "FROM alpine\nARG V\nCOPY out/app-$V/bin /\n", nil, nil)
+	if count(ws, "is not in the build context") != 1 || !strings.Contains(ws[0], `directory "out"`) {
+		t.Fatalf("an ARG without a default: %q", ws)
+	}
+	// nothing before the variable, a pattern before it, a $ that is a character: not checked
+	for _, d := range []string{"COPY $V/x /", "COPY a*/$V /", "COPY \\$V/x /x", "COPY ../$V /"} {
+		if ws := runPrebuild(t, "FROM alpine\nARG V\n"+d+"\n", nil, nil); len(ws) != 0 {
+			t.Errorf("%s: %q", d, ws)
+		}
+	}
+	// the same directory twice is said once
+	ws = runPrebuild(t, "FROM alpine\nARG V\nCOPY out/$V/a /\nCOPY out/$V/b /\n", nil, nil)
+	if count(ws, "is not in the build context") != 1 {
+		t.Fatalf("the same directory twice: %q", ws)
 	}
 }

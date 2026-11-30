@@ -281,6 +281,18 @@ func checkSources(in prebuildInput, built []*dockerfile.Stage) []string {
 						at = refs[k]
 					}
 					if src, usedArgs, ok = expandSource(in, st, c.Line, src, at, k >= len(refs)); !ok {
+						// the value is not known (a platform name such as
+						// TARGETPLATFORM, or an ARG without a default), but the
+						// directory before the first variable does not depend on it
+						if dir := directoryBeforeVariable(written, at); dir != "" && !seen["dir:"+dir] {
+							seen["dir:"+dir] = true
+							if !sourceExists(in, dir) {
+								missing = true
+								out = append(out, fmt.Sprintf("%s source %q (line %d) has a variable with no known value (a platform name such as TARGETPLATFORM, or an ARG without a default), "+
+									"but its directory %q is not in the build context %s whatever the value is; .dockerignore is not checked here. "+
+									"docker build will fail unless a step before it makes the directory", c.Instruction, written, c.Line, dir, in.ContextDir))
+							}
+						}
 						continue
 					}
 				}
@@ -330,6 +342,35 @@ func checkSources(in prebuildInput, built []*dockerfile.Stage) []string {
 		out = append(out, notes...)
 	}
 	return out
+}
+
+// directoryBeforeVariable is the directory of a COPY or ADD source that comes
+// before the first variable reference, as a path relative to the context, or
+// "" when there is none that can be checked (the source starts with the
+// variable, is a URL, has a pattern in that part, or leaves the context). at
+// are the offsets of the $ that are references (nil: every $).
+func directoryBeforeVariable(written string, at []int) string {
+	i := strings.Index(written, "$")
+	if len(at) > 0 {
+		i = slices.Min(at)
+	}
+	if i <= 0 || i > len(written) {
+		return ""
+	}
+	head := written[:i]
+	j := strings.LastIndex(head, "/")
+	if j < 0 {
+		return ""
+	}
+	head = head[:j]
+	if head == "" || strings.Contains(head, "$") || hasGlobMeta(head) || strings.Contains(head, "://") || strings.HasPrefix(head, "git@") {
+		return ""
+	}
+	rel := filepath.Clean(filepath.FromSlash(strings.TrimLeft(head, "/")))
+	if rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return ""
+	}
+	return rel
 }
 
 func sourceExists(in prebuildInput, rel string) bool {
