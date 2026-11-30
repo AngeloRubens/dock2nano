@@ -23,6 +23,9 @@ on:
         description: 'use kvm (udev rule and qemu wrapper)'
         type: boolean
         default: true
+      command:
+        description: 'value of --command after SLUG= (a command the tool printed as a suggestion), empty is none'
+        default: ''
       stop_after:
         description: 'convert: skip the up and probe step (only docker build and the convert warnings are measured), empty runs everything'
         default: ''
@@ -169,11 +172,13 @@ jobs:
         env:
           DOCKERFILE: ${{ matrix.dockerfile }}
           CTX: ${{ matrix.context }}
+          CMDARG: ${{ inputs.command }}
         run: |
           W=/tmp/w/$SLUG
           echo failed > "$R/convert.state"
           rc=0
-          "$D2N" convert --dockerfile "$W/$DOCKERFILE" --context "$W/$CTX" --name "$SLUG" -o "$R/compose" \
+          X=(); [ -n "$CMDARG" ] && X=(--command "$SLUG=$CMDARG")
+          "$D2N" convert --dockerfile "$W/$DOCKERFILE" --context "$W/$CTX" --name "$SLUG" -o "$R/compose" "${X[@]}" \
             --ops-home "$OPS_HOME" --pull --seconds 90 > "$R/report.txt" 2> "$R/convert.stderr" || rc=$?
           echo "convert exit $rc"
           echo "--- stderr (first 60 lines)"; head -60 "$R/convert.stderr" | cut -c1-300
