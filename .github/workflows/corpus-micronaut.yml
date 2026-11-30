@@ -1,0 +1,231 @@
+name: corpus-micronaut
+# One Micronaut Gradle project (testdata/micronaut/demo, from the Micronaut Launch API, see docs/corpus-micronaut.md)
+# with the two Dockerfiles of the user, unchanged: Dockerfile (shadowJar, JRE alpine, named user) and Dockerfile.native
+# (GraalVM nativeCompile, alpine, named user). The tool is built from a ref that is an input (not from this branch).
+# jvm: one job is ONE independent run (own docker build, up to 3 tries because gradle downloads, tries counted).
+# native: one job per tool does the docker build ONCE (no retry) and then 5 runs one after the other on the cached image.
+# Every run prints ONE line "MICRONAUT ..."; the job "summary" tabulates them. Starts by hand only.
+# A push to check/corpus-mn-** also starts it, with the values of testdata/micronaut/push.cfg (key=value lines
+# tools, modules_ref, fixtool_ref, dockerfiles, reps; a missing key has the default of the inputs below).
+on:
+  push:
+    branches: ['check/corpus-mn-**']
+  workflow_dispatch:
+    inputs:
+      tools:
+        description: 'which tool: modules, fixtool or both'
+        default: 'both'
+      modules_ref:
+        description: 'ref of the tool "modules" (feat/modules)'
+        default: '30b65eb5ac08d6ea507006b61f7c87ed34ac5303'
+      fixtool_ref:
+        description: 'ref of the tool "fixtool" (fix/corpus-tool)'
+        default: '2b907e7f342e5558034db44659cb8af0af9e8a77'
+      dockerfiles:
+        description: 'jvm, native or both'
+        default: 'jvm'
+      reps:
+        description: 'runs per tool and Dockerfile'
+        default: '5'
+      kvm:
+        description: 'use kvm (udev rule and qemu wrapper)'
+        type: boolean
+        default: true
+permissions:
+  contents: read
+jobs:
+  matrix:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+      count: ${{ steps.m.outputs.count }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: m
+        env:
+          TOOLS: ${{ inputs.tools }}
+          MREF: ${{ inputs.modules_ref }}
+          FREF: ${{ inputs.fixtool_ref }}
+          DFS: ${{ inputs.dockerfiles }}
+          REPS: ${{ inputs.reps }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          cfg = {"tools": "both", "modules_ref": "30b65eb5ac08d6ea507006b61f7c87ed34ac5303",
+                 "fixtool_ref": "2b907e7f342e5558034db44659cb8af0af9e8a77", "dockerfiles": "jvm", "reps": "5"}
+          if os.environ["GITHUB_EVENT_NAME"] == "push":
+              for l in open("testdata/micronaut/push.cfg"):
+                  if "=" in l and not l.startswith("#"):
+                      k, v = l.strip().split("=", 1)
+                      cfg[k] = v
+          else:
+              for k, e in (("tools", "TOOLS"), ("modules_ref", "MREF"), ("fixtool_ref", "FREF"), ("dockerfiles", "DFS"), ("reps", "REPS")):
+                  if os.environ.get(e):
+                      cfg[k] = os.environ[e]
+          tools = {"modules": cfg["modules_ref"], "fixtool": cfg["fixtool_ref"]}
+          want = cfg["tools"]
+          dfs = cfg["dockerfiles"]
+          reps = int(cfg["reps"])
+          inc = []
+          for t, ref in tools.items():
+              if want not in ("both", t):
+                  continue
+              if dfs in ("jvm", "both"):
+                  for k in range(1, reps + 1):
+                      inc.append({"tool": t, "ref": ref, "kind": "jvm", "df": "Dockerfile", "reps": str(k), "slug": "mn-%s-jvm-%d" % (t, k), "timeout": 60})
+              if dfs in ("native", "both"):
+                  inc.append({"tool": t, "ref": ref, "kind": "native", "df": "Dockerfile.native", "reps": " ".join(str(k) for k in range(1, reps + 1)), "slug": "mn-%s-native" % t, "timeout": 120})
+          print("jobs:", len(inc))
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write("matrix=" + json.dumps({"include": inc}) + "\n")
+              f.write("count=%d\n" % len(inc))
+          PY
+  row:
+    needs: matrix
+    if: needs.matrix.outputs.count != '0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ matrix.timeout }}
+    env:
+      OPS_HOME: /home/runner
+      D2N: /tmp/d2n
+      KVM: ${{ inputs.kvm == false && 'no' || 'yes' }}
+      TOOL: ${{ matrix.tool }}
+      OUT: /tmp/out
+      B: /tmp/out/build-${{ matrix.slug }}
+      W: /tmp/w/demo
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix: ${{ fromJSON(needs.matrix.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+          path: toolsrc
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: toolsrc/go.mod
+          cache: false
+      - name: room on the disk, memory
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h / | tail -1; free -m; nproc
+      - name: the tool (built from the ref of the input)
+        run: |
+          echo "tool $TOOL at $(git -C toolsrc rev-parse HEAD)"
+          echo "TOOLSHA=$(git -C toolsrc rev-parse --short=8 HEAD)" >> "$GITHUB_ENV"
+          cd toolsrc && for i in 1 2 3; do go build -o "$D2N" . && break; sleep 20; done; test -x "$D2N"
+      - name: kvm
+        run: |
+          echo "kvm requested=$KVM before: $(ls -l /dev/kvm 2>&1)"
+          if [ "$KVM" = yes ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+            sleep 2
+            sudo tee /usr/local/bin/qemu-system-x86_64 >/dev/null <<'WRAP'
+          #!/bin/bash
+          args=(); prev=""
+          for a in "$@"; do
+            if [ "$prev" = -machine ] && [ "$a" = q35 ]; then a="q35,accel=kvm"; fi
+            if [ "$prev" = -cpu ] && [ "$a" = max ]; then a="host"; fi
+            args+=("$a"); prev="$a"
+          done
+          echo "$(date +%T) qemu ${args[*]}" >> /tmp/qemu-wrapper.log
+          exec /usr/bin/qemu-system-x86_64 "${args[@]}"
+          WRAP
+            sudo chmod 755 /usr/local/bin/qemu-system-x86_64
+            echo "kvm after: $(ls -l /dev/kvm 2>&1)"
+          fi
+      - name: qemu
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 qemu-utils iproute2 dnsutils dnsmasq >/dev/null
+      - name: ops from source (nanovms/ops master 2177c549)
+        run: |
+          git clone https://github.com/nanovms/ops /tmp/ops-src
+          git -C /tmp/ops-src checkout 2177c549df3fab2662d6386042c74bec859275bd
+          cd /tmp/ops-src
+          for i in 1 2 3; do go build -o /tmp/ops . && break; echo "go build of ops failed, try $i"; sleep 20; done
+          test -x /tmp/ops && sudo install /tmp/ops /usr/local/bin/ops
+      - name: nanos kernel (nightly, it reads uid and gid from the manifest)
+        run: |
+          ops update 2>&1 | tail -3
+          mkdir -p /tmp/nightly
+          curl -fsSL https://storage.googleapis.com/nanos/release/nightly/nanos-nightly-linux.tar.gz | tar xz -C /tmp/nightly
+          rel="$OPS_HOME/.ops/$(cat "$OPS_HOME/.ops/latest.txt")"
+          for f in kernel.img boot.img; do
+            src=$(find /tmp/nightly -name "$f" | head -1)
+            [ -n "$src" ] && cp -f "$src" "$rel/$f" && echo "replaced $f"
+          done
+          ops pkg get eyberg/ops-dns:0.0.1
+      - name: the project, unchanged
+        run: |
+          rm -rf "$W" && mkdir -p "$(dirname "$W")" && cp -a testdata/micronaut/demo "$W"
+          ls -la "$W"; sha256sum "$W/Dockerfile" "$W/Dockerfile.native"
+      - name: docker build (jvm up to 3 tries counted, native one try)
+        id: build
+        continue-on-error: true
+        env:
+          DF: ${{ matrix.df }}
+          KIND: ${{ matrix.kind }}
+        run: |
+          mkdir -p "$B"; echo failed > "$B/build.state"; echo 0 > "$B/build.tries"
+          tries=3; [ "$KIND" = native ] && tries=1
+          t0=$(date +%s); ok=0
+          for t in $(seq 1 $tries); do
+            echo "$t" > "$B/build.tries"
+            if timeout 100m docker build -t "corpus-mn-$KIND" -f "$W/$DF" "$W" > "$B/docker-build.log" 2>&1; then ok=1; break; fi
+            echo "docker build try $t failed: $(tail -3 "$B/docker-build.log" | cut -c1-240 | tr '\n' ' ')"
+            cp "$B/docker-build.log" "$B/docker-build-try$t.log"; sleep 15
+          done
+          echo $(( $(date +%s) - t0 )) > "$B/build.secs"
+          free -m > "$B/free-after-build.txt"
+          if [ "$ok" = 1 ]; then echo ok > "$B/build.state"; echo "docker build ok, $(cat "$B/build.secs") s, tries $t"; else
+            echo "docker build FAILED after $(cat "$B/build.secs") s"; grep -i -m30 "error\|failed\|not found\|denied\|killed\|OutOfMemory" "$B/docker-build.log" | cut -c1-240; fi
+          docker image ls | head -8
+      - name: the runs (convert, up, probes)
+        run: |
+          for rep in ${{ matrix.reps }}; do
+            if [ "${{ matrix.kind }}" = native ]; then slug="mn-$TOOL-native-$rep"; else slug="${{ matrix.slug }}"; fi
+            DF=${{ matrix.df }} ./scripts/micronaut-run.sh "$slug" "$rep"
+          done
+      - name: artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: micronaut-${{ matrix.slug }}
+          path: |
+            /tmp/out
+            !/tmp/out/**/*.img
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: the line, small artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: micronaut-line-${{ matrix.slug }}
+          path: /tmp/line
+          if-no-files-found: ignore
+          retention-days: 14
+  summary:
+    needs: [matrix, row]
+    if: always() && needs.matrix.outputs.count != '0'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: micronaut-line-*
+          path: /tmp/lines
+          merge-multiple: true
+        continue-on-error: true
+      - name: table
+        run: |
+          python3 - <<'PY'
+          import glob, os
+          lines = []
+          for p in sorted(glob.glob("/tmp/lines/*.txt")):
+              lines += [l.strip() for l in open(p) if l.startswith("MICRONAUT ")]
+          out = ["## corpus-micronaut: %d lines of %s jobs" % (len(lines), "${{ needs.matrix.outputs.count }}"), ""] + ["    " + l for l in lines]
+          open(os.environ["GITHUB_STEP_SUMMARY"], "a").write("\n".join(out) + "\n")
+          print("\n".join(out))
+          PY
