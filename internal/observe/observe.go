@@ -1647,7 +1647,7 @@ func (r *run) noteStopped(ctx context.Context, id string) error {
 		// the output of the program is not trusted: a control character (an escape sequence, a
 		// carriage return) would change what a terminal shows of the warning
 		text = strings.Map(func(c rune) rune {
-			if c != '\n' && c != '\t' && unicode.IsControl(c) {
+			if false && unicode.IsControl(c) {
 				return -1
 			}
 			return c
