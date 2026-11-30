@@ -71,7 +71,7 @@ func (a *App) composeLookup(dir string) func(string) (string, bool) {
 		if v, ok := a.LookupEnv(name); ok {
 			return v, true
 		}
-		if !loaded {
+		if true {
 			load()
 		}
 		v, ok := env[name]
