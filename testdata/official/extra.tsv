@@ -13,3 +13,15 @@ activemq	curl -fsSL -o assembly/src/docker/apache-activemq-6.2.0-bin.tar.gz http
 artemis-ubuntu-jre	cd artemis-docker && ./prepare-docker.sh --from-release --artemis-version 2.57.0	-	-
 artemis-alpine-jre	cd artemis-docker && ./prepare-docker.sh --from-release --artemis-version 2.57.0	-	-
 dubbo-metrics-mvn	cd 4-governance/dubbo-samples-metrics-spring-boot && mvn -q -B package -DskipTests	-	-
+liberty-guide-getting-started	cd finish && mvn -q -B package	-	-
+liberty-guide-containerize-system	cd finish/system && mvn -q -B package	-	-
+liberty-guide-containerize-inventory	cd finish/inventory && mvn -q -B package	-	-
+liberty-nosql-game	cd start && mvn -q -B package -DskipTests	-	-
+daytrader7	mvn -q -B package -DskipTests	-	-
+skywalking-oap	curl -fsSL -o docker/oap/apache-skywalking-apm-10.3.0-bin.tar.gz https://archive.apache.org/dist/skywalking/10.3.0/apache-skywalking-apm-10.3.0-bin.tar.gz	DIST=apache-skywalking-apm-10.3.0-bin.tar.gz	-
+shardingsphere-proxy	mkdir -p distribution/proxy/target && curl -fsSL -o distribution/proxy/target/apache-shardingsphere-5.5.2-shardingsphere-proxy-bin.tar.gz https://archive.apache.org/dist/shardingsphere/5.5.2/apache-shardingsphere-5.5.2-shardingsphere-proxy-bin.tar.gz	APP_NAME=apache-shardingsphere-5.5.2-shardingsphere-proxy-bin	-
+shenyu-bootstrap	mkdir -p shenyu-dist/shenyu-bootstrap-dist/target && curl -fsSL -o shenyu-dist/shenyu-bootstrap-dist/target/apache-shenyu-2.7.2-bootstrap-bin.tar.gz https://archive.apache.org/dist/shenyu/2.7.2/apache-shenyu-2.7.2-bootstrap-bin.tar.gz	APP_NAME=apache-shenyu-2.7.2-bootstrap-bin	-
+keycloak-quarkus	-	KEYCLOAK_VERSION=26.0.7	start-dev
+apisix-dashboard	-	APISIX_DASHBOARD_TAG=v3.0.1	-
+spring-petclinic-micro-config	./mvnw -q -B package -DskipTests -pl spring-petclinic-config-server -am && cp spring-petclinic-config-server/target/spring-petclinic-config-server-*.jar spring-petclinic-config-server/target/app.jar	ARTIFACT_NAME=spring-petclinic-config-server/target/app|EXPOSED_PORT=8888	-
+spring-guide-docker	cd complete && ./mvnw -q -B package -DskipTests && mkdir -p target/dependency && cd target/dependency && jar -xf ../*.jar	-	-
