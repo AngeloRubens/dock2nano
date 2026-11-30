@@ -44,6 +44,14 @@ if [ "$(st convert.state failed)" = ok ]; then
   INST=$(sed -n 's/^ *- pkg: *//p' "$R/compose/compose.yaml" | head -1)
   [ -n "$INST" ] || INST=$SLUG
   echo "$INST" > "$R/instance.txt"; echo "instance $INST"
+  # what the package holds (the manifest, the loaders and libcs, the size), kept in the artifact
+  for pd in "$OPS_HOME"/.ops/local_packages/*/*"$SLUG"*; do
+    [ -d "$pd" ] || continue
+    cp "$pd/package.manifest" "$R/package.manifest" 2>/dev/null || true
+    ( cd "$pd" && find . -maxdepth 6 \( -name 'ld-*' -o -name 'libc.*' -o -name 'libc-*' -o -name 'libjvm.so' -o -name 'java' -o -name 'application.jar' -o -name 'passwd' -o -name 'group' \) -printf '%p %s\n' 2>/dev/null; du -sh . ) > "$R/package-files.txt" 2>&1 || true
+    head -c 3000 "$R/package.manifest" > "$R/package.manifest.head" 2>/dev/null || true
+    echo "package $pd: $(wc -l < "$R/package-files.txt") lines in package-files.txt"
+  done
   echo "pkg and name in compose.yaml: $(sed -n 's/^ *\(- \)\?\(pkg\|name\): *//p' "$R/compose/compose.yaml" | tr '\n' ' ')"
   VERIFY_OUT="$R/verify-out" VERIFY_INSTANCE="$INST" \
     ./scripts/verify.sh "$R/compose" "http://@ip@:8080/hello" 1 150 2>&1 | tee "$R/verify.log"
