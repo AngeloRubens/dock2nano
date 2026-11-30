@@ -23,6 +23,9 @@ on:
         description: 'use kvm (udev rule and qemu wrapper)'
         type: boolean
         default: true
+      repeats:
+        description: 'independent runs of up and probe per row (each: ops compose up, one verify.sh try, down), empty is one run as before'
+        default: ''
       stop_after:
         description: 'convert: skip the up and probe step (only docker build and the convert warnings are measured), empty runs everything'
         default: ''
@@ -73,6 +76,7 @@ jobs:
       D2N: /tmp/d2n
       KVM: ${{ inputs.kvm == false && 'no' || 'yes' }}
       TRIES: ${{ inputs.tries || '1' }}
+      REPEATS: ${{ inputs.repeats }}
       NAME: ${{ matrix.name }}
       SLUG: ${{ matrix.slug }}
       R: /tmp/out/${{ matrix.slug }}
@@ -197,9 +201,29 @@ jobs:
           echo "$INST" > "$R/instance.txt"; echo "instance $INST"
           if [ "$KIND" = http ]; then P="http://@ip@:$PORT/"; else P="@ip@:$PORT"; fi
           echo "$P" > "$R/probe.txt"
+          if [ -n "$REPEATS" ]; then
+            # independent runs: one verify.sh try each (no repair), the compose is taken down between them.
+            # A REPEAT line per run: result, last answer, flake (ops ip timeout or panic), address on the console.
+            : > "$R/repeats.txt"
+            for i in $(seq 1 "$REPEATS"); do
+              O="$R/verify-out-$i"; rm -rf "$O"
+              VERIFY_OUT="$O" VERIFY_INSTANCE="$INST" ./scripts/verify.sh "$R/compose" "$P" 1 150 2>&1 | tee -a "$R/verify.log" || true
+              sudo env OPS_HOME="$OPS_HOME" ops instance logs "$INST" > "$O/console-run.txt" 2>&1 || true
+              vl=$(grep -a '^VERIFY result=' "$O/summary.txt" 2>/dev/null | tail -1 || true)
+              res=$(printf '%s' "$vl" | sed -n 's/^VERIFY result=\([^ ]*\).*/\1/p'); last=$(printf '%s' "$vl" | sed -n 's/.* last=\([^ ]*\).*/\1/p')
+              fl=no
+              if grep -aqiE 'ip timeout|nil pointer|panic:' "$O"/up-attempt-*.log 2>/dev/null; then fl=yes; fi
+              ad=no
+              if grep -aq 'assigned 192\.168\.33\.' "$O/console-run.txt" 2>/dev/null; then ad=yes; fi
+              echo "REPEAT name=$NAME i=$i result=${res:-none} last=${last:-none} flake=$fl address=$ad" | tee -a "$R/repeats.txt"
+              (cd "$R/compose" && sudo env OPS_HOME="$OPS_HOME" ops compose down 2>&1 | tail -2) || true
+              sleep 5
+            done
+          else
           VERIFY_OUT="$R/verify-out" VERIFY_INSTANCE="$INST" \
             VERIFY_PACKAGE="$OPS_HOME/.ops/local_packages/amd64/*_$SLUG" \
             ./scripts/verify.sh "$R/compose" "$P" "$TRIES" 150 2>&1 | tee "$R/verify.log"
+          fi
       - name: console and instance list
         if: always()
         run: |
@@ -235,6 +259,7 @@ jobs:
           echo "$line"
           echo "$line" > "$R/corpus-line.txt"
           mkdir -p /tmp/line && echo "$line" > "/tmp/line/$SLUG.txt"
+          [ -s "$R/repeats.txt" ] && cat "$R/repeats.txt" >> "/tmp/line/$SLUG.txt" || true
           # the warning texts, kept for the judgement of false warnings
           printf '%s\n' "$wl" | cut -c1-400 > "$R/warnings.txt"
       - name: down
