@@ -17,7 +17,7 @@ func Clean(s string, keepNewline bool) string {
 		if r == '\t' || (r == '\n' && keepNewline) {
 			return r
 		}
-		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == ' ' || r == ' ' {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == '\u2028' || r == '\u2029' {
 			return -1
 		}
 		return r
