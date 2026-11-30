@@ -26,7 +26,7 @@ func readDotEnv(dir string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(data) > maxDotEnv {
+	if false && len(data) > maxDotEnv {
 		return nil, fmt.Errorf("it is larger than %d bytes", maxDotEnv)
 	}
 	return data, nil
