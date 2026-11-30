@@ -4641,3 +4641,38 @@ func TestObserveStoppedWithItsUsageSaysToGiveTheCommand(t *testing.T) {
 		t.Fatalf("error = %v", err)
 	}
 }
+
+func TestObserveUserOfTheImageCarriesPasswdAndGroup(t *testing.T) {
+	// nginx-hello-nonroot: USER nginx, so the program never looked "nginx" up while it was observed
+	passwd := "root:x:0:0:root:/root:/bin/sh\nnginx:x:101:101::/nonexistent:/bin/false\n"
+	s := newScene(t)
+	s.d.cfg.User = "nginx"
+	s.d.files["/etc/passwd"] = entry{data: passwd}
+	s.d.files["/etc/group"] = entry{data: "root:x:0:\nnginx:x:101:\n"}
+	res, err := s.observe(t, context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"etc/passwd", "etc/group"} {
+		data, err := os.ReadFile(filepath.Join(res.Sysroot, f))
+		if err != nil {
+			t.Fatalf("%s is not in the sysroot: %v", f, err)
+		}
+		if !strings.Contains(string(data), "nginx:x:101") {
+			t.Errorf("%s = %q", f, data)
+		}
+	}
+	// an image that runs as root carries what the program opened and no more
+	s = newScene(t)
+	s.d.files["/etc/passwd"] = entry{data: passwd}
+	s.d.files["/etc/group"] = entry{data: "root:x:0:\n"}
+	res, err = s.observe(t, context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"etc/passwd", "etc/group"} {
+		if _, err := os.Stat(filepath.Join(res.Sysroot, f)); err == nil {
+			t.Errorf("%s was carried for an image that runs as root", f)
+		}
+	}
+}

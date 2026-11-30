@@ -992,6 +992,20 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 		early = append(early, e)
 	}
 
+	// The program was run as a user that is not root, and nanos runs it as root. A program that
+	// starts as root looks the user of its configuration up by name (nginx: "user nginx;"), which
+	// it never does while it already runs as that user, so the observation did not open the files
+	// that name it. They are carried so that the name resolves in the package (the console of
+	// nginx-hello-nonroot: getpwnam("nginx") failed).
+	if asUser != "" {
+		for _, f := range []string{"/etc/passwd", "/etc/group"} {
+			if !slices.Contains(touched, f) {
+				touched = append(touched, f)
+				r.vlogf("%s is carried: the image runs the program as %s, and nanos as root\n", f, asUser)
+			}
+		}
+	}
+
 	children := trace.ChildProcesses(raw, from)
 	var childCalls []string
 	for _, c := range children {
