@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -167,6 +168,7 @@ func prebuildChecks(in prebuildInput) []string {
 	var out []string
 	out = append(out, checkArgs(in, built)...)
 	out = append(out, checkSources(in, built)...)
+	out = append(out, checkNamedContexts(in, built)...)
 	out = append(out, checkEntrypointOnly(in, target)...)
 	out = append(out, checkLoopback(in, target)...)
 	return out
@@ -671,6 +673,32 @@ func shorten(s string) string {
 		return s
 	}
 	return string(r[:100]) + "..."
+}
+
+// checkNamedContexts notes a COPY --from whose name is not a stage of the
+// Dockerfile and is a bare word (no tag, registry or variable): it is a named
+// build context (docker build --build-context NAME=DIR) or a short image name.
+// The tool gives docker no named context, so docker pulls it as an image.
+func checkNamedContexts(in prebuildInput, built []*dockerfile.Stage) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, st := range built {
+		for _, c := range st.Copies {
+			from := c.From
+			if from == "" || seen[from] || strings.ContainsAny(from, "$:/@.") || in.File.Stage(from) != nil {
+				continue
+			}
+			if _, err := strconv.Atoi(from); err == nil {
+				continue
+			}
+			seen[from] = true
+			out = append(out, fmt.Sprintf("%s --from=%s (line %d): %s is not a stage of the Dockerfile, so docker takes it as an image to pull, "+
+				"or as a named build context (docker build --build-context %s=DIR), which this tool does not pass to docker. "+
+				"If %s is a named context, the build fails with \"pull access denied\"; if it is an image, ignore this",
+				c.Instruction, from, c.Line, from, from, from))
+		}
+	}
+	return out
 }
 
 // checkEntrypointOnly notes an ENTRYPOINT that is one bare program and no CMD
