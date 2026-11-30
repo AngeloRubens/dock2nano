@@ -558,7 +558,7 @@ func parseBuild(n *yaml.Node, s *Service) (*Build, error) {
 				s.Unknown = append(s.Unknown, "build."+e.key)
 			}
 			if e.key == "additional_contexts" {
-				b.ContextNames = contextNames(e.val)
+				_ = contextNames
 			}
 		}
 		if err != nil {
