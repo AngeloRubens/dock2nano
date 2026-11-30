@@ -80,9 +80,7 @@ func (st *state) expand(s string) (string, error) {
 			continue
 		}
 		if i+1 >= len(s) {
-			b.WriteByte('$')
-			i++
-			continue
+			return "", errors.New("invalid interpolation format: a $ must be followed by a name, { or $")
 		}
 		switch n := s[i+1]; {
 		case n == '$':
@@ -112,8 +110,7 @@ func (st *state) expand(s string) (string, error) {
 			b.WriteString(v)
 			i = j
 		default:
-			// a $ that starts nothing stays, as in docker compose
-			b.WriteByte('$')
+			return "", errors.New("invalid interpolation format: a $ must be followed by a name, { or $")
 			i++
 		}
 	}
