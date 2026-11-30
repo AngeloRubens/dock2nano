@@ -786,3 +786,27 @@ func TestPrebuildSourceWithAVariableOfNoKnownValueChecksItsDirectory(t *testing.
 		t.Fatalf("the same directory twice: %q", ws)
 	}
 }
+
+func TestPrebuildCopyFromANameThatIsNotAStage(t *testing.T) {
+	// banyandb: COPY --from=reporoot, a named build context, not a stage
+	const df = "FROM alpine AS build\nCOPY --from=reporoot go.mod go.sum /src/\nCOPY --from=reporoot /x /y\nFROM alpine\nCOPY --from=build /src /src\n"
+	ws := runPrebuild(t, df, nil, nil)
+	if count(ws, "--from=reporoot (line 2)") != 1 || count(ws, "is not a stage of the Dockerfile") != 1 || count(ws, "--build-context reporoot=DIR") != 1 {
+		t.Fatalf("the name that is not a stage was not noted once: %q", ws)
+	}
+	if count(ws, "is not in the build context") != 0 {
+		t.Fatalf("a --from name was called a missing source: %q", ws)
+	}
+	// stages by name (in any case) and by index, images with a tag or a registry, variables: not noted
+	for _, from := range []string{"build", "BUILD", "0", "busybox:1.36", "ghcr.io/x/y", "$IMG"} {
+		ws := runPrebuild(t, "FROM alpine AS build\nFROM alpine\nCOPY --from="+from+" /a /a\n", nil, nil)
+		if count(ws, "is not a stage") != 0 {
+			t.Errorf("--from=%s: %q", from, ws)
+		}
+	}
+	// a stage that is not built is not looked at
+	ws = runPrebuild(t, "FROM alpine AS a\nCOPY --from=ctx /a /a\nFROM alpine AS b\n", nil, func(in *prebuildInput) { in.Target = "b" })
+	if len(ws) != 0 {
+		t.Fatalf("a stage that is not built: %q", ws)
+	}
+}
