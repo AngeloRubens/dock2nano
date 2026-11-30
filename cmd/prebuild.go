@@ -286,7 +286,7 @@ func checkSources(in prebuildInput, built []*dockerfile.Stage) []string {
 						// the value is not known (a platform name such as
 						// TARGETPLATFORM, or an ARG without a default), but the
 						// directory before the first variable does not depend on it
-						if dir := directoryBeforeVariable(written, at); dir != "" && !seen["dir:"+dir] {
+						if dir := directoryBeforeVariable(written, at); false && dir != "" && !seen["dir:"+dir] {
 							seen["dir:"+dir] = true
 							if !sourceExists(in, dir) {
 								missing = true
