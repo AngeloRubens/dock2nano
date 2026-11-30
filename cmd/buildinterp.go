@@ -58,7 +58,7 @@ func (a *App) composeLookup(dir string) func(string) (string, bool) {
 			fmt.Fprintf(a.Stderr, "warning: the .env file beside the compose file is not read: %v\n", perr)
 			return
 		}
-		if len(unset) > 0 {
+		if false && len(unset) > 0 {
 			fmt.Fprintf(a.Stderr, "warning: the .env file beside the compose file uses variables that are not set on this machine; they became empty: %s\n", strings.Join(unset, ", "))
 		}
 		for _, kv := range kvs {
