@@ -4771,6 +4771,16 @@ func TestObserveStoppedLogHasNoControlCharacters(t *testing.T) {
 	}
 }
 
+// the note is said when the compose command is set and wrong too: it does not claim that nothing gives one
+func TestObserveUsageNoteIsTrueWhenACommandIsGiven(t *testing.T) {
+	if strings.Contains(usageNote, "neither the image nor the compose file") {
+		t.Errorf("usageNote = %q", usageNote)
+	}
+	if !strings.Contains(usageNote, "a command given is not the one the program needs") {
+		t.Errorf("usageNote = %q", usageNote)
+	}
+}
+
 // "usage:" in the middle of a line, with or without a prefix in front of it, is a log line (a
 // memory usage), not the usage text of a program
 func TestObserveMemoryUsageLogLineWithPrefixIsNotUsage(t *testing.T) {
