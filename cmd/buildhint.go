@@ -114,14 +114,14 @@ func shortImageName(ref string) string {
 	ref = strings.TrimPrefix(ref, "library/")
 	// a "/" is checked before the tag is cut: in localhost:5000/base the ":" belongs
 	// to the registry host, not to a tag
-	if strings.Contains(ref, "/") {
-		return ""
-	}
 	if i := strings.IndexByte(ref, '@'); i >= 0 {
 		ref = ref[:i]
 	}
 	if i := strings.IndexByte(ref, ':'); i >= 0 {
 		ref = ref[:i]
+	}
+	if ref == "" || strings.Contains(ref, "/") {
+		return ""
 	}
 	return ref
 }
