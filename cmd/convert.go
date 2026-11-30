@@ -1513,6 +1513,7 @@ func (a *App) prebuild(s *compose.Service, bo docker.BuildOptions, single bool) 
 		Single:        single,
 		CommandSet:    s.Command.IsSet(),
 		EntrypointSet: s.Entrypoint.IsSet(),
+		ContextNames:  s.Build.ContextNames,
 	}) {
 		fmt.Fprintf(a.Stderr, "%s: warning: %s\n", s.Name, w)
 	}

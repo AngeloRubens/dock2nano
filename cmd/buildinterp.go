@@ -16,6 +16,11 @@ import (
 // maxDotEnv is the largest .env file that is read.
 const maxDotEnv = 1 << 20
 
+// betweenStatAndOpen is called by readDotEnv between the check of the file and
+// its opening. It does nothing; a test replaces it to swap the file at that
+// moment.
+var betweenStatAndOpen = func() {}
+
 // readDotEnv reads the .env file in dir, as docker compose does: a link is
 // followed, even out of the directory (.env -> ../shared.env). It must end at a
 // regular file (a pipe or a device is not opened), it is opened without waiting
@@ -29,6 +34,7 @@ func readDotEnv(dir string) ([]byte, error) {
 	if !fi.Mode().IsRegular() {
 		return nil, errors.New("it is not a regular file")
 	}
+	betweenStatAndOpen()
 	f, err := os.OpenFile(p, os.O_RDONLY|openNonblock, 0)
 	if err != nil {
 		return nil, err

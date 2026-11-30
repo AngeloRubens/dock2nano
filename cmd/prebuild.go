@@ -11,9 +11,9 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/AngeloRubens/dock2nano/internal/dockerfile"
+	"github.com/AngeloRubens/dock2nano/internal/textclean"
 )
 
 // prebuildFS is what the pre-build checks read from the disk. The methods
@@ -117,6 +117,9 @@ type prebuildInput struct {
 	// EntrypointSet is true when the compose file gives an entrypoint, which
 	// replaces the ENTRYPOINT of the Dockerfile.
 	EntrypointSet bool
+	// ContextNames are the names of build.additional_contexts of the service.
+	// The tool does not pass them to docker.
+	ContextNames []string
 	// FS reads the disk; nil means the real disk.
 	FS prebuildFS
 }
@@ -169,6 +172,40 @@ func prebuildChecks(in prebuildInput) []string {
 	out = append(out, checkSources(in, built)...)
 	out = append(out, checkEntrypointOnly(in, target)...)
 	out = append(out, checkLoopback(in, target)...)
+	out = append(out, checkContextNames(in, built)...)
+	return out
+}
+
+// checkContextNames warns about a FROM NAME or COPY --from=NAME of a built
+// stage where NAME is a key of build.additional_contexts and not the name of a
+// stage of the Dockerfile. The tool does not pass named contexts to docker
+// (there is no --build-context), so docker takes NAME as an image: it pulls
+// it (the build fails when the registry has no such image, and succeeds with
+// the content of the registry when it has, as it has for node or alpine).
+// Only the name as written is compared: a FROM with a variable or a tag
+// (FROM node:20) is not matched.
+func checkContextNames(in prebuildInput, built []*dockerfile.Stage) []string {
+	if len(in.ContextNames) == 0 {
+		return nil
+	}
+	var out []string
+	warn := func(name, how string, line int) {
+		out = append(out, fmt.Sprintf("the %s of the Dockerfile (line %d) names %q, which is a named build context of this service (build.additional_contexts): "+
+			"this tool does not pass named contexts to docker, so docker takes %q as an image and pulls it from the registry: "+
+			"the build fails, or it succeeds with the content of that image instead of the context. "+
+			"Build the image yourself (docker compose build) and convert from that image",
+			how, line, clean(name), clean(name)))
+	}
+	for _, st := range built {
+		if slices.Contains(in.ContextNames, st.Base) && in.File.BaseStage(st) == nil {
+			warn(st.Base, "FROM", st.Line)
+		}
+		for _, c := range st.Copies {
+			if c.From != "" && slices.Contains(in.ContextNames, c.From) && in.File.Stage(c.From) == nil {
+				warn(c.From, c.Instruction+" --from", c.Line)
+			}
+		}
+	}
 	return out
 }
 
@@ -647,20 +684,9 @@ func hintWorkflows(in prebuildInput) []string {
 }
 
 // clean removes the characters of a text read from a file of the context that
-// can change what a terminal shows: the control characters (C0, DEL and C1) and
-// the bidirectional controls and the zero width characters. A tab stays.
-func clean(s string) string {
-	return strings.Map(func(r rune) rune {
-		switch {
-		case r == '\t':
-			return r
-		case unicode.IsControl(r), r >= 0x202a && r <= 0x202e, r >= 0x2066 && r <= 0x2069,
-			r >= 0x200b && r <= 0x200f, r == 0x061c, r == 0x2060, r == 0xfeff:
-			return -1
-		}
-		return r
-	}, s)
-}
+// can change what a terminal shows (see textclean.Clean). A tab stays, a
+// newline does not.
+func clean(s string) string { return textclean.Clean(s, false) }
 
 // shorten cleans a line read from a file of the context and cuts it at 100
 // characters.

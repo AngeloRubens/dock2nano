@@ -48,9 +48,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/AngeloRubens/dock2nano/internal/docker"
+	"github.com/AngeloRubens/dock2nano/internal/textclean"
 	"github.com/AngeloRubens/dock2nano/internal/trace"
 )
 
@@ -1658,19 +1658,14 @@ func (r *run) noteStopped(ctx context.Context, id string) error {
 	lctx, cancel := context.WithTimeout(context.Background(), cleanupTimeout)
 	defer cancel()
 	if out, lerr := r.d.LogsTail(lctx, id, logLines); lerr == nil {
-		text := strings.TrimSpace(r.redact(string(out)))
-		// the usage text of a program with many flags is longer than the tail that is kept
-		r.stoppedUsage = printsUsage(text)
+		raw := r.redact(string(out))
+		text := strings.TrimSpace(raw)
+		// the usage text of a program with many flags is longer than the tail that is kept;
+		// the text is matched as it is, not trimmed, so that the first line is read like the others
+		r.stoppedUsage = printsUsage(raw)
 		// the output of the program is not trusted: a control character (an escape sequence, a
 		// carriage return) would change what a terminal shows of the warning
-		text = strings.Map(func(c rune) rune {
-			// control characters, and the format characters that reorder or hide text
-			// (U+202E, U+2066 to U+2069, zero width) and the line separators U+2028, U+2029
-			if c != '\n' && c != '\t' && (unicode.IsControl(c) || unicode.Is(unicode.Cf, c) || c == '\u2028' || c == '\u2029') {
-				return -1
-			}
-			return c
-		}, text)
+		text = textclean.Clean(text, true)
 		if len(text) > stoppedLogBytes {
 			text = text[len(text)-stoppedLogBytes:]
 			// the cut can fall inside a line: that line is dropped
@@ -1715,7 +1710,7 @@ var usageLine = regexp.MustCompile(`(?im)^usage:`)
 // the subcommand it needs. A line that only holds the word (a memory usage in
 // a log line) does not count.
 func printsUsage(log string) bool {
-	return usageLine.MatchString(strings.TrimSpace(log))
+	return usageLine.MatchString(log)
 }
 
 // procRead runs a command in the container, as root, to read /proc. A failure is a warning, since the

@@ -20,6 +20,7 @@ import (
 	"github.com/AngeloRubens/dock2nano/internal/observe"
 	"github.com/AngeloRubens/dock2nano/internal/output"
 	"github.com/AngeloRubens/dock2nano/internal/plan"
+	"github.com/AngeloRubens/dock2nano/internal/textclean"
 )
 
 // Version is the version printed by the version command. A release build
@@ -352,7 +353,9 @@ func (a *App) Run(ctx context.Context, args []string) int {
 		}
 		code, err := a.convert(ctx, o)
 		if err != nil {
-			fmt.Fprintf(a.Stderr, "%s: %v\n", ToolName, err)
+			// the error can carry text of the compose file (the body of a bad ${...}, a service
+			// name) and of docker: a control or format character would change what a terminal shows
+			fmt.Fprintf(a.Stderr, "%s: %s\n", ToolName, textclean.Clean(err.Error(), true))
 			return 1
 		}
 		return code

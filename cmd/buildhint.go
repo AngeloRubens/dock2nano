@@ -112,14 +112,16 @@ type hintContext struct {
 func shortImageName(ref string) string {
 	ref = strings.TrimPrefix(ref, "docker.io/library/")
 	ref = strings.TrimPrefix(ref, "library/")
+	// a "/" is checked before the tag is cut: in localhost:5000/base the ":" belongs
+	// to the registry host, not to a tag
+	if strings.Contains(ref, "/") {
+		return ""
+	}
 	if i := strings.IndexByte(ref, '@'); i >= 0 {
 		ref = ref[:i]
 	}
 	if i := strings.IndexByte(ref, ':'); i >= 0 {
 		ref = ref[:i]
-	}
-	if ref == "" || strings.Contains(ref, "/") {
-		return ""
 	}
 	return ref
 }
@@ -131,7 +133,8 @@ func hintContextFor(p *compose.Project, s *compose.Service) hintContext {
 		hc.contexts = s.Build.ContextNames
 	}
 	for _, o := range p.Services {
-		if o.Image == "" {
+		// a service that is only an image is not built by the tool: nothing is tagged with its name
+		if o.Image == "" || o.Build == nil {
 			continue
 		}
 		if n := shortImageName(o.Image); n != "" {
@@ -158,17 +161,17 @@ func buildHintIn(text string, hc hintContext) string {
 			"Another cause: a build argument used in the path is empty (a \"--\" or \"//\" in the path is a sign).", m[1])
 	}
 	if name := pullDeniedName(text); name != "" {
+		if slices.Contains(hc.contexts, name) {
+			return fmt.Sprintf("hint: docker could not pull %s as an image. %s is a named build context of this service "+
+				"(build.additional_contexts), and this tool does not pass named contexts to docker, so the build cannot work here: "+
+				"build the image yourself (docker compose build) and convert from that image.", name, name)
+		}
 		if svc, ok := hc.images[name]; ok {
 			return fmt.Sprintf("hint: docker could not pull %s as an image. %s is the image: of the service %s of this compose file, "+
 				"but this tool tags the image it builds with its own name (%s/PROJECT/SERVICE:latest), not with image:, "+
 				"so a FROM %s or COPY --from=%s of another service cannot find it and docker looks for it in the registry. "+
 				"Build the services yourself (docker compose build) and convert from the images, or name an image that docker can pull.",
 				name, name, svc, ToolName, name, name)
-		}
-		if slices.Contains(hc.contexts, name) {
-			return fmt.Sprintf("hint: docker could not pull %s as an image. %s is a named build context of this service "+
-				"(build.additional_contexts), and this tool does not pass named contexts to docker, so the build cannot work here: "+
-				"build the image yourself (docker compose build) and convert from that image.", name, name)
 		}
 		return fmt.Sprintf("hint: docker could not pull %s as an image. If %s is a named build context of the Dockerfile "+
 			"(COPY --from=%s, with docker build --build-context %s=DIR or build.additional_contexts in the compose file), "+
