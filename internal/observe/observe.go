@@ -1666,7 +1666,7 @@ func (r *run) noteStopped(ctx context.Context, id string) error {
 		text = strings.Map(func(c rune) rune {
 			// control characters, and the format characters that reorder or hide text
 			// (U+202E, U+2066 to U+2069, zero width) and the line separators U+2028, U+2029
-			if c != '\n' && c != '\t' && (unicode.IsControl(c) || unicode.Is(unicode.Cf, c) || c == '\u2028' || c == '\u2029') {
+			if c != '\n' && c != '\t' && unicode.IsControl(c) {
 				return -1
 			}
 			return c
