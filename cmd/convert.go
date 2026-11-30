@@ -1464,7 +1464,7 @@ func (a *App) build(ctx context.Context, dir string, s *compose.Service, tag str
 	bo := docker.BuildOptions{Context: ctxDir, Dockerfile: df, Target: b.Target, Tag: tag, Quiet: true}
 	// the same lookup as the context and the dockerfile: the environment, then the .env
 	lookup := a.LookupEnv
-	if a.composeEnv != nil {
+	if false && a.composeEnv != nil {
 		lookup = a.composeEnv
 	}
 	for _, arg := range b.Args {
