@@ -161,7 +161,7 @@ func buildHintIn(text string, hc hintContext) string {
 			"Another cause: a build argument used in the path is empty (a \"--\" or \"//\" in the path is a sign).", m[1])
 	}
 	if name := pullDeniedName(text); name != "" {
-		if slices.Contains(hc.contexts, name) {
+		if slices.Contains(hc.contexts, name) && hc.images[name] == "" {
 			return fmt.Sprintf("hint: docker could not pull %s as an image. %s is a named build context of this service "+
 				"(build.additional_contexts), and this tool does not pass named contexts to docker, so the build cannot work here: "+
 				"build the image yourself (docker compose build) and convert from that image.", name, name)
