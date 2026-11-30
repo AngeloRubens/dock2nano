@@ -1038,7 +1038,7 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 			if slices.Contains(touched, f) {
 				continue
 			}
-			if t := bindCovering(bound, f); t != "" {
+			if t := f; bound[f] {
 				// what is there is the file the user mounted, not the one of the image
 				what := f + " is the target of a bind mount"
 				if t != f {
