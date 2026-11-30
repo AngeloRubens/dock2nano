@@ -14,6 +14,18 @@ cp "$B"/* "$R"/ 2>/dev/null || true
 st() { cat "$R/$1" 2>/dev/null || echo "$2"; }
 
 echo "== run $SLUG (tool $TOOL $TOOLSHA, $DF, rep $REP)"
+# the image as docker runs it (the control: does the app answer under docker, with the user of the image)
+if [ "$(st build.state notrun)" = ok ]; then
+  img=$(cat "$B/image.txt" 2>/dev/null)
+  cid=$(docker run -d -p 18080:8080 "$img" 2>&1 | tail -1)
+  sleep 20
+  dc=$(curl -s -m 5 -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/hello || true)
+  dr=$(curl -s -m 5 -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/ || true)
+  echo "docker run control: /hello=$dc /=$dr" | tee "$R/docker-control.txt"
+  docker logs "$cid" > "$R/docker-control.log" 2>&1 || true
+  tail -15 "$R/docker-control.log" | cut -c1-250
+  docker rm -f "$cid" >/dev/null 2>&1 || true
+fi
 echo failed > "$R/convert.state"
 rc=0
 "$D2N" convert --dockerfile "$W/$DF" --context "$W" --name "$SLUG" -o "$R/compose" \

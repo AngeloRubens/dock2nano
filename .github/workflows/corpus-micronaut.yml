@@ -71,11 +71,11 @@ jobs:
               if want not in ("both", t):
                   continue
               plan = []
-              if dfs in ("jvm", "both"):
+              if dfs in ("jvm", "both", "all"):
                   plan.append(("jvm", "Dockerfile", "jvm", 60))
-              if dfs in ("native", "both"):
+              if dfs in ("native", "both", "all"):
                   plan.append(("native", "Dockerfile.native", "native", 120))
-              if dfs == "extra":
+              if dfs in ("extra", "all"):
                   # diagnostic variants, NOT the Dockerfiles of the user (see docs/corpus-micronaut.md)
                   plan.append(("jvmroot", "Dockerfile.jvmroot", "jvm", 60))
                   plan.append(("nativex", "Dockerfile.nativex", "native", 120))
@@ -184,10 +184,11 @@ jobs:
           t0=$(date +%s); ok=0
           for t in $(seq 1 $tries); do
             echo "$t" > "$B/build.tries"
-            if timeout 100m docker build -t "corpus-mn-$KIND" -f "$W/$DF" "$W" > "$B/docker-build.log" 2>&1; then ok=1; break; fi
+            if timeout 100m docker build -t "corpus-mn-${{ matrix.slug }}" -f "$W/$DF" "$W" > "$B/docker-build.log" 2>&1; then ok=1; break; fi
             echo "docker build try $t failed: $(tail -3 "$B/docker-build.log" | cut -c1-240 | tr '\n' ' ')"
             cp "$B/docker-build.log" "$B/docker-build-try$t.log"; sleep 60
           done
+          echo "corpus-mn-${{ matrix.slug }}" > "$B/image.txt"
           echo $(( $(date +%s) - t0 )) > "$B/build.secs"
           free -m > "$B/free-after-build.txt"
           if [ "$ok" = 1 ]; then echo ok > "$B/build.state"; echo "docker build ok, $(cat "$B/build.secs") s, tries $t"; else
