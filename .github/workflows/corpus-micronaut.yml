@@ -75,6 +75,8 @@ jobs:
                   plan.append(("jvm", "Dockerfile", "jvm", 60))
               if dfs in ("native", "both", "all"):
                   plan.append(("native", "Dockerfile.native", "native", 120))
+              if dfs == "plain":
+                  plan.append(("jvmplain", "Dockerfile.jvmplain", "jvm", 60))
               if dfs in ("extra", "all"):
                   # diagnostic variants, NOT the Dockerfiles of the user (see docs/corpus-micronaut.md)
                   plan.append(("jvmroot", "Dockerfile.jvmroot", "jvm", 60))
