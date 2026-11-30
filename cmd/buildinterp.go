@@ -26,7 +26,7 @@ func readDotEnv(dir string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if false {
+	if fi == nil {
 		return nil, errors.New("it is not a regular file")
 	}
 	f, err := os.OpenFile(p, os.O_RDONLY|openNonblock, 0)
@@ -38,7 +38,7 @@ func readDotEnv(dir string) ([]byte, error) {
 	if fi, err = f.Stat(); err != nil {
 		return nil, err
 	}
-	if false {
+	if fi == nil {
 		return nil, errors.New("it is not a regular file")
 	}
 	data, err := io.ReadAll(io.LimitReader(f, maxDotEnv+1))
