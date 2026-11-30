@@ -224,13 +224,24 @@ jobs:
           if [ "$KIND" = df ]; then
             INST=$(sed -n 's/^ *- pkg: *//p' "$R/compose/compose.yaml" | head -1)
           else
-            # the instance of the service: the name: of its package entry in compose.yaml
-            INST=$(sed -n 's/^ *name: *//p' "$R/compose/compose.yaml" | grep -x "$SVC" | head -1)
-            [ -n "$INST" ] || INST=$(sed -n 's/^ *name: *//p' "$R/compose/compose.yaml" | grep -m1 "$SVC" || true)
+            # the instance of the service is named like the pkg: of its entry; its name: ends with the service name
+            INST=$(python3 - "$R/compose/compose.yaml" "$SVC" <<'PY'
+          import re, sys
+          pkg = None
+          for l in open(sys.argv[1]):
+              m = re.match(r"\s*-\s*pkg:\s*(\S+)", l)
+              if m:
+                  pkg = m.group(1)
+              m = re.match(r"\s*name:\s*(\S+)", l)
+              if m and pkg and (m.group(1) == sys.argv[2] or m.group(1).endswith("_" + sys.argv[2])):
+                  print(pkg)
+                  break
+          PY
+            )
           fi
           [ -n "$INST" ] || INST=$SLUG
           echo "$INST" > "$R/instance.txt"; echo "instance $INST"
-          echo "names in compose.yaml: $(sed -n 's/^ *name: *//p' "$R/compose/compose.yaml" | tr '\n' ' ')"
+          echo "pkg and name in compose.yaml: $(sed -n 's/^ *\(- \)\?\(pkg\|name\): *//p' "$R/compose/compose.yaml" | tr '\n' ' ')"
           VERIFY_OUT="$R/verify-out" VERIFY_INSTANCE="$INST" \
             ./scripts/verify.sh "$R/compose" "http://@ip@:8080$APP" 1 150 2>&1 | tee "$R/verify.log"
       - name: console, extra probes (/q/health/live, /, the app path, tcp 8080)
@@ -241,7 +252,7 @@ jobs:
           sudo env OPS_HOME="$OPS_HOME" ops instance list > "$R/instances-final.txt" 2>&1 || true
           cat "$R/instances-final.txt" | cut -c1-200
           # the console of every instance of the compose file
-          for n in $(sed -n 's/^ *name: *//p' "$R/compose/compose.yaml" 2>/dev/null) "$INST"; do
+          for n in $(sed -n 's/^ *- pkg: *//p' "$R/compose/compose.yaml" 2>/dev/null) dns; do
             sudo env OPS_HOME="$OPS_HOME" ops instance logs "$n" > "$R/console-$n.txt" 2>&1 || true
           done
           cp "$R/console-$INST.txt" "$R/console-final.txt" 2>/dev/null || : > "$R/console-final.txt"
