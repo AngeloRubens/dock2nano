@@ -61,7 +61,7 @@ jobs:
                   inc.append({"name": r["name"], "slug": slug, "rep": str(k), "mvn": mvn, "variant": variant if r["kind"] == "compose" else "-", "kind": r["kind"],
                               "repo": d["repo"], "sha": d["sha"], "qdir": r["qdir"],
                               "dockerfile": r.get("dockerfile", "-"), "context": r.get("context", "-"),
-                              "compose": r.get("compose", "-"), "svc": r.get("svc", "-"), "path": r["path"]})
+                              "compose": r.get("compose", "-"), "svc": r.get("svc", "-"), "path": r["path"], "mvnargs": r.get("mvnargs", "")})
           print("jobs:", len(inc))
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
               f.write("matrix=" + json.dumps({"include": inc}) + "\n")
@@ -84,6 +84,7 @@ jobs:
       KIND: ${{ matrix.kind }}
       SVC: ${{ matrix.svc }}
       APP: ${{ matrix.path }}
+      MVNARGS: ${{ matrix.mvnargs }}
       R: /tmp/out/${{ matrix.slug }}
     strategy:
       fail-fast: false
@@ -176,7 +177,7 @@ jobs:
           # the wrapper downloads maven from maven central with wget: three tries, the tries are counted
           ok=0
           for t in 1 2 3; do
-            if ./mvnw -B -ntp -DskipTests package > "$R/mvn.log" 2>&1; then ok=1; break; fi
+            if ./mvnw -B -ntp -DskipTests $MVNARGS package > "$R/mvn.log" 2>&1; then ok=1; break; fi
             echo "mvn package try $t failed: $(tail -2 "$R/mvn.log" | cut -c1-200 | tr '\n' ' ')"
             cp "$R/mvn.log" "$R/mvn-try$t.log"; sleep 15
           done
