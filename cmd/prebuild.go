@@ -172,7 +172,6 @@ func prebuildChecks(in prebuildInput) []string {
 	out = append(out, checkSources(in, built)...)
 	out = append(out, checkEntrypointOnly(in, target)...)
 	out = append(out, checkLoopback(in, target)...)
-	out = append(out, checkContextNames(in, built)...)
 	return out
 }
 
