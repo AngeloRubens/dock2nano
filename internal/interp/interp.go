@@ -111,7 +111,6 @@ func (st *state) expand(s string) (string, error) {
 			i = j
 		default:
 			return "", errors.New("invalid interpolation format: a $ must be followed by a name, { or $")
-			i++
 		}
 	}
 	return b.String(), nil
