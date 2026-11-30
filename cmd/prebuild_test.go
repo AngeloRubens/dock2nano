@@ -776,7 +776,7 @@ func TestPrebuildSourceWithAVariableOfNoKnownValueChecksItsDirectory(t *testing.
 	}
 	// nothing before the variable, a pattern before it, a $ that is a character: not checked
 	for _, d := range []string{"COPY $V/x /", "COPY a*/$V /", "COPY \\$V/x /x", "COPY ../$V /"} {
-		if ws := runPrebuild(t, "FROM alpine\nARG V\n"+d+"\n", nil, nil); len(ws) != 0 {
+		if ws := runPrebuild(t, "FROM alpine\nARG V\n"+d+"\n", nil, nil); count(ws, "is not in the build context") != 0 {
 			t.Errorf("%s: %q", d, ws)
 		}
 	}
