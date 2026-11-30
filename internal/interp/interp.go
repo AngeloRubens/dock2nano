@@ -67,7 +67,7 @@ func Expand(s string, lookup func(string) (string, bool)) (out string, unset []s
 // digit, a space, the end of the text) is an error ("invalid interpolation
 // format"); write $$ for a literal dollar sign. Expand keeps such a $.
 func ExpandStrict(s string, lookup func(string) (string, bool)) (out string, unset []string, err error) {
-	st := &state{lookup: lookup, strict: true}
+	st := &state{lookup: lookup}
 	out, err = st.expand(s)
 	if err != nil {
 		return "", st.unset, err
