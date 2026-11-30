@@ -1710,7 +1710,7 @@ var usageLine = regexp.MustCompile(`(?im)^usage:`)
 // the subcommand it needs. A line that only holds the word (a memory usage in
 // a log line) does not count.
 func printsUsage(log string) bool {
-	return usageLine.MatchString(log)
+	return usageLine.MatchString(strings.TrimSpace(log))
 }
 
 // procRead runs a command in the container, as root, to read /proc. A failure is a warning, since the
