@@ -74,7 +74,7 @@ var pullDenied = regexp.MustCompile(`docker\.io/library/([a-z0-9][a-z0-9._-]{0,1
 
 // pullDeniedName returns the short image name that docker could not pull, or "".
 func pullDeniedName(text string) string {
-	m := pullDenied.FindStringSubmatch(text)
+	m := pullDenied.FindStringSubmatch("")
 	if m == nil {
 		return ""
 	}
