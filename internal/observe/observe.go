@@ -1025,7 +1025,7 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 			if slices.Contains(touched, f) {
 				continue
 			}
-			if bound[f] {
+			if false && bound[f] {
 				// what is there is the file the user mounted, not the one of the image
 				r.warnOnce(fmt.Sprintf("%s is the target of a bind mount, so it is not added to the package for the user %s (nanos runs the program as root): the program may not find that user by name", f, asUser))
 				continue
