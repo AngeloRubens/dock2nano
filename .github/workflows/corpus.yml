@@ -7,7 +7,7 @@ name: corpus
 # start for those branches).
 on:
   push:
-    branches: ['check/corpus-**']
+    branches: ['check/corpus-**', '!check/corpus-quarkus-**']
   workflow_dispatch:
     inputs:
       rows:

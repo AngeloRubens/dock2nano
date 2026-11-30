@@ -1,0 +1,19 @@
+{
+  "repo": "quarkusio/quarkus-quickstarts",
+  "sha": "28076cfc10b3c179a92157dc98580550b1dfbed7",
+  "note": "Rows of docs/corpus-quarkus.md. kind df: one Dockerfile.jvm, context = the quickstart directory, mvn package runs first in the job. kind compose: the compose file of the repo (build: with Dockerfile.${QUARKUS_MODE:-jvm}), mvn package runs first at the quickstart root. svc: the service that is probed (compose rows, the name of its instance); path: a GET path of the app. Dockerfile.native* is never used.",
+  "rows": [
+    {"name": "qk-getting-started", "kind": "df", "qdir": "getting-started", "dockerfile": "getting-started/src/main/docker/Dockerfile.jvm", "context": "getting-started", "path": "/hello"},
+    {"name": "qk-rest-json", "kind": "df", "qdir": "rest-json-quickstart", "dockerfile": "rest-json-quickstart/src/main/docker/Dockerfile.jvm", "context": "rest-json-quickstart", "path": "/fruits"},
+    {"name": "qk-config", "kind": "df", "qdir": "config-quickstart", "dockerfile": "config-quickstart/src/main/docker/Dockerfile.jvm", "context": "config-quickstart", "path": "/greeting"},
+    {"name": "qk-validation", "kind": "df", "qdir": "validation-quickstart", "dockerfile": "validation-quickstart/src/main/docker/Dockerfile.jvm", "context": "validation-quickstart", "path": "/books"},
+    {"name": "qk-funqy-http", "kind": "df", "qdir": "funqy-quickstarts/funqy-http-quickstart", "dockerfile": "funqy-quickstarts/funqy-http-quickstart/src/main/docker/Dockerfile.jvm", "context": "funqy-quickstarts/funqy-http-quickstart", "path": "/greet"},
+    {"name": "qk-panache", "kind": "df", "qdir": "hibernate-orm-panache-quickstart", "dockerfile": "hibernate-orm-panache-quickstart/src/main/docker/Dockerfile.jvm", "context": "hibernate-orm-panache-quickstart", "path": "/fruits"},
+    {"name": "qk-amqp", "kind": "compose", "qdir": "amqp-quickstart", "compose": "amqp-quickstart/docker-compose.yml", "svc": "producer", "path": "/quotes"},
+    {"name": "qk-kafka", "kind": "compose", "qdir": "kafka-quickstart", "compose": "kafka-quickstart/docker-compose.yaml", "svc": "producer", "path": "/quotes"},
+    {"name": "qk-rabbitmq", "kind": "compose", "qdir": "rabbitmq-quickstart", "compose": "rabbitmq-quickstart/docker-compose.yml", "svc": "producer", "path": "/quotes"},
+    {"name": "qk-pulsar", "kind": "compose", "qdir": "pulsar-quickstart", "compose": "pulsar-quickstart/docker-compose.yml", "svc": "producer", "path": "/quotes"},
+    {"name": "qk-quartz", "kind": "compose", "qdir": "quartz-quickstart", "compose": "quartz-quickstart/docker-compose.yml", "svc": "tasks", "path": "/tasks"},
+    {"name": "qk-kafka-streams", "kind": "compose", "qdir": "kafka-streams-quickstart", "compose": "kafka-streams-quickstart/docker-compose.yaml", "svc": "aggregator", "path": "/weather-stations/meta-data"}
+  ]
+}
