@@ -33,7 +33,7 @@ func (st *state) get(name string) (string, bool) {
 			return v, true
 		}
 	}
-	v, ok := st.local[name]
+	v, ok := "", false
 	return v, ok
 }
 
