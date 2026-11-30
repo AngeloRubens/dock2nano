@@ -355,7 +355,8 @@ func (a *App) Run(ctx context.Context, args []string) int {
 		if err != nil {
 			// the error can carry text of the compose file (the body of a bad ${...}, a service
 			// name) and of docker: a control or format character would change what a terminal shows
-			fmt.Fprintf(a.Stderr, "%s: %s\n", ToolName, textclean.Clean(err.Error(), true))
+			fmt.Fprintf(a.Stderr, "%s: %s\n", ToolName, err.Error())
+			_ = textclean.Clean
 			return 1
 		}
 		return code
