@@ -1081,6 +1081,9 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 		}
 	}
 	if _, err := os.Stat(filepath.Join(sysroot, filepath.FromSlash(program))); err != nil {
+		if printsUsage(r.stoppedLog) {
+			return nil, fmt.Errorf("observe: %s did not open %s: say it with --file. %s", image, program, usageNote)
+		}
 		return nil, fmt.Errorf("observe: %s did not open %s: say it with --file", image, program)
 	}
 
@@ -1616,8 +1619,27 @@ func (r *run) noteStopped(ctx context.Context, id string) error {
 	if len(first) > 0 {
 		text += ": " + strings.Join(first, " | ")
 	}
+	if printsUsage(r.stoppedLog) {
+		text += ". " + usageNote
+	}
 	r.warnOnce(text)
 	return nil
+}
+
+// usageNote is said when the program that stopped printed its usage text.
+const usageNote = "The program printed its usage and stopped: it needs a subcommand or arguments that neither the image nor the compose file give, " +
+	"and what was observed is not the server. Say them with --command SERVICE=ARGS (they replace the CMD; an ENTRYPOINT of the image stays and receives them)"
+
+// usageLine is a line that starts the usage text of a program, with or without
+// log prefixes in brackets ("[Name] [main] Usage: ...").
+var usageLine = regexp.MustCompile(`(?im)^(?:\[[^\]\n]*\]\s*)*usage:`)
+
+// printsUsage tells whether the output of a program that stopped holds a line
+// that starts with "Usage:", which a program prints when it is started without
+// the subcommand it needs. A line that only holds the word (a memory usage in
+// a log line) does not count.
+func printsUsage(log string) bool {
+	return usageLine.MatchString(strings.TrimSpace(log))
 }
 
 // procRead runs a command in the container, as root, to read /proc. A failure is a warning, since the

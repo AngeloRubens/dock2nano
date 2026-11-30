@@ -4594,3 +4594,50 @@ func TestObserveDirectoryLinkOutOfThePackageIsNotMade(t *testing.T) {
 		t.Errorf("no warning about the link: %q", res.Warnings)
 	}
 }
+
+func TestObserveStoppedWithItsUsageSaysToGiveTheCommand(t *testing.T) {
+	// dubbo-admin and pinot: the program prints its usage and stops
+	s := newScene(t)
+	s.d.notRunning = true
+	s.d.tracedCode = 0
+	s.d.logs = "Universal Admin for Dubbo Application\n\nUsage:\n  dubbo-admin [command]\n"
+	res, err := s.observe(t, context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0], "Usage: | dubbo-admin [command]. The program printed its usage and stopped") ||
+		!strings.Contains(res.Warnings[0], "--command SERVICE=ARGS") {
+		t.Errorf("warnings = %q", res.Warnings)
+	}
+	// a log prefix in brackets, as pinot-admin writes it
+	s = newScene(t)
+	s.d.notRunning = true
+	s.d.logs = "[PinotAdministrator] [main] Usage: pinot-admin.sh <subCommand>\n"
+	res, err = s.observe(t, context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0], "The program printed its usage and stopped") {
+		t.Errorf("warnings = %q", res.Warnings)
+	}
+	// the word in the middle of a line is not a usage text
+	s = newScene(t)
+	s.d.notRunning = true
+	s.d.logs = "started\nmemory usage: 12 percent\nfatal: no config\n"
+	res, err = s.observe(t, context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Warnings) != 1 || strings.Contains(res.Warnings[0], "printed its usage") {
+		t.Errorf("warnings = %q", res.Warnings)
+	}
+	// the error of a program that was not opened carries the same note
+	s = newScene(t)
+	s.d.notRunning = true
+	s.d.logs = "Usage:\n  app [command]\n"
+	delete(s.d.files, "/usr/bin/app")
+	_, err = s.observe(t, context.Background())
+	if err == nil || !strings.Contains(err.Error(), "did not open /usr/bin/app: say it with --file. The program printed its usage") {
+		t.Fatalf("error = %v", err)
+	}
+}
