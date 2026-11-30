@@ -3261,3 +3261,38 @@ func TestPrebuildLoopbackIsNotWarnedWhenTheCommandIsReplaced(t *testing.T) {
 		})
 	}
 }
+
+func TestBuildFieldsAreInterpolated(t *testing.T) {
+	// quarkus-quickstarts: dockerfile: Dockerfile.${QUARKUS_MODE:-jvm}; the context comes from .env, the target from the environment
+	const doc = "name: shop\nservices:\n  web:\n    build:\n      context: ${CTX_DIR}\n      dockerfile: Dockerfile.${QUARKUS_MODE:-jvm}\n      target: ${T_NAME:-none}\n"
+	h := newHarness(t)
+	h.env["T_NAME"] = "prod"
+	h.write("compose.yaml", doc)
+	h.write(".env", "CTX_DIR=web\nQUARKUS_MODE=native\n")
+	h.write("web/Dockerfile.native", stagesDockerfile)
+	h.mustRun(0, "convert")
+	if len(h.dock.builds) != 1 {
+		t.Fatalf("builds: %v", h.dock.builds)
+	}
+	b := h.dock.builds[0]
+	if b.Context != filepath.Join(h.dir, "web") || b.Dockerfile != filepath.Join(h.dir, "web", "Dockerfile.native") || b.Target != "prod" {
+		t.Fatalf("build = %+v", b)
+	}
+	// the default applies when nothing sets the variable; the environment wins over .env
+	h = newHarness(t)
+	h.env["CTX_DIR"] = "app"
+	h.write("compose.yaml", doc)
+	h.write(".env", "CTX_DIR=web\n")
+	h.write("app/Dockerfile.jvm", "FROM alpine AS none\nEXPOSE 80\n")
+	h.mustRun(0, "convert")
+	b = h.dock.builds[0]
+	if b.Context != filepath.Join(h.dir, "app") || b.Dockerfile != filepath.Join(h.dir, "app", "Dockerfile.jvm") || b.Target != "none" {
+		t.Fatalf("build = %+v", b)
+	}
+	// a required variable that is not set is an error that names it
+	h = newHarness(t)
+	h.write("compose.yaml", "services:\n  web:\n    build:\n      dockerfile: ${DF:?set DF}\n")
+	if got := h.run("convert"); got == 0 || !strings.Contains(h.stderr.String(), "DF") {
+		t.Fatalf("status %d, stderr %q", got, h.stderr.String())
+	}
+}
