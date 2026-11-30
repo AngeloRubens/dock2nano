@@ -1688,7 +1688,7 @@ const usageNote = "The program printed its usage and stopped: it needs a subcomm
 	"Say them with --command SERVICE=ARGS (they replace the CMD; an ENTRYPOINT of the image stays and receives them)"
 
 // usageLine is a line that starts with "Usage:", in any case.
-var usageLine = regexp.MustCompile(`(?im)^usage:`)
+var usageLine = regexp.MustCompile(`(?im)^(?:\[[^\]\n]*\]\s*)*usage:`)
 
 // printsUsage tells whether the output of a program that stopped holds a line
 // that starts with "Usage:", which a program prints when it is started without
