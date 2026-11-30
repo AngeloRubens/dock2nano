@@ -1470,13 +1470,13 @@ func (a *App) build(ctx context.Context, dir string, s *compose.Service, tag str
 	for _, arg := range b.Args {
 		val := arg.Value
 		if !arg.Set {
-			v, ok := lookup(arg.Name)
+			v, ok := a.LookupEnv(arg.Name)
 			if !ok {
 				continue
 			}
 			val = v
 		} else {
-			v, unset, err := interp.ExpandStrict(val, lookup)
+			v, unset, err := interp.ExpandStrict(val, a.LookupEnv)
 			if err != nil {
 				return "", fmt.Errorf("build argument %s: %w", arg.Name, err)
 			}
