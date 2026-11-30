@@ -133,7 +133,7 @@ func TestConvertErrorTextIsCleaned(t *testing.T) {
 	if !strings.Contains(e, "invalid interpolation format: ${A[31m B}") {
 		t.Fatalf("stderr %q", e)
 	}
-	if strings.ContainsAny(e, "\x1b‮") {
+	if strings.ContainsAny(e, "\x1b\u202e") {
 		t.Fatalf("stderr holds a control or format character: %q", e)
 	}
 }
