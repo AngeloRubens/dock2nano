@@ -1675,7 +1675,7 @@ func (r *run) noteStopped(ctx context.Context, id string) error {
 	if len(first) > 0 {
 		text += ": " + strings.Join(first, " | ")
 	}
-	if r.stoppedUsage {
+	if printsUsage(r.stoppedLog) {
 		text += ". " + usageNote
 	}
 	r.warnOnce(text)
