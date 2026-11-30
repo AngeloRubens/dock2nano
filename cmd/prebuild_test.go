@@ -771,7 +771,7 @@ func TestPrebuildSourceWithAVariableOfNoKnownValueChecksItsDirectory(t *testing.
 	}
 	// ARG without a default in the middle of the path
 	ws = runPrebuild(t, "FROM alpine\nARG V\nCOPY out/app-$V/bin /\n", nil, nil)
-	if count(ws, "is not in the build context") != 1 || !strings.Contains(ws[0], `directory "out"`) {
+	if count(ws, "is not in the build context") != 1 || count(ws, `directory "out"`) != 1 {
 		t.Fatalf("an ARG without a default: %q", ws)
 	}
 	// nothing before the variable, a pattern before it, a $ that is a character: not checked

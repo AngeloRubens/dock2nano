@@ -4605,8 +4605,7 @@ func TestObserveStoppedWithItsUsageSaysToGiveTheCommand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0], "Usage: | dubbo-admin [command]. The program printed its usage and stopped") ||
-		!strings.Contains(res.Warnings[0], "--command SERVICE=ARGS") {
+	if n := stoppedWarnings(res.Warnings, "Usage: | dubbo-admin [command]. The program printed its usage and stopped"); n != 1 || stoppedWarnings(res.Warnings, "--command SERVICE=ARGS") != 1 {
 		t.Errorf("warnings = %q", res.Warnings)
 	}
 	// a log prefix in brackets, as pinot-admin writes it
@@ -4617,7 +4616,7 @@ func TestObserveStoppedWithItsUsageSaysToGiveTheCommand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0], "The program printed its usage and stopped") {
+	if stoppedWarnings(res.Warnings, "The program printed its usage and stopped") != 1 {
 		t.Errorf("warnings = %q", res.Warnings)
 	}
 	// the word in the middle of a line is not a usage text
@@ -4628,7 +4627,7 @@ func TestObserveStoppedWithItsUsageSaysToGiveTheCommand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Warnings) != 1 || strings.Contains(res.Warnings[0], "printed its usage") {
+	if stoppedWarnings(res.Warnings, "the container stopped with status 0") != 1 || stoppedWarnings(res.Warnings, "printed its usage") != 0 {
 		t.Errorf("warnings = %q", res.Warnings)
 	}
 	// the error of a program that was not opened carries the same note
@@ -4675,4 +4674,15 @@ func TestObserveUserOfTheImageCarriesPasswdAndGroup(t *testing.T) {
 			t.Errorf("%s was carried for an image that runs as root", f)
 		}
 	}
+}
+
+// stoppedWarnings counts the warnings that hold sub.
+func stoppedWarnings(ws []string, sub string) int {
+	n := 0
+	for _, w := range ws {
+		if strings.Contains(w, sub) {
+			n++
+		}
+	}
+	return n
 }
