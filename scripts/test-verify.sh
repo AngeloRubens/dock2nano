@@ -79,8 +79,31 @@ STUB
   cat >"$d/bin/curl" <<STUB
 #!/bin/bash
 url=\${@: -1}
+destination=/dev/null
+while [ "\$#" -gt 1 ]; do
+  case "\$1" in
+    -o) destination=\$2; shift ;;
+    -H) printf 'curl header %s\\n' "\$2" >>"$d/calls"; shift ;;
+    -L|--location) echo 'curl follows redirects' >>"$d/calls" ;;
+    --max-filesize) printf 'curl size limit %s\\n' "\$2" >>"$d/calls"; shift ;;
+  esac
+  shift
+done
 echo "curl \$url" >>"$d/calls"
-if [ "\$url" = "http://192.168.33.9:8080/" ] && [ "\$(cat "$d/ups")" -ge "$pass_from" ]; then printf 200; else printf 000; fi
+if [ "\$url" != "http://192.168.33.9:8080/" ]; then printf 000; exit 0; fi
+if [ "\$(cat "$d/ups")" -ge "$pass_from" ]; then
+  status=\${STUB_STATUS:-200}
+  body=\${STUB_BODY:-}
+else
+  status=\${STUB_EARLY_STATUS:-000}
+  body=\${STUB_EARLY_BODY:-}
+fi
+printf '%s' "\$status"
+{
+  printf '%s' "\$body"
+  if [ "\${STUB_OVERSIZED:-0}" = 1 ]; then head -c 1048577 /dev/zero || exit 63; fi
+} >"\$destination"
+exit "\${STUB_CURL_EXIT:-0}"
 STUB
   cat >"$d/bin/dock2nano" <<STUB
 #!/bin/bash
@@ -116,6 +139,7 @@ run_verify() {
   local rc=0
   (cd "$d" && PATH="$d/bin:$PATH" D2N="$d/bin/dock2nano" OPS_HOME="$d" VERIFY_OUT="$d/out" VERIFY_INSTANCE="${ROW_INSTANCE-web}" \
     VERIFY_PACKAGE="${ROW_PKG_GLOB:-$d/pkg}" VERIFY_IMAGE=img VERIFY_PROBE_INTERVAL=1 VERIFY_UP_GRACE="${ROW_GRACE:-20}" \
+    VERIFY_EXPECT_STATUS="${ROW_EXPECT_STATUS:-}" VERIFY_EXPECT_BODY="${ROW_EXPECT_BODY:-}" VERIFY_HOST="${ROW_HOST:-}" \
     timeout 120 "$verify" "$@") >"$d/log" 2>&1 || rc=$?
   echo "=== $(basename "$d"): exit $rc"
   cat "$d/log"
@@ -283,6 +307,43 @@ rc=0
 (cd "$d" && PATH="$d/bin:$PATH" VERIFY_OUT="$d/out" VERIFY_UP_GRACE=x "$verify" "$d/compose" "http://@ip@:80/") >"$d/log" 2>&1 || rc=$?
 assert "usage grace: exit status 2 and VERIFY result=usage" "[ '$rc' = 2 ] && tail -1 '$d/log' | grep -q '^VERIFY result=usage '"
 assert "usage grace: ops was not run" "! grep -q '^ops ' '$d/calls'"
+
+# Functional assertions must distinguish HTTP readiness from the expected response.
+STUB_BODY='readyx' ROW_EXPECT_BODY='ready.' row functional-wrong-body 1 0 none 0 2
+assert "functional wrong body: HTTP 200 without the literal text fails" "[ '$ROW_RC' = 1 ] && grep -q 'last=body-mismatch:200$' '$ROW_LOG'"
+
+STUB_BODY='ready' ROW_EXPECT_STATUS=201 ROW_EXPECT_BODY='ready' row functional-wrong-status 1 0 none 0 2
+assert "functional wrong status: matching body with HTTP 200 fails when 201 is expected" "[ '$ROW_RC' = 1 ] && grep -q 'last=200$' '$ROW_LOG'"
+
+STUB_STATUS=404 STUB_BODY='known missing' ROW_EXPECT_STATUS=404 ROW_EXPECT_BODY='known missing' row functional-explicit-status 1 0 none 0 2
+assert "functional exact status: an explicitly expected 404 and matching body succeed" "[ '$ROW_RC' = 0 ] && grep -q 'last=404$' '$ROW_LOG'"
+
+STUB_BODY='ready' STUB_CURL_EXIT=18 ROW_EXPECT_STATUS=200 ROW_EXPECT_BODY='ready' row functional-curl-error 1 0 none 0 2
+assert "functional curl failure: matching HTTP status and body fail when curl exits nonzero" "[ '$ROW_RC' = 1 ] && grep -q 'last=curl-error$' '$ROW_LOG'"
+
+STUB_STATUS=302 STUB_BODY='ready' ROW_EXPECT_BODY='ready' row functional-redirect 1 0 none 0 2
+assert "functional redirect: a body assertion requires 2xx by default" "[ '$ROW_RC' = 1 ] && grep -q 'last=302$' '$ROW_LOG'"
+assert "functional redirect: curl does not follow redirects" "! grep -q '^curl follows redirects$' '$ROW_CALLS'"
+
+STUB_STATUS=302 row readiness-redirect 1 0 none 0 2
+assert "readiness redirect: HTTP 302 still succeeds without assertions" "[ '$ROW_RC' = 0 ] && grep -q 'last=302$' '$ROW_LOG'"
+
+STUB_BODY='ready' STUB_OVERSIZED=1 ROW_EXPECT_BODY='ready' row functional-oversized 1 0 none 0 2
+assert "functional body cap: a response above 1 MiB fails despite a matching prefix" "[ '$ROW_RC' = 1 ] && grep -q 'last=curl-error$' '$ROW_LOG'"
+assert "functional body cap: curl also receives the limit" "grep -q '^curl size limit 1048576$' '$ROW_CALLS'"
+
+STUB_EARLY_STATUS=200 STUB_EARLY_BODY='first attempt' STUB_BODY=$'prefix\nready.\nsecond attempt' \
+  ROW_EXPECT_STATUS=200 ROW_EXPECT_BODY=$'ready.\nsecond attempt' ROW_HOST=app.example.test:8080 \
+  row functional-repair 2 0 repair 0 3
+assert "functional repair: only the second attempt satisfies the HTTP checks" "[ '$ROW_RC' = 0 ] && grep -q '^VERIFY result=ok tries=2 .* last=200$' '$ROW_LOG'"
+assert "functional repair: initial HTTP 200 goes through diagnose --repair" "grep -q 'last answer: body-mismatch:200' '$ROW_LOG' && grep -q 'dock2nano diagnose .*--repair' '$ROW_CALLS'"
+assert "functional Host: curl receives the full Host header" "grep -q '^curl header Host: app.example.test:8080$' '$ROW_CALLS'"
+assert "functional output: response body is neither logged nor retained" "! grep -q 'second attempt' '$ROW_LOG' && [ -z \"\$(find '$ROW_OUT' -name '.probe-body.*' -print)\" ]"
+
+ROW_EXPECT_STATUS=20 usage_row status-short "@D@/compose" "http://@ip@:80/"
+ROW_HOST=$'example.org\r\nX-Injected: yes' usage_row host-injection "@D@/compose" "http://@ip@:80/"
+ROW_HOST=example.org:65536 usage_row host-port "@D@/compose" "http://@ip@:80/"
+ROW_EXPECT_BODY='ready' usage_row http-only "@D@/compose" "@ip@:80"
 
 if [ "$failures" -gt 0 ]; then
   echo "test-verify: $failures assertion(s) failed"
