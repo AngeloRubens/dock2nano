@@ -340,10 +340,10 @@ assert "functional repair: initial HTTP 200 goes through diagnose --repair" "gre
 assert "functional Host: curl receives the full Host header" "grep -q '^curl header Host: app.example.test:8080$' '$ROW_CALLS'"
 assert "functional output: response body is neither logged nor retained" "! grep -q 'second attempt' '$ROW_LOG' && [ -z \"\$(find '$ROW_OUT' -name '.probe-body.*' -print)\" ]"
 
-ROW_EXPECT_STATUS=20 usage_row status-short "@D@/compose" "http://@ip@:80/"
-ROW_HOST=$'example.org\r\nX-Injected: yes' usage_row host-injection "@D@/compose" "http://@ip@:80/"
-ROW_HOST=example.org:65536 usage_row host-port "@D@/compose" "http://@ip@:80/"
-ROW_EXPECT_BODY='ready' usage_row http-only "@D@/compose" "@ip@:80"
+ROW_EXPECT_STATUS=20 usage_row status-short "@D@/compose" "http://@ip@:80/" 1 0
+ROW_HOST=$'example.org\r\nX-Injected: yes' usage_row host-injection "@D@/compose" "http://@ip@:80/" 1 0
+ROW_HOST=example.org:65536 usage_row host-port "@D@/compose" "http://@ip@:80/" 1 0
+ROW_EXPECT_BODY='ready' usage_row http-only "@D@/compose" "@ip@:80" 1 0
 
 if [ "$failures" -gt 0 ]; then
   echo "test-verify: $failures assertion(s) failed"
