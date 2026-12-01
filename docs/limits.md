@@ -143,6 +143,8 @@ Kind: hard limit of the method.
 
 Evidence: sparkjava backend failed on a missing tzdb.dat after db was resolved (the JVM file was not carried because the observation never reached it); fastapi after a changed Args failed with "No module named runpy" (run 45003079974, see manual-changes.md); the mongo and node lazy modules. The output is what was observed and has to be reviewed; the tool says so.
 
+Quarkus fast-jar dependencies are a bounded exception. When the observed Java command runs `-jar quarkus-run.jar`, the tool checks for a regular launcher and `quarkus/quarkus-application.dat` beside it. It adds regular JARs directly under `lib/main`, `lib/boot`, `app`, and `quarkus` that the trace missed, and records the count in the observation report. The scan skips overlapping mounts and preserves existing package files. It reports when the scan cannot complete within 30 seconds, 512 MiB of Docker archive data, or 1,024 additional JARs totaling at most 256 MiB. The Quarkus corpus found missing `lib/main` JARs on the first application request in config, rest-json, and validation.
+
 ## JVM crashes with compiled code
 
 Cause: on nanos, JIT-compiled code crashed the JVM at random places in the petclinic (GlassFish) case: 5 of 5 runs without -Xint failed. Java servers under emulation were also not stable: 12 Java servers started on CI but not stably (ActiveMQ, Helidon, WildFly sometimes crash).
