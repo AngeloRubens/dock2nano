@@ -11,7 +11,7 @@ This is a template for a CI that was built on Docker or docker compose and now r
 2. Runs "dock2nano convert" on your docker-compose.yml or Dockerfile. This builds the packages and writes compose.yaml. The report says what was not converted; read it.
 3. Runs scripts/verify.sh COMPOSE_DIR PROBE [TRIES] [WAIT_SECONDS]:
    - ops compose up -f COMPOSE_DIR/compose.yaml, in the background;
-   - the probe, repeated for WAIT_SECONDS: an HTTP status 2xx or 3xx for an http:// URL, an open port for HOST:PORT;
+   - the probe, repeated for WAIT_SECONDS, until its readiness or HTTP assertions pass;
    - when the probe does not answer: the console of the instance is saved (console-attempt-N.txt), "dock2nano diagnose --console FILE" reads it and, when VERIFY_PACKAGE and VERIFY_IMAGE are set, "--repair" copies the files that the program could not find;
    - ops compose up again when something was repaired or when ops compose up itself failed (ip timeout, the dns instance can be late); the loop stops at TRIES;
    - the last line is always "VERIFY result=ok|fail|usage tries=N probe=... last=..." (one line; newlines of a wrong probe are replaced by spaces). The exit status is 0 for ok, 1 for fail, 2 for a usage error (result=usage).
@@ -33,12 +33,16 @@ The output directory (VERIFY_OUT, default ./verify-out) holds up-attempt-N.log, 
 - The convert step: your compose file or Dockerfile. The step has set -o pipefail so that a failed convert fails the step.
 - VERIFY_INSTANCE: the instance name shown by "ops instance list" (not the name of the service in the compose file; for a compose project it is the name that ops compose gave the instance).
 - PROBE: for a web service http://@ip@:PORT/path; for a plain port @ip@:PORT.
+- `VERIFY_EXPECT_STATUS` selects an exact three-digit HTTP status from 200 through 599. HTTP probes without assertions accept 2xx or 3xx. For a body assertion without an exact status, the response must be 2xx. The probe checks the response from the requested URL without following redirects.
+- `VERIFY_EXPECT_BODY` requires a literal substring of the response body, including any line breaks in the value. The response may be at most 1 MiB. The body is kept in a temporary file during the probe and is omitted from the logs and artifacts.
+- `VERIFY_HOST` sets the HTTP `Host` header while the URL still determines where curl connects. For example, set it to a hostname in Django's `ALLOWED_HOSTS` when `PROBE` uses `@ip@`. Use a hostname with an optional numeric port from 1 through 65535.
+- The HTTP variables are optional, and empty values act as unset. A TCP probe accepts a connection to an open port.
 - For the repair: VERIFY_PACKAGE (the package folder under $OPS_HOME/.ops/local_packages/amd64/; the folder is named PROJECT_SERVICE, so the pattern is like .../amd64/*_web; one glob, spaces are allowed, a newline is not; the first match that is a folder is used, a match that is a file is skipped) and VERIFY_IMAGE (the image convert built for that service).
 - The pins of ops and dock2nano.
 
 ## What it does not prove
 
-- A green probe is an HTTP status 2xx or 3xx, or an open port. It does not say that the program does the work, that its data is right or that every route answers. A 403 or 404 is not green here, although the server runs.
+- A readiness probe checks one HTTP response status or TCP connection. HTTP assertions check the configured status and body substring for one response.
 - The repair copies files that the console named as missing. It does not know whether the repair is enough; the loop tries again and the probe decides.
 - Nothing here shows that the nanos run behaves like the docker run under load, or that a service you did not probe works.
 - The convert report lists what was not converted (volumes that are not simple, networks, replicas, healthcheck). This script does not read it.
@@ -50,4 +54,4 @@ Linux only: verify.sh uses setsid, GNU timeout and sudo kill on a process group.
 
 ## What is tested, and when
 
-.github/workflows/verify-example.yml runs on a push to feat/ci-example, to main and to mut/ci-** branches when scripts/verify.sh, scripts/test-verify.sh, examples/ci, cmd/diagnose.go, internal/diagnose or the workflow change, and by hand. It has: shellcheck on the two scripts; stubs (scripts/test-verify.sh: fake ops, dock2nano and curl; the retry after a repair, the stop when nothing was repaired, the retry after a failed "ops compose up", the usage errors); template (the fetch step and the convert step of the template, run as written); and, on feat/ci-example, main, mut/ci-rows-* branches (mutation tests of these rows) and by hand only, two rows with the real ops and kvm (examples/two-services: one that answers, one with a wrong port that must end in VERIFY result=fail). A Go test (cmd/diagnose_test.go) reads the pattern of the summary line from scripts/verify.sh and checks it against what dock2nano diagnose prints.
+.github/workflows/verify-example.yml runs on a push to feat/ci-example, to main and to mut/ci-** branches when scripts/verify.sh, scripts/test-verify.sh, examples/ci, cmd/diagnose.go, internal/diagnose or the workflow change, and by hand. It has: shellcheck on the two scripts; stubs (scripts/test-verify.sh: fake ops, dock2nano and curl; the retry after a repair, the stop when nothing was repaired, the retry after a failed "ops compose up", HTTP assertions, and usage errors); template (the fetch step and the convert step of the template, run as written); and, on feat/ci-example, main, mut/ci-rows-* branches (mutation tests of these rows) and by hand only, two rows with the real ops and kvm (examples/two-services: one that answers, one with a wrong port that must end in VERIFY result=fail). A Go test (cmd/diagnose_test.go) reads the pattern of the summary line from scripts/verify.sh and checks it against what dock2nano diagnose prints.

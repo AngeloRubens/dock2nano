@@ -22,6 +22,9 @@
 #   VERIFY_IMAGE     image the repair copies files from
 #   VERIFY_PROBE_INTERVAL  seconds between two probes, default 5
 #   VERIFY_UP_GRACE        seconds to wait for "ops compose up" to end after a failed probe, default 30
+#   VERIFY_EXPECT_STATUS   exact HTTP status (200–599)
+#   VERIFY_EXPECT_BODY     literal substring of an HTTP response up to 1 MiB; defaults to HTTP 2xx without an exact status
+#   VERIFY_HOST            HTTP Host header (hostname with optional port)
 # Linux only: it uses setsid, GNU timeout and sudo kill on a process group.
 # Numbers (TRIES, WAIT_SECONDS, VERIFY_PROBE_INTERVAL, VERIFY_UP_GRACE) have at most nine digits; TRIES is at least 1.
 #
@@ -31,7 +34,7 @@
 # and summary.txt in VERIFY_OUT. The last line printed is always
 #   VERIFY result=ok|fail|usage tries=N probe=... last=...
 # Exit status: 0 ok, 1 fail, 2 usage error.
-# A green probe says that a port answered. It does not say that the program works.
+# With no HTTP assertions, a green probe reports readiness only.
 set -euo pipefail
 
 # The last line of "dock2nano diagnose --repair" is "N finding(s), M repaired[ (...)], K remaining"
@@ -45,9 +48,11 @@ last=not-run
 probe=${2:-none}
 up_pid=""
 up_pgid=""
+response_body=""
 
 # shellcheck disable=SC2317  # called by the trap
 finish() {
+  if [ -n "$response_body" ]; then rm -f -- "$response_body"; fi
   # a run that does not end ok leaves no "ops compose up" behind (it may still run, for example after
   # the last attempt); after ok it keeps running, it holds the instances
   if [ "$result" != ok ] && [ -n "$up_pid" ]; then stop_up; fi
@@ -88,6 +93,25 @@ else
   probe=invalid
   die_usage "PROBE must be http(s)://HOST:PORT/path or HOST:PORT"
 fi
+expected_status=${VERIFY_EXPECT_STATUS:-}
+expected_body=${VERIFY_EXPECT_BODY:-}
+host=${VERIFY_HOST:-}
+if [ -n "$expected_status$expected_body$host" ] && [[ "$probe" != http://* && "$probe" != https://* ]]; then
+  die_usage "VERIFY_EXPECT_STATUS, VERIFY_EXPECT_BODY and VERIFY_HOST require an HTTP probe"
+fi
+if [ -n "$expected_status" ] && [[ ! "$expected_status" =~ ^[2-5][0-9][0-9]$ ]]; then
+  die_usage "VERIFY_EXPECT_STATUS must be a three-digit HTTP status from 200 to 599"
+fi
+if [ -n "$host" ]; then
+  host_pattern='^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*\.?(:([0-9]{1,5}))?$'
+  if [[ ! "$host" =~ $host_pattern ]]; then
+    die_usage "VERIFY_HOST must be a hostname with an optional port"
+  fi
+  port=${BASH_REMATCH[5]}
+  if [ -n "$port" ] && (( 10#$port < 1 || 10#$port > 65535 )); then
+    die_usage "VERIFY_HOST port must be from 1 to 65535"
+  fi
+fi
 [ -f "$dir/compose.yaml" ] || die_usage "no compose.yaml in $dir"
 case "$dir" in *$'\n'*) die_usage "COMPOSE_DIR must not hold a newline" ;; esac
 case "${VERIFY_INSTANCE:-}" in *$'\n'*) die_usage "VERIFY_INSTANCE must not hold a newline" ;; esac
@@ -99,6 +123,7 @@ pkg_glob=${VERIFY_PACKAGE:-}
 image=${VERIFY_IMAGE:-}
 case "$pkg_glob" in *$'\n'*) die_usage "VERIFY_PACKAGE must not hold a newline" ;; esac
 mkdir -p "$out"
+if [ -n "$expected_body" ]; then response_body=$(mktemp "$out/.probe-body.XXXXXXXX"); fi
 dir=$(cd "$dir" && pwd)
 compose=$dir/compose.yaml
 
@@ -112,37 +137,73 @@ guest_ip() {
   ops instance logs "$instance" 2>/dev/null | grep -o 'assigned 192\.168\.33\.[0-9]*' | tail -1 | awk '{print $2}' || true
 }
 
-# probe_once prints the answer: a status code, "open", "closed" or "noaddress"
+# A Bash string cannot contain NUL. Read one NUL-delimited segment at a time
+# so the literal substring cannot accidentally match across those bytes.
+body_matches() {
+  local segment=""
+  while IFS= read -r -d '' segment || [ -n "$segment" ]; do
+    if [[ "$segment" == *"$expected_body"* ]]; then return 0; fi
+  done <"$response_body"
+  return 1
+}
+
+# probe_once sets last to a status code or a short failure reason.
 probe_once() {
-  local target=$probe ip
+  local target=$probe ip code destination=/dev/null
+  local curl_args=(-q -g -s -m 5)
   if [[ "$target" == *@ip@* ]]; then
     ip=$(guest_ip)
     if [ -z "$ip" ]; then
-      echo noaddress
-      return 0
+      last=noaddress
+      return 1
     fi
     target=${target//@ip@/$ip}
   fi
   if [[ "$target" == http://* || "$target" == https://* ]]; then
-    curl -s -m 5 -o /dev/null -w '%{http_code}' "$target" || true
-  else
-    # host and port are arguments of the inner shell, not part of its code
-    # shellcheck disable=SC2016  # the $1 and $2 are for the inner shell
-    if timeout 5 bash -c 'exec 3<>"/dev/tcp/$1/$2"' _ "${target%:*}" "${target##*:}" 2>/dev/null; then
-      echo open
-    else
-      echo closed
+    if [ -n "$host" ]; then curl_args+=(-H "Host: $host"); fi
+    if [ -n "$response_body" ]; then
+      destination=$response_body
+      curl_args+=(--max-filesize 1048576)
+      : >"$response_body"
     fi
+    # The file limit also bounds writes with curl versions that only check
+    # --max-filesize against a known Content-Length.
+    if ! code=$(
+      if [ -n "$response_body" ]; then ulimit -f 1024 || exit 1; fi
+      curl "${curl_args[@]}" -o "$destination" -w '%{http_code}' -- "$target" 2>/dev/null
+    ); then
+      last=curl-error
+      if [ -z "$expected_status$expected_body" ] && [ "$code" = 000 ]; then last=000; fi
+      return 1
+    fi
+    last=$code
+    if [ -n "$expected_status" ]; then
+      [ "$code" = "$expected_status" ] || return 1
+    elif [ -n "$expected_body" ]; then
+      [[ "$code" =~ ^2[0-9][0-9]$ ]] || return 1
+    else
+      [[ "$code" =~ ^[23][0-9][0-9]$ ]] || return 1
+    fi
+    if [ -n "$expected_body" ] && ! body_matches; then
+      last=body-mismatch:$code
+      return 1
+    fi
+    return 0
   fi
+  # The host and port are arguments of the inner shell.
+  # shellcheck disable=SC2016  # the $1 and $2 are for the inner shell
+  if timeout 5 bash -c 'exec 3<>"/dev/tcp/$1/$2"' _ "${target%:*}" "${target##*:}" 2>/dev/null; then
+    last=open
+    return 0
+  fi
+  last=closed
+  return 1
 }
 
-# wait_probe polls for wait_s seconds; success is 2xx, 3xx or open
 wait_probe() {
-  local start=$SECONDS code=""
+  local start=$SECONDS
   while :; do
-    code=$(probe_once)
-    last=$code
-    case "$code" in 2* | 3* | open) return 0 ;; esac
+    if probe_once; then return 0; fi
     [ $((SECONDS - start)) -lt "$wait_s" ] || return 1
     sleep "$interval"
   done
