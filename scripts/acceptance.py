@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 import time
 
@@ -80,6 +81,15 @@ def functional_check(row, address, port, out, phase, wait=0):
                     for body in (first, second)]
         if not all(counters) or int(counters[1][1]) != int(counters[0][1]) + 1:
             raise RuntimeError("two HTTP requests must increment the Redis counter by one")
+
+
+def regular_file_bytes(directory):
+    total = 0
+    for path in directory.rglob("*"):
+        info = path.lstat()
+        if stat.S_ISREG(info.st_mode):
+            total += info.st_size
+    return total
 
 
 def run_row(args):
@@ -162,9 +172,22 @@ def run_row(args):
         endpoint = subprocess.check_output(argv + [str(row["port"])], text=True, timeout=20)
         port = int(endpoint.splitlines()[0].rsplit(":", 1)[1])
         functional_check(row, "127.0.0.1", port, out, "docker", wait=120)
-        inspect = (["docker", "inspect", "--format", "{{.Image}}", container] if dockerfile
-                   else compose + ["images"])
-        command(inspect, "docker-images.txt")
+
+    def docker_image_info():
+        ids = ([container] if dockerfile else subprocess.check_output(
+            compose + ["ps", "-aq"], text=True, timeout=30).split())
+        if not ids:
+            return
+        output = subprocess.check_output(["docker", "inspect", *ids], text=True, timeout=30)
+        images = {item["Name"].lstrip("/"): item["Image"] for item in json.loads(output)}
+        metadata = docker_image_digests(sorted(set(images.values())))
+        result["docker_reference_images"] = images
+        (out / "docker-images.json").write_text(json.dumps(metadata, indent=2) + "\n")
+
+    def docker_image_digests(references):
+        value = subprocess.check_output(["docker", "image", "inspect", *references], text=True, timeout=30)
+        return [{"id": item["Id"], "tags": item["RepoTags"], "digests": item["RepoDigests"]}
+                for item in json.loads(value)]
 
     def docker_down():
         if dockerfile:
@@ -178,11 +201,12 @@ def run_row(args):
         argv = [os.environ["D2N"], "convert", "--ops-home", os.environ["OPS_HOME"],
                 "-o", generated, "--pull", "--seconds", "90", "--strict"]
         if dockerfile:
-            argv += ["--dockerfile", directory / dockerfile, "--context", directory, "--name", row["name"]]
+            argv += ["--dockerfile", directory / dockerfile, "--context", directory, "--name", container]
         else:
             argv += ["-f", directory / "compose.yaml"]
-        service = row.get("service", row["name"])
-        argv += ["--exercise", f"{service}={row['path']}"]
+        service = row.get("service", container)
+        if row["source"] != "quarkus":
+            argv += ["--exercise", f"{service}={row['path']}"]
         if "host" in row:
             argv += ["--exercise-host", f"{service}={row['host']}"]
         argv += row.get("flags", [])
@@ -191,6 +215,27 @@ def run_row(args):
         report = (out / "convert.log").read_text(errors="replace")
         unsupported = re.search(r"--strict: the report has (\d+) unsupported item\(s\)", report)
         result["strict_unsupported"] = int(unsupported[1]) if unsupported else (0 if rc == 0 else None)
+        added = re.findall(r"Quarkus fast-jar[^\n]*: added (\d+) application JARs", report)
+        result["quarkus_added_jars_reported"] = sum(map(int, added))
+        # Build tags are local and image IDs may not have a registry digest.
+        # Events identify containers started during conversion, including image-only services.
+        events = subprocess.check_output(
+            ["docker", "events", "--since", conversion_start, "--until", str(time.time()),
+             "--filter", "type=container", "--filter", "event=start", "--format", "{{json .}}"],
+            text=True, timeout=30)
+        (out / "converter-container-events.jsonl").write_text(events)
+        references = sorted({json.loads(event)["Actor"]["Attributes"]["image"]
+                             for event in events.splitlines()})
+        if references:
+            images = docker_image_digests(references)
+            (out / "converter-images.json").write_text(json.dumps(images, indent=2) + "\n")
+        packages = Path(os.environ["OPS_HOME"]) / ".ops/local_packages"
+        result["packages"] = [
+            {"name": str(manifest.parent.relative_to(packages)),
+             "package_regular_bytes": regular_file_bytes(manifest.parent),
+             "sysroot_regular_bytes": regular_file_bytes(manifest.parent / "sysroot")}
+            for manifest in sorted(packages.glob("*/*/package.manifest"))
+        ]
         if (rc != 0 and not (rc == 2 and unsupported)) or not (generated / "compose.yaml").is_file():
             raise RuntimeError(f"convert exited {rc} or did not generate compose.yaml; see convert.log")
 
@@ -246,9 +291,11 @@ def run_row(args):
             stage("prebuild", lambda: command(["mvn", "-B", "-ntp", "-DskipTests", "package"],
                                                "maven.log", cwd=directory))
         stage("docker_start", docker_start)
+        docker_image_info()
         stage("docker_function", docker_check)
         docker_down()
         docker_started = False
+        conversion_start = str(time.time())
         stage("convert", convert)
         stage("nanos_start_function", lambda: nanos_up("nanos-start"))
         stage("nanos_down", nanos_down)
@@ -277,7 +324,7 @@ def summarize(args):
     expected = json.loads(args.matrix)["include"]
     lines = ["## Docker to nanos acceptance", "",
              "The stages use one runner per row, variant and repetition. Persistence was unmeasured.", "",
-             "| Row | Tool | Rep | Source | Maven | Docker up | Docker function | Convert | Unsupported | nanos function | Stop | Restart function | Result |",
+             "| Row | Tool | Rep | Source | Maven | Docker up | Docker function | Convert | Unsupported | nanos function | Stop | Recreate function | Result |",
              "| --- | --- | --- | --- | --- | --- | --- | --- | ---: | --- | --- | --- | --- |"]
     failed = 0
     for job in expected:

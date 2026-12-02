@@ -18,7 +18,7 @@ on:
         default: current
       baseline_ref:
         description: Full converter commit SHA for baseline or both
-        default: b11804e
+        default: b11804ec3174c57219697e39784f0168d6fbe30c
 
 permissions:
   contents: read
@@ -50,6 +50,8 @@ jobs:
           go-version-file: go.mod
       - name: Check HTTP assertion behavior
         run: bash scripts/test-verify.sh
+      - name: Check acceptance input and missing evidence handling
+        run: python3 scripts/acceptance-test.py
       - name: Build converters
         env:
           VARIANT: ${{ github.event_name == 'push' && 'current' || inputs.tool }}
@@ -61,7 +63,7 @@ jobs:
             git rev-parse HEAD > /tmp/acceptance-runtime/current.sha
           fi
           if [[ "$VARIANT" != current ]]; then
-            [[ "$BASELINE_REF" =~ ^[0-9a-f]{7,40}$ ]]
+            [[ "$BASELINE_REF" =~ ^[0-9a-f]{40}$ ]]
             baseline=$(git rev-parse --verify "$BASELINE_REF^{commit}")
             git worktree add --detach /tmp/acceptance-baseline "$baseline"
             (cd /tmp/acceptance-baseline && go build -o /tmp/acceptance-runtime/d2n-baseline .)
@@ -136,6 +138,7 @@ jobs:
         with:
           artifact-ids: ${{ needs.prepare.outputs.runtime }}
           path: /tmp/acceptance-runtime
+          merge-multiple: true
       - name: Install runtime and emulator
         env:
           VARIANT: ${{ matrix.variant }}
