@@ -211,7 +211,22 @@ def run_row(args):
         if "host" in row:
             argv += ["--exercise-host", f"{service}={row['host']}"]
         argv += row.get("flags", [])
-        rc = command(argv, "convert.log", allowed=None)
+        event_path = out / "converter-container-events.jsonl"
+        # Docker retains a bounded event history. Stream it during conversion so
+        # the events from initial container starts are still available at the end.
+        with event_path.open("w") as events, (out / "converter-events.stderr").open("w") as stderr:
+            listener = subprocess.Popen(
+                ["docker", "events", "--since", str(time.time()), "--filter", "type=container",
+                 "--filter", "event=start", "--format", "{{json .}}"], stdout=events, stderr=stderr)
+            try:
+                rc = command(argv, "convert.log", allowed=None)
+            finally:
+                listener.terminate()
+                try:
+                    listener.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    listener.kill()
+                    listener.wait()
         result["convert_exit"] = rc
         report = (out / "convert.log").read_text(errors="replace")
         unsupported = re.search(r"--strict: the report has (\d+) unsupported item\(s\)", report)
@@ -219,17 +234,12 @@ def run_row(args):
         added = re.findall(r"Quarkus fast-jar[^\n]*: added (\d+) application JARs", report)
         result["quarkus_added_jars_reported"] = sum(map(int, added))
         # Build tags are local and image IDs may not have a registry digest.
-        # Events identify containers started during conversion, including image-only services.
-        events = subprocess.check_output(
-            ["docker", "events", "--since", conversion_start, "--until", str(time.time()),
-             "--filter", "type=container", "--filter", "event=start", "--format", "{{json .}}"],
-            text=True, timeout=30)
-        (out / "converter-container-events.jsonl").write_text(events)
         references = sorted({json.loads(event)["Actor"]["Attributes"]["image"]
-                             for event in events.splitlines()})
+                             for event in event_path.read_text().splitlines()})
         if references:
             images = docker_image_digests(references)
             (out / "converter-images.json").write_text(json.dumps(images, indent=2) + "\n")
+            result["converter_image_ids"] = sorted({image["id"] for image in images})
         packages = Path(os.environ["OPS_HOME"]) / ".ops/local_packages"
         result["packages"] = [
             {"name": str(manifest.parent.relative_to(packages)),
@@ -322,7 +332,6 @@ def run_row(args):
         stage("docker_function", docker_check)
         docker_down()
         docker_started = False
-        conversion_start = str(time.time())
         stage("convert", convert)
         stage("nanos_start_function", lambda: nanos_up("nanos-start"))
         stage("nanos_down", nanos_down)
