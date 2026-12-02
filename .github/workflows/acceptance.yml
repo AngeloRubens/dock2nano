@@ -79,7 +79,15 @@ jobs:
           git -C /tmp/acceptance-ops fetch -q --depth=1 https://github.com/nanovms/ops.git "$OPS_SHA"
           git -C /tmp/acceptance-ops checkout -q --detach "$OPS_SHA"
           (cd /tmp/acceptance-ops && go build -o "$runtime/ops" .)
-          "$runtime/ops" update
+          # update also replaces the running ops executable. Bootstrap the kernel
+          # cache through a disposable copy, preserving the source-pinned binary.
+          ops_hash=$(sha256sum "$runtime/ops" | cut -d' ' -f1)
+          cp "$runtime/ops" /tmp/acceptance-ops-bootstrap
+          /tmp/acceptance-ops-bootstrap update
+          printf '%s  %s\n' "$ops_hash" "$runtime/ops" | sha256sum -c -
+          go version -m "$runtime/ops" > "$runtime/ops-build.txt"
+          grep -Fx "$(printf '\tbuild\tvcs.revision=%s' "$OPS_SHA")" "$runtime/ops-build.txt"
+          grep -Fx "$(printf '\tbuild\tvcs.modified=false')" "$runtime/ops-build.txt"
           curl --retry 3 -fsSL -D "$runtime/nanos-headers.txt" "$NANOS_URL" -o "$runtime/nanos.tar.gz"
           sha256sum "$runtime/nanos.tar.gz" | cut -d' ' -f1 > "$runtime/nanos.sha"
           tar -xzf "$runtime/nanos.tar.gz" -C /tmp/acceptance-nightly
@@ -92,12 +100,12 @@ jobs:
           "$runtime/ops" pkg get "$DNS_PACKAGE"
           sha256sum "$OPS_HOME/.ops/$release/"{kernel,boot}.img > "$runtime/images.sha"
           "$runtime/ops" version > "$runtime/ops-version.txt"
-          jq -n --arg ops "$OPS_SHA" --arg ops_version "$(cat "$runtime/ops-version.txt")" \
+          jq -n --arg ops "$OPS_SHA" --arg ops_binary_sha256 "$ops_hash" --arg ops_version "$(cat "$runtime/ops-version.txt")" \
             --arg release "$release" --arg dns "$DNS_PACKAGE" --arg url "$NANOS_URL" \
             --arg archive "$(cat "$runtime/nanos.sha")" \
             --arg kernel "$(sed -n '1s/ .*//p' "$runtime/images.sha")" \
             --arg boot "$(sed -n '2s/ .*//p' "$runtime/images.sha")" \
-            '{ops_commit:$ops,ops_version:$ops_version,ops_release_directory:$release,ops_dns:$dns,nanos_url:$url,nanos_archive_sha256:$archive,kernel_sha256:$kernel,boot_sha256:$boot}' \
+            '{ops_commit:$ops,ops_binary_vcs_revision:$ops,ops_binary_sha256:$ops_binary_sha256,ops_version:$ops_version,ops_release_directory:$release,ops_dns:$dns,nanos_url:$url,nanos_archive_sha256:$archive,kernel_sha256:$kernel,boot_sha256:$boot}' \
             > "$runtime/provenance.json"
           tar -czf "$runtime/ops-home.tar.gz" -C "$OPS_HOME" .ops
           (cd "$runtime" && sha256sum ops-home.tar.gz ops d2n-* nanos.tar.gz > bundle.sha)
