@@ -1154,7 +1154,7 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := r.carryQuarkusJars(ctx, id, sysroot, program, cwd, cmdline); err != nil {
+	if err := r.carryQuarkusJars(ctx, id, sysroot, program, cwd, cmdline, cfg.Volumes); err != nil {
 		return nil, err
 	}
 

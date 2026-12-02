@@ -47,14 +47,14 @@ func quarkusDir(program, cwd string, argv []string) string {
 			a == "--limit-modules", a == "--add-reads", a == "--add-exports",
 			a == "--add-opens", a == "--patch-module", a == "--enable-native-access":
 			i++ // these launcher options have a separate operand
-		case a == "-m", a == "--module", !strings.HasPrefix(a, "-"):
+		case a == "-m", a == "--module", strings.HasPrefix(a, "--module="), !strings.HasPrefix(a, "-"):
 			return ""
 		}
 	}
 	return ""
 }
 
-func (r *run) carryQuarkusJars(ctx context.Context, id, sysroot, program, cwd string, argv []string) error {
+func (r *run) carryQuarkusJars(ctx context.Context, id, sysroot, program, cwd string, argv, volumes []string) error {
 	dir := quarkusDir(program, cwd, argv)
 	if dir == "" {
 		return nil
@@ -67,6 +67,9 @@ func (r *run) carryQuarkusJars(ctx context.Context, id, sysroot, program, cwd st
 		return nil
 	}
 	bound := bindTargets(r.o.Binds)
+	for _, volume := range volumes {
+		bound[path.Clean(volume)] = true
+	}
 	for target := range bound {
 		if bindCovering(bound, dir) != "" || strings.HasPrefix(target, dir+"/") {
 			note("dependency scan skipped because a mount overlaps the application directory")
@@ -231,6 +234,15 @@ func stageQuarkusJars(src io.Reader, root *os.Root, stage, dir string) ([]quarku
 		}
 		totalBytes += hdr.Size
 		jars = append(jars, quarkusJar{target: target, staged: staged})
+	}
+	// A Docker copy can fail after delivering the last tar entry. Read through
+	// the tar padding to the end of the bounded stream before publishing files.
+	_, err = io.Copy(io.Discard, limited)
+	if limited.N == 0 {
+		return nil, fmt.Errorf("the Docker archive exceeds %d MiB", maxQuarkusTarBytes>>20)
+	}
+	if err != nil {
+		return nil, err
 	}
 	if runner != 1 || marker != 1 || directories["quarkus"] != 1 {
 		return nil, fmt.Errorf("the required regular launcher and application metadata were not found in the archive")
