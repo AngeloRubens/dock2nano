@@ -115,6 +115,7 @@ def run_row(args):
     ops = ["sudo", "env", f"OPS_HOME={os.environ['OPS_HOME']}", f"PATH={os.environ['PATH']}", "ops"]
     dockerfile = row.get("dockerfile")
     docker_started = False
+    docker_container_ids = set()
     nanos_started = False
 
     def save():
@@ -180,7 +181,9 @@ def run_row(args):
         if not ids:
             return
         output = subprocess.check_output(["docker", "inspect", *ids], text=True, timeout=30)
-        images = {item["Name"].lstrip("/"): item["Image"] for item in json.loads(output)}
+        containers = json.loads(output)
+        docker_container_ids.update(item["Id"] for item in containers)
+        images = {item["Name"].lstrip("/"): item["Image"] for item in containers}
         metadata = docker_image_digests(sorted(set(images.values())))
         result["docker_reference_images"] = images
         (out / "docker-images.json").write_text(json.dumps(metadata, indent=2) + "\n")
@@ -190,13 +193,17 @@ def run_row(args):
         return [{"id": item["Id"], "tags": item["RepoTags"], "digests": item["RepoDigests"]}
                 for item in json.loads(value)]
 
-    def docker_down():
-        if dockerfile:
-            command(["docker", "logs", container], "docker-console.log", allowed=None, timeout=30)
-            command(["docker", "rm", "-f", container], "docker-down.log", allowed=None, timeout=60)
-        else:
-            command(compose + ["logs", "--no-color"], "docker-console.log", allowed=None, timeout=30)
-            command(compose + ["down", "-v"], "docker-down.log", allowed=None, timeout=60)
+    def docker_down(required):
+        logs = ["docker", "logs", container] if dockerfile else compose + ["logs", "--no-color"]
+        down = ["docker", "rm", "-f", container] if dockerfile else compose + ["down", "-v"]
+        try:
+            command(logs, "docker-console.log", allowed=None, timeout=30, append=True)
+        except (OSError, subprocess.SubprocessError) as error:
+            print(f"Could not collect Docker control logs: {error}", flush=True)
+        command(down, "docker-down.log", allowed=(0,) if required else None, timeout=60, append=True)
+        remaining = subprocess.check_output(["docker", "ps", "-aq", "--no-trunc"], text=True, timeout=30)
+        if docker_container_ids.intersection(remaining.split()):
+            raise RuntimeError("Docker control containers are still present after teardown")
 
     def convert():
         argv = [os.environ["D2N"], "convert", "--ops-home", os.environ["OPS_HOME"],
@@ -307,8 +314,9 @@ def run_row(args):
             result[f"{phase}_startup"]["functional"] = "failed"
             raise
         result[f"{phase}_startup"]["functional"] = "passed"
-        if up_exit != 0:
-            raise RuntimeError(f"ops compose up exit {up_exit}; see {phase}-verify")
+        if up_exit != 0 or startup_errors:
+            markers = ", ".join(startup_errors) if startup_errors else "none"
+            raise RuntimeError(f"ops compose up exit {up_exit}, error markers {markers}; see {phase}-verify")
 
     def nanos_down(log="nanos-down.log"):
         nonlocal nanos_started
@@ -330,7 +338,7 @@ def run_row(args):
         stage("docker_start", docker_start)
         docker_image_info()
         stage("docker_function", docker_check)
-        docker_down()
+        docker_down(required=True)
         docker_started = False
         stage("convert", convert)
         stage("nanos_start_function", lambda: nanos_up("nanos-start"))
@@ -342,7 +350,7 @@ def run_row(args):
     finally:
         try:
             if docker_started:
-                docker_down()
+                docker_down(required=False)
             if nanos_started:
                 nanos_down("nanos-cleanup.log")
         except (RuntimeError, OSError, subprocess.SubprocessError) as error:
