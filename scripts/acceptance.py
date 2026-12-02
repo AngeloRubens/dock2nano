@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import stat
 import subprocess
 import time
@@ -254,12 +255,31 @@ def run_row(args):
             instance = package_ids[0]
         nanos_started = True
         verify_out = out / f"{phase}-verify"
+        verify_out.mkdir()
+        ops_wrapper = out.parent / "acceptance-bin"
+        ops_wrapper.mkdir(exist_ok=True)
+        shutil.copyfile(ROOT / "scripts/acceptance-ops.sh", ops_wrapper / "ops")
+        (ops_wrapper / "ops").chmod(0o755)
+        (generated / ".acceptance-startup").write_text(str(verify_out) + "\n")
         env = dict(os.environ, VERIFY_OUT=str(verify_out), VERIFY_INSTANCE=instance,
+                   PATH=f"{ops_wrapper}:{os.environ['PATH']}",
                    VERIFY_EXPECT_STATUS=str(row["status"]), VERIFY_EXPECT_BODY=row["body"],
                    VERIFY_HOST=row.get("host", ""))
         url = f"http://@ip@:{row['port']}{row['path']}"
         rc = command(["bash", ROOT / "scripts/verify.sh", generated, url, "1", "150"],
                      f"{phase}-verify.log", env=env, allowed=None, timeout=240)
+        exit_file = verify_out / "ops-up-exit"
+        deadline = time.monotonic() + 165
+        while rc == 0 and not exit_file.is_file() and time.monotonic() < deadline:
+            time.sleep(1)
+        up_exit = int(exit_file.read_text()) if exit_file.is_file() else None
+        up_log = verify_out / "up-attempt-1.log"
+        startup_errors = []
+        if up_log.is_file():
+            contents = up_log.read_text(errors="replace")
+            startup_errors = [pattern for pattern in ("ip timeout", "panic:") if pattern in contents]
+        result[f"{phase}_startup"] = {"ops_exit": up_exit, "log_markers": startup_errors,
+                                      "verify_exit": rc, "functional": "failed" if rc else "not-run"}
         command(ops + ["instance", "list"], f"{phase}-instances.txt", allowed=None, timeout=25)
         for pkg in package_ids + ["dns"]:
             command(ops + ["instance", "logs", pkg], f"{phase}-console-{pkg}.txt", allowed=None, timeout=25)
@@ -271,7 +291,14 @@ def run_row(args):
             raise RuntimeError("no guest address in instance console")
         address = addresses[-1]
         result[f"{phase}_address"] = address
-        functional_check(row, address, row["port"], out, phase)
+        try:
+            functional_check(row, address, row["port"], out, phase)
+        except RuntimeError:
+            result[f"{phase}_startup"]["functional"] = "failed"
+            raise
+        result[f"{phase}_startup"]["functional"] = "passed"
+        if up_exit != 0:
+            raise RuntimeError(f"ops compose up exit {up_exit}; see {phase}-verify")
 
     def nanos_down(log="nanos-down.log"):
         nonlocal nanos_started
@@ -324,7 +351,7 @@ def summarize(args):
     expected = json.loads(args.matrix)["include"]
     lines = ["## Docker to nanos acceptance", "",
              "The stages use one runner per row, variant and repetition. Persistence was unmeasured.", "",
-             "| Row | Tool | Rep | Source | Maven | Docker up | Docker function | Convert | Unsupported | nanos function | Stop | Recreate function | Result |",
+             "| Row | Tool | Rep | Source | Maven | Docker up | Docker function | Convert | Unsupported | nanos HTTP / ops exit | Stop | Recreated HTTP / ops exit | Result |",
              "| --- | --- | --- | --- | --- | --- | --- | --- | ---: | --- | --- | --- | --- |"]
     failed = 0
     for job in expected:
@@ -334,6 +361,14 @@ def summarize(args):
         required = [field for stage, field in zip(STAGES, fields) if stage != "prebuild" or job["java"]]
         passed = all(field == "passed" for field in required) and "failure" not in item and "cleanup_failure" not in item
         failed += not passed
+        for index, phase in ((5, "nanos-start"), (7, "nanos-restart")):
+            startup = item.get(f"{phase}_startup")
+            if startup:
+                status = startup["ops_exit"]
+                markers = ", ".join(startup["log_markers"])
+                fields[index] = f"{startup['functional']} / {status if status is not None else 'unrecorded'}"
+                if markers:
+                    fields[index] += f" ({markers})"
         unsupported = item.get("strict_unsupported")
         fields.insert(5, str(unsupported) if unsupported is not None else "—")
         outcome = "passed" if passed else ("failed" if item else "missing")
