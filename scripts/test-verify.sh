@@ -321,6 +321,12 @@ assert "functional exact status: an explicitly expected 404 and matching body su
 STUB_BODY='ready' STUB_CURL_EXIT=18 ROW_EXPECT_STATUS=200 ROW_EXPECT_BODY='ready' row functional-curl-error 1 0 none 0 2
 assert "functional curl failure: matching HTTP status and body fail when curl exits nonzero" "[ '$ROW_RC' = 1 ] && grep -q 'last=curl-error$' '$ROW_LOG'"
 
+STUB_STATUS=200 STUB_CURL_EXIT=28 ROW_HOST=app.example.test row readiness-stream 1 0 none 0 2
+assert "readiness streaming: successful headers remain sufficient without assertions" "[ '$ROW_RC' = 0 ] && grep -q 'last=200$' '$ROW_LOG'"
+
+STUB_STATUS=200 STUB_CURL_EXIT=28 ROW_EXPECT_STATUS=200 row functional-status-stream 1 0 none 0 2
+assert "functional status-only: incomplete transfer fails despite matching headers" "[ '$ROW_RC' = 1 ] && grep -q 'last=curl-error$' '$ROW_LOG'"
+
 STUB_STATUS=302 STUB_BODY='ready' ROW_EXPECT_BODY='ready' row functional-redirect 1 0 none 0 2
 assert "functional redirect: a body assertion requires 2xx by default" "[ '$ROW_RC' = 1 ] && grep -q 'last=302$' '$ROW_LOG'"
 assert "functional redirect: curl does not follow redirects" "! grep -q '^curl follows redirects$' '$ROW_CALLS'"

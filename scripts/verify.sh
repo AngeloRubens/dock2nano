@@ -172,8 +172,14 @@ probe_once() {
       if [ -n "$response_body" ]; then ulimit -f 1024 || exit 1; fi
       curl "${curl_args[@]}" -o "$destination" -w '%{http_code}' -- "$target" 2>/dev/null
     ); then
+      # Readiness historically accepts successful headers even when a streaming
+      # response never ends. Functional assertions require a complete transfer.
+      if [ -z "$expected_status$expected_body" ]; then
+        last=$code
+        [[ "$code" =~ ^[23][0-9][0-9]$ ]] && return 0
+        return 1
+      fi
       last=curl-error
-      if [ -z "$expected_status$expected_body" ] && [ "$code" = 000 ]; then last=000; fi
       return 1
     fi
     last=$code
