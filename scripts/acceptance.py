@@ -232,7 +232,7 @@ def run_cleanup(result, steps):
     for step in steps:
         try:
             step()
-        except Exception as error:
+        except RuntimeError as error:
             text, trace = describe_error(error)
             result.setdefault("cleanup_failure", text)
             if trace:
