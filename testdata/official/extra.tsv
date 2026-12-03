@@ -1,0 +1,37 @@
+# Extra, optional settings of rows of rows.tsv (a row not listed here has none). Read by .github/workflows/corpus.yml,
+# which gives the values to the tool; the Dockerfile and the compose file are not changed.
+#   prepare:    shell commands run in the checkout root after the checkout and before docker build (the documented
+#               prepare step of the repository, for example the download of a release archive); - is none
+#   build_args: NAME=VALUE pairs joined by |, given to docker build and to the tool with --build-arg; - is none
+#   command:    the command given to the tool with --command NAME=COMMAND (the service is named like the row); - is none
+name	prepare	build_args	command
+rocketmq-ubuntu	-	version=4.5.0	sh mqnamesrv
+rocketmq-alpine	-	version=4.5.0	sh mqnamesrv
+dubbo-quickstart	-	APP_FILE=quickstart-service-0.0.1-SNAPSHOT.jar	-
+dubbo-admin-run	-	-	run
+activemq	curl -fsSL -o assembly/src/docker/apache-activemq-6.2.0-bin.tar.gz https://archive.apache.org/dist/activemq/6.2.0/apache-activemq-6.2.0-bin.tar.gz	activemq_dist=apache-activemq-6.2.0-bin.tar.gz	-
+artemis-ubuntu-jre	cd artemis-docker && ./prepare-docker.sh --from-release --artemis-version 2.57.0	-	-
+artemis-alpine-jre	cd artemis-docker && ./prepare-docker.sh --from-release --artemis-version 2.57.0	-	-
+dubbo-metrics-mvn	cd 4-governance/dubbo-samples-metrics-spring-boot && mvn -q -B package -DskipTests	-	-
+liberty-guide-getting-started	cd finish && mvn -q -B package	-	-
+liberty-guide-containerize-system	cd finish/system && mvn -q -B package	-	-
+liberty-guide-containerize-inventory	cd finish/inventory && mvn -q -B package	-	-
+liberty-nosql-game	cd start && JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH" mvn -q -B package -DskipTests	-	-
+daytrader7	mvn -q -B package -DskipTests	-	-
+skywalking-oap	curl -fsSL -o docker/oap/apache-skywalking-apm-10.3.0-bin.tar.gz https://archive.apache.org/dist/skywalking/10.3.0/apache-skywalking-apm-10.3.0-bin.tar.gz	DIST=apache-skywalking-apm-10.3.0-bin.tar.gz	-
+shardingsphere-proxy	mkdir -p distribution/proxy/target && curl -fsSL -o distribution/proxy/target/apache-shardingsphere-5.5.2-shardingsphere-proxy-bin.tar.gz https://archive.apache.org/dist/shardingsphere/5.5.2/apache-shardingsphere-5.5.2-shardingsphere-proxy-bin.tar.gz	APP_NAME=apache-shardingsphere-5.5.2-shardingsphere-proxy-bin	-
+shenyu-bootstrap	mkdir -p shenyu-dist/shenyu-bootstrap-dist/target && curl -fsSL -o shenyu-dist/shenyu-bootstrap-dist/target/apache-shenyu-2.7.2-bootstrap-bin.tar.gz https://archive.apache.org/dist/shenyu/2.7.2/apache-shenyu-2.7.2-bootstrap-bin.tar.gz	APP_NAME=apache-shenyu-2.7.2-bootstrap-bin	-
+keycloak-quarkus	-	KEYCLOAK_VERSION=26.0.7	start-dev
+apisix-dashboard	-	APISIX_DASHBOARD_TAG=v3.0.1	-
+spring-petclinic-micro-config	./mvnw -q -B package -DskipTests -pl spring-petclinic-config-server -am && cp spring-petclinic-config-server/target/spring-petclinic-config-server-*.jar spring-petclinic-config-server/target/app.jar	ARTIFACT_NAME=spring-petclinic-config-server/target/app|EXPOSED_PORT=8888	-
+spring-guide-docker	cd complete && ./mvnw -q -B package -DskipTests && mkdir -p target/dependency && cd target/dependency && jar -xf ../*.jar	-	-
+pm-apache-onep	-	-	env APACHE_RUN_USER=www-data APACHE_RUN_GROUP=www-data APACHE_PID_FILE=/var/run/apache2/apache2.pid APACHE_RUN_DIR=/var/run/apache2 APACHE_LOCK_DIR=/var/lock/apache2 APACHE_LOG_DIR=/var/log/apache2 apache2 -DONE_PROCESS -DFOREGROUND
+pm-apache-index	cd 8.3/bookworm/apache && cp Dockerfile Dockerfile.index && printf '%s\n' 'RUN mkdir -p /var/www/html && echo "<?php echo 40+2;" > /var/www/html/index.php' >> Dockerfile.index	-	env APACHE_RUN_USER=www-data APACHE_RUN_GROUP=www-data APACHE_PID_FILE=/var/run/apache2/apache2.pid APACHE_RUN_DIR=/var/run/apache2 APACHE_LOCK_DIR=/var/lock/apache2 APACHE_LOG_DIR=/var/log/apache2 apache2 -DONE_PROCESS -DFOREGROUND
+pm-cli-s	cd 8.3/bookworm/cli && cp Dockerfile Dockerfile.index && printf '%s\n' 'RUN mkdir -p /var/www/html && echo "<?php echo 40+2;" > /var/www/html/index.php' >> Dockerfile.index	-	php -S 0.0.0.0:80 -t /var/www/html
+pm-fpm-stderr	cd 8.3/alpine3.23/fpm && cp Dockerfile Dockerfile.stderr && printf '%s\n' "RUN sed -i 's#/proc/self/fd/2#/dev/stderr#' /usr/local/etc/php-fpm.d/docker.conf" >> Dockerfile.stderr	-	-
+pm-fpm-tmp	cd 8.3/alpine3.23/fpm && cp Dockerfile Dockerfile.tmp && printf '%s\n' "RUN sed -i 's#/proc/self/fd/2#/tmp/fpm.log#' /usr/local/etc/php-fpm.d/docker.conf" >> Dockerfile.tmp	-	-
+pm-wp-onep	cd latest/php8.3/apache && cp Dockerfile Dockerfile.env && printf '%s\n' 'ENV APACHE_RUN_USER=www-data APACHE_RUN_GROUP=www-data APACHE_PID_FILE=/var/run/apache2/apache2.pid APACHE_RUN_DIR=/var/run/apache2 APACHE_LOCK_DIR=/var/lock/apache2 APACHE_LOG_DIR=/var/log/apache2' >> Dockerfile.env	-	apache2 -DONE_PROCESS -DFOREGROUND
+pm-wallos-s	-	-	php -S 0.0.0.0:80 -t /var/www/html
+pm-kanboard-s	printf '%s\n' 'services:' '  pm-kanboard-s:' '    build:' '      context: .' '      dockerfile: Dockerfile' '    entrypoint: ["php", "-S", "0.0.0.0:80", "-t", "/var/www/app"]' > .d2n-compose.yml	-	-
+mn-jvm-glibc	cd testdata/micronaut/demo && sed -e 's/-alpine//' -e 's/RUN addgroup -S micronaut && adduser -S micronaut -G micronaut/RUN groupadd -r micronaut \&\& useradd -r -g micronaut micronaut/' Dockerfile > Dockerfile.glibc	-	-
+mn-native-fixed	cd testdata/micronaut/demo && sed -e 's#RUN ./gradlew#RUN microdnf install -y findutils \&\& ./gradlew#' -e 's#^FROM alpine:3.19#FROM debian:bookworm-slim#' -e 's/RUN addgroup -S micronaut && adduser -S micronaut -G micronaut/RUN groupadd -r micronaut \&\& useradd -r -g micronaut micronaut/' Dockerfile.native > Dockerfile.nfix	-	-

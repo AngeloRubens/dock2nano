@@ -132,3 +132,20 @@ influxdb3-core	influxdata/influxdata-docker	f782d9a9dfbb799a6fb3e0b3f013bee405f2
 ghost	docker-library/ghost	f53a7baff9e667f6f77fa7b5af31dd56b87f0185	6/alpine3.23/Dockerfile	6/alpine3.23	-	2368	http	Apps	Ghost, installs with npm
 mongo-8	docker-library/mongo	7c860f9b3a6e21754c9753c341a71328dc1724a6	8.0/Dockerfile	8.0	-	27017	tcp	Storage	MongoDB official image
 wordpress-apache	docker-library/wordpress	bbfd842a3dae253dd7da9e7f2a58dca4f0d57f5d	latest/php8.3/apache/Dockerfile	latest/php8.3/apache	-	80	http	Apps	WordPress official on Apache, needs MySQL for the full page
+php-8-3-apache	docker-library/php	b818334584b5da533ccae4c0886724d1d6a2417e	8.3/bookworm/apache/Dockerfile	8.3/bookworm/apache	-	80	http	Apps	php:8.3-apache, CMD apache2-foreground, empty docroot so 403 or 404 is an answer
+php-8-3-fpm-alpine	docker-library/php	b818334584b5da533ccae4c0886724d1d6a2417e	8.3/alpine3.23/fpm/Dockerfile	8.3/alpine3.23/fpm	-	9000	tcp	Apps	php:8.3-fpm-alpine, CMD php-fpm, FastCGI port so tcp
+kanboard	kanboard/kanboard	58a2605058219b1d20b32f98d78872a5b1d9ff12	Dockerfile	.	-	80	http	Apps	Kanboard (PHP), alpine, s6 supervisor; sha of docs/top30.md
+shlink	shlinkio/shlink	80599b89ff9b4ae0f9d19e849e6b747a94dde99c	Dockerfile	.	-	8080	http	Apps	Shlink (PHP, RoadRunner); may need a database; sha of docs/top30.md
+wallos	ellite/Wallos	6e43a0d819973f82d55b20e48367fe7605737651	Dockerfile	.	-	80	http	Apps	Wallos (PHP), nginx and php-fpm started by startup.sh; sha of docs/top30.md
+pm-apache-onep	docker-library/php	b818334584b5da533ccae4c0886724d1d6a2417e	8.3/bookworm/apache/Dockerfile	8.3/bookworm/apache	-	80	http	Diag	php-apache with the one-process command of the report; empty docroot
+pm-apache-index	docker-library/php	b818334584b5da533ccae4c0886724d1d6a2417e	8.3/bookworm/apache/Dockerfile.index	8.3/bookworm/apache	-	80	http	Diag	php-apache with an index.php added after the Dockerfile; one-process command
+pm-cli-s	docker-library/php	b818334584b5da533ccae4c0886724d1d6a2417e	8.3/bookworm/cli/Dockerfile.index	8.3/bookworm/cli	-	80	http	Diag	php-cli with an index.php and php -S 0.0.0.0:80
+pm-fpm-stderr	docker-library/php	b818334584b5da533ccae4c0886724d1d6a2417e	8.3/alpine3.23/fpm/Dockerfile.stderr	8.3/alpine3.23/fpm	-	9000	tcp	Diag	php-fpm with error_log and access.log on /dev/stderr
+pm-fpm-tmp	docker-library/php	b818334584b5da533ccae4c0886724d1d6a2417e	8.3/alpine3.23/fpm/Dockerfile.tmp	8.3/alpine3.23/fpm	-	9000	tcp	Diag	php-fpm with error_log and access.log in /tmp
+pm-wp-onep	docker-library/wordpress	bbfd842a3dae253dd7da9e7f2a58dca4f0d57f5d	latest/php8.3/apache/Dockerfile.env	latest/php8.3/apache	-	80	http	Diag	wordpress apache with the one-process command, no database
+pm-wallos-s	ellite/Wallos	6e43a0d819973f82d55b20e48367fe7605737651	Dockerfile	.	-	80	http	Diag	wallos with php -S behind dumb-init
+pm-kanboard-s	kanboard/kanboard	58a2605058219b1d20b32f98d78872a5b1d9ff12	Dockerfile	.	-	80	http	Diag	kanboard with a compose entrypoint php -S
+mn-jvm	AngeloRubens/dock2nano	c22d5c561d639af6ddc5621062a76f948673c7e2	testdata/micronaut/demo/Dockerfile	testdata/micronaut/demo	-	8080	http	Micronaut	the Dockerfile of the user, unchanged; / answers 404 under docker
+mn-jvm-glibc	AngeloRubens/dock2nano	c22d5c561d639af6ddc5621062a76f948673c7e2	testdata/micronaut/demo/Dockerfile.glibc	testdata/micronaut/demo	-	8080	http	Diag	same with the glibc images (no -alpine) and groupadd
+mn-native	AngeloRubens/dock2nano	c22d5c561d639af6ddc5621062a76f948673c7e2	testdata/micronaut/demo/Dockerfile.native	testdata/micronaut/demo	-	8080	http	Micronaut	the native Dockerfile of the user, unchanged
+mn-native-fixed	AngeloRubens/dock2nano	c22d5c561d639af6ddc5621062a76f948673c7e2	testdata/micronaut/demo/Dockerfile.nfix	testdata/micronaut/demo	-	8080	http	Diag	native: findutils installed and a glibc runtime stage

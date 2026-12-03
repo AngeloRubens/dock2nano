@@ -23,6 +23,9 @@ on:
         description: 'use kvm (udev rule and qemu wrapper)'
         type: boolean
         default: true
+      repeats:
+        description: 'independent runs of up and probe per row (each: ops compose up, one verify.sh try, down), empty is one run as before'
+        default: ''
       stop_after:
         description: 'convert: skip the up and probe step (only docker build and the convert warnings are measured), empty runs everything'
         default: ''
@@ -49,15 +52,18 @@ jobs:
           rows = [r for r in cr.read_rows("testdata/official/rows.tsv") if r["dockerfile"] != "-"]
           rx = re.compile(os.environ.get("ROWS") or ".")
           rows = [r for r in rows if rx.search(r["name"])]
+          extra = cr.read_extra("testdata/official/extra.tsv")
           sl = os.environ.get("SLICE", "").strip()
           if sl:
               a, b = sl.split(":")
               rows = rows[int(a) if a else None : int(b) if b else None]
           inc = []
           for r in rows:
+              x = extra.get(r["name"], {})
               inc.append({"name": r["name"], "slug": re.sub(r"[^a-z0-9-]", "-", r["name"].lower()),
                           "repo": r["repo"], "sha": r["sha"], "dockerfile": r["dockerfile"],
-                          "context": r["context"], "port": r["port"], "probe": r["probe"]})
+                          "context": r["context"], "port": r["port"], "probe": r["probe"],
+                          "prepare": x.get("prepare", ""), "bargs": x.get("build_args", ""), "cmd": x.get("command", "")})
           print("rows selected:", len(inc), [r["name"] for r in inc])
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
               f.write("matrix=" + json.dumps({"include": inc}) + "\n")
@@ -73,6 +79,7 @@ jobs:
       D2N: /tmp/d2n
       KVM: ${{ inputs.kvm == false && 'no' || 'yes' }}
       TRIES: ${{ inputs.tries || '1' }}
+      REPEATS: ${{ inputs.repeats }}
       NAME: ${{ matrix.name }}
       SLUG: ${{ matrix.slug }}
       R: /tmp/out/${{ matrix.slug }}
@@ -138,6 +145,7 @@ jobs:
           REPO: ${{ matrix.repo }}
           SHA: ${{ matrix.sha }}
           DOCKERFILE: ${{ matrix.dockerfile }}
+          PREPARE: ${{ matrix.prepare }}
         run: |
           mkdir -p "$R"; echo nosource > "$R/build.state"
           W=/tmp/w/$SLUG
@@ -145,6 +153,7 @@ jobs:
           git init -q && git remote add origin "https://github.com/$REPO.git"
           git fetch -q --depth 1 origin "$SHA" && git checkout -q FETCH_HEAD
           echo "source ok: $(git log --oneline -1 | cut -c1-100)"
+          if [ -n "$PREPARE" ]; then echo "prepare: $PREPARE"; bash -e -c "$PREPARE" > "$R/prepare.log" 2>&1 || { tail -20 "$R/prepare.log"; echo "prepare FAILED"; exit 1; }; tail -5 "$R/prepare.log"; fi
           [ -f "$DOCKERFILE" ] || { echo "no Dockerfile at $DOCKERFILE"; exit 1; }
           echo notrun > "$R/build.state"
       - name: docker build (a failure is recorded, not fatal)
@@ -153,9 +162,11 @@ jobs:
         env:
           DOCKERFILE: ${{ matrix.dockerfile }}
           CTX: ${{ matrix.context }}
+          BARGS: ${{ matrix.bargs }}
         run: |
           W=/tmp/w/$SLUG
-          if docker build -t "corpus-$SLUG" -f "$W/$DOCKERFILE" "$W/$CTX" > "$R/docker-build.log" 2>&1; then
+          ba=(); if [ -n "$BARGS" ]; then IFS='|' read -ra parts <<< "$BARGS"; for a in "${parts[@]}"; do ba+=(--build-arg "$a"); done; fi
+          if docker build "${ba[@]}" -t "corpus-$SLUG" -f "$W/$DOCKERFILE" "$W/$CTX" > "$R/docker-build.log" 2>&1; then
             echo ok > "$R/build.state"; echo "docker build ok"
           else
             echo failed > "$R/build.state"
@@ -163,17 +174,49 @@ jobs:
             grep -i -m30 "error\|failed\|not found\|denied" "$R/docker-build.log" | cut -c1-240
             exit 1
           fi
+      - name: docker control (does the container answer in this same environment)
+        if: always() && steps.build.outcome == 'success'
+        continue-on-error: true
+        env:
+          PORT: ${{ matrix.port }}
+          KIND: ${{ matrix.probe }}
+          CMDX: ${{ matrix.cmd }}
+        run: |
+          # the image as docker runs it, with the command of the row when it has one (the same words as --command)
+          # and a short wait; one line in docker-control.txt: the status of "/" or whether the port is open
+          cid=$(docker run -d -p 127.0.0.1:18080:$PORT "corpus-$SLUG" $CMDX 2>&1 | tail -1)
+          st=none
+          for i in $(seq 1 12); do
+            sleep 5
+            if [ "$KIND" = http ]; then
+              st=$(curl -s -m 5 -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/ || true)
+              case "$st" in 000) ;; *) break;; esac
+            else
+              if (exec 3<>/dev/tcp/127.0.0.1/18080) 2>/dev/null; then st=open; break; fi
+            fi
+          done
+          echo "docker control: $st (command: ${CMDX:-the one of the image})" | tee "$R/docker-control.txt"
+          docker logs "$cid" > "$R/docker-control.log" 2>&1 || true
+          tail -8 "$R/docker-control.log" | cut -c1-250
+          docker rm -f "$cid" >/dev/null 2>&1 || true
       - name: convert (stderr holds the pre-build warnings and the hint)
         id: convert
         continue-on-error: true
         env:
           DOCKERFILE: ${{ matrix.dockerfile }}
           CTX: ${{ matrix.context }}
+          BARGS: ${{ matrix.bargs }}
+          CMDX: ${{ matrix.cmd }}
         run: |
           W=/tmp/w/$SLUG
           echo failed > "$R/convert.state"
           rc=0
-          "$D2N" convert --dockerfile "$W/$DOCKERFILE" --context "$W/$CTX" --name "$SLUG" -o "$R/compose" \
+          ba=(); if [ -n "$BARGS" ]; then IFS='|' read -ra parts <<< "$BARGS"; for a in "${parts[@]}"; do ba+=(--build-arg "$a"); done; fi
+          cm=(); if [ -n "$CMDX" ]; then cm=(--command "$SLUG=$CMDX"); fi
+          mkdir -p "$R/trace"
+          # a prepare step may write .d2n-compose.yml (a compose file of the input, service named like the row): then it is converted
+          if [ -f "$W/.d2n-compose.yml" ]; then src=(-f "$W/.d2n-compose.yml"); else src=(--dockerfile "$W/$DOCKERFILE" --context "$W/$CTX" --name "$SLUG" "${ba[@]}"); fi
+          DOCK2NANO_KEEP_TRACE="$R/trace" "$D2N" convert "${src[@]}" "${cm[@]}" -o "$R/compose" \
             --ops-home "$OPS_HOME" --pull --seconds 90 > "$R/report.txt" 2> "$R/convert.stderr" || rc=$?
           echo "convert exit $rc"
           echo "--- stderr (first 60 lines)"; head -60 "$R/convert.stderr" | cut -c1-300
@@ -197,9 +240,29 @@ jobs:
           echo "$INST" > "$R/instance.txt"; echo "instance $INST"
           if [ "$KIND" = http ]; then P="http://@ip@:$PORT/"; else P="@ip@:$PORT"; fi
           echo "$P" > "$R/probe.txt"
+          if [ -n "$REPEATS" ]; then
+            # independent runs: one verify.sh try each (no repair), the compose is taken down between them.
+            # A REPEAT line per run: result, last answer, flake (ops ip timeout or panic), address on the console.
+            : > "$R/repeats.txt"
+            for i in $(seq 1 "$REPEATS"); do
+              O="$R/verify-out-$i"; rm -rf "$O"
+              VERIFY_OUT="$O" VERIFY_INSTANCE="$INST" ./scripts/verify.sh "$R/compose" "$P" 1 150 2>&1 | tee -a "$R/verify.log" || true
+              sudo env OPS_HOME="$OPS_HOME" ops instance logs "$INST" > "$O/console-run.txt" 2>&1 || true
+              vl=$(grep -a '^VERIFY result=' "$O/summary.txt" 2>/dev/null | tail -1 || true)
+              res=$(printf '%s' "$vl" | sed -n 's/^VERIFY result=\([^ ]*\).*/\1/p'); last=$(printf '%s' "$vl" | sed -n 's/.* last=\([^ ]*\).*/\1/p')
+              fl=no
+              if grep -aqiE 'ip timeout|nil pointer|panic:' "$O"/up-attempt-*.log 2>/dev/null; then fl=yes; fi
+              ad=no
+              if grep -aq 'assigned 192\.168\.33\.' "$O/console-run.txt" 2>/dev/null; then ad=yes; fi
+              echo "REPEAT name=$NAME i=$i result=${res:-none} last=${last:-none} flake=$fl address=$ad" | tee -a "$R/repeats.txt"
+              (cd "$R/compose" && sudo env OPS_HOME="$OPS_HOME" ops compose down 2>&1 | tail -2) || true
+              sleep 5
+            done
+          else
           VERIFY_OUT="$R/verify-out" VERIFY_INSTANCE="$INST" \
             VERIFY_PACKAGE="$OPS_HOME/.ops/local_packages/amd64/*_$SLUG" \
             ./scripts/verify.sh "$R/compose" "$P" "$TRIES" 150 2>&1 | tee "$R/verify.log"
+          fi
       - name: console and instance list
         if: always()
         run: |
@@ -235,6 +298,7 @@ jobs:
           echo "$line"
           echo "$line" > "$R/corpus-line.txt"
           mkdir -p /tmp/line && echo "$line" > "/tmp/line/$SLUG.txt"
+          [ -s "$R/repeats.txt" ] && cat "$R/repeats.txt" >> "/tmp/line/$SLUG.txt" || true
           # the warning texts, kept for the judgement of false warnings
           printf '%s\n' "$wl" | cut -c1-400 > "$R/warnings.txt"
       - name: down

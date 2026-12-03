@@ -18,6 +18,27 @@ import sys
 COLUMNS = ["name", "repo", "sha", "dockerfile", "context", "compose", "port", "probe", "category", "note"]
 
 
+EXTRA_COLUMNS = ["name", "prepare", "build_args", "command"]
+
+
+def read_extra(path):
+    """name -> {prepare, build_args, command} from testdata/official/extra.tsv; "-" is empty."""
+    out = {}
+    try:
+        f = open(path, newline="", encoding="utf-8")
+    except FileNotFoundError:
+        return out
+    with f:
+        for n, rec in enumerate(csv.reader(f, delimiter="\t", quoting=csv.QUOTE_NONE), 1):
+            if not rec or rec[0].startswith("#") or rec[0] == "name":
+                continue
+            if len(rec) != len(EXTRA_COLUMNS):
+                sys.exit("%s:%d: %d columns, want %d" % (path, n, len(rec), len(EXTRA_COLUMNS)))
+            d = dict(zip(EXTRA_COLUMNS, rec))
+            out[d["name"]] = {k: ("" if v == "-" else v) for k, v in d.items() if k != "name"}
+    return out
+
+
 def q(s):
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
