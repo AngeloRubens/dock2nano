@@ -192,7 +192,7 @@ def maven_with_throttle_retry(build, read_log, record, *, attempts=MAVEN_ATTEMPT
 
 # What a stage or the run may raise and still be recorded as a failure. A KeyError of the
 # harness (a missing field in a docker event, say) is one: it must not leave a stage "running".
-STAGE_ERRORS = (RuntimeError, ValueError, OSError, LookupError, subprocess.SubprocessError)
+STAGE_ERRORS = (RuntimeError, ValueError, OSError, subprocess.SubprocessError)
 
 
 def run_stage(result, name, action, save):
