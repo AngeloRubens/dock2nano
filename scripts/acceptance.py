@@ -251,7 +251,7 @@ def run_group(argv, *, timeout, **options):
         return proc.wait(timeout=timeout)
     except subprocess.TimeoutExpired:
         try:
-            os.killpg(proc.pid, signal.SIGKILL)
+            proc.kill()
         except ProcessLookupError:
             pass
         proc.wait()
