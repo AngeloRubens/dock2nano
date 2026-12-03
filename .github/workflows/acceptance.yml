@@ -110,9 +110,9 @@ jobs:
           (cd "$OPS_HOME/.ops/$release/klibs" && sha256sum -- * > "$runtime/klibs.sha")
           test -s "$runtime/klibs.sha"
           "$runtime/ops" pkg get "$DNS_PACKAGE"
-          mapfile -t dns_dirs < <(find "$OPS_HOME/.ops/packages" -type d -path '*/eyberg/ops-dns_0.0.1')
-          test "${#dns_dirs[@]}" -eq 1
-          (cd "${dns_dirs[0]}" && find . -type f -print0 | sort -z | xargs -0 sha256sum > "$runtime/dns-package.sha")
+          dns_dir="$OPS_HOME/.ops/packages/amd64/eyberg/ops-dns_0.0.1"
+          test -d "$dns_dir"
+          (cd "$dns_dir" && find . -type f -print0 | sort -z | xargs -0 sha256sum > "$runtime/dns-package.sha")
           test -s "$runtime/dns-package.sha"
           sha256sum "$OPS_HOME/.ops/$release/"{kernel,boot}.img > "$runtime/images.sha"
           "$runtime/ops" version > "$runtime/ops-version.txt"
