@@ -95,7 +95,7 @@ func (r *run) carryQuarkusJars(ctx context.Context, id, sysroot, program, cwd st
 	}
 	defer os.RemoveAll(stage)
 
-	cctx, cancel := context.WithTimeout(ctx, quarkusCopyTimeout)
+	cctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	pr, pw := io.Pipe()
 	done := make(chan struct{})
