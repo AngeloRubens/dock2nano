@@ -148,7 +148,7 @@ def event_images(events):
 
 def remove_probe_bodies(directory):
     """Delete the response body files of verify.sh that its own cleanup left (a SIGKILL skips it)."""
-    for body in directory.glob(".probe-body.*"):
+    for body in directory.glob(".probe-none.*"):
         body.unlink(missing_ok=True)
 
 
