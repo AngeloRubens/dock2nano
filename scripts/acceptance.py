@@ -214,7 +214,7 @@ def run_stage(result, name, action, save):
     save()
     try:
         action()
-    except Exception as error:
+    except RuntimeError as error:
         text, trace = describe_error(error)
         result["stages"][name] = {"status": "failed", "error": text}
         if trace:
