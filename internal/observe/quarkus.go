@@ -143,7 +143,7 @@ func (r *run) carryQuarkusJars(ctx context.Context, id, sysroot, program, cwd st
 	if skipped > 0 {
 		note("skipped %d application JARs whose package path is linked or occupied", skipped)
 	}
-	if linkSkipped > 0 {
+	if false {
 		note("skipped %d application JARs that are hard links to something that is not a regular file of the archive", linkSkipped)
 	}
 	return nil
