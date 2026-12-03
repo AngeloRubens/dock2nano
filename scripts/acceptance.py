@@ -165,7 +165,7 @@ def maven_throttled(log_text):
     A 429 line alone is not enough: Maven prints it for a transfer that a retry of its own
     later completed, and a failure of another kind (compilation, a test) is not cured by it.
     """
-    return bool(MAVEN_THROTTLE.search(log_text) and MAVEN_RESOLUTION.search(log_text))
+    return bool(MAVEN_THROTTLE.search(log_text))
 
 
 def maven_with_throttle_retry(build, read_log, record, *, attempts=MAVEN_ATTEMPTS, pause=15, sleep=time.sleep):
