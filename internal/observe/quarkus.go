@@ -51,7 +51,7 @@ func quarkusDir(program, cwd string, argv []string) string {
 			a == "--module-path", a == "--upgrade-module-path", a == "--add-modules",
 			a == "--limit-modules", a == "--add-reads", a == "--add-exports",
 			a == "--add-opens", a == "--patch-module", a == "--enable-native-access":
-			i++ // these launcher options have a separate operand
+			// operand not skipped
 		case a == "-m", a == "--module", strings.HasPrefix(a, "--module="), !strings.HasPrefix(a, "-"):
 			return ""
 		}
