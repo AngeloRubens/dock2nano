@@ -7,10 +7,11 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 from acceptance import (STAGES, convert_problem, event_images, maven_throttled, maven_with_throttle_retry,
-                        remove_probe_bodies, run_stage, startup_markers, startup_problem, teardown_problem)
+                        describe_error, remove_probe_bodies, run_cleanup, run_group, run_stage, startup_markers, startup_problem, teardown_problem)
 
 
 SCRIPT = Path(__file__).with_name("acceptance.py")
@@ -121,6 +122,13 @@ class MavenRetryTest(unittest.TestCase):
         self.assertEqual(recorded, [])
         self.assertIn("mvn exited 1", error)
 
+    def test_the_other_forms_of_a_429_count(self):
+        resolution = "Could not transfer artifact x"
+        for form in ("Return code is: 429, ReasonPhrase: Too Many Requests", "429 Too Many Requests"):
+            with self.subTest(form=form):
+                self.assertTrue(maven_throttled(f"{form}\n{resolution}"))
+                self.assertFalse(maven_throttled(form))
+
     def test_maven_throttled_needs_both_signs(self):
         resolution = "Could not resolve dependencies for project x"
         self.assertTrue(maven_throttled(f"status code: 429, reason phrase: Too Many Requests\n{resolution}"))
@@ -202,6 +210,58 @@ class GateTest(unittest.TestCase):
         self.assertIn("image", result["stages"]["convert"]["error"])
         self.assertEqual(saved, ["running", "failed"])
 
+    def test_any_exception_fails_the_stage_with_its_type_and_traceback(self):
+        for error in (KeyError("image"), TypeError("bad"), AttributeError("nope")):
+            with self.subTest(error=type(error).__name__):
+                result = {"stages": {"convert": {"status": "not-run"}}}
+
+                def action():
+                    raise error
+
+                with self.assertRaises(type(error)):
+                    run_stage(result, "convert", action, lambda: None)
+                stage = result["stages"]["convert"]
+                self.assertEqual(stage["status"], "failed")
+                self.assertTrue(stage["error"].startswith(type(error).__name__ + ": "))
+                self.assertIn("Traceback", stage["harness_error"])
+
+    def test_a_runtime_error_keeps_its_message_and_has_no_traceback(self):
+        result = {"stages": {"convert": {"status": "not-run"}}}
+
+        def action():
+            raise RuntimeError("convert exited 1; see convert.log")
+
+        with self.assertRaises(RuntimeError):
+            run_stage(result, "convert", action, lambda: None)
+        self.assertEqual(result["stages"]["convert"]["error"], "convert exited 1; see convert.log")
+        self.assertNotIn("harness_error", result["stages"]["convert"])
+        self.assertEqual(describe_error(RuntimeError("x")), ("x", None))
+
+    def test_cleanup_runs_every_step_and_records_any_failure(self):
+        result = {}
+        ran = []
+
+        def broken():
+            raise KeyError("image")
+
+        run_cleanup(result, [broken, lambda: ran.append("second")])
+        self.assertEqual(ran, ["second"])
+        self.assertEqual(result["cleanup_failure"], "KeyError: 'image'")
+        self.assertIn("Traceback", result["cleanup_harness_error"])
+        clean = {}
+        run_cleanup(clean, [lambda: None])
+        self.assertEqual(clean, {})
+
+    def test_a_timeout_kills_the_children_of_the_command_too(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        marker = Path(work.name) / "orphan"
+        script = f"(sleep 2; touch '{marker}') & sleep 60"
+        with self.assertRaises(subprocess.TimeoutExpired):
+            run_group(["bash", "-c", script], timeout=1, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(3)
+        self.assertFalse(marker.exists(), "a child of the timed out command went on running")
+
     def test_a_passing_stage_is_recorded_as_passed(self):
         result = {"stages": {"convert": {"status": "not-run"}}}
         run_stage(result, "convert", lambda: None, lambda: None)
@@ -244,6 +304,23 @@ class RuntimeCheckTest(unittest.TestCase):
 
     def test_a_revision_that_only_starts_like_the_pin_is_rejected(self):
         self.assertEqual(self.check("ops-build", self.build_info(revision=self.COMMIT + "0"), self.COMMIT).returncode, 1)
+
+    def test_a_hash_list_must_name_a_file(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        listing = Path(work.name) / "list.sha"
+        empty_input = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  -\n"
+        for text, code in (("", 1), (empty_input, 1), ("abc123  ./dns\n" + empty_input, 1),
+                           ("abc123  ./dns\ndef456  ./package.manifest\n", 0)):
+            with self.subTest(text=text):
+                listing.write_text(text)
+                self.assertEqual(self.check("hash-list", str(listing)).returncode, code)
+        self.assertEqual(self.check("hash-list", str(Path(work.name) / "missing")).returncode, 1)
+
+    def test_the_archive_pin_ignores_letter_case(self):
+        self.assertEqual(self.check("archive-pin", "ABC123", "abc123").returncode, 0)
+        self.assertEqual(self.check("archive-pin", "abc123", "ABC123").returncode, 0)
+        self.assertEqual(self.check("archive-pin", "abc123", "ABC124").returncode, 1)
 
     def test_the_archive_pin_is_exact_and_optional(self):
         self.assertEqual(self.check("archive-pin", "abc").returncode, 0)

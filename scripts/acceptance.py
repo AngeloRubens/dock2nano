@@ -9,8 +9,10 @@ from pathlib import Path
 import re
 import shutil
 import stat
+import signal
 import subprocess
 import time
+import traceback
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -154,7 +156,7 @@ def remove_probe_bodies(directory):
 
 MAVEN_ATTEMPTS = 3
 MAVEN_MIRROR_URL = "https://maven-central.storage-download.googleapis.com/maven2/"
-MAVEN_THROTTLE = re.compile(r"status 429|status code: 429|HTTP Status: 429")
+MAVEN_THROTTLE = re.compile(r"status 429|status code: 429|HTTP Status: 429|Return code is: 429|429 Too Many Requests")
 MAVEN_RESOLUTION = re.compile(
     r"Could not transfer|Could not resolve|could not be resolved|Failed to read artifact descriptor|Non-resolvable")
 
@@ -190,26 +192,70 @@ def maven_with_throttle_retry(build, read_log, record, *, attempts=MAVEN_ATTEMPT
             sleep(pause * attempt)
 
 
-# What a stage or the run may raise and still be recorded as a failure. A KeyError of the
-# harness (a missing field in a docker event, say) is one: it must not leave a stage "running".
-STAGE_ERRORS = (RuntimeError, ValueError, OSError, LookupError, subprocess.SubprocessError)
+def describe_error(error):
+    """The text and the traceback (or None) that the outcome records for an exception.
+
+    A RuntimeError is a failure the harness raised with its own message. Any other exception
+    is named by its type, with its traceback, because a bare KeyError text is "'image'".
+    """
+    if isinstance(error, RuntimeError):
+        return str(error), None
+    trace = "".join(traceback.format_exception(type(error), error, error.__traceback__))
+    return f"{type(error).__name__}: {error}", trace
 
 
 def run_stage(result, name, action, save):
-    """Run action as stage name of result and save() before and after, whatever the outcome."""
+    """Run action as stage name of result and save() before and after, whatever the outcome.
+
+    Any exception marks the stage failed (a harness bug must not leave it "running") and is raised again.
+    """
     start = time.monotonic()
     result["stages"][name] = {"status": "running"}
     save()
     try:
         action()
-    except STAGE_ERRORS as error:
-        result["stages"][name] = {"status": "failed", "error": str(error)}
+    except Exception as error:
+        text, trace = describe_error(error)
+        result["stages"][name] = {"status": "failed", "error": text}
+        if trace:
+            result["stages"][name]["harness_error"] = trace
         raise
     else:
         result["stages"][name] = {"status": "passed"}
     finally:
         result["stages"][name]["seconds"] = round(time.monotonic() - start, 2)
         save()
+
+
+def run_cleanup(result, steps):
+    """Run every cleanup step even when one fails, and record the first failure as cleanup_failure."""
+    for step in steps:
+        try:
+            step()
+        except Exception as error:
+            text, trace = describe_error(error)
+            result.setdefault("cleanup_failure", text)
+            if trace:
+                result.setdefault("cleanup_harness_error", trace)
+            print(f"Cleanup failed: {text}", flush=True)
+
+
+def run_group(argv, *, timeout, **options):
+    """subprocess.run with a process group of its own that a timeout kills as a whole.
+
+    subprocess.run kills only the child on a timeout, and its own children go on running.
+    Returns the exit status; raises subprocess.TimeoutExpired after the group is killed.
+    """
+    proc = subprocess.Popen(argv, start_new_session=True, **options)
+    try:
+        return proc.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        proc.wait()
+        raise
 
 
 def run_row(args):
@@ -242,14 +288,18 @@ def run_row(args):
         temp.write_text(json.dumps(result, indent=2) + "\n")
         temp.replace(out / "outcome.json")
 
-    def command(argv, log, *, cwd=ROOT, env=None, allowed=(0,), append=False, timeout=900):
+    def command(argv, log, *, cwd=ROOT, env=None, allowed=(0,), append=False, timeout=900, group=False):
         print("+", subprocess.list2cmdline([str(arg) for arg in argv]), flush=True)
         with (out / log).open("a" if append else "w") as output:
-            proc = subprocess.run(argv, cwd=cwd, env=env, stdout=output,
-                                  stderr=subprocess.STDOUT, timeout=timeout, check=False)
-        if allowed and proc.returncode not in allowed:
-            raise RuntimeError(f"{argv[0]} exited {proc.returncode}; see {log}")
-        return proc.returncode
+            if group:
+                returncode = run_group(argv, cwd=cwd, env=env, stdout=output,
+                                       stderr=subprocess.STDOUT, timeout=timeout)
+            else:
+                returncode = subprocess.run(argv, cwd=cwd, env=env, stdout=output,
+                                            stderr=subprocess.STDOUT, timeout=timeout, check=False).returncode
+        if allowed and returncode not in allowed:
+            raise RuntimeError(f"{argv[0]} exited {returncode}; see {log}")
+        return returncode
 
     def stage(name, action):
         run_stage(result, name, action, save)
@@ -393,7 +443,7 @@ def run_row(args):
         url = f"http://@ip@:{row['port']}{row['path']}"
         try:
             rc = command(["bash", ROOT / "scripts/verify.sh", generated, url, "1", "150"],
-                         f"{phase}-verify.log", env=env, allowed=None, timeout=240)
+                         f"{phase}-verify.log", env=env, allowed=None, timeout=240, group=True)
         finally:
             # After a timeout the child gets SIGKILL and verify.sh cannot remove its body file.
             remove_probe_bodies(verify_out)
@@ -472,18 +522,16 @@ def run_row(args):
         stage("nanos_start_function", lambda: nanos_up("nanos-start"))
         stage("nanos_down", nanos_down)
         stage("nanos_restart_function", lambda: nanos_up("nanos-restart"))
-    except STAGE_ERRORS as error:
-        result["failure"] = str(error)
-        print(f"Acceptance failed: {error}", flush=True)
+    except Exception as error:
+        result["failure"] = describe_error(error)[0]
+        print(f"Acceptance failed: {result['failure']}", flush=True)
     finally:
-        try:
-            if docker_started:
-                docker_down(required=False)
-            if nanos_started:
-                nanos_down("nanos-cleanup.log")
-        except (RuntimeError, OSError, subprocess.SubprocessError) as error:
-            result["cleanup_failure"] = str(error)
-            print(f"Cleanup failed: {error}", flush=True)
+        steps = []
+        if docker_started:
+            steps.append(lambda: docker_down(required=False))
+        if nanos_started:
+            steps.append(lambda: nanos_down("nanos-cleanup.log"))
+        run_cleanup(result, steps)
         save()
     return int("failure" in result or "cleanup_failure" in result)
 

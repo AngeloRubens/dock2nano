@@ -218,6 +218,8 @@ func quarkusBase(more ...qEntry) []qEntry {
 	}, more...)
 }
 
+// The tests that lower maxQuarkusTarBytes or quarkusCopyTimeout change package-level variables,
+// so no test of this file may call t.Parallel.
 type staging struct {
 	sysroot string
 	jars    []quarkusJar
@@ -227,7 +229,17 @@ type staging struct {
 
 func stageArchive(t *testing.T, archive []byte) staging {
 	t.Helper()
+	return stageArchiveWith(t, archive, nil)
+}
+
+// stageArchiveWith stages the archive into a sysroot that prepare filled first (the files the
+// trace carried).
+func stageArchiveWith(t *testing.T, archive []byte, prepare func(sysroot string)) staging {
+	t.Helper()
 	sysroot := t.TempDir()
+	if prepare != nil {
+		prepare(sysroot)
+	}
 	root, err := os.OpenRoot(sysroot)
 	if err != nil {
 		t.Fatal(err)
@@ -315,6 +327,27 @@ func TestStageQuarkusCopiesAHardLinkedJar(t *testing.T) {
 	equal(t, "staged", got.targets(), []string{"lib/main/a.jar", "lib/main/b.jar"})
 	equal(t, "copy of the link", got.content(t, "lib/main/b.jar"), "AAA")
 	equal(t, "skipped hard links", got.skipped, 2)
+}
+
+func TestStageQuarkusCopiesAHardLinkToAJarTheTraceCarried(t *testing.T) {
+	archive := quarkusArchive(t, quarkusBase(
+		qFile("deployments/lib/main/a.jar", "from the archive"),
+		qHard("deployments/lib/main/b.jar", "deployments/lib/main/a.jar")))
+	got := stageArchiveWith(t, archive, func(sysroot string) {
+		dir := filepath.Join(sysroot, "deployments", "lib", "main")
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "a.jar"), []byte("carried by the trace"), 0644); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if got.err != nil {
+		t.Fatal(got.err)
+	}
+	equal(t, "staged", got.targets(), []string{"lib/main/b.jar"})
+	equal(t, "copy of the carried file", got.content(t, "lib/main/b.jar"), "carried by the trace")
+	equal(t, "skipped hard links", got.skipped, 0)
 }
 
 // archiveDocker answers the copy of the application directory with a fixed archive, or blocks.

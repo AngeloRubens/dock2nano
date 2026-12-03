@@ -144,7 +144,7 @@ func (r *run) carryQuarkusJars(ctx context.Context, id, sysroot, program, cwd st
 		note("skipped %d application JARs whose package path is linked or occupied", skipped)
 	}
 	if linkSkipped > 0 {
-		note("skipped %d application JARs that are hard links to something that is not a regular file of the archive", linkSkipped)
+		note("skipped %d application JARs that are hard links to a file the scan did not keep", linkSkipped)
 	}
 	return nil
 }
@@ -170,9 +170,12 @@ type quarkusJar struct {
 // invalidate earlier entries. The application directory itself is never extracted.
 //
 // A hard link (tar.TypeLink) counts as a regular file when it names a regular member that the
-// archive already delivered (Docker writes the later names of a hard-linked file this way). A
-// hard-linked JAR is staged as a copy of that member. A hard link to anything else is not
-// carried; the count of the JARs this skipped is the second result.
+// archive already delivered. The assumption that Docker writes the later names of a hard-linked
+// file this way, with the archive base in Linkname, comes from the tar format and is not
+// verified against a real docker cp archive. Only the launcher, the metadata marker and the JAR
+// candidates are remembered for this. A hard-linked JAR is staged as a copy of that member: of
+// its staged copy, or of the file the trace already carried to the same place. A hard link to
+// anything else is not carried; the count of the JARs this skipped is the second result.
 func stageQuarkusJars(src io.Reader, root *os.Root, stage, dir string) ([]quarkusJar, int, error) {
 	limited := &io.LimitedReader{R: src, N: maxQuarkusTarBytes + 1}
 	tr := tar.NewReader(limited)
@@ -188,7 +191,8 @@ func stageQuarkusJars(src io.Reader, root *os.Root, stage, dir string) ([]quarku
 	runner, marker := 0, 0
 	totalBytes := int64(0)
 	linkSkipped := 0
-	// regular holds the regular members seen so far, with the staged copy of those that are JARs.
+	// regular holds the launcher, the marker and the JAR candidates seen so far as regular files,
+	// with a path below root to copy from ("" when the scan keeps no copy).
 	regular := map[string]string{}
 	var jars []quarkusJar
 	for {
@@ -216,7 +220,11 @@ func stageQuarkusJars(src io.Reader, root *os.Root, stage, dir string) ([]quarku
 				}
 			}
 		}
-		if hdr.Typeflag == tar.TypeReg {
+		candidate := rel == quarkusRunner || rel == quarkusMarker
+		if p := path.Dir(rel); !candidate && strings.HasSuffix(rel, ".jar") && p != "lib" {
+			_, candidate = directories[p]
+		}
+		if hdr.Typeflag == tar.TypeReg && candidate {
 			if _, seen := regular[rel]; !seen {
 				regular[rel] = ""
 			}
@@ -245,7 +253,11 @@ func stageQuarkusJars(src io.Reader, root *os.Root, stage, dir string) ([]quarku
 		if err != nil || strings.ContainsAny(rel, "\\:") {
 			continue
 		}
-		if _, err := root.Lstat(target); !os.IsNotExist(err) {
+		if info, err := root.Lstat(target); !os.IsNotExist(err) {
+			// The trace carried this file already; a hard link to it can be copied from there.
+			if err == nil && info.Mode().IsRegular() && hdr.Typeflag == tar.TypeReg {
+				regular[rel] = target
+			}
 			continue
 		}
 		size := hdr.Size

@@ -105,15 +105,16 @@ jobs:
           # The klibs of the nightly archive belong to its kernel: use them in place of those of the release.
           mapfile -t klib_dirs < <(find /tmp/acceptance-nightly -type d -name klibs)
           test "${#klib_dirs[@]}" -eq 1
+          rm -rf "$OPS_HOME/.ops/$release/klibs"
           mkdir -p "$OPS_HOME/.ops/$release/klibs"
           cp -p "${klib_dirs[0]}"/* "$OPS_HOME/.ops/$release/klibs/"
           (cd "$OPS_HOME/.ops/$release/klibs" && sha256sum -- * > "$runtime/klibs.sha")
-          test -s "$runtime/klibs.sha"
+          bash scripts/check-runtime.sh hash-list "$runtime/klibs.sha"
           "$runtime/ops" pkg get "$DNS_PACKAGE"
           dns_dir="$OPS_HOME/.ops/packages/amd64/eyberg/ops-dns_0.0.1"
           test -d "$dns_dir"
-          (cd "$dns_dir" && find . -type f -print0 | sort -z | xargs -0 sha256sum > "$runtime/dns-package.sha")
-          test -s "$runtime/dns-package.sha"
+          (cd "$dns_dir" && find . -type f -print0 | sort -z | xargs -0r sha256sum > "$runtime/dns-package.sha")
+          bash scripts/check-runtime.sh hash-list "$runtime/dns-package.sha"
           sha256sum "$OPS_HOME/.ops/$release/"{kernel,boot}.img > "$runtime/images.sha"
           "$runtime/ops" version > "$runtime/ops-version.txt"
           jq -n --arg ops "$OPS_SHA" --arg ops_binary_sha256 "$ops_hash" --arg ops_version "$(cat "$runtime/ops-version.txt")" \
