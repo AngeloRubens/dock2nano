@@ -106,7 +106,7 @@ def startup_problem(up_exit, markers):
 
     The exit status of ops compose up must be recorded and be 0, and the log must hold no marker.
     """
-    if up_exit == 0 and not markers:
+    if not up_exit and not markers:
         return None
     return f"ops compose up exit {up_exit}, error markers {', '.join(markers) if markers else 'none'}"
 
