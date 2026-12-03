@@ -38,3 +38,4 @@ mn-native-fixed	cd testdata/micronaut/demo && sed -e 's#RUN ./gradlew#RUN microd
 pm-shlink-s	-	-	php -S 0.0.0.0:8080 -t public
 pm-cli-alpine-s	cd 8.3/alpine3.23/cli && cp Dockerfile Dockerfile.index && printf '%s\n' 'RUN mkdir -p /var/www/html && echo "<?php echo 40+2;" > /var/www/html/index.php' >> Dockerfile.index	-	php -S 0.0.0.0:80 -t /var/www/html
 pm-shlink-e	printf '%s\n' 'services:' '  pm-shlink-e:' '    build:' '      context: .' '      dockerfile: Dockerfile' '    entrypoint: ["php", "-S", "0.0.0.0:8080", "-t", "public"]' > .d2n-compose.yml	-	-
+mn-jvm-dbg	cd testdata/micronaut/demo && cp Dockerfile Dockerfile.dbg && printf '%s\n' 'ENV _JAVA_LAUNCHER_DEBUG=1' >> Dockerfile.dbg	-	-
