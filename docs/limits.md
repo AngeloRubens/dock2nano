@@ -11,7 +11,7 @@ Each entry says whether it is a hard limit (it comes from nanos, ops or the natu
 | No fork in nanos | hard limit; --command gives a single-process command by hand | run 44808943029 |
 | Programs run as root | hard limit of an older nanos; the tool writes uid and gid into the manifest ("approximated user") | observed, no run id recorded |
 | FUTEX_REQUEUE missing in nanos | open nanos work | nanovms/nanos work on a fork, no run id recorded |
-| Alpine redis (redis:alpine and the tags 5, 6, 6.2, 7, 7.0 and 7.2 of the Alpine line) does not listen on nanos | limit of nanos or of the program, cause not traced; the Debian image works | diagnostic runs 47158438529, 47161042060, 47163321192, 47165478259, 47167029800, 47172562380; acceptance runs 46934188931 and 47175215459 (flask-redis 0 of 5 twice) |
+| Alpine redis (redis:alpine and the tags 5, 6, 6.2, 7, 7.0 and 7.2 of the Alpine line) does not listen on nanos | limit of nanos or of the program, cause not traced; the Debian image works | diagnostic runs 47158438529, 47161042060, 47163321192, 47165478259, 47167029800, 47172562380; acceptance runs 46934188931, 47175215459 and 47187226614 (flask-redis 0 of 5 each) |
 | nginx resolves its upstream at start | gap, worked around | nanovms/ops#1813, runs 44583469624, 44612626939, 44612633466 |
 | ops-dns answers only .service names | hard limit of ops-dns, worked around | nanovms/ops#1812, nanovms/ops#1815 |
 | Volumes | hard limit | printed by the tool |
@@ -78,7 +78,7 @@ Cause: not known. The Alpine image of redis (redis:alpine, redis:7-alpine, redis
 
 Kind: limit of nanos or of the program, not of the converter. A guess, not measured and not traced: a start-up call of musl or jemalloc that nanos does not complete, with the process left waiting; the musl threads entry above (FUTEX_REQUEUE) is one candidate, since redis starts threads. The tool does not detect this case; the dependent service sees a connection reset.
 
-Evidence: diagnostic runs 47158438529, 47161042060, 47163321192, 47165478259, 47167029800 and 47172562380 (workflow diag-redis on the branch check/diag-redis-1 of the fork); acceptance runs 46934188931 and 47175215459, flask-redis 0 of 5 in each. The flask-redis result of 2026-11-10 used a Debian image (redislabs/redismod) and is not comparable. See acceptance.md.
+Evidence: diagnostic runs 47158438529, 47161042060, 47163321192, 47165478259, 47167029800 and 47172562380 (workflow diag-redis on the branch check/diag-redis-1 of the fork); acceptance runs 46934188931, 47175215459 and 47187226614, flask-redis 0 of 5 in each. The flask-redis result of 2026-11-10 used a Debian image (redislabs/redismod) and is not comparable. See acceptance.md.
 
 ## nginx resolves its upstream at start
 
