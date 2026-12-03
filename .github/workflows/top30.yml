@@ -6,7 +6,7 @@ name: top30
 # "ROW" lines: that is the measured record. Runs on a push to a check/** branch and by hand.
 on:
   push:
-    branches: ['check/**', '!check/corpus-**']
+    branches: ['check/**', '!check/corpus-**', '!check/dotnet-kernel-**']
   workflow_dispatch:
 permissions:
   contents: read

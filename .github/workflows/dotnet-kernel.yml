@@ -1,0 +1,249 @@
+name: dotnet-kernel
+# Does a nanos kernel built from open nanos pull requests make the .NET rows start? Measurement only.
+# Job "kernel": nanovms/nanos master (full clone), then each token of the variant merged on top: a number is a
+# pull request (git fetch origin pull/N/head), anything else is a ref of nanovms/nanos. Built as the fork of nanos
+# does it (apt: nasm ruby golang-go, make -j4), and the files are kept as an artifact. Read-only on nanovms/*.
+# Job "row": per variant and row, docker build and convert once, then 5 independent runs (ops compose up, the
+# probe of scripts/verify.sh with one try, the console classified, ops compose down). Every run prints one line
+# "DNK variant=.. row=.. run=.. class=.. first=..". Job "summary" counts them.
+# Runs on a push to a branch check/dotnet-kernel-**. The variants are the matrix lists below and the case in
+# the step "which pull requests".
+on:
+  push:
+    branches: ['check/dotnet-kernel-**']
+permissions:
+  contents: read
+jobs:
+  kernel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [base, p2205, all]
+    steps:
+      - name: which pull requests
+        id: v
+        run: |
+          case "${{ matrix.variant }}" in
+            base)  t="" ;;
+            p2205) t="2205" ;;
+            all)   t="2205 2206 2204" ;;
+          esac
+          echo "tokens=$t" >> "$GITHUB_OUTPUT"
+      - name: tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq nasm ruby golang-go >/dev/null
+      - name: nanos master and the merges
+        env:
+          TOKENS: ${{ steps.v.outputs.tokens }}
+        run: |
+          git clone -q https://github.com/nanovms/nanos /tmp/nanos
+          cd /tmp/nanos
+          git config user.email ci@example.invalid
+          git config user.name ci
+          echo "DNK nanos master $(git rev-parse HEAD) $(git log -1 --format=%cd)"
+          : > /tmp/nanos-merged.txt
+          for t in $TOKENS; do
+            case "$t" in
+              [0-9]*) git fetch -q origin "pull/$t/head" ;;
+              *)      git fetch -q origin "$t" ;;
+            esac
+            echo "DNK merge $t = $(git rev-parse FETCH_HEAD)" | tee -a /tmp/nanos-merged.txt
+            git merge --no-edit FETCH_HEAD
+          done
+          echo "DNK kernel source $(git rev-parse HEAD)" | tee -a /tmp/nanos-merged.txt
+      - name: build
+        run: cd /tmp/nanos && make -j4 2>&1 | tail -5
+      - name: collect
+        run: |
+          shopt -s extglob
+          cd /tmp/nanos
+          mkdir -p /tmp/out/klibs
+          B=output/platform/pc
+          cp $B/bin/kernel.img $B/boot/boot.img /tmp/out/
+          cp $B/bin/!(test|*.dbg|kernel.*) /tmp/out/klibs/ 2>/dev/null || true
+          cp /tmp/nanos-merged.txt /tmp/out/
+          (cd /tmp/out && find . -type f | sort | xargs sha256sum)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kernel-${{ matrix.variant }}
+          path: /tmp/out
+          retention-days: 14
+  row:
+    needs: kernel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      OPS_HOME: /home/runner
+      D2N: /tmp/d2n
+      RUNS: '5'
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        variant: [base, p2205, all]
+        row: [aspnet11, aspnet10, aspnet9, btcpay]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@v4
+        with:
+          name: kernel-${{ matrix.variant }}
+          path: /tmp/kernel
+      - name: room on the disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h / | tail -1
+      - name: the tool
+        run: for i in 1 2 3; do go build -o "$D2N" . && break; sleep 20; done; test -x "$D2N"
+      - name: kvm
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sleep 2
+          sudo tee /usr/local/bin/qemu-system-x86_64 >/dev/null <<'WRAP'
+          #!/bin/bash
+          args=(); prev=""
+          for a in "$@"; do
+            if [ "$prev" = -machine ] && [ "$a" = q35 ]; then a="q35,accel=kvm"; fi
+            if [ "$prev" = -cpu ] && [ "$a" = max ]; then a="host"; fi
+            args+=("$a"); prev="$a"
+          done
+          echo "$(date +%T) qemu ${args[*]}" >> /tmp/qemu-wrapper.log
+          exec /usr/bin/qemu-system-x86_64 "${args[@]}"
+          WRAP
+          sudo chmod 755 /usr/local/bin/qemu-system-x86_64
+          echo "kvm: $(ls -l /dev/kvm 2>&1)"
+      - name: qemu
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 qemu-utils iproute2 dnsutils dnsmasq >/dev/null
+      - name: ops from source (nanovms/ops master 2177c549)
+        run: |
+          git clone https://github.com/nanovms/ops /tmp/ops-src
+          git -C /tmp/ops-src checkout 2177c549df3fab2662d6386042c74bec859275bd
+          cd /tmp/ops-src
+          for i in 1 2 3; do go build -o /tmp/ops . && break; echo "go build of ops failed, try $i"; sleep 20; done
+          test -x /tmp/ops && sudo install /tmp/ops /usr/local/bin/ops
+      - name: the kernel of the variant (replaces the release kernel of ops)
+        run: |
+          ops update 2>&1 | tail -3
+          rel="$OPS_HOME/.ops/$(cat "$OPS_HOME/.ops/latest.txt")"
+          cp -f /tmp/kernel/kernel.img "$rel/kernel.img"
+          cp -f /tmp/kernel/boot.img "$rel/boot.img"
+          mkdir -p "$rel/klibs" && cp -f /tmp/kernel/klibs/* "$rel/klibs/" || true
+          sha256sum "$rel/kernel.img" /tmp/kernel/kernel.img
+          cat /tmp/kernel/nanos-merged.txt
+          echo "DNK variant=${{ matrix.variant }} $(grep 'kernel source' /tmp/kernel/nanos-merged.txt)"
+          ops pkg get eyberg/ops-dns:0.0.1
+      - name: source, convert, 5 independent runs
+        env:
+          VARIANT: ${{ matrix.variant }}
+          ROW: ${{ matrix.row }}
+        run: |
+          set -u
+          case "$ROW" in
+            aspnet11) REPO=dotnet/dotnet-docker; SHA=4749d72bef7dacbd590d9a657b41b3dfedfcf66d; DF=samples/AspNetCoreRazorApp/Dockerfile; CTX=samples/AspNetCoreRazorApp; PORT=8080 ;;
+            aspnet10) REPO=AngeloRubens/dock2nano; SHA=f70a88b09c5fd4940ed06a1d189ffaa7372c65ad; DF=examples/dotnet10/Dockerfile; CTX=examples/dotnet10; PORT=8080 ;;
+            aspnet9)  REPO=dotnet/dotnet-docker; SHA=36d3f44e7719068af9d8568effebe9dca298fd2c; DF=samples/aspnetapp/Dockerfile; CTX=samples/aspnetapp; PORT=8080 ;;
+            btcpay)   REPO=btcpayserver/btcpayserver; SHA=06ca9c21682fa87c3124bd2cf9c4e3cc7bee22f2; DF=Dockerfile; CTX=.; PORT=49392 ;;
+          esac
+          NAME=$ROW
+          R=/tmp/out/$VARIANT-$ROW; mkdir -p "$R" /tmp/line
+          W=/tmp/w/$NAME
+          rm -rf "$W" && mkdir -p "$W" && cd "$W"
+          git init -q && git remote add origin "https://github.com/$REPO.git"
+          git fetch -q --depth 1 origin "$SHA" && git checkout -q FETCH_HEAD
+          echo "DNK source ok: $(git log --oneline -1 | cut -c1-100)"
+          cd "$GITHUB_WORKSPACE"
+          rc=0
+          "$D2N" convert --dockerfile "$W/$DF" --context "$W/$CTX" --name "$NAME" -o "$R/compose" \
+            --ops-home "$OPS_HOME" --pull --seconds 90 > "$R/report.txt" 2> "$R/convert.stderr" || rc=$?
+          echo "DNK convert exit $rc"
+          head -40 "$R/convert.stderr" | cut -c1-300
+          if [ "$rc" != 0 ] || [ ! -f "$R/compose/compose.yaml" ]; then
+            for i in $(seq 1 "$RUNS"); do
+              echo "DNK variant=$VARIANT row=$ROW run=$i class=convert-failed first=$(grep -a -m1 -i 'error' "$R/convert.stderr" | cut -c1-200)" | tee -a /tmp/line/$VARIANT-$ROW.txt
+            done
+            exit 0
+          fi
+          INST=$(sed -n 's/^ *- pkg: *//p' "$R/compose/compose.yaml" | head -1)
+          [ -n "$INST" ] || INST=$NAME
+          echo "instance $INST"
+          P="http://@ip@:$PORT/"
+          for i in $(seq 1 "$RUNS"); do
+            RO=$R/run$i; mkdir -p "$RO"
+            VERIFY_OUT="$RO" VERIFY_INSTANCE="$INST" ./scripts/verify.sh "$R/compose" "$P" 1 150 > "$RO/verify.log" 2>&1 || true
+            v=$(grep -a '^VERIFY result=' "$RO/verify.log" | tail -1)
+            con="$RO/console-attempt-1.txt"
+            sudo env OPS_HOME="$OPS_HOME" ops instance logs "$INST" > "$RO/console-final.txt" 2>&1 || true
+            [ -s "$con" ] || con="$RO/console-final.txt"
+            sed 's/\x1b\[[0-9;]*m//g' "$con" > "$RO/console.clean.txt" 2>/dev/null || : > "$RO/console.clean.txt"
+            c="$RO/console.clean.txt"
+            if printf '%s' "$v" | grep -q 'result=ok'; then class=answered; first="$v"
+            elif grep -aq 'signal 11 received' "$c"; then class=signal11; first=$(grep -a -m1 'signal 11 received' "$c")
+            elif grep -aqi 'out of memory' "$c"; then class=oom; first=$(grep -a -i -m1 'out of memory' "$c")
+            else
+              class=other
+              first=$(grep -a -m1 -i -E 'panic|unhandled|fatal|failed|error|exit' "$c" || true)
+              [ -n "$first" ] || first="no telling line; $(wc -l < "$c") console lines; last: $(tail -1 "$c")"
+              [ -n "$v" ] && first="$first [$v]"
+            fi
+            line="DNK variant=$VARIANT row=$ROW run=$i class=$class first=$(printf '%s' "$first" | tr -d '\r' | cut -c1-220)"
+            echo "$line" | tee -a /tmp/line/$VARIANT-$ROW.txt
+            echo "--- console of run $i, last 12 lines"; tail -12 "$c" | cut -c1-220
+            (cd "$R/compose" && sudo env OPS_HOME="$OPS_HOME" ops compose down 2>&1 | tail -2) || true
+            sleep 5
+          done
+      - name: artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dnk-${{ matrix.variant }}-${{ matrix.row }}
+          path: |
+            /tmp/out/${{ matrix.variant }}-${{ matrix.row }}
+            !/tmp/out/${{ matrix.variant }}-${{ matrix.row }}/compose/**/*.img
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: the lines, small artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dnkline-${{ matrix.variant }}-${{ matrix.row }}
+          path: /tmp/line/${{ matrix.variant }}-${{ matrix.row }}.txt
+          if-no-files-found: ignore
+          retention-days: 14
+  summary:
+    needs: row
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dnkline-*
+          path: /tmp/lines
+          merge-multiple: true
+        continue-on-error: true
+      - name: table
+        run: |
+          python3 - <<'PY'
+          import glob, os, re, collections
+          cnt = collections.defaultdict(collections.Counter)
+          firsts = {}
+          for p in sorted(glob.glob("/tmp/lines/*.txt")):
+              for l in open(p):
+                  m = re.match(r"DNK variant=(\S+) row=(\S+) run=(\d+) class=(\S+) first=(.*)$", l.strip())
+                  if not m: continue
+                  v, r, i, c, f = m.groups()
+                  cnt[(v, r)][c] += 1
+                  firsts.setdefault((v, r, c), f)
+          out = ["## dotnet-kernel", "", "5 independent runs per cell (variant = nanos master plus the listed pull requests).", "",
+                 "| variant | row | answered | signal 11 | OOM | other | convert failed | first telling line of the first failure |", "|---|---|---|---|---|---|---|---|"]
+          for (v, r) in sorted(cnt):
+              c = cnt[(v, r)]
+              f = next((firsts[(v, r, k)] for k in ("signal11", "oom", "other", "convert-failed") if (v, r, k) in firsts), "")
+              out.append("| %s | %s | %d | %d | %d | %d | %d | %s |" % (v, r, c["answered"], c["signal11"], c["oom"], c["other"], c["convert-failed"], f.replace("|", "/")))
+          open(os.environ["GITHUB_STEP_SUMMARY"], "a").write("\n".join(out) + "\n")
+          print("\n".join(out))
+          PY
