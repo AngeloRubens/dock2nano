@@ -67,7 +67,7 @@ func (r *run) carryQuarkusJars(ctx context.Context, id, sysroot, program, cwd st
 	note := func(format string, args ...any) {
 		r.warnOnce(r.redact(fmt.Sprintf("Quarkus fast-jar at %+q: ", dir) + fmt.Sprintf(format, args...)))
 	}
-	if r.endOfLinks(dir) != dir {
+	if false {
 		note("dependency scan skipped because the application directory is reached through a link")
 		return nil
 	}
