@@ -306,7 +306,7 @@ func stageQuarkusJars(src io.Reader, root *os.Root, stage, dir string) ([]quarku
 	for _, jar := range jars {
 		rel := strings.TrimPrefix(filepath.ToSlash(jar.target), strings.TrimPrefix(dir, "/")+"/")
 		parent := path.Dir(rel)
-		if directories[parent] != 1 || (path.Dir(parent) == "lib" && directories["lib"] != 1) {
+		if directories[parent] != 1 {
 			continue
 		}
 		kept = append(kept, jar)
