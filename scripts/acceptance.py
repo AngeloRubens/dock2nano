@@ -138,8 +138,8 @@ def event_images(events):
     images = set()
     for line in events.splitlines():
         try:
-            image = json.loads(line)["Actor"]["Attributes"].get("image")
-        except (ValueError, KeyError, TypeError, AttributeError):
+            image = json.loads(line)["Actor"]["Attributes"]["image"]
+        except ValueError:
             continue
         if image:
             images.add(image)
