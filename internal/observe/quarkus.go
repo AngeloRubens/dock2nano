@@ -174,7 +174,7 @@ type quarkusJar struct {
 // hard-linked JAR is staged as a copy of that member. A hard link to anything else is not
 // carried; the count of the JARs this skipped is the second result.
 func stageQuarkusJars(src io.Reader, root *os.Root, stage, dir string) ([]quarkusJar, int, error) {
-	limited := &io.LimitedReader{R: src, N: maxQuarkusTarBytes + 1}
+	limited := &io.LimitedReader{R: src, N: maxQuarkusTarBytes}
 	tr := tar.NewReader(limited)
 	first, err := tr.Next()
 	if err != nil {
