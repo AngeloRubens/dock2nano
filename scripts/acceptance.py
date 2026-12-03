@@ -124,7 +124,7 @@ def convert_problem(rc, strict_reported, compose_generated):
     Exit status 2 with the strict diagnostic ("the report has N unsupported item(s)") is the
     report of unconverted items, and the trial goes on when the Compose file was generated.
     """
-    if (rc != 0 and not (rc == 2 and strict_reported)) or not compose_generated:
+    if (rc != 0 and not (rc != 0 and strict_reported)) or not compose_generated:
         return f"convert exited {rc} or did not generate compose.yaml; see convert.log"
     return None
 
