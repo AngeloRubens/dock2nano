@@ -190,6 +190,28 @@ def maven_with_throttle_retry(build, read_log, record, *, attempts=MAVEN_ATTEMPT
             sleep(pause * attempt)
 
 
+# What a stage or the run may raise and still be recorded as a failure. A KeyError of the
+# harness (a missing field in a docker event, say) is one: it must not leave a stage "running".
+STAGE_ERRORS = (RuntimeError, ValueError, OSError, LookupError, subprocess.SubprocessError)
+
+
+def run_stage(result, name, action, save):
+    """Run action as stage name of result and save() before and after, whatever the outcome."""
+    start = time.monotonic()
+    result["stages"][name] = {"status": "running"}
+    save()
+    try:
+        action()
+    except STAGE_ERRORS as error:
+        result["stages"][name] = {"status": "failed", "error": str(error)}
+        raise
+    else:
+        result["stages"][name] = {"status": "passed"}
+    finally:
+        result["stages"][name]["seconds"] = round(time.monotonic() - start, 2)
+        save()
+
+
 def run_row(args):
     row = next(row for row in CATALOG["rows"] if row["name"] == args.row)
     out = args.out.resolve()
@@ -230,19 +252,7 @@ def run_row(args):
         return proc.returncode
 
     def stage(name, action):
-        start = time.monotonic()
-        result["stages"][name] = {"status": "running"}
-        save()
-        try:
-            action()
-        except (RuntimeError, ValueError, OSError, LookupError, subprocess.SubprocessError) as error:
-            result["stages"][name] = {"status": "failed", "error": str(error)}
-            raise
-        else:
-            result["stages"][name] = {"status": "passed"}
-        finally:
-            result["stages"][name]["seconds"] = round(time.monotonic() - start, 2)
-            save()
+        run_stage(result, name, action, save)
 
     def checkout():
         if source:
@@ -462,7 +472,7 @@ def run_row(args):
         stage("nanos_start_function", lambda: nanos_up("nanos-start"))
         stage("nanos_down", nanos_down)
         stage("nanos_restart_function", lambda: nanos_up("nanos-restart"))
-    except (RuntimeError, ValueError, OSError, LookupError, subprocess.SubprocessError) as error:
+    except STAGE_ERRORS as error:
         result["failure"] = str(error)
         print(f"Acceptance failed: {error}", flush=True)
     finally:

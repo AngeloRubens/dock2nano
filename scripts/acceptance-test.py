@@ -10,7 +10,7 @@ import tempfile
 import unittest
 
 from acceptance import (STAGES, convert_problem, event_images, maven_throttled, maven_with_throttle_retry,
-                        remove_probe_bodies, startup_markers, startup_problem, teardown_problem)
+                        remove_probe_bodies, run_stage, startup_markers, startup_problem, teardown_problem)
 
 
 SCRIPT = Path(__file__).with_name("acceptance.py")
@@ -188,6 +188,24 @@ class GateTest(unittest.TestCase):
         ])
         self.assertEqual(event_images(events), ["a:2", "b:1"])
         self.assertEqual(event_images(""), [])
+
+    def test_a_stage_that_raises_a_lookup_error_is_recorded_as_failed(self):
+        result = {"stages": {"convert": {"status": "not-run"}}}
+        saved = []
+
+        def action():
+            raise KeyError("image")
+
+        with self.assertRaises(KeyError):
+            run_stage(result, "convert", action, lambda: saved.append(result["stages"]["convert"]["status"]))
+        self.assertEqual(result["stages"]["convert"]["status"], "failed")
+        self.assertIn("image", result["stages"]["convert"]["error"])
+        self.assertEqual(saved, ["running", "failed"])
+
+    def test_a_passing_stage_is_recorded_as_passed(self):
+        result = {"stages": {"convert": {"status": "not-run"}}}
+        run_stage(result, "convert", lambda: None, lambda: None)
+        self.assertEqual(result["stages"]["convert"]["status"], "passed")
 
     def test_probe_body_files_are_removed_and_other_files_stay(self):
         work = tempfile.TemporaryDirectory()
