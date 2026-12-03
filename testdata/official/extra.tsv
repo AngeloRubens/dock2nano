@@ -35,3 +35,4 @@ pm-wallos-s	-	-	php -S 0.0.0.0:80 -t /var/www/html
 pm-kanboard-s	printf '%s\n' 'services:' '  pm-kanboard-s:' '    build:' '      context: .' '      dockerfile: Dockerfile' '    entrypoint: ["php", "-S", "0.0.0.0:80", "-t", "/var/www/app"]' > .d2n-compose.yml	-	-
 mn-jvm-glibc	cd testdata/micronaut/demo && sed -e 's/-alpine//' -e 's/RUN addgroup -S micronaut && adduser -S micronaut -G micronaut/RUN groupadd -r micronaut \&\& useradd -r -g micronaut micronaut/' Dockerfile > Dockerfile.glibc	-	-
 mn-native-fixed	cd testdata/micronaut/demo && sed -e 's#RUN ./gradlew#RUN microdnf install -y findutils \&\& ./gradlew#' -e 's#^FROM alpine:3.19#FROM debian:bookworm-slim#' -e 's/RUN addgroup -S micronaut && adduser -S micronaut -G micronaut/RUN groupadd -r micronaut \&\& useradd -r -g micronaut micronaut/' Dockerfile.native > Dockerfile.nfix	-	-
+pm-shlink-s	-	-	php -S 0.0.0.0:8080 -t public

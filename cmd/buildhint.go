@@ -180,6 +180,13 @@ func buildHintIn(text string, hc hintContext) string {
 			"If %s should be an image, check its name.", name, name, name, name, name)
 	}
 	if failedRun.MatchString(text) {
+		// the Gradle wrapper (gradlew) stops with this line when the image has no xargs, as the
+		// GraalVM native-image images do; the line is in the output of the failing step
+		if strings.Contains(text, "xargs is not available") {
+			return "hint: a RUN step of the Dockerfile fails because the image of that stage has no xargs, which the Gradle wrapper script (gradlew) needs. " +
+				"Install the package that has it in an earlier RUN step of that stage (findutils: microdnf install -y findutils, " +
+				"apt-get install -y findutils or apk add findutils) or use a base image that has xargs."
+		}
 		if commandNotFound.MatchString(text) {
 			all := notFoundName.FindAllStringSubmatch(text, -1)
 			if len(all) > 0 && strings.Contains(all[len(all)-1][1], "/") {

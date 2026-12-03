@@ -149,3 +149,4 @@ mn-jvm	AngeloRubens/dock2nano	c22d5c561d639af6ddc5621062a76f948673c7e2	testdata/
 mn-jvm-glibc	AngeloRubens/dock2nano	c22d5c561d639af6ddc5621062a76f948673c7e2	testdata/micronaut/demo/Dockerfile.glibc	testdata/micronaut/demo	-	8080	http	Diag	same with the glibc images (no -alpine) and groupadd
 mn-native	AngeloRubens/dock2nano	c22d5c561d639af6ddc5621062a76f948673c7e2	testdata/micronaut/demo/Dockerfile.native	testdata/micronaut/demo	-	8080	http	Micronaut	the native Dockerfile of the user, unchanged
 mn-native-fixed	AngeloRubens/dock2nano	c22d5c561d639af6ddc5621062a76f948673c7e2	testdata/micronaut/demo/Dockerfile.nfix	testdata/micronaut/demo	-	8080	http	Diag	native: findutils installed and a glibc runtime stage
+pm-shlink-s	shlinkio/shlink	80599b89ff9b4ae0f9d19e849e6b747a94dde99c	Dockerfile	.	-	8080	http	Diag	shlink with php -S on public/ instead of RoadRunner

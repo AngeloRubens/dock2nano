@@ -24,11 +24,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/AngeloRubens/dock2nano/internal/textclean"
 )
 
 // ErrNotRunning is returned (wrapped) by Exec when docker reports that the
@@ -81,6 +84,9 @@ type ExitError struct {
 	Signal string
 	// Stderr is what the command wrote to stderr (the last 64 KiB at most).
 	Stderr string
+	// FailedStep is the output of the build step that failed (the last lines), when it is
+	// known: Build asks for it with a second run when the first, quiet one, failed in a RUN step.
+	FailedStep string
 }
 
 // stderrTail is how many bytes of stderr an error message shows.
@@ -109,6 +115,10 @@ func (e *ExitError) Error() string {
 	if tail := tailOf(e.Stderr); tail != "" {
 		b.WriteString(": ")
 		b.WriteString(tail)
+	}
+	if e.FailedStep != "" {
+		b.WriteString("\noutput of the failing step (the build was run again, without --quiet, to get it):\n")
+		b.WriteString(e.FailedStep)
 	}
 	return b.String()
 }
@@ -499,10 +509,75 @@ func (c *Client) Build(ctx context.Context, o BuildOptions) error {
 		var ee *ExitError
 		if errors.As(err, &ee) {
 			ee.Stderr = redactSecrets(ee.Stderr, vals)
+			// --quiet hides what the failing RUN step printed, which is the reason of the failure
+			// (a missing command, a download that fails): the build is run again without it, only
+			// for this failure; the steps before the failing one are in the cache of docker.
+			if o.Quiet && ctx.Err() == nil && strings.Contains(ee.Stderr, "did not complete successfully") {
+				_, plainErr, _ := c.doEnv(ctx, "docker build", plainBuildArgs(args), env)
+				ee.FailedStep = redactSecrets(failedStepOutput(string(plainErr)), vals)
+			}
 		}
 		return wrap("docker build", err, []byte(redactSecrets(string(stderr), vals)))
 	}
 	return nil
+}
+
+// plainBuildArgs returns the arguments of a build with --quiet replaced by --progress=plain, which
+// prints the output of every step (to stderr) as lines "#N seconds text".
+func plainBuildArgs(args []string) []string {
+	out := make([]string, 0, len(args)+1)
+	for _, a := range args {
+		if a == "--quiet" {
+			a = "--progress=plain"
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
+// failedStepLines is how many lines of the output of the failing step are kept.
+const failedStepLines = 12
+
+// stepError matches the line of the plain progress that says which step failed.
+var stepError = regexp.MustCompile(`^#(\d+) ERROR: `)
+
+// stepLine matches a line of output of a step in the plain progress: "#N 0.087 text".
+var stepLine = regexp.MustCompile(`^#(\d+) \d+(?:\.\d+)? (.*)$`)
+
+// failedStepOutput returns the last lines that the failing step printed, read from the stderr of a
+// build run with --progress=plain, or "" when the text names no failing step. Each line is cut to
+// 300 bytes.
+func failedStepOutput(text string) string {
+	lines := strings.Split(text, "\n")
+	id := ""
+	for _, l := range lines {
+		if m := stepError.FindStringSubmatch(strings.TrimRight(l, "\r")); m != nil {
+			id = m[1]
+		}
+	}
+	if id == "" {
+		return ""
+	}
+	var out []string
+	for _, l := range lines {
+		m := stepLine.FindStringSubmatch(strings.TrimRight(l, "\r"))
+		if m == nil || m[1] != id {
+			continue
+		}
+		t := textclean.Clean(m[2], false)
+		if len(t) > 300 {
+			i := 300
+			for i > 0 && !utf8.RuneStart(t[i]) {
+				i--
+			}
+			t = t[:i]
+		}
+		out = append(out, "  "+t)
+	}
+	if len(out) > failedStepLines {
+		out = out[len(out)-failedStepLines:]
+	}
+	return strings.Join(out, "\n")
 }
 
 // Pull runs docker pull.
