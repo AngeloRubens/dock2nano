@@ -94,11 +94,16 @@ def regular_file_bytes(directory):
 
 
 MAVEN_ATTEMPTS = 3
+MAVEN_MIRROR_URL = "https://maven-central.storage-download.googleapis.com/maven2/"
 MAVEN_THROTTLE = re.compile(r"status 429|HTTP Status: 429")
 
 
-def maven_with_throttle_retry(build, read_log, record, *, attempts=MAVEN_ATTEMPTS, pause=60, sleep=time.sleep):
-    """Run build(log_name) again only when the failed log shows Maven Central answering 429.
+def maven_with_throttle_retry(build, read_log, record, *, attempts=MAVEN_ATTEMPTS, pause=15, sleep=time.sleep):
+    """Run build(log_name, use_mirror) again only when the failed log shows Maven Central answering 429.
+
+    The first attempt uses Maven Central. The retries use a mirror of it, because the 429
+    seen in the evidence lasted longer than a pause and began with the first request of
+    the runner.
 
     Any other failure is raised at once. Every retry is passed to record(), so the
     outcome counts it and nothing is hidden. The last failure is raised as is.
@@ -106,7 +111,7 @@ def maven_with_throttle_retry(build, read_log, record, *, attempts=MAVEN_ATTEMPT
     for attempt in range(1, attempts + 1):
         log = "maven.log" if attempt == 1 else f"maven-retry-{attempt - 1}.log"
         try:
-            return build(log)
+            return build(log, attempt > 1)
         except RuntimeError:
             if attempt == attempts or not MAVEN_THROTTLE.search(read_log(log)):
                 raise
@@ -362,9 +367,16 @@ def run_row(args):
             def read_maven_log(log):
                 return (out / log).read_text(errors="replace")
 
+            def maven_build(log, use_mirror):
+                argv = ["mvn", "-B", "-ntp", "-DskipTests", "package"]
+                if use_mirror:
+                    result["maven_mirror_used"] = MAVEN_MIRROR_URL
+                    save()
+                    argv[1:1] = ["-s", str(ROOT / "scripts/maven-mirror-settings.xml")]
+                return command(argv, log, cwd=directory)
+
             stage("prebuild", lambda: maven_with_throttle_retry(
-                lambda log: command(["mvn", "-B", "-ntp", "-DskipTests", "package"], log, cwd=directory),
-                read_maven_log, record_retry))
+                maven_build, read_maven_log, record_retry))
         stage("docker_start", docker_start)
         docker_image_info()
         stage("docker_function", docker_check)

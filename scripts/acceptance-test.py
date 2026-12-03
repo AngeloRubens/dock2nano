@@ -67,9 +67,11 @@ class MavenRetryTest(unittest.TestCase):
     def run_build(self, logs):
         """logs: text of each attempt; an empty string means the attempt passes."""
         calls, recorded, slept = [], [], []
+        self.mirrors = []
 
-        def build(log):
+        def build(log, use_mirror):
             calls.append(log)
+            self.mirrors.append(use_mirror)
             if logs[len(calls) - 1]:
                 raise RuntimeError(f"mvn exited 1; see {log}")
 
@@ -89,6 +91,7 @@ class MavenRetryTest(unittest.TestCase):
         self.assertEqual(calls, ["maven.log", "maven-retry-1.log"])
         self.assertEqual(recorded, [1])
         self.assertEqual(slept, [1])
+        self.assertEqual(self.mirrors, [False, True])
 
     def test_other_failures_are_not_retried(self):
         calls, recorded, _, error = self.run_build(["[ERROR] compilation failure", ""])
