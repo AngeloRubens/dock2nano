@@ -211,7 +211,7 @@ func stageQuarkusJars(src io.Reader, root *os.Root, stage, dir string) ([]quarku
 		linked := ""
 		if hdr.Typeflag == tar.TypeLink {
 			if name, ok := strings.CutPrefix(path.Clean(hdr.Linkname), base+"/"); ok {
-				if _, seen := regular[name]; seen {
+				if name != "" {
 					isRegular, linked = true, name
 				}
 			}
