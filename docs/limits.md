@@ -11,6 +11,7 @@ Each entry says whether it is a hard limit (it comes from nanos, ops or the natu
 | No fork in nanos | hard limit; --command gives a single-process command by hand | run 44808943029 |
 | Programs run as root | hard limit of an older nanos; the tool writes uid and gid into the manifest ("approximated user") | observed, no run id recorded |
 | FUTEX_REQUEUE missing in nanos | open nanos work | nanovms/nanos work on a fork, no run id recorded |
+| Alpine redis (redis:alpine and versions 5 to 8) does not listen on nanos | limit of nanos or of the program, cause not traced; the Debian image works | diagnostic runs 47158438529, 47161042060, 47163321192, 47165478259, 47167029800, 47172562380; acceptance runs 46934188931 and 47175215459 (flask-redis 0 of 5 twice) |
 | nginx resolves its upstream at start | gap, worked around | nanovms/ops#1813, runs 44583469624, 44612626939, 44612633466 |
 | ops-dns answers only .service names | hard limit of ops-dns, worked around | nanovms/ops#1812, nanovms/ops#1815 |
 | Volumes | hard limit | printed by the tool |
@@ -70,6 +71,14 @@ Kind: gap in nanos, not in the tool. Work is on a fork of nanos (branch futex-re
 Evidence (2026-11-20): with a kernel that implements it, 4 of 4 jobs start; with the nightly kernel, 0 of 4 web1 start (earlier revision, kernel built from master of 2026-11-08). In the full compose-up matrix on ops master 2177c54 nginx-nodejs-redis is red (8 of 10 green). No run id recorded.
 
 Side finding: the mmap runtime test of nanos hangs after "thp test: OK" on plain origin/master too (0 of 30 with 1 vcpu, 7 of 30 with 2, 6 of 30 with 4). It is not caused by the futex work.
+
+## Alpine redis does not start
+
+Cause: not known. The Alpine image of redis (redis:alpine, tags 5, 6, 6.2, 7, 7.0, 7.2 and 8 of the Alpine line) is listed as Running by ops, prints nothing on its console and refuses connections on port 6379. A Debian image of redis (redis:8-bookworm) from the same compose file and the same tool starts, loads its modules and answers +PONG. The package of the Alpine image has the musl loader and its libraries. Removing uid, gid and the working directory from the manifest did not change it, and neither did the kernel of the nanos 0.1.56 release in place of the nightly.
+
+Kind: limit of nanos or of the program, not of the converter. A guess, not measured: it is related to the musl threads entry above (FUTEX_REQUEUE), since redis starts threads. The tool does not detect this case; the dependent service sees a connection reset.
+
+Evidence: diagnostic runs 47158438529, 47161042060, 47163321192, 47165478259, 47167029800 and 47172562380 (workflow diag-redis on the branch check/diag-redis-1 of the fork); acceptance runs 46934188931 and 47175215459, flask-redis 0 of 5 in each. The flask-redis result of 2026-11-10 used a Debian image (redislabs/redismod) and is not comparable. See acceptance.md.
 
 ## nginx resolves its upstream at start
 
