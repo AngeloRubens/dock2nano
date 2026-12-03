@@ -9,7 +9,7 @@ import sys
 import tempfile
 import unittest
 
-from acceptance import STAGES
+from acceptance import STAGES, maven_with_throttle_retry
 
 
 SCRIPT = Path(__file__).with_name("acceptance.py")
@@ -61,6 +61,65 @@ class AcceptanceTest(unittest.TestCase):
         path.write_text(json.dumps(outcome))
         self.assertEqual(self.invoke(*args).returncode, 0)
         self.assertIn("1/1 passed", self.summary.read_text())
+
+
+class MavenRetryTest(unittest.TestCase):
+    def run_build(self, logs):
+        """logs: text of each attempt; an empty string means the attempt passes."""
+        calls, recorded, slept = [], [], []
+
+        def build(log):
+            calls.append(log)
+            if logs[len(calls) - 1]:
+                raise RuntimeError(f"mvn exited 1; see {log}")
+
+        def read_log(log):
+            return logs[calls.index(log)]
+
+        try:
+            maven_with_throttle_retry(build, read_log, recorded.append, pause=1, sleep=slept.append)
+            error = None
+        except RuntimeError as caught:
+            error = str(caught)
+        return calls, recorded, slept, error
+
+    def test_a_429_is_retried_counted_and_can_pass(self):
+        calls, recorded, slept, error = self.run_build(["Could not transfer: HTTP Status: 429", ""])
+        self.assertIsNone(error)
+        self.assertEqual(calls, ["maven.log", "maven-retry-1.log"])
+        self.assertEqual(recorded, [1])
+        self.assertEqual(slept, [1])
+
+    def test_other_failures_are_not_retried(self):
+        calls, recorded, _, error = self.run_build(["[ERROR] compilation failure", ""])
+        self.assertEqual(calls, ["maven.log"])
+        self.assertEqual(recorded, [])
+        self.assertIn("mvn exited 1", error)
+
+    def test_a_persistent_429_stops_after_the_attempts_and_fails(self):
+        throttled = "GET request failed due to status 429"
+        calls, recorded, _, error = self.run_build([throttled] * 3)
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(recorded, [1, 2])
+        self.assertIn("maven-retry-2.log", error)
+
+    def test_summary_lists_retries_apart_from_the_pass_rate(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        root = Path(work.name)
+        job = {"row": "quarkus-config", "slug": "quarkus-config-current-1", "rep": 1,
+               "java": True, "variant": "current"}
+        outcome = {"slug": job["slug"], "maven_throttled_retries": 1,
+                   "stages": {stage: {"status": "passed"} for stage in STAGES}}
+        (root / "outcome.json").write_text(json.dumps(outcome))
+        summary = root / "summary"
+        env = dict(os.environ, GITHUB_STEP_SUMMARY=str(summary))
+        subprocess.run([sys.executable, str(SCRIPT), "summary", "--results", str(root),
+                        "--matrix", json.dumps({"include": [job]}), "--matrix-result", "success"],
+                       env=env, check=True, capture_output=True)
+        text = summary.read_text()
+        self.assertIn("1/1 passed", text)
+        self.assertIn("quarkus-config-current-1 (1 retries)", text)
 
 
 if __name__ == "__main__":

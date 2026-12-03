@@ -93,6 +93,27 @@ def regular_file_bytes(directory):
     return total
 
 
+MAVEN_ATTEMPTS = 3
+MAVEN_THROTTLE = re.compile(r"status 429|HTTP Status: 429")
+
+
+def maven_with_throttle_retry(build, read_log, record, *, attempts=MAVEN_ATTEMPTS, pause=60, sleep=time.sleep):
+    """Run build(log_name) again only when the failed log shows Maven Central answering 429.
+
+    Any other failure is raised at once. Every retry is passed to record(), so the
+    outcome counts it and nothing is hidden. The last failure is raised as is.
+    """
+    for attempt in range(1, attempts + 1):
+        log = "maven.log" if attempt == 1 else f"maven-retry-{attempt - 1}.log"
+        try:
+            return build(log)
+        except RuntimeError:
+            if attempt == attempts or not MAVEN_THROTTLE.search(read_log(log)):
+                raise
+            record(attempt)
+            sleep(pause * attempt)
+
+
 def run_row(args):
     row = next(row for row in CATALOG["rows"] if row["name"] == args.row)
     out = args.out.resolve()
@@ -333,8 +354,17 @@ def run_row(args):
     try:
         stage("source", checkout)
         if row["source"] == "quarkus":
-            stage("prebuild", lambda: command(["mvn", "-B", "-ntp", "-DskipTests", "package"],
-                                               "maven.log", cwd=directory))
+            def record_retry(attempt):
+                result["maven_throttled_retries"] = attempt
+                print(f"Maven Central answered 429 on attempt {attempt}; retrying", flush=True)
+                save()
+
+            def read_maven_log(log):
+                return (out / log).read_text(errors="replace")
+
+            stage("prebuild", lambda: maven_with_throttle_retry(
+                lambda log: command(["mvn", "-B", "-ntp", "-DskipTests", "package"], log, cwd=directory),
+                read_maven_log, record_retry))
         stage("docker_start", docker_start)
         docker_image_info()
         stage("docker_function", docker_check)
@@ -390,7 +420,13 @@ def summarize(args):
         fields.insert(5, str(unsupported) if unsupported is not None else "—")
         outcome = "passed" if passed else ("failed" if item else "missing")
         lines.append("| " + " | ".join([job["row"], job["variant"], str(job["rep"]), *fields, outcome]) + " |")
-    lines += ["", f"**{len(expected) - failed}/{len(expected)} passed.**",
+    retried = sorted((job["slug"], results[job["slug"]]["maven_throttled_retries"]) for job in expected
+                     if results.get(job["slug"], {}).get("maven_throttled_retries"))
+    lines += ["", f"**{len(expected) - failed}/{len(expected)} passed.**"]
+    if retried:
+        lines += ["", "Maven Central throttled (429) and the build was retried, counted here and not in the pass rate: "
+                  + ", ".join(f"{slug} ({count} retries)" for slug, count in retried) + "."]
+    lines += [
               f"Matrix job conclusion: `{args.matrix_result}`."]
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
         print("\n".join(lines), file=summary)
