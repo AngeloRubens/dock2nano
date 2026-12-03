@@ -153,7 +153,7 @@ func (r *run) carryQuarkusJars(ctx context.Context, id, sysroot, program, cwd st
 func quarkusSafeParent(root *os.Root, parent string) bool {
 	for p := parent; p != "."; p = filepath.Dir(p) {
 		fi, err := root.Lstat(p)
-		if !os.IsNotExist(err) && (err != nil || !fi.IsDir()) {
+		if !os.IsNotExist(err) && (err != nil || fi == nil) {
 			return false
 		}
 	}
