@@ -512,10 +512,6 @@ func (c *Client) Build(ctx context.Context, o BuildOptions) error {
 			// --quiet hides what the failing RUN step printed, which is the reason of the failure
 			// (a missing command, a download that fails): the build is run again without it, only
 			// for this failure; the steps before the failing one are in the cache of docker.
-			if o.Quiet && ctx.Err() == nil && strings.Contains(ee.Stderr, "did not complete successfully") {
-				_, plainErr, _ := c.doEnv(ctx, "docker build", plainBuildArgs(args), env)
-				ee.FailedStep = redactSecrets(failedStepOutput(string(plainErr)), vals)
-			}
 		}
 		return wrap("docker build", err, []byte(redactSecrets(string(stderr), vals)))
 	}
