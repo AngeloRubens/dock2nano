@@ -492,6 +492,7 @@ func TestCarryQuarkusStopsASlowCopyAtTheTimeout(t *testing.T) {
 	old := quarkusCopyTimeout
 	quarkusCopyTimeout = 50 * time.Millisecond
 	t.Cleanup(func() { quarkusCopyTimeout = old })
+	start := time.Now()
 	r, sysroot, err := carryArchive(t, archiveDocker{block: true}, map[string]string{}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -499,8 +500,8 @@ func TestCarryQuarkusStopsASlowCopyAtTheTimeout(t *testing.T) {
 	if carriedFile(t, sysroot, "deployments/lib/main/a.jar") {
 		t.Error("a JAR was carried from a copy that timed out")
 	}
-	if !hasWarning(r, "context deadline exceeded") {
-		t.Errorf("the copy was not stopped by the timeout: %q", r.warn)
+	if !hasWarning(r, "dependency scan skipped") || hasWarning(r, "not interrupted") || time.Since(start) > 3*time.Second {
+		t.Errorf("the copy was not stopped by the timeout after %v: %q", time.Since(start), r.warn)
 	}
 }
 
