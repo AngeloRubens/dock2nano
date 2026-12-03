@@ -178,8 +178,8 @@ type qEntry struct {
 	link string
 }
 
-func qDir(name string) qEntry { return qEntry{name: name + "/", typ: tar.TypeDir} }
-func qFile(name, data string) qEntry { return qEntry{name: name, typ: tar.TypeReg, data: data} }
+func qDir(name string) qEntry          { return qEntry{name: name + "/", typ: tar.TypeDir} }
+func qFile(name, data string) qEntry   { return qEntry{name: name, typ: tar.TypeReg, data: data} }
 func qHard(name, target string) qEntry { return qEntry{name: name, typ: tar.TypeLink, link: target} }
 
 func quarkusArchive(t *testing.T, entries []qEntry) []byte {
