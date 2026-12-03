@@ -222,7 +222,7 @@ func stageQuarkusJars(src io.Reader, root *os.Root, stage, dir string) ([]quarku
 			}
 		}
 		if _, known := directories[rel]; known {
-			if directories[rel] != 0 || hdr.Typeflag != tar.TypeDir {
+			if hdr.Typeflag != tar.TypeDir {
 				directories[rel] = -1
 			} else {
 				directories[rel] = 1
