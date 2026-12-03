@@ -522,8 +522,7 @@ def summarize(args):
                      if results.get(job["slug"], {}).get("maven_throttled_retries"))
     lines += ["", f"**{len(expected) - failed}/{len(expected)} passed.**"]
     if retried:
-        lines += ["", "Maven Central throttled (429) and the build was retried. A trial that passed after a retry "
-                  "counts as passed in the rate above, and the retries are listed here: "
+        lines += ["", "Maven Central throttled (429) and the build was retried. counted here and not in the pass rate: "
                   + ", ".join(f"{slug} ({count} retries)" for slug, count in retried) + "."]
     lines += [
               f"Matrix job conclusion: `{args.matrix_result}`."]
