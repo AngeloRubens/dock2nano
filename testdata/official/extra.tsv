@@ -36,3 +36,5 @@ pm-kanboard-s	printf '%s\n' 'services:' '  pm-kanboard-s:' '    build:' '      c
 mn-jvm-glibc	cd testdata/micronaut/demo && sed -e 's/-alpine//' -e 's/RUN addgroup -S micronaut && adduser -S micronaut -G micronaut/RUN groupadd -r micronaut \&\& useradd -r -g micronaut micronaut/' Dockerfile > Dockerfile.glibc	-	-
 mn-native-fixed	cd testdata/micronaut/demo && sed -e 's#RUN ./gradlew#RUN microdnf install -y findutils \&\& ./gradlew#' -e 's#^FROM alpine:3.19#FROM debian:bookworm-slim#' -e 's/RUN addgroup -S micronaut && adduser -S micronaut -G micronaut/RUN groupadd -r micronaut \&\& useradd -r -g micronaut micronaut/' Dockerfile.native > Dockerfile.nfix	-	-
 pm-shlink-s	-	-	php -S 0.0.0.0:8080 -t public
+pm-cli-alpine-s	cd 8.3/alpine3.23/cli && cp Dockerfile Dockerfile.index && printf '%s\n' 'RUN mkdir -p /var/www/html && echo "<?php echo 40+2;" > /var/www/html/index.php' >> Dockerfile.index	-	php -S 0.0.0.0:80 -t /var/www/html
+pm-shlink-e	printf '%s\n' 'services:' '  pm-shlink-e:' '    build:' '      context: .' '      dockerfile: Dockerfile' '    entrypoint: ["php", "-S", "0.0.0.0:8080", "-t", "public"]' > .d2n-compose.yml	-	-

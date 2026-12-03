@@ -150,3 +150,5 @@ mn-jvm-glibc	AngeloRubens/dock2nano	c22d5c561d639af6ddc5621062a76f948673c7e2	tes
 mn-native	AngeloRubens/dock2nano	c22d5c561d639af6ddc5621062a76f948673c7e2	testdata/micronaut/demo/Dockerfile.native	testdata/micronaut/demo	-	8080	http	Micronaut	the native Dockerfile of the user, unchanged
 mn-native-fixed	AngeloRubens/dock2nano	c22d5c561d639af6ddc5621062a76f948673c7e2	testdata/micronaut/demo/Dockerfile.nfix	testdata/micronaut/demo	-	8080	http	Diag	native: findutils installed and a glibc runtime stage
 pm-shlink-s	shlinkio/shlink	80599b89ff9b4ae0f9d19e849e6b747a94dde99c	Dockerfile	.	-	8080	http	Diag	shlink with php -S on public/ instead of RoadRunner
+pm-cli-alpine-s	docker-library/php	b818334584b5da533ccae4c0886724d1d6a2417e	8.3/alpine3.23/cli/Dockerfile.index	8.3/alpine3.23/cli	-	80	http	Diag	php-cli on alpine (musl) with an index.php and php -S 0.0.0.0:80
+pm-shlink-e	shlinkio/shlink	80599b89ff9b4ae0f9d19e849e6b747a94dde99c	Dockerfile	.	-	8080	http	Diag	shlink with a compose entrypoint php -S on public/

@@ -565,6 +565,9 @@ func failedStepOutput(text string) string {
 			continue
 		}
 		t := textclean.Clean(m[2], false)
+		if strings.TrimSpace(t) == "" {
+			continue
+		}
 		if len(t) > 300 {
 			i := 300
 			for i > 0 && !utf8.RuneStart(t[i]) {

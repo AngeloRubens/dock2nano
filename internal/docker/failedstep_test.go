@@ -47,6 +47,10 @@ func TestFailedStepOutput(t *testing.T) {
 	if len(got) != failedStepLines || got[len(got)-1] != "  line t" || got[0] != "  line i" {
 		t.Errorf("kept %d lines, first %q, last %q", len(got), got[0], got[len(got)-1])
 	}
+	// empty lines are dropped
+	if got, want := failedStepOutput("#7 1.0 \n#7 1.1 a\n#7 1.2   \n#7 ERROR: process \"x\" did not complete successfully: exit code: 2\n"), "  a"; got != want {
+		t.Errorf("empty lines: got %q, want %q", got, want)
+	}
 	// a long line is cut, a control character is removed
 	long := "#7 1.5 " + strings.Repeat("é", 400) + "\n#7 1.6 \x1b[31mred\n#7 ERROR: process \"x\" did not complete successfully: exit code: 2\n"
 	lines := strings.Split(failedStepOutput(long), "\n")
