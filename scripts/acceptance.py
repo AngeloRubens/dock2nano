@@ -156,7 +156,7 @@ def remove_probe_bodies(directory):
 
 MAVEN_ATTEMPTS = 3
 MAVEN_MIRROR_URL = "https://maven-central.storage-download.googleapis.com/maven2/"
-MAVEN_THROTTLE = re.compile(r"status 429|status code: 429|HTTP Status: 429|Return code is: 429|429 Too Many Requests")
+MAVEN_THROTTLE = re.compile(r"status 429|status code: 429|HTTP Status: 429")
 MAVEN_RESOLUTION = re.compile(
     r"Could not transfer|Could not resolve|could not be resolved|Failed to read artifact descriptor|Non-resolvable")
 
