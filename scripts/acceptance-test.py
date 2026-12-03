@@ -9,10 +9,12 @@ import sys
 import tempfile
 import unittest
 
-from acceptance import STAGES, maven_with_throttle_retry
+from acceptance import (STAGES, convert_problem, event_images, maven_throttled, maven_with_throttle_retry,
+                        remove_probe_bodies, startup_markers, startup_problem, teardown_problem)
 
 
 SCRIPT = Path(__file__).with_name("acceptance.py")
+CHECK_RUNTIME = Path(__file__).with_name("check-runtime.sh")
 
 
 class AcceptanceTest(unittest.TestCase):
@@ -86,7 +88,7 @@ class MavenRetryTest(unittest.TestCase):
         return calls, recorded, slept, error
 
     def test_a_429_is_retried_counted_and_can_pass(self):
-        calls, recorded, slept, error = self.run_build(["Could not transfer: HTTP Status: 429", ""])
+        calls, recorded, slept, error = self.run_build(["Could not transfer artifact: HTTP Status: 429", ""])
         self.assertIsNone(error)
         self.assertEqual(calls, ["maven.log", "maven-retry-1.log"])
         self.assertEqual(recorded, [1])
@@ -100,11 +102,30 @@ class MavenRetryTest(unittest.TestCase):
         self.assertIn("mvn exited 1", error)
 
     def test_a_persistent_429_stops_after_the_attempts_and_fails(self):
-        throttled = "GET request failed due to status 429"
+        throttled = "Could not transfer artifact x: GET request failed due to status 429"
         calls, recorded, _, error = self.run_build([throttled] * 3)
         self.assertEqual(len(calls), 3)
         self.assertEqual(recorded, [1, 2])
         self.assertIn("maven-retry-2.log", error)
+
+    def test_a_429_line_without_a_resolution_failure_is_not_retried(self):
+        compilation = "[WARNING] Retrying: status 429 on a transfer that later passed\n[ERROR] compilation failure"
+        calls, recorded, _, error = self.run_build([compilation, ""])
+        self.assertEqual(calls, ["maven.log"])
+        self.assertEqual(recorded, [])
+        self.assertIn("mvn exited 1", error)
+
+    def test_a_resolution_failure_without_a_429_is_not_retried(self):
+        calls, recorded, _, error = self.run_build(["Could not transfer artifact x: status code: 404", ""])
+        self.assertEqual(calls, ["maven.log"])
+        self.assertEqual(recorded, [])
+        self.assertIn("mvn exited 1", error)
+
+    def test_maven_throttled_needs_both_signs(self):
+        resolution = "Could not resolve dependencies for project x"
+        self.assertTrue(maven_throttled(f"status code: 429, reason phrase: Too Many Requests\n{resolution}"))
+        self.assertFalse(maven_throttled("status code: 429, reason phrase: Too Many Requests"))
+        self.assertFalse(maven_throttled(resolution))
 
     def test_summary_lists_retries_apart_from_the_pass_rate(self):
         work = tempfile.TemporaryDirectory()
@@ -123,6 +144,96 @@ class MavenRetryTest(unittest.TestCase):
         text = summary.read_text()
         self.assertIn("1/1 passed", text)
         self.assertIn("quarkus-config-current-1 (1 retries)", text)
+        self.assertIn("A trial that passed after a retry counts as passed in the rate above", text)
+        self.assertNotIn("not in the pass rate", text)
+
+
+class GateTest(unittest.TestCase):
+    """The pure rules that decide whether a trial phase failed."""
+
+    def test_startup_needs_a_recorded_zero_exit_and_no_marker(self):
+        self.assertIsNone(startup_problem(0, []))
+        self.assertIn("exit 3", startup_problem(3, []))
+        self.assertIn("exit None", startup_problem(None, []))
+        self.assertIn("ip timeout", startup_problem(0, ["ip timeout"]))
+        self.assertIn("panic:", startup_problem(0, ["panic:"]))
+
+    def test_startup_markers_are_read_from_the_log(self):
+        self.assertEqual(startup_markers("all fine\n"), [])
+        self.assertEqual(startup_markers("x\nip timeout\npanic: y"), ["ip timeout", "panic:"])
+
+    def test_teardown_fails_while_a_control_container_remains(self):
+        self.assertIsNone(teardown_problem({"aaa"}, "bbb\nccc\n"))
+        self.assertIsNone(teardown_problem({"aaa"}, ""))
+        self.assertIsNone(teardown_problem(set(), "aaa\n"))
+        self.assertIn("still present", teardown_problem({"aaa"}, "bbb\naaa\n"))
+
+    def test_convert_accepts_strict_exit_2_only_with_the_diagnostic_and_a_compose_file(self):
+        self.assertIsNone(convert_problem(0, False, True))
+        self.assertIsNone(convert_problem(2, True, True))
+        self.assertIn("exited 2", convert_problem(2, False, True))
+        self.assertIn("exited 1", convert_problem(1, True, True))
+        self.assertIn("exited 0", convert_problem(0, False, False))
+        self.assertIn("exited 2", convert_problem(2, True, False))
+
+    def test_events_without_an_image_are_left_out(self):
+        events = "\n".join([
+            json.dumps({"Actor": {"Attributes": {"image": "b:1", "name": "x"}}}),
+            json.dumps({"Actor": {"Attributes": {"name": "no-image"}}}),
+            json.dumps({"Actor": {}}),
+            json.dumps({"status": "start"}),
+            json.dumps({"Actor": {"Attributes": {"image": "a:2"}}}),
+            json.dumps({"Actor": {"Attributes": {"image": "a:2"}}}),
+            '{"Actor": {"Attrib',
+        ])
+        self.assertEqual(event_images(events), ["a:2", "b:1"])
+        self.assertEqual(event_images(""), [])
+
+    def test_probe_body_files_are_removed_and_other_files_stay(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        root = Path(work.name)
+        for name in (".probe-body.AbC123", ".probe-body.x", "up-attempt-1.log", "probe-body.txt"):
+            (root / name).write_text("secret body")
+        remove_probe_bodies(root)
+        self.assertEqual(sorted(path.name for path in root.iterdir()), ["probe-body.txt", "up-attempt-1.log"])
+
+
+class RuntimeCheckTest(unittest.TestCase):
+    """scripts/check-runtime.sh, which the workflow runs on the ops build and the nanos archive."""
+
+    COMMIT = "2177c549df3fab2662d6386042c74bec859275bd"
+
+    def check(self, *args):
+        return subprocess.run(["bash", str(CHECK_RUNTIME), *args], capture_output=True, text=True, check=False)
+
+    def build_info(self, revision=COMMIT, modified="false"):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        path = Path(work.name) / "ops-build.txt"
+        path.write_text(f"ops: go1.26\n\tpath\tgithub.com/nanovms/ops\n\tbuild\tvcs=git\n"
+                        f"\tbuild\tvcs.revision={revision}\n\tbuild\tvcs.modified={modified}\n")
+        return str(path)
+
+    def test_the_build_must_name_the_pinned_commit_unmodified(self):
+        self.assertEqual(self.check("ops-build", self.build_info(), self.COMMIT).returncode, 0)
+        wrong = self.check("ops-build", self.build_info(revision="0" * 40), self.COMMIT)
+        self.assertEqual(wrong.returncode, 1)
+        self.assertIn("was not built from", wrong.stderr)
+        dirty = self.check("ops-build", self.build_info(modified="true"), self.COMMIT)
+        self.assertEqual(dirty.returncode, 1)
+        self.assertIn("modified", dirty.stderr)
+
+    def test_a_revision_that_only_starts_like_the_pin_is_rejected(self):
+        self.assertEqual(self.check("ops-build", self.build_info(revision=self.COMMIT + "0"), self.COMMIT).returncode, 1)
+
+    def test_the_archive_pin_is_exact_and_optional(self):
+        self.assertEqual(self.check("archive-pin", "abc").returncode, 0)
+        self.assertEqual(self.check("archive-pin", "abc", "").returncode, 0)
+        self.assertEqual(self.check("archive-pin", "abc", "abc").returncode, 0)
+        different = self.check("archive-pin", "abc", "abd")
+        self.assertEqual(different.returncode, 1)
+        self.assertIn("not the pinned abd", different.stderr)
 
 
 if __name__ == "__main__":

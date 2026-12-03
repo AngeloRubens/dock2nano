@@ -1,6 +1,8 @@
 package observe
 
 import (
+	"archive/tar"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -10,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 const quarkusTestDir = "/deployments"
@@ -164,5 +167,358 @@ func TestObserveQuarkusFastJarSkipsImageVolume(t *testing.T) {
 	}
 	if !slices.Contains(res.Warnings, `Quarkus fast-jar at "/deployments": dependency scan skipped because a mount overlaps the application directory`) {
 		t.Errorf("no mount warning in %q", res.Warnings)
+	}
+}
+
+// qEntry is one member of a hand-made Docker archive of the application directory.
+type qEntry struct {
+	name string
+	typ  byte
+	data string
+	link string
+}
+
+func qDir(name string) qEntry { return qEntry{name: name + "/", typ: tar.TypeDir} }
+func qFile(name, data string) qEntry { return qEntry{name: name, typ: tar.TypeReg, data: data} }
+func qHard(name, target string) qEntry { return qEntry{name: name, typ: tar.TypeLink, link: target} }
+
+func quarkusArchive(t *testing.T, entries []qEntry) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	tw := tar.NewWriter(&b)
+	for _, e := range entries {
+		h := &tar.Header{Name: e.name, Typeflag: e.typ, Mode: 0644, Linkname: e.link}
+		if e.typ == tar.TypeDir {
+			h.Mode = 0755
+		}
+		if e.typ == tar.TypeReg {
+			h.Size = int64(len(e.data))
+		}
+		if err := tw.WriteHeader(h); err != nil {
+			t.Fatal(err)
+		}
+		if e.typ == tar.TypeReg {
+			if _, err := tw.Write([]byte(e.data)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+// quarkusBase is a valid fast-jar layout under /deployments, followed by more members.
+func quarkusBase(more ...qEntry) []qEntry {
+	return append([]qEntry{
+		qDir("deployments"), qFile("deployments/quarkus-run.jar", "run"),
+		qDir("deployments/quarkus"), qFile("deployments/quarkus/quarkus-application.dat", "dat"),
+		qDir("deployments/lib"), qDir("deployments/lib/main"), qDir("deployments/app"),
+	}, more...)
+}
+
+type staging struct {
+	sysroot string
+	jars    []quarkusJar
+	skipped int
+	err     error
+}
+
+func stageArchive(t *testing.T, archive []byte) staging {
+	t.Helper()
+	sysroot := t.TempDir()
+	root, err := os.OpenRoot(sysroot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { root.Close() })
+	if err := root.Mkdir(".stage", 0700); err != nil {
+		t.Fatal(err)
+	}
+	jars, skipped, err := stageQuarkusJars(bytes.NewReader(archive), root, ".stage", quarkusTestDir)
+	return staging{sysroot: sysroot, jars: jars, skipped: skipped, err: err}
+}
+
+// targets are the paths below /deployments that would be published, sorted.
+func (s staging) targets() []string {
+	var names []string
+	for _, jar := range s.jars {
+		names = append(names, strings.TrimPrefix(filepath.ToSlash(jar.target), "deployments/"))
+	}
+	slices.Sort(names)
+	return names
+}
+
+func (s staging) content(t *testing.T, name string) string {
+	t.Helper()
+	for _, jar := range s.jars {
+		if strings.TrimPrefix(filepath.ToSlash(jar.target), "deployments/") == name {
+			got, err := os.ReadFile(filepath.Join(s.sysroot, jar.staged))
+			if err != nil {
+				t.Fatal(err)
+			}
+			return string(got)
+		}
+	}
+	t.Fatalf("%s was not staged", name)
+	return ""
+}
+
+func TestStageQuarkusAcceptsAHardLinkedLauncherOrMarker(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		entries []qEntry
+		ok      bool
+	}{
+		{"launcher linked to a regular member seen before", []qEntry{
+			qDir("deployments"), qDir("deployments/lib"), qDir("deployments/lib/main"),
+			qFile("deployments/lib/main/app.jar", "app"),
+			qHard("deployments/quarkus-run.jar", "deployments/lib/main/app.jar"),
+			qDir("deployments/quarkus"), qFile("deployments/quarkus/quarkus-application.dat", "dat")}, true},
+		{"marker linked to a regular member seen before", []qEntry{
+			qDir("deployments"), qDir("deployments/lib"), qDir("deployments/lib/main"),
+			qFile("deployments/lib/main/app.jar", "app"), qFile("deployments/quarkus-run.jar", "run"),
+			qDir("deployments/quarkus"),
+			qHard("deployments/quarkus/quarkus-application.dat", "deployments/lib/main/app.jar")}, true},
+		{"launcher linked to a member that is not in the archive", []qEntry{
+			qDir("deployments"), qDir("deployments/quarkus"),
+			qFile("deployments/quarkus/quarkus-application.dat", "dat"),
+			qHard("deployments/quarkus-run.jar", "deployments/missing.jar")}, false},
+		{"launcher linked to a member that comes later", []qEntry{
+			qDir("deployments"), qDir("deployments/quarkus"),
+			qFile("deployments/quarkus/quarkus-application.dat", "dat"),
+			qHard("deployments/quarkus-run.jar", "deployments/later.jar"),
+			qFile("deployments/later.jar", "later")}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := stageArchive(t, quarkusArchive(t, tc.entries))
+			if tc.ok && got.err != nil {
+				t.Fatalf("a hard-linked launcher or marker was rejected: %v", got.err)
+			}
+			if !tc.ok && (got.err == nil || !strings.Contains(got.err.Error(), "required regular launcher")) {
+				t.Fatalf("got %v, want the layout error", got.err)
+			}
+		})
+	}
+}
+
+func TestStageQuarkusCopiesAHardLinkedJar(t *testing.T) {
+	got := stageArchive(t, quarkusArchive(t, quarkusBase(
+		qFile("deployments/lib/main/a.jar", "AAA"),
+		qHard("deployments/lib/main/b.jar", "deployments/lib/main/a.jar"),
+		qHard("deployments/lib/main/c.jar", "deployments/nothing.jar"),
+		qHard("deployments/app/d.jar", "deployments/quarkus-run.jar"))))
+	if got.err != nil {
+		t.Fatal(got.err)
+	}
+	equal(t, "staged", got.targets(), []string{"lib/main/a.jar", "lib/main/b.jar"})
+	equal(t, "copy of the link", got.content(t, "lib/main/b.jar"), "AAA")
+	equal(t, "skipped hard links", got.skipped, 2)
+}
+
+// archiveDocker answers the copy of the application directory with a fixed archive, or blocks.
+type archiveDocker struct {
+	Docker
+	archive []byte
+	block   bool
+}
+
+func (d archiveDocker) CopyTar(ctx context.Context, id, name string, w io.Writer) error {
+	if d.block {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(5 * time.Second):
+			return errors.New("the copy was not interrupted by the timeout")
+		}
+	}
+	_, err := w.Write(d.archive)
+	return err
+}
+
+func carryArchive(t *testing.T, d Docker, links map[string]string, prepare func(sysroot string)) (*run, string, error) {
+	t.Helper()
+	sysroot := t.TempDir()
+	if prepare != nil {
+		prepare(sysroot)
+	}
+	r := &run{d: d, once: map[string]bool{}, links: links}
+	err := r.carryQuarkusJars(context.Background(), "id", sysroot, "/usr/bin/java", quarkusTestDir,
+		[]string{"java", "-jar", "quarkus-run.jar"}, nil)
+	return r, sysroot, err
+}
+
+func hasWarning(r *run, part string) bool {
+	return slices.ContainsFunc(r.warn, func(w string) bool { return strings.Contains(w, part) })
+}
+
+func TestCarryQuarkusWarnsAboutSkippedHardLinks(t *testing.T) {
+	archive := quarkusArchive(t, quarkusBase(
+		qFile("deployments/lib/main/a.jar", "AAA"),
+		qHard("deployments/lib/main/b.jar", "deployments/lib/main/a.jar"),
+		qHard("deployments/lib/main/c.jar", "deployments/nothing.jar")))
+	r, sysroot, err := carryArchive(t, archiveDocker{archive: archive}, map[string]string{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"lib/main/a.jar", "lib/main/b.jar"} {
+		if !carriedFile(t, sysroot, "deployments/"+name) {
+			t.Errorf("%s was not carried", name)
+		}
+	}
+	if carriedFile(t, sysroot, "deployments/lib/main/c.jar") {
+		t.Error("a hard link to nothing was carried")
+	}
+	if !hasWarning(r, "skipped 1 application JARs that are hard links") {
+		t.Errorf("no hard link warning in %q", r.warn)
+	}
+}
+
+func TestStageQuarkusEnforcesTheArchiveLimitExactly(t *testing.T) {
+	archive := quarkusArchive(t, quarkusBase(qFile("deployments/lib/main/a.jar", strings.Repeat("x", 3000))))
+	old := maxQuarkusTarBytes
+	t.Cleanup(func() { maxQuarkusTarBytes = old })
+
+	maxQuarkusTarBytes = int64(len(archive))
+	if got := stageArchive(t, archive); got.err != nil {
+		t.Errorf("an archive of exactly the limit was rejected: %v", got.err)
+	}
+	maxQuarkusTarBytes = int64(len(archive)) - 1
+	if got := stageArchive(t, archive); got.err == nil || !strings.Contains(got.err.Error(), "exceeds") {
+		t.Errorf("an archive over the limit gave %v", got.err)
+	}
+}
+
+func TestStageQuarkusDirectoryHeadersMustBeOneDirectoryEach(t *testing.T) {
+	jars := []qEntry{qFile("deployments/lib/main/a.jar", "a"), qFile("deployments/app/b.jar", "b")}
+	t.Run("a repeated directory header drops its JARs", func(t *testing.T) {
+		got := stageArchive(t, quarkusArchive(t, quarkusBase(append(jars, qDir("deployments/app"))...)))
+		if got.err != nil {
+			t.Fatal(got.err)
+		}
+		equal(t, "staged", got.targets(), []string{"lib/main/a.jar"})
+	})
+	t.Run("a link in place of a directory drops its JARs", func(t *testing.T) {
+		entries := []qEntry{
+			qDir("deployments"), qFile("deployments/quarkus-run.jar", "run"),
+			qDir("deployments/quarkus"), qFile("deployments/quarkus/quarkus-application.dat", "dat"),
+			qDir("deployments/lib"), {name: "deployments/lib/main", typ: tar.TypeSymlink, link: "/elsewhere"},
+			qDir("deployments/app")}
+		got := stageArchive(t, quarkusArchive(t, append(entries, jars...)))
+		if got.err != nil {
+			t.Fatal(got.err)
+		}
+		equal(t, "staged", got.targets(), []string{"app/b.jar"})
+	})
+	t.Run("a repeated lib header drops the JARs below lib", func(t *testing.T) {
+		got := stageArchive(t, quarkusArchive(t, quarkusBase(append(jars, qDir("deployments/lib"))...)))
+		if got.err != nil {
+			t.Fatal(got.err)
+		}
+		equal(t, "staged", got.targets(), []string{"app/b.jar"})
+	})
+}
+
+func TestCarryQuarkusSkipsAnApplicationDirectoryReachedThroughALink(t *testing.T) {
+	archive := quarkusArchive(t, quarkusBase(qFile("deployments/lib/main/a.jar", "a")))
+	r, sysroot, err := carryArchive(t, archiveDocker{archive: archive}, map[string]string{}, nil)
+	if err != nil || !carriedFile(t, sysroot, "deployments/lib/main/a.jar") {
+		t.Fatalf("control without a link: err %v, warnings %q", err, r.warn)
+	}
+	r, sysroot, err = carryArchive(t, archiveDocker{archive: archive}, map[string]string{quarkusTestDir: "/real"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if carriedFile(t, sysroot, "deployments/lib/main/a.jar") {
+		t.Error("a JAR was added below a directory that is a link")
+	}
+	if !hasWarning(r, "reached through a link") {
+		t.Errorf("no link warning in %q", r.warn)
+	}
+}
+
+func TestCarryQuarkusDoesNotWriteThroughALinkedPackagePath(t *testing.T) {
+	archive := quarkusArchive(t, quarkusBase(qFile("deployments/lib/main/a.jar", "a"), qFile("deployments/app/b.jar", "b")))
+	r, sysroot, err := carryArchive(t, archiveDocker{archive: archive}, map[string]string{}, func(sysroot string) {
+		if err := os.MkdirAll(filepath.Join(sysroot, "deployments", "other"), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink("other", filepath.Join(sysroot, "deployments", "app")); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if carriedFile(t, sysroot, "deployments/other/b.jar") {
+		t.Error("a JAR was written through a link of the sysroot")
+	}
+	if !carriedFile(t, sysroot, "deployments/lib/main/a.jar") {
+		t.Error("the JAR in a plain directory was not carried")
+	}
+	if !hasWarning(r, "skipped 1 application JARs whose package path is linked or occupied") {
+		t.Errorf("no skipped warning in %q", r.warn)
+	}
+}
+
+func TestQuarkusSafeParent(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "real", "sub"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("real", filepath.Join(dir, "ln")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "file"), []byte("x"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { root.Close() })
+	for parent, want := range map[string]bool{
+		"real/sub": true, "real/new/deeper": true, "new/deeper": true,
+		"ln": false, "ln/sub": false, "file": false, "file/x": false,
+	} {
+		if got := quarkusSafeParent(root, parent); got != want {
+			t.Errorf("quarkusSafeParent(%q) = %v, want %v", parent, got, want)
+		}
+	}
+}
+
+func TestCarryQuarkusStopsASlowCopyAtTheTimeout(t *testing.T) {
+	old := quarkusCopyTimeout
+	quarkusCopyTimeout = 50 * time.Millisecond
+	t.Cleanup(func() { quarkusCopyTimeout = old })
+	r, sysroot, err := carryArchive(t, archiveDocker{block: true}, map[string]string{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if carriedFile(t, sysroot, "deployments/lib/main/a.jar") {
+		t.Error("a JAR was carried from a copy that timed out")
+	}
+	if !hasWarning(r, "context deadline exceeded") {
+		t.Errorf("the copy was not stopped by the timeout: %q", r.warn)
+	}
+}
+
+func TestQuarkusDirSkipsTheOperandOfLauncherOptions(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		argv []string
+		want string
+	}{
+		{"classpath operand before -jar", []string{"java", "-cp", "x", "-jar", "quarkus-run.jar"}, "/deployments"},
+		{"module path and modules before -jar", []string{"java", "-p", "mods", "--add-modules", "ALL", "-jar", "quarkus-run.jar"}, "/deployments"},
+		{"the operand of -cp is not an option", []string{"java", "-cp", "-jar", "quarkus-run.jar"}, ""},
+		{"another jar", []string{"java", "-jar", "other.jar"}, ""},
+		{"a main class", []string{"java", "Main", "-jar", "quarkus-run.jar"}, ""},
+		{"a module", []string{"java", "-m", "a/b", "-jar", "quarkus-run.jar"}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			equal(t, "directory", quarkusDir("/usr/bin/java", "/deployments", tc.argv), tc.want)
+		})
 	}
 }

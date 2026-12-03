@@ -19,6 +19,9 @@ on:
       baseline_ref:
         description: Full converter commit SHA for baseline or both
         default: b11804ec3174c57219697e39784f0168d6fbe30c
+      nanos_sha256:
+        description: SHA-256 the nightly nanos archive must have (empty accepts what the URL serves now; a different archive fails the run)
+        default: ''
 
 permissions:
   contents: read
@@ -70,6 +73,8 @@ jobs:
             echo "$baseline" > /tmp/acceptance-runtime/baseline.sha
           fi
       - name: Resolve runtime once for the matrix
+        env:
+          NANOS_SHA256: ${{ inputs.nanos_sha256 }}
         run: |
           set -euo pipefail
           runtime=/tmp/acceptance-runtime
@@ -86,10 +91,10 @@ jobs:
           /tmp/acceptance-ops-bootstrap update
           printf '%s  %s\n' "$ops_hash" "$runtime/ops" | sha256sum -c -
           go version -m "$runtime/ops" > "$runtime/ops-build.txt"
-          grep -Fx "$(printf '\tbuild\tvcs.revision=%s' "$OPS_SHA")" "$runtime/ops-build.txt"
-          grep -Fx "$(printf '\tbuild\tvcs.modified=false')" "$runtime/ops-build.txt"
+          bash scripts/check-runtime.sh ops-build "$runtime/ops-build.txt" "$OPS_SHA"
           curl --retry 3 -fsSL -D "$runtime/nanos-headers.txt" "$NANOS_URL" -o "$runtime/nanos.tar.gz"
           sha256sum "$runtime/nanos.tar.gz" | cut -d' ' -f1 > "$runtime/nanos.sha"
+          bash scripts/check-runtime.sh archive-pin "$(cat "$runtime/nanos.sha")" "$NANOS_SHA256"
           tar -xzf "$runtime/nanos.tar.gz" -C /tmp/acceptance-nightly
           release=$(cat "$OPS_HOME/.ops/latest.txt")
           for image in kernel.img boot.img; do
@@ -97,7 +102,18 @@ jobs:
             test "${#files[@]}" -eq 1
             cp "${files[0]}" "$OPS_HOME/.ops/$release/$image"
           done
+          # The klibs of the nightly archive belong to its kernel: use them in place of those of the release.
+          mapfile -t klib_dirs < <(find /tmp/acceptance-nightly -type d -name klibs)
+          test "${#klib_dirs[@]}" -eq 1
+          mkdir -p "$OPS_HOME/.ops/$release/klibs"
+          cp -p "${klib_dirs[0]}"/* "$OPS_HOME/.ops/$release/klibs/"
+          (cd "$OPS_HOME/.ops/$release/klibs" && sha256sum -- * > "$runtime/klibs.sha")
+          test -s "$runtime/klibs.sha"
           "$runtime/ops" pkg get "$DNS_PACKAGE"
+          mapfile -t dns_dirs < <(find "$OPS_HOME/.ops/packages" -type d -path '*/eyberg/ops-dns_0.0.1')
+          test "${#dns_dirs[@]}" -eq 1
+          (cd "${dns_dirs[0]}" && find . -type f -print0 | sort -z | xargs -0 sha256sum > "$runtime/dns-package.sha")
+          test -s "$runtime/dns-package.sha"
           sha256sum "$OPS_HOME/.ops/$release/"{kernel,boot}.img > "$runtime/images.sha"
           "$runtime/ops" version > "$runtime/ops-version.txt"
           jq -n --arg ops "$OPS_SHA" --arg ops_binary_sha256 "$ops_hash" --arg ops_version "$(cat "$runtime/ops-version.txt")" \
@@ -105,7 +121,9 @@ jobs:
             --arg archive "$(cat "$runtime/nanos.sha")" \
             --arg kernel "$(sed -n '1s/ .*//p' "$runtime/images.sha")" \
             --arg boot "$(sed -n '2s/ .*//p' "$runtime/images.sha")" \
-            '{ops_commit:$ops,ops_binary_vcs_revision:$ops,ops_binary_sha256:$ops_binary_sha256,ops_version:$ops_version,ops_release_directory:$release,ops_dns:$dns,nanos_url:$url,nanos_archive_sha256:$archive,kernel_sha256:$kernel,boot_sha256:$boot}' \
+            --arg klibs "$(sha256sum "$runtime/klibs.sha" | cut -d' ' -f1)" \
+            --arg dns_package "$(sha256sum "$runtime/dns-package.sha" | cut -d' ' -f1)" \
+            '{ops_commit:$ops,ops_binary_vcs_revision:$ops,ops_binary_sha256:$ops_binary_sha256,ops_version:$ops_version,ops_release_directory:$release,ops_dns:$dns,nanos_url:$url,nanos_archive_sha256:$archive,kernel_sha256:$kernel,boot_sha256:$boot,klibs_list_sha256:$klibs,dns_package_list_sha256:$dns_package}' \
             > "$runtime/provenance.json"
           tar -czf "$runtime/ops-home.tar.gz" -C "$OPS_HOME" .ops
           (cd "$runtime" && sha256sum ops-home.tar.gz ops d2n-* nanos.tar.gz > bundle.sha)

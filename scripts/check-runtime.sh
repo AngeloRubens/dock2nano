@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Checks of the acceptance workflow on the runtime it resolves. Each exits 1 with a message.
+#   check-runtime.sh ops-build BUILD_INFO COMMIT
+#       BUILD_INFO is the output of "go version -m" of the ops binary that runs: it must name
+#       COMMIT as vcs.revision and say vcs.modified=false.
+#   check-runtime.sh archive-pin ACTUAL_SHA256 [EXPECTED_SHA256]
+#       When EXPECTED_SHA256 is not empty, the downloaded nanos archive must have exactly it.
+set -euo pipefail
+
+case ${1:-} in
+ops-build)
+  info=${2:?build info file} commit=${3:?commit}
+  if ! grep -Fx "$(printf '\tbuild\tvcs.revision=%s' "$commit")" "$info"; then
+    echo "ops was not built from $commit" >&2
+    exit 1
+  fi
+  if ! grep -Fx "$(printf '\tbuild\tvcs.modified=false')" "$info"; then
+    echo "the ops build is modified or does not say so" >&2
+    exit 1
+  fi
+  ;;
+archive-pin)
+  actual=${2:?actual sha256} expected=${3:-}
+  if [[ -n $expected && $actual != "$expected" ]]; then
+    echo "the nanos archive has sha256 $actual, not the pinned $expected" >&2
+    exit 1
+  fi
+  ;;
+*)
+  echo "usage: check-runtime.sh ops-build BUILD_INFO COMMIT | archive-pin ACTUAL [EXPECTED]" >&2
+  exit 2
+  ;;
+esac

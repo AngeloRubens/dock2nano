@@ -19,8 +19,13 @@ const (
 	quarkusMarker      = "quarkus/quarkus-application.dat"
 	maxQuarkusJars     = 1024
 	maxQuarkusJarBytes = 256 << 20
-	maxQuarkusTarBytes = 512 << 20
-	quarkusCopyTimeout = 30 * time.Second
+)
+
+// The limit of the Docker archive and the time allowed for the copy are variables so that a test
+// can lower them.
+var (
+	maxQuarkusTarBytes int64 = 512 << 20
+	quarkusCopyTimeout       = 30 * time.Second
 )
 
 func quarkusDir(program, cwd string, argv []string) string {
@@ -70,11 +75,13 @@ func (r *run) carryQuarkusJars(ctx context.Context, id, sysroot, program, cwd st
 	for _, volume := range volumes {
 		bound[path.Clean(volume)] = true
 	}
+	overlap := bindCovering(bound, dir) != ""
 	for target := range bound {
-		if bindCovering(bound, dir) != "" || strings.HasPrefix(target, dir+"/") {
-			note("dependency scan skipped because a mount overlaps the application directory")
-			return nil
-		}
+		overlap = overlap || strings.HasPrefix(target, dir+"/")
+	}
+	if overlap {
+		note("dependency scan skipped because a mount overlaps the application directory")
+		return nil
 	}
 
 	root, err := os.OpenRoot(sysroot)
@@ -97,7 +104,7 @@ func (r *run) carryQuarkusJars(ctx context.Context, id, sysroot, program, cwd st
 		pw.CloseWithError(r.d.CopyTar(cctx, id, dir, pw))
 	}()
 	stop := context.AfterFunc(cctx, func() { pr.CloseWithError(cctx.Err()) })
-	jars, scanErr := stageQuarkusJars(pr, root, filepath.Base(stage), dir)
+	jars, linkSkipped, scanErr := stageQuarkusJars(pr, root, filepath.Base(stage), dir)
 	stop()
 	cancel()
 	pr.CloseWithError(errStopped)
@@ -136,6 +143,9 @@ func (r *run) carryQuarkusJars(ctx context.Context, id, sysroot, program, cwd st
 	if skipped > 0 {
 		note("skipped %d application JARs whose package path is linked or occupied", skipped)
 	}
+	if linkSkipped > 0 {
+		note("skipped %d application JARs that are hard links to something that is not a regular file of the archive", linkSkipped)
+	}
 	return nil
 }
 
@@ -158,36 +168,58 @@ type quarkusJar struct {
 // Stage only regular files in known fast-jar locations. Publish only after reading the
 // bounded archive, so a link, duplicate directory header or missing layout marker can
 // invalidate earlier entries. The application directory itself is never extracted.
-func stageQuarkusJars(src io.Reader, root *os.Root, stage, dir string) ([]quarkusJar, error) {
+//
+// A hard link (tar.TypeLink) counts as a regular file when it names a regular member that the
+// archive already delivered (Docker writes the later names of a hard-linked file this way). A
+// hard-linked JAR is staged as a copy of that member. A hard link to anything else is not
+// carried; the count of the JARs this skipped is the second result.
+func stageQuarkusJars(src io.Reader, root *os.Root, stage, dir string) ([]quarkusJar, int, error) {
 	limited := &io.LimitedReader{R: src, N: maxQuarkusTarBytes + 1}
 	tr := tar.NewReader(limited)
 	first, err := tr.Next()
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	base := path.Base(dir)
 	if first.Typeflag != tar.TypeDir || strings.TrimSuffix(first.Name, "/") != base {
-		return nil, fmt.Errorf("the application directory is not a regular directory in the Docker archive")
+		return nil, 0, fmt.Errorf("the application directory is not a regular directory in the Docker archive")
 	}
 	directories := map[string]int{"lib": 0, "lib/main": 0, "lib/boot": 0, "app": 0, "quarkus": 0}
 	runner, marker := 0, 0
 	totalBytes := int64(0)
+	linkSkipped := 0
+	// regular holds the regular members seen so far, with the staged copy of those that are JARs.
+	regular := map[string]string{}
 	var jars []quarkusJar
 	for {
 		hdr, err := tr.Next()
 		if limited.N == 0 {
-			return nil, fmt.Errorf("the Docker archive exceeds %d MiB", maxQuarkusTarBytes>>20)
+			return nil, 0, fmt.Errorf("the Docker archive exceeds %d MiB", maxQuarkusTarBytes>>20)
 		}
 		if err == io.EOF {
 			break
 		}
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 
 		rel, ok := strings.CutPrefix(strings.TrimSuffix(hdr.Name, "/"), base+"/")
 		if !ok || path.Clean(rel) != rel {
 			continue
+		}
+		isRegular := hdr.Typeflag == tar.TypeReg
+		linked := ""
+		if hdr.Typeflag == tar.TypeLink {
+			if name, ok := strings.CutPrefix(path.Clean(hdr.Linkname), base+"/"); ok {
+				if _, seen := regular[name]; seen {
+					isRegular, linked = true, name
+				}
+			}
+		}
+		if hdr.Typeflag == tar.TypeReg {
+			if _, seen := regular[rel]; !seen {
+				regular[rel] = ""
+			}
 		}
 		if _, known := directories[rel]; known {
 			if directories[rel] != 0 || hdr.Typeflag != tar.TypeDir {
@@ -198,13 +230,13 @@ func stageQuarkusJars(src io.Reader, root *os.Root, stage, dir string) ([]quarku
 		}
 		switch rel {
 		case quarkusRunner:
-			runner = quarkusMarkerStatus(runner, hdr)
+			runner = quarkusMarkerStatus(runner, isRegular)
 		case quarkusMarker:
-			marker = quarkusMarkerStatus(marker, hdr)
+			marker = quarkusMarkerStatus(marker, isRegular)
 		}
 		parent := path.Dir(rel)
 		if _, known := directories[parent]; !known || parent == "lib" ||
-			hdr.Typeflag != tar.TypeReg || !strings.HasSuffix(rel, ".jar") {
+			(hdr.Typeflag != tar.TypeReg && hdr.Typeflag != tar.TypeLink) || !strings.HasSuffix(rel, ".jar") {
 			continue
 		}
 
@@ -216,36 +248,58 @@ func stageQuarkusJars(src io.Reader, root *os.Root, stage, dir string) ([]quarku
 		if _, err := root.Lstat(target); !os.IsNotExist(err) {
 			continue
 		}
-		if len(jars) == maxQuarkusJars || hdr.Size > maxQuarkusJarBytes-totalBytes {
-			return nil, fmt.Errorf("additional JARs exceed the limit of %d files or %d MiB", maxQuarkusJars, maxQuarkusJarBytes>>20)
+		size := hdr.Size
+		original := ""
+		if hdr.Typeflag == tar.TypeLink {
+			if linked == "" || regular[linked] == "" {
+				linkSkipped++
+				continue
+			}
+			original = regular[linked]
+			info, err := root.Stat(original)
+			if err != nil {
+				return nil, 0, err
+			}
+			size = info.Size()
+		}
+		if len(jars) == maxQuarkusJars || size > maxQuarkusJarBytes-totalBytes {
+			return nil, 0, fmt.Errorf("additional JARs exceed the limit of %d files or %d MiB", maxQuarkusJars, maxQuarkusJarBytes>>20)
 		}
 		staged := filepath.Join(stage, fmt.Sprintf("%d", len(jars)))
 		f, err := root.OpenFile(staged, os.O_WRONLY|os.O_CREATE|os.O_EXCL, hdr.FileInfo().Mode().Perm()|0600)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
-		_, readErr := io.Copy(f, tr)
+		var readErr error
+		if original == "" {
+			_, readErr = io.Copy(f, tr)
+		} else {
+			readErr = copyStaged(f, root, original)
+		}
 		closeErr := f.Close()
 		if readErr != nil {
-			return nil, readErr
+			return nil, 0, readErr
 		}
 		if closeErr != nil {
-			return nil, closeErr
+			return nil, 0, closeErr
 		}
-		totalBytes += hdr.Size
+		totalBytes += size
+		if hdr.Typeflag == tar.TypeReg {
+			regular[rel] = staged
+		}
 		jars = append(jars, quarkusJar{target: target, staged: staged})
 	}
 	// A Docker copy can fail after delivering the last tar entry. Read through
 	// the tar padding to the end of the bounded stream before publishing files.
 	_, err = io.Copy(io.Discard, limited)
 	if limited.N == 0 {
-		return nil, fmt.Errorf("the Docker archive exceeds %d MiB", maxQuarkusTarBytes>>20)
+		return nil, 0, fmt.Errorf("the Docker archive exceeds %d MiB", maxQuarkusTarBytes>>20)
 	}
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	if runner != 1 || marker != 1 || directories["quarkus"] != 1 {
-		return nil, fmt.Errorf("the required regular launcher and application metadata were not found in the archive")
+		return nil, 0, fmt.Errorf("the required regular launcher and application metadata were not found in the archive")
 	}
 
 	kept := jars[:0]
@@ -257,11 +311,22 @@ func stageQuarkusJars(src io.Reader, root *os.Root, stage, dir string) ([]quarku
 		}
 		kept = append(kept, jar)
 	}
-	return kept, nil
+	return kept, linkSkipped, nil
 }
 
-func quarkusMarkerStatus(current int, hdr *tar.Header) int {
-	if current != 0 || hdr.Typeflag != tar.TypeReg {
+// copyStaged copies a file already staged below root into f.
+func copyStaged(f *os.File, root *os.Root, name string) error {
+	from, err := root.Open(name)
+	if err != nil {
+		return err
+	}
+	defer from.Close()
+	_, err = io.Copy(f, from)
+	return err
+}
+
+func quarkusMarkerStatus(current int, regular bool) int {
+	if current != 0 || !regular {
 		return -1
 	}
 	return 1

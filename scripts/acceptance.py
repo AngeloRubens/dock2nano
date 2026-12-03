@@ -93,13 +93,84 @@ def regular_file_bytes(directory):
     return total
 
 
+STARTUP_MARKERS = ("ip timeout", "panic:")
+
+
+def startup_markers(log_text):
+    """The ops compose up failure markers that the startup log holds."""
+    return [marker for marker in STARTUP_MARKERS if marker in log_text]
+
+
+def startup_problem(up_exit, markers):
+    """Why a started project fails the trial even when the application answered, or None.
+
+    The exit status of ops compose up must be recorded and be 0, and the log must hold no marker.
+    """
+    if up_exit == 0 and not markers:
+        return None
+    return f"ops compose up exit {up_exit}, error markers {', '.join(markers) if markers else 'none'}"
+
+
+def teardown_problem(container_ids, remaining):
+    """Why the Docker control teardown fails, or None. remaining is the output of docker ps -aq --no-trunc."""
+    if set(container_ids).intersection(remaining.split()):
+        return "Docker control containers are still present after teardown"
+    return None
+
+
+def convert_problem(rc, strict_reported, compose_generated):
+    """Why the conversion fails the trial, or None.
+
+    Exit status 2 with the strict diagnostic ("the report has N unsupported item(s)") is the
+    report of unconverted items, and the trial goes on when the Compose file was generated.
+    """
+    if (rc != 0 and not (rc == 2 and strict_reported)) or not compose_generated:
+        return f"convert exited {rc} or did not generate compose.yaml; see convert.log"
+    return None
+
+
+def event_images(events):
+    """The image references of the docker events (JSON lines) that name one.
+
+    An event without an image attribute (a container of another kind) or a cut last line is
+    left out, so that the harness records the other events instead of failing on them.
+    """
+    images = set()
+    for line in events.splitlines():
+        try:
+            image = json.loads(line)["Actor"]["Attributes"].get("image")
+        except (ValueError, KeyError, TypeError, AttributeError):
+            continue
+        if image:
+            images.add(image)
+    return sorted(images)
+
+
+def remove_probe_bodies(directory):
+    """Delete the response body files of verify.sh that its own cleanup left (a SIGKILL skips it)."""
+    for body in directory.glob(".probe-body.*"):
+        body.unlink(missing_ok=True)
+
+
 MAVEN_ATTEMPTS = 3
 MAVEN_MIRROR_URL = "https://maven-central.storage-download.googleapis.com/maven2/"
-MAVEN_THROTTLE = re.compile(r"status 429|HTTP Status: 429")
+MAVEN_THROTTLE = re.compile(r"status 429|status code: 429|HTTP Status: 429")
+MAVEN_RESOLUTION = re.compile(
+    r"Could not transfer|Could not resolve|could not be resolved|Failed to read artifact descriptor|Non-resolvable")
+
+
+def maven_throttled(log_text):
+    """True when the log shows a 429 together with a dependency or plugin resolution failure.
+
+    A 429 line alone is not enough: Maven prints it for a transfer that a retry of its own
+    later completed, and a failure of another kind (compilation, a test) is not cured by it.
+    """
+    return bool(MAVEN_THROTTLE.search(log_text) and MAVEN_RESOLUTION.search(log_text))
 
 
 def maven_with_throttle_retry(build, read_log, record, *, attempts=MAVEN_ATTEMPTS, pause=15, sleep=time.sleep):
-    """Run build(log_name, use_mirror) again only when the failed log shows Maven Central answering 429.
+    """Run build(log_name, use_mirror) again only when the failed log shows Maven Central answering 429
+    together with a resolution failure.
 
     The first attempt uses Maven Central. The retries use a mirror of it, because the 429
     seen in the evidence lasted longer than a pause and began with the first request of
@@ -113,7 +184,7 @@ def maven_with_throttle_retry(build, read_log, record, *, attempts=MAVEN_ATTEMPT
         try:
             return build(log, attempt > 1)
         except RuntimeError:
-            if attempt == attempts or not MAVEN_THROTTLE.search(read_log(log)):
+            if attempt == attempts or not maven_throttled(read_log(log)):
                 raise
             record(attempt)
             sleep(pause * attempt)
@@ -164,7 +235,7 @@ def run_row(args):
         save()
         try:
             action()
-        except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as error:
+        except (RuntimeError, ValueError, OSError, LookupError, subprocess.SubprocessError) as error:
             result["stages"][name] = {"status": "failed", "error": str(error)}
             raise
         else:
@@ -228,8 +299,9 @@ def run_row(args):
             print(f"Could not collect Docker control logs: {error}", flush=True)
         command(down, "docker-down.log", allowed=(0,) if required else None, timeout=60, append=True)
         remaining = subprocess.check_output(["docker", "ps", "-aq", "--no-trunc"], text=True, timeout=30)
-        if docker_container_ids.intersection(remaining.split()):
-            raise RuntimeError("Docker control containers are still present after teardown")
+        problem = teardown_problem(docker_container_ids, remaining)
+        if problem:
+            raise RuntimeError(problem)
 
     def convert():
         argv = [os.environ["D2N"], "convert", "--ops-home", os.environ["OPS_HOME"],
@@ -267,8 +339,7 @@ def run_row(args):
         added = re.findall(r"Quarkus fast-jar[^\n]*: added (\d+) application JARs", report)
         result["quarkus_added_jars_reported"] = sum(map(int, added))
         # Build tags are local and image IDs may not have a registry digest.
-        references = sorted({json.loads(event)["Actor"]["Attributes"]["image"]
-                             for event in event_path.read_text().splitlines()})
+        references = event_images(event_path.read_text())
         if references:
             images = docker_image_digests(references)
             (out / "converter-images.json").write_text(json.dumps(images, indent=2) + "\n")
@@ -280,8 +351,9 @@ def run_row(args):
              "sysroot_regular_bytes": regular_file_bytes(manifest.parent / "sysroot")}
             for manifest in sorted(packages.glob("*/*/package.manifest"))
         ]
-        if (rc != 0 and not (rc == 2 and unsupported)) or not (generated / "compose.yaml").is_file():
-            raise RuntimeError(f"convert exited {rc} or did not generate compose.yaml; see convert.log")
+        problem = convert_problem(rc, bool(unsupported), (generated / "compose.yaml").is_file())
+        if problem:
+            raise RuntimeError(problem)
 
     def nanos_up(phase):
         nonlocal nanos_started
@@ -309,8 +381,12 @@ def run_row(args):
                    VERIFY_EXPECT_STATUS=str(row["status"]), VERIFY_EXPECT_BODY=row["body"],
                    VERIFY_HOST=row.get("host", ""))
         url = f"http://@ip@:{row['port']}{row['path']}"
-        rc = command(["bash", ROOT / "scripts/verify.sh", generated, url, "1", "150"],
-                     f"{phase}-verify.log", env=env, allowed=None, timeout=240)
+        try:
+            rc = command(["bash", ROOT / "scripts/verify.sh", generated, url, "1", "150"],
+                         f"{phase}-verify.log", env=env, allowed=None, timeout=240)
+        finally:
+            # After a timeout the child gets SIGKILL and verify.sh cannot remove its body file.
+            remove_probe_bodies(verify_out)
         exit_file = verify_out / "ops-up-exit"
         deadline = time.monotonic() + 165
         while rc == 0 and not exit_file.is_file() and time.monotonic() < deadline:
@@ -320,7 +396,7 @@ def run_row(args):
         startup_errors = []
         if up_log.is_file():
             contents = up_log.read_text(errors="replace")
-            startup_errors = [pattern for pattern in ("ip timeout", "panic:") if pattern in contents]
+            startup_errors = startup_markers(contents)
         result[f"{phase}_startup"] = {"ops_exit": up_exit, "log_markers": startup_errors,
                                       "verify_exit": rc, "functional": "failed" if rc else "not-run"}
         command(ops + ["instance", "list"], f"{phase}-instances.txt", allowed=None, timeout=25)
@@ -340,9 +416,9 @@ def run_row(args):
             result[f"{phase}_startup"]["functional"] = "failed"
             raise
         result[f"{phase}_startup"]["functional"] = "passed"
-        if up_exit != 0 or startup_errors:
-            markers = ", ".join(startup_errors) if startup_errors else "none"
-            raise RuntimeError(f"ops compose up exit {up_exit}, error markers {markers}; see {phase}-verify")
+        problem = startup_problem(up_exit, startup_errors)
+        if problem:
+            raise RuntimeError(f"{problem}; see {phase}-verify")
 
     def nanos_down(log="nanos-down.log"):
         nonlocal nanos_started
@@ -386,7 +462,7 @@ def run_row(args):
         stage("nanos_start_function", lambda: nanos_up("nanos-start"))
         stage("nanos_down", nanos_down)
         stage("nanos_restart_function", lambda: nanos_up("nanos-restart"))
-    except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as error:
+    except (RuntimeError, ValueError, OSError, LookupError, subprocess.SubprocessError) as error:
         result["failure"] = str(error)
         print(f"Acceptance failed: {error}", flush=True)
     finally:
@@ -436,7 +512,8 @@ def summarize(args):
                      if results.get(job["slug"], {}).get("maven_throttled_retries"))
     lines += ["", f"**{len(expected) - failed}/{len(expected)} passed.**"]
     if retried:
-        lines += ["", "Maven Central throttled (429) and the build was retried, counted here and not in the pass rate: "
+        lines += ["", "Maven Central throttled (429) and the build was retried. A trial that passed after a retry "
+                  "counts as passed in the rate above, and the retries are listed here: "
                   + ", ".join(f"{slug} ({count} retries)" for slug, count in retried) + "."]
     lines += [
               f"Matrix job conclusion: `{args.matrix_result}`."]
