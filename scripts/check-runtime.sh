@@ -26,8 +26,7 @@ ops-build)
 archive-pin)
   actual=${2:?actual sha256} expected=${3:-}
   actual=${actual,,}
-  expected=${expected,,}
-  if [[ -n $expected && $actual != "$expected" ]]; then
+    if [[ -n $expected && $actual != "$expected" ]]; then
     echo "the nanos archive has sha256 $actual, not the pinned $expected" >&2
     exit 1
   fi
