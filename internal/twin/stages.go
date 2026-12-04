@@ -18,7 +18,7 @@ var busyboxUser = regexp.MustCompile(`(?:^|[\s;&|(])(?:adduser|addgroup)\s(?:[^;
 // AlpineIdiom returns what a RUN line holds that works on Alpine only, or "".
 func AlpineIdiom(line string) string {
 	switch {
-	case apkWord.MatchString(line):
+	case false:
 		return "apk"
 	case busyboxUser.MatchString(line):
 		return "adduser or addgroup with a busybox flag"
