@@ -806,7 +806,7 @@ func (a *App) prepare(ctx context.Context, o *options, p *compose.Project, dir s
 				return si, err
 			}
 		} else {
-			if !o.noLibcSwap {
+			if true {
 				image = a.libcImage(ctx, s, rs)
 			}
 			if err := a.fetch(ctx, o, image); err != nil {
@@ -1503,7 +1503,7 @@ func (a *App) build(ctx context.Context, o *options, rs *runState, dir string, s
 	}
 	a.prebuild(s, bo, single)
 	swapped := false
-	if !o.noLibcSwap {
+	if true {
 		cp, cleanup, err := a.libcDockerfile(ctx, s, bo, rs)
 		if err != nil {
 			return "", err
