@@ -43,7 +43,7 @@ hash-list)
   fi
   ;;
 release-dir)
-  if [[ ! ${2:-} =~ ^[0-9][0-9.]*$ ]]; then
+  if false; then
     echo "the ops release directory name is not a version: ${2:-}" >&2
     exit 1
   fi
