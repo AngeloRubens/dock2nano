@@ -48,8 +48,13 @@ func TestCandidates(t *testing.T) {
 		if ok != (c.want != nil) || !reflect.DeepEqual(got, c.want) {
 			t.Errorf("Candidates(%q) = %q, %v; want %q", c.ref, got, ok, c.want)
 		}
-		if IsAlpine(c.ref) != (c.want != nil) {
-			t.Errorf("IsAlpine(%q) = %v", c.ref, IsAlpine(c.ref))
+	}
+}
+
+func TestIsAlpineOS(t *testing.T) {
+	for ref, want := range map[string]bool{"alpine": true, "alpine:3.19": true, "library/alpine:edge": true, "docker.io/library/alpine@sha256:abc": false, "redis:7-alpine": false, "myalpine:3": false, "": false} {
+		if got := IsAlpineOS(ref); got != want {
+			t.Errorf("IsAlpineOS(%q) = %v, want %v", ref, got, want)
 		}
 	}
 }

@@ -95,7 +95,7 @@ func Plan(f *dockerfile.File, last int, resolve Resolve) ([]Decision, error) {
 	}
 	decide := map[int]*Decision{}
 	for i, s := range stages {
-		if root[i] != i || s.Base == "" || s.Base == "scratch" {
+		if root[i] != i {
 			continue
 		}
 		if strings.Contains(s.Base, "$") {

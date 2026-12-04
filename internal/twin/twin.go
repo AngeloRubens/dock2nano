@@ -45,30 +45,15 @@ func IsAlpineOS(ref string) bool {
 	return strings.EqualFold(repo, "alpine")
 }
 
-// IsAlpine reports whether ref is an Alpine-based image that has a twin to
-// look for: its tag has an Alpine part. The image alpine itself (the
-// operating system) has none, and neither has a reference without a tag or
-// with a digest.
-func IsAlpine(ref string) bool {
-	_, ok := Candidates(ref)
-	return ok
-}
-
 // Candidates returns the references that may be the glibc twin of ref, in the
 // order to try them: the same tag without the Alpine part, then with
 // -bookworm, then with -slim, then with -bookworm-slim. The version is the
 // one of ref and is never changed. ok is false when ref has no Alpine part in
-// its tag, is the image alpine, or has a digest.
+// its tag (so the image alpine itself, whose tags are versions, has no twin),
+// has no tag, or has a digest.
 func Candidates(ref string) (cands []string, ok bool) {
 	repo, tag, good := split(ref)
 	if !good || tag == "" {
-		return nil, false
-	}
-	name := repo
-	if i := strings.LastIndexByte(repo, '/'); i >= 0 {
-		name = repo[i+1:]
-	}
-	if strings.EqualFold(name, "alpine") {
 		return nil, false
 	}
 	var rest []string

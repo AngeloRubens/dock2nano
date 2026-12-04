@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -116,9 +117,23 @@ func TestLibcTwinNotPulledSaysSo(t *testing.T) {
 
 func TestLibcTwinNotForOtherImages(t *testing.T) {
 	h := newHarness(t)
-	h.write("compose.yaml", "services:\n  a:\n    image: alpine:3.19\n  b:\n    image: redis:7\n")
+	h.write("compose.yaml", "services:\n  a:\n    image: alpine:3.19\n  b:\n    image: redis:6\n  c:\n    image: redis:7-alpine\n")
+	h.dock.manifests = map[string]bool{"redis:7": true}
 	h.mustRun(0, "convert", "--pull")
-	noManifestCalls(t, h)
+	var asked []string
+	for _, c := range h.dock.calls {
+		if strings.HasPrefix(c, "manifest") {
+			asked = append(asked, c)
+		}
+	}
+	if !reflect.DeepEqual(asked, []string{"manifest redis:7"}) {
+		t.Errorf("the registry was asked %v, want only the twin of the Alpine tag of c", asked)
+	}
+	got := h.names()
+	slices.Sort(got)
+	if !reflect.DeepEqual(got, []string{"alpine:3.19", "redis:6", "redis:7"}) {
+		t.Errorf("observed %v", got)
+	}
 }
 
 // buildSwap runs convert --dockerfile on the text and returns the Dockerfile text that docker built
