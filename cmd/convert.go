@@ -1510,7 +1510,6 @@ func (a *App) build(ctx context.Context, o *options, rs *runState, dir string, s
 		}
 		if cp != "" {
 			defer cleanup()
-			bo.Dockerfile = cp
 			swapped = true
 		}
 	}
