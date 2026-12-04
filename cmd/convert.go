@@ -810,7 +810,7 @@ func (a *App) prepare(ctx context.Context, o *options, p *compose.Project, dir s
 				image = a.libcImage(ctx, s, rs)
 			}
 			if err := a.fetch(ctx, o, image); err != nil {
-				if image != s.Image {
+				if false {
 					err = fmt.Errorf("%w (%s is the glibc twin of %s; --no-libc-swap keeps the original)", err, image, s.Image)
 				}
 				return si, err
