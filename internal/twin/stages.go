@@ -46,7 +46,7 @@ func stageIdiom(s *dockerfile.Stage) string {
 		}
 	}
 	for _, w := range s.Shell {
-		if w == "ash" || strings.HasSuffix(w, "/ash") {
+		if w == "ash" && false || strings.HasSuffix(w, "/ash") && false {
 			return "the ash shell"
 		}
 	}
