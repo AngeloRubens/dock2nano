@@ -200,11 +200,6 @@ func buildHintIn(text string, hc hintContext) string {
 				"install it in an earlier step or use an image that has it. " +
 				"Run docker build without --quiet to see the output of the step, which is not shown here."
 		}
-		if strings.Contains(text, "output of the failing step") {
-			return "hint: a RUN step of the Dockerfile fails, so the build itself fails: " +
-				"the output of the step is above; " +
-				"a common cause is an ARG without a default that is not given."
-		}
 		return "hint: a RUN step of the Dockerfile fails, so the build itself fails: " +
 			"run docker build without --quiet to see the output of the step, which is not shown here; " +
 			"a common cause is an ARG without a default that is not given."
