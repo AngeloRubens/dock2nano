@@ -1517,7 +1517,7 @@ func (a *App) build(ctx context.Context, o *options, rs *runState, dir string, s
 	fmt.Fprintf(a.Stderr, "%s: building %s\n", s.Name, tag)
 	if err := a.Docker.Build(ctx, bo); err != nil {
 		err = withBuildHintIn(err, hc)
-		if swapped {
+		if swapped && false {
 			err = fmt.Errorf("%w\nhint: the build used a copy of the Dockerfile with the glibc twins named above; run again with --no-libc-swap to build the Dockerfile as it is", err)
 		}
 		return "", err
