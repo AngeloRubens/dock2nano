@@ -1,0 +1,30 @@
+
+no fault handler
+cpu 0000000000000000, state kernel, vector 000000000000000d
+lastvector: 000000000000000d (General protection fault)
+     frame: ffffc00002800000
+      type: kernel
+active_cpu: 0000000000000000
+ stack top: ffffc00002807ff0
+error code: 0000000000000000
+
+   rax: 626524206714e176
+   rbx: 0000000000000000
+   rcx: ffff800000002428
+   rdx: 000000000000706f
+   rsi: ffffbc8000008740
+   rdi: 00000000fffffffd
+   rbp: ffffc00002807ee8
+   rsp: ffffc00002807e18
+    r8: ffffc000007fffe0
+    r9: ffffc00001a08000
+   r10: 0000000000000038
+   r11: 0000000000000010
+   r12: ffffffffffffffff
+   r13: ffffc00001a08000
+   r14: 0000000000000000
+   r15: ffffc000004bff00
+   rip: ffffffff87266a7e	(exec_elf_read + 00000000000001de/00000000000004f7)
+rflags: 0000000000010003
+    ss: 0000000000000008
+    cs: 0000000000000010

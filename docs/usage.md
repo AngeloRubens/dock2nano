@@ -1,0 +1,415 @@
+# Using dock2nano
+
+This guide is for a person who has a Dockerfile or a docker-compose.yml and wants to run it on nanos with ops. The name of the tool is the constant ToolName in cmd/name.go (today "dock2nano", a working name); the commands below use it. Every command, flag and output line here comes from the code (cmd/app.go, cmd/convert.go, cmd/diagnose.go, internal/gen, internal/observe) or from a real log of a CI run; where the code does not say, the guide says that it is not documented.
+
+Related documents: README.md (short version), docs/limits.md (what does not convert or run), docs/diagnose.md (the diagnose command), docs/corpus.md (real traces for the choice of the program), docs/top30.md (the programs tried), docs/prebuild/README.md (Dockerfiles that need a build before docker build), docs/coverage.md, docs/results.md, docs/manual-changes.md.
+
+## 1. What the tool does and does not do
+
+It does:
+- read a docker-compose.yml, or one Dockerfile;
+- build the images with docker (or take them from this machine, or pull them with --pull);
+- run each service for a while under docker and watch what the program uses (the observation);
+- write one nanos package per service into the local packages of ops, and a compose.yaml for "ops compose";
+- print a report of what it converted, approximated and could not convert, and the commands you run next.
+
+It does not:
+- run ops, qemu or the nanos instance. It never runs ops (a fixed rule of the project). It prints the commands "ops pkg get ..." and "ops compose up -f ..." and you run them. The only external programs it calls are docker (build, run, cp, inspect) and, for diagnose --repair, docker again.
+- prove that the program works on nanos. The output is what was observed from the image and read from the compose file. The first line of the report says so: "This is what was observed from the images and read from the compose file, not a guarantee: review it before you use it."
+- guarantee zero impact. Zero impact on your Dockerfile and compose file (you do not change them) is the aim; it is not guaranteed. Some programs need a flag of the tool (--command, --with, --exercise) or a change by hand (docs/manual-changes.md).
+- drop anything in silence. What it does not convert is printed in the report (unsupported items) or as a warning.
+
+What is not measured (stated here once, because it matters): the tool was tried on a limited set of programs (section 10), most of them in one or two CI runs, so the outcomes are not rates; the lowest --seconds that is enough for a program is not measured; behaviour on a released ops with "ops compose" is not measured (the CI uses ops master 2177c54); the cause of the signal 11 of .NET programs and of several JVM crashes is not known; what the observation did not run is not in the package.
+
+## 2. Requirements
+
+- docker, running on the machine where you convert. The images are built and observed with docker. The observation takes strace from an Alpine image (docs/limits.md, "Code never run during the observation"), so the machine needs to be able to pull that image the first time (the exact image name is in internal/observe; not repeated here).
+- ops, to run the result. For "ops compose" you need an ops built from master since commit 2177c54; a released ops (up to 0.1.47) was not measured with ops compose (README.md, docs/results.md).
+- sudo, to run "ops compose up" (it creates network interfaces and starts qemu) (README.md).
+- kvm is optional: without /dev/kvm qemu is slow (the diagnose advice for "ip timeout" says so) and Java servers were seen to crash under emulation (docs/limits.md, "JVM crashes with compiled code"). The runs that answered 200 for Java were on a runner with kvm (section 8).
+- Go, only to build the tool from source. The repository has go.mod (module github.com/AngeloRubens/dock2nano, go 1.26.0) and main.go; the CI builds it with "go build" (workflows ci.yml and top30.yml). The README does not say how to get a binary, and the repository documents no release channel, no "go install" line and no package: the guide does not claim one. The version command prints "dock2nano dev" unless a release build sets cmd.Version with -ldflags (comment in cmd/app.go); no release build is documented.
+
+## 3. Quick start
+
+The tool is the binary built from this repository (see section 2). Run "dock2nano" without arguments to read the usage text.
+
+### One Dockerfile
+
+    dock2nano convert --dockerfile path/to/Dockerfile --context path/to/context --name myapp -o out --pull
+
+- --context defaults to the directory of the Dockerfile; --name defaults to the name of the context directory; --dockerfile cannot be used with -f.
+- The CI rows of the project use exactly this form with --ops-home, -o and --pull (workflow top30.yml: convert --dockerfile "$W/$DOCKERFILE" --context "$W/$CTX" --name "$NAME" -o "$R/compose" --ops-home "$OPS_HOME" --pull).
+
+### A docker-compose.yml
+
+    dock2nano convert -f docker-compose.yml -o out --pull
+
+Without -f the tool looks in the current directory for docker-compose.yml, docker-compose.yaml, compose.yml, compose.yaml, in this order.
+
+### What it prints and what you run
+
+At the end the tool prints the report, then "Written:" and "Next steps:". This is the real ending of a report of a CI row (the WildFly row, home /home/runner):
+
+    Written:
+      /home/runner/.ops/local_packages/amd64/wildfly_wildfly
+      /tmp/out/wildfly/compose/compose.yaml
+
+    Next steps:
+      OPS_HOME=/home/runner ops pkg get eyberg/ops-dns:0.0.1    (once, if you do not have it yet)
+      sudo env OPS_HOME=/home/runner PATH="$PATH" ops compose up -f /tmp/out/wildfly/compose/compose.yaml
+
+Run those two commands as printed (the paths are absolute; the OPS_HOME prefix is left out when no home is known). The tool does not run them. How to reach the service afterwards: a published port of the compose file is not forwarded by ops compose; the service is reachable at the address of the instance on the bridge ops0 and by its package name (report items "ports" and "expose"). The CI rows find the address with "ops instance logs" and ask it on the port.
+
+If the instance does not start, go to section 7.
+
+## 4. Reference
+
+Every subcommand and flag of cmd/app.go.
+
+### Commands
+
+| command | what it does |
+| --- | --- |
+| convert [flags] | builds, observes, writes packages and compose.yaml, prints the report |
+| diagnose --console FILE [flags] | reads the console that ops printed and names the known failures (never runs ops) |
+| version | prints "dock2nano dev" (or the version of a release build) |
+| help, -h, --help | prints the usage text |
+
+Run without arguments the tool prints the usage text on stderr and exits with 1. An unknown command exits with 1.
+
+### Flags of convert
+
+| flag | meaning | default | example |
+| --- | --- | --- | --- |
+| -f FILE | the compose file | the first of docker-compose.yml, docker-compose.yaml, compose.yml, compose.yaml in the current directory | -f docker-compose.yml |
+| --dockerfile FILE | convert one Dockerfile as a single service; cannot be used with -f | none | --dockerfile docker/Dockerfile |
+| --build-arg NAME=VALUE | a build argument for the Dockerfile, only with --dockerfile; can be repeated; the value is passed as written | none | --build-arg VERSION=1.2 |
+| --context DIR | build context, only with --dockerfile | the directory of the Dockerfile | --context . |
+| --name NAME | service and project name, only with --dockerfile | the name of the context directory | --name web |
+| -o DIR | directory where compose.yaml goes (must not be empty) | . | -o out |
+| --ops-home DIR | like OPS_HOME of ops: the folder that holds .ops | $OPS_HOME, then the home folder of the user | --ops-home /home/runner |
+| --seconds N | how long each service is observed (must be greater than 0) | 30 | --seconds 90 |
+| --pull | pull the images that are missing on this machine | off | --pull |
+| --force | replace package folders and a compose.yaml that exist | off | --force |
+| --strict | exit with status 2 if the report has an unsupported item | off | --strict |
+| --short-names | write dns_search: [service] in compose.yaml so a service is reached by the package name (db) and not only as db.service; read only by an ops that includes nanovms/ops#1815 (master since 2177c54), where it is already the default; a released ops (up to 0.1.47, read from its source, not run) ignores it | off | --short-names |
+| --exercise [SVC=]REQ | ask the program for something once it is up so the files it opens only to answer are carried: /health is asked of the first exposed port; http://container:9000/ping names the port; can be repeated; SVC= limits it to one service | none | --exercise web=/admin/login/ |
+| --exercise-host [SVC=]HOST | send HOST as the Host header of the --exercise requests (for a framework that answers 400 to a host it does not allow); at most one per service; one without SVC= is for the services that have none of their own; the front page request keeps the address of the container; --exercise-cmd is not touched | none | --exercise-host web=localhost:8000 |
+| --exercise-cmd [SVC=]CMD | run a command here once the program is up, for a program that does not speak HTTP; it sees DOCK2NANO_HOST and DOCK2NANO_PORT | none | --exercise-cmd 'web=curl -s http://$DOCK2NANO_HOST:$DOCK2NANO_PORT/' (the shape is from the usage text; this exact line was not run) |
+| --with SERVICE | start this service for the observation of the others, as if each had it in depends_on; can be repeated; it is also listed before them in compose.yaml | none | --with db |
+| --no-with | start no service for the observation of another (neither depends_on nor --with); cannot be used with --with. Without it, a service that lists no depends_on and stops with an error is observed once more with others running, at most 5 containers for it, and the report suggests the depends_on to add (nothing is changed) | off | --no-with |
+| --command SVC=CMD | replace the command of this service before the observation, so the observation and the package run CMD (read as a string; $VAR is taken from the environment of the tool, $$ escapes it); the file is not changed; once per service; an entrypoint stays and receives CMD as arguments; a package taken whole from the hub does not run CMD (the report says so); the report names the program and the number of arguments of the old and the new command, not the arguments | none | --command 'api=uvicorn app.main:app --host 0.0.0.0 --port 8000' (from docs/manual-changes.md) |
+| --no-hub | never read the hub of ops packages (https://repo.ops.city); without it the hub is read only for a program that did not start as one process; only its environment variables are taken from the closest package; the table of single-process directives of this tool is turned off too | off | --no-hub |
+| --no-jdk-libs | carry only the .so files of the JDK that the observation opened; without it, when the program is a <home>/bin/java, every .so file of <home>/lib and <home>/lib/server (JDK 9 and later), <home>/lib/<arch> and <home>/lib/<arch>/server (JRE 8) and <home>/jre/lib/<arch> and <home>/jre/lib/<arch>/server (JDK 8) is carried (the report says how many); none of the JDK 8 layouts was measured on a run | off | --no-jdk-libs |
+| --service NAME | convert only this service; can be repeated | all services | --service web |
+
+The flag parser is the standard Go one: a flag may be written with one or two dashes. Any other argument is refused ("unexpected argument").
+
+Environment: DOCK2NANO_KEEP_TRACE=DIR keeps the raw strace output of each observation in DIR (one file SERVICE.strace per service; the directory must exist; the files hold command lines, file paths and link targets, not the values of environment variables or file contents; a service observed more than once keeps only the last trace). It is how the traces of the corpus are taken (docs/corpus.md).
+
+Exit status of convert: 0 on success, 1 on an error, 2 with --strict and an unsupported item in the report (stderr: "--strict: the report has N unsupported item(s)").
+
+### Flags of diagnose
+
+| flag | meaning | default | example |
+| --- | --- | --- | --- |
+| --console FILE | the console text; - reads the standard input; required | none | --console console.txt |
+| --package DIR | a package folder made by convert (it holds sysroot/); only with --repair | none | --package ~/.ops/local_packages/amd64/web_web |
+| --image IMAGE | the image the files are copied from; only with --repair | none | --image myimage |
+| --repair | copy the missing files (kinds sharedlib, missingfile, jdklib and configmissing) from --image into the sysroot of --package; a path is refused, with the reason printed, when it is not absolute, has a .. element, is under /proc, /sys or /dev, is /etc/hosts, /etc/hostname or /etc/resolv.conf, or leads out of the sysroot through a link; a file that is in the package already is left as it is | off | --repair |
+
+--package and --image without --repair, and --repair without both, are usage errors. Exit status of diagnose: 0 when no known failure was found or every finding was repaired (a file that was in the package already is not a repair), 1 when a finding remains (a finding that cannot be repaired, a repair that did not work, or a repairable finding without --repair) or when the console cannot be read, 2 on a usage error (cmd/diagnose.go). The catalog of kinds (12) is the table in section 7 and in docs/diagnose.md; the two tables are the same list as internal/diagnose. See docs/diagnose.md.
+
+## 5. Reading the report
+
+The report is printed on stdout after the progress lines. Progress, warnings and errors go to stderr ("SERVICE: building ...", "SERVICE: observing IMAGE for N seconds", "SERVICE: warning: ..."). The same warnings of the observation come back in the report as "note observe" lines.
+
+Layout (internal/gen/report.go): first the review line, then "project:" items, then one block "service NAME:" per service. Inside a block the lines are grouped by kind in this order: unsupported, approximated, note, observed. Each line is "  KIND KEY: message". Lines are not wrapped.
+
+- unsupported: something that was not converted or that may not work. Read each one. With --strict they make the exit status 2.
+- approximated: a guess of the tool. Check the value.
+- note: information about what was done.
+- observed: what the observation saw (the program, the configuration files, the files created at runtime).
+
+### Notes that exist (what to do about each)
+
+The texts below are shortened; the full wording is in internal/gen/gen.go and internal/gen/hub.go. Every item named here was seen in a real report unless marked.
+
+| line | what to do |
+| --- | --- |
+| observed program: program PATH and N arguments, which are in package.manifest (observed from the image; the choice of the program is an estimate) | open package.manifest and check the program and its arguments; if wrong, say the command with --command |
+| observed configuration files: files the program reads that you are likely to replace | these files are in the package as they were in the image; replace the ones you want to change |
+| observed created at runtime: files the program created while it ran | they are carried as they were at the end of the observation; a fresh start may not make them |
+| note observe: port N could not be asked for / | the program did not answer on that port (refused, or not HTTP); use --exercise or --exercise-cmd, or raise --seconds |
+| note observe: the program was started through a shebang ... | the command line from /proc is used; check it in the manifest |
+| note observe: the program started was the shell script S (interpreter I); the process it ran, P, is taken instead; what the script ran besides it is not run (the "script replaced" note) | the package runs P directly; anything the script did besides (exports, setup) is not run: read the script, and carry the effect by hand if you need it. Seen on WildFly (standalone.sh), Payara (entrypoint.sh) and ActiveMQ (entrypoint.sh) |
+| note observe: not carried PATH: docker cp ... | the file did not exist in the container (often a loader search path that the program tried and missed); ignore unless a program later says it misses that file |
+| note observe: and N more paths were not carried | the list is capped; the rest is not shown |
+| note observe: the entrypoint made N files before the program started ... | state that the image starts from is carried as it was at the end of the observation |
+| note vanished: N files that the program created while it ran were gone when the observation ended | temporary files, not in the package |
+| note hosts: the /etc/hosts of the container is not carried | the package gets one that names localhost; nothing to do |
+| note hostname: the machine is named X-host ... | see the hostname note below |
+| note machine: the package carries /proc/cpuinfo ... as files of ours | nanos has no /proc, /sys, /dev for these; the files are fixed content (one processor); a program that reads the real figures gets these |
+| note tmp: the package carries an empty /tmp | nanos has no /tmp; only written when the tool decides it is needed (PHP case in the text) |
+| note expose: expose and EXPOSE do not publish a port | add a ports: entry if the host must reach it; services reach each other by name |
+| note dockerfile: X holds a variable; the value in the package is the one observed | a variable in FROM, ENV, ARG, LABEL is not interpolated by the tool; check the observed value |
+| note volumes (image): the VOLUME paths of the image are not kept as volumes | data written there is not kept |
+| note jvm passed over | the first JVM only starts the program as a second JVM (GlassFish asadmin); the package runs the second directly; what the first did besides is not run |
+| note jdk native libraries: the .so files of the JDK that the observation did not open are carried too (DIR; N files in all) ... | nothing to do; --no-jdk-libs turns it off |
+| note launcher passed over: the commands passed over were A, then B (outermost first), and the package runs the command they started | read the original commands in the CMD or ENTRYPOINT of the Dockerfile; what the commands passed over did is not run |
+| note init passed over | an init (tini, dumb-init) was replaced by the program it started; signals it forwarded are not forwarded |
+| note hub ..., approximated hub, unsupported hub result | the hub of ops packages was consulted because the program started child processes; see "hub notes" below |
+| note address wait | exec_wait_for_ip4_secs is set in the manifest (measured on nginx only) |
+| note post-up script | a script written next to compose.yaml that you run yourself after ops compose up (hub postgres) |
+| note start order, name at start, service names, bare names, environment, package name | explain start order, how services find each other, and that environment variables of one service stay set for the ones after it (ops compose reads all packages into one configuration); read them when services talk to each other |
+| note dotnet | the program is a .NET one; see section 9 (signal 11) |
+| approximated user: the program ran as uid U (gid G) ... | uid and gid are set in the manifest; a nanos that does not read them (release 0.1.56) runs the program as root; a program that refuses root or depends on file owners may not work |
+| approximated working_dir | cwd is set in the manifest as observed |
+| approximated ports: reachable at NAME and at the address of the instance; not forwarded to the host | ops compose does not forward ports; use the address of the instance |
+| approximated restart, depends_on | the policy or condition is kept as start order only |
+| unsupported processes: the program started N child processes while it was observed (fork/clone) | nanos has no fork: the program may not start. Find the option of the program that runs it as one process and give it with --command SVC=CMD. For some programs the line says which command to copy (django, uvicorn, gunicorn, apache2, nginx) |
+| unsupported launcher, launcher child, supervisor, init kept | npm, yarn, a process supervisor or an init was the program: run the program it starts directly (command: in the compose file, or --command with entrypoint: [] ) |
+| unsupported also ran beside the program, program is a waiter, commands not run | the shell started several programs and the tool took one: the others are not run; say the real command with --command, or make a second service |
+| unsupported observation: the container stopped with status N before the end of the observation | what was observed is not a running server; the first lines of its log are in the message; fix the cause (a variable, a config, a service it needs: --with) and convert again |
+| warning: the .env file beside the compose file is not read: ... | the .env could not be read (larger than 1 MiB, not a regular file; a directory too, which docker compose ignores without a word) or parsed (the line is named; docker compose stops with an error where the tool only warns); the variables it holds are not set for the build section, which may then be wrong |
+| warning: the .env file beside the compose file uses variables that are not set on this machine; they became empty: A, B | an entry of the .env uses ${A} and neither the environment nor an entry above it sets A; set it |
+| warning: build.context (dockerfile, target) uses the variable V, which is not set; it is replaced by an empty string | as docker compose does; set V or give a default (${V:-x}) |
+| error: service S: build.context: invalid interpolation format: ${1} (or build argument NAME: ...) | a ${ in a build field or a build arg whose body is not a variable expression (${1}, ${}, ${A B}), as in docker compose. A $ that is not followed by a name, { or $ is kept as a literal dollar sign, also as in docker compose |
+| hint: docker could not pull NAME as an image. If NAME is a named build context ... | printed below a failed docker build when docker tried to pull a bare name: the Dockerfile has COPY --from=NAME (or FROM NAME) and NAME is a named context (docker build --build-context NAME=DIR, build.additional_contexts) that this tool does not pass to docker; the text says "NAME is a named build context of this service" when the compose file lists it, and "NAME is the image: of the service S" (no named context) when another service of the project has it as image:, which the tool does not tag. Build the image yourself and convert from it |
+| unsupported dockerfile: not converted: line N: ... | an instruction or option the Dockerfile parser does not model; check by hand what it sets |
+| unsupported volumes, networks, network_mode, healthcheck, replicas, ports (protocol, range, host address, variable) | nanos or ops compose cannot do it; the message says what happens instead (one instance, bridge ops0, no healthcheck) |
+| unsupported user, working_dir | the user or directory of the file could not be applied; the message says what is done instead |
+
+### The hostname note
+
+The tool names the machine after the package name with "-host" added and writes /etc/hostname and a line for it in /etc/hosts, because nanos names the guest after its address and a program that looks up its own host name (WildFly, ASP.NET) fails otherwise (docs/limits.md, "The name of the machine"). What to do: a program that announces the address of its own host name (Cassandra, the default advertised listener of Kafka, RabbitMQ and Hazelcast node names) is expected to announce loopback; set its advertised address to PACKAGE.service. Peers reach a service as PACKAGE.service (and PACKAGE alone with an ops since 2177c54).
+
+### Hub notes
+
+For a program that did not start as one process the tool reads the hub of ops packages (unless --no-hub). It takes only the environment variables of the closest package, never its arguments; the files stay the ones of your image. The report names the package, its digest and how its version differs from yours ("approximated hub"). If no directive for one process is known for that program the line "unsupported hub result" says the package is as it was observed (real example: GlassFish and SonarQube rows).
+
+### What is never silently dropped
+
+Parts of the compose file that are not converted appear as "unsupported" lines (top-level keys, service keys, volumes, networks, healthchecks, replicas, ports). Instructions of the Dockerfile that the parser does not model appear as "unsupported dockerfile". Variables of the file that are not set on this machine appear as notes ("variables used in the file are not set on this machine and became empty"). A file the observation could not copy appears as "note observe: not carried". What the program did during the observation but ran only once (children, scripts, commands that ended) appears as unsupported or note lines. What the report cannot say: code the program did not run while it was observed (docs/limits.md, "Code never run during the observation").
+
+## 6. Worked examples
+
+The results are from docs/top30.md ("Java and .NET again, with kvm and the fixes") and docs/limits.md. Each program was run once or twice, so they are not rates. "200" is the strict probe of the CI rows: after ops compose up, the address of the instance is asked on the port up to 60 times (24 in the older workflows), and an HTTP 2xx or 3xx is green; a 4xx or 5xx is "reached, not a success".
+
+### A Java server that answers 200: WildFly (a shell script as entrypoint)
+
+The image jboss-dockerfiles/wildfly (commit 2c70dcb0) starts /opt/jboss/wildfly/bin/standalone.sh, a shell script that starts java as its child. Command used, from a clean Dockerfile, no flags beyond the usual:
+
+    dock2nano convert --dockerfile Dockerfile --context . --name wildfly -o out --pull
+
+The tool sees the script as the program, notices the shebang, and takes java instead. The report line (real format, from the activemq row of runs 46166550047 and 46168547965, the same rule applied to another script):
+
+    note observe: the program started was the shell script /usr/local/bin/entrypoint.sh (interpreter /bin/bash); the process it ran, /opt/java/openjdk/bin/java, is taken instead; what the script ran besides it is not run
+
+For WildFly the report says the shell script is /opt/jboss/wildfly/bin/standalone.sh (interpreter /bin/sh) (docs/top30.md). It also prints the machine name note (WildFly needs it: InetAddress.getLocalHost() failed without it) and, in the report of an earlier code version, "unsupported processes: the program started 55 child processes ..." (the shell and java start helpers). Result: wildfly-a answered 200 in runs 46158057808, 46166550047 and 46168547965 (one row each). Without the shell-script rule the program was the script and the instance stopped with a general protection fault in the kernel, ip timeout 3 of 3 (run 46150843303).
+
+What to do after reading it: nothing is needed to start; if your script set variables or ran a setup step, check that the package has what it produced ("observed created at runtime").
+
+### A Java server that starts a JVM: GlassFish
+
+The image runs "asadmin start-domain --verbose"; asadmin starts a first JVM that starts the server as a second JVM. On nanos the first cannot start the second (posix_spawn error 38). The report of the row has "launcher passed over" and (from run 46166550047) the note "jvm passed over":
+
+    note jvm passed over: the image starts a JVM that only starts the program as a second JVM and waits for it (a JVM of a known launcher, as the command line client of GlassFish). nanos has no fork, so the first JVM cannot start the second: the package runs the second JVM, the program the first one started, directly (in package.manifest). ...
+
+Result: glassfish-a and -b answered 200 in runs 46158057808, 46166550047 and 46168547965. Only the launchers in the table (appserver-cli.jar, AdminMain) are covered; other images whose first JVM starts a second one are not measured. In the older run 46155589628 (before the rule) the console said "JVM failed to start: java.io.IOException: Cannot run program ... posix_spawn failed, error: 38 (Function not implemented)" and the instance never answered.
+
+### A Java server that needs build arguments: Keycloak through a compose file
+
+Keycloak's Dockerfile needs KEYCLOAK_VERSION. The tool reads build arguments from a compose file (build.args), so write a compose file next to the project; your own Dockerfile stays unchanged. With --dockerfile the same value can be given with --build-arg KEYCLOAK_VERSION=VALUE. The workflow of the rows (top30.yml) writes this, and the command that converts it:
+
+    services:
+      keycloak-a:
+        build:
+          context: quarkus/container
+          dockerfile: Dockerfile
+          args:
+            KEYCLOAK_VERSION: "26.8.2"
+        command: ["start-dev"]
+
+    dock2nano convert -f d2n-compose.yml -o out --ops-home "$HOME" --pull --seconds 90
+
+(the exact dockerfile path in the row is computed relative to the context; --seconds 90 is the value of the rows that answered). The command was given in the compose file as "command: [start-dev]", not by a flag. A build argument that uses a variable that is not set is warned: "warning: build argument NAME uses the variable V, which is not set; it is replaced by an empty string".
+
+Report of the row keycloak-b (run 46154898219): observed program /usr/lib/jvm/java-21-openjdk-.../bin/java and 34 arguments, approximated user uid 1000, many "note dockerfile: ... holds a variable" lines (labels and ARG), "note vanished: 18 files". Results: keycloak-b answered 200 in run 46154898219; keycloak-a started with no answer there (NoSuchFileException for a jar that the observation had only seen in a stat); keycloak-a answered 200 in runs 46158057808 and 46166550047 with --seconds 90 (one run each; it is not shown that the time was the cause). Not measured: other Keycloak versions.
+
+### A program with children that cannot run: SonarQube
+
+SonarQube starts Elasticsearch as a child of its application JVM. The report of the row has:
+
+    unsupported processes: the program started 8 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program
+    unsupported hub result: no directive for one process could be set in the configuration file (and the arguments of the recipe are never applied), so what was seen when the program was observed is not addressed: the program started 8 child processes (fork or clone) and nanos runs one process. The package is as it was observed
+
+The tool wrote the package and the commands anyway. Result: ip timeout 3 of 3 tries in runs 46150843303, 46153712267, 46166550047 and 46168547965. The console has "Failed to launch process [ElasticSearch]" and "Cannot run program ... posix_spawn failed, error: 38 (Function not implemented)". diagnose names it "noprocess" and says it is not repairable and that SonarQube has no known single-process setting (docs/limits.md, "SonarQube starts a child process": open). The excerpt of the report is from the artifact of an earlier row (run id not recorded here); the outcome is from docs/top30.md.
+
+### A .NET program that fails with signal 11
+
+ASP.NET programs (the sample aspnetapp, btcpay) started their machine and stopped. The console has:
+
+    *** signal 11 received by tid 2, errno 0, code 1
+        fault address 0x101480020
+    lastvector: 000000000000000e (Page fault)
+
+(from internal/diagnose/testdata/signal11_aspnet.txt, a copy of a console of the rows). The report has the note "dotnet" with the counts of the 9 measured rows. Results: run 46148940246: aspnet-hn-b 200, aspnet-hn-a and -c signal 11 in all 3 tries; run 46154261699: btcpay-a, -b, -c signal 11 in 3 of 3 tries each. Running
+
+    dock2nano diagnose --console console.txt
+
+prints a block "finding 1: signal11" with the line of the console, the meaning "the program was stopped by signal 11 (a page fault) and had not printed "Now listening". The cause is not understood." and the advice "Not repairable. See docs/limits.md ...; some rows answered 200 and others stopped, so running ops again may help but is not a fix." and the last line "1 finding, 0 repaired, 1 remaining" (text from internal/diagnose and cmd/diagnose.go; this output was not captured from a CI run). Exit status 1.
+
+## 7. When it does not start: the diagnose loop
+
+1. Run ops as printed in "Next steps".
+2. Save the console of the instance. The console is not in the output of "ops compose up" (that output has only lines of ops); take it from "ops instance logs INSTANCE" (the rows save it as console.txt this way; "ops instance list" lists the instances). Do this after an ip timeout too, while the instance is listed:
+
+       sudo env OPS_HOME=... ops instance logs INSTANCE > console.txt
+
+3. Run diagnose without --repair:
+
+       dock2nano diagnose --console console.txt
+
+4. Read each finding: the line of the console, the path, the meaning and the advice. A failure that the console shows many times is one finding.
+5. If a finding is repairable, copy the files from the image into the package:
+
+       dock2nano diagnose --console console.txt --package PACKAGE_DIR --image IMAGE --repair
+
+   PACKAGE_DIR is the folder under .ops/local_packages/ARCH/ that holds sysroot/; IMAGE is the image that convert built (the CI rows tag it top30-NAME). Existing files are left as they are, so the command can be run again.
+6. Run ops again (ops compose down first if the instances are up). diagnose does not know whether the repair is enough: a copied file may be followed by the next missing one.
+
+The CI workflow of the rows runs this loop for rows marked diag (top30.yml): diagnose without --repair, diagnose --repair, ops compose down, ops compose up again, and a probe again. It runs it only after a started instance that did not answer the probe. It does not run it for a row where ops compose up fails with ip timeout in all its tries: the step ends there. For such a row save the console with "ops instance logs NAME" after the ip timeout and give that file to diagnose; the up.log of ops (the output of ops compose up) holds only lines of ops, so diagnose answers noboot for it. Use the up.log only when the console is empty. The real result of that loop on Halo is in the halo example below (run 46179406104) and in docs/diagnose.md.
+
+### The payara example (docs/diagnose.md)
+
+Console of one line: ": error while loading shared libraries: libjli.so: cannot open shared object file: No such file or directory". Without --repair diagnose prints "finding 1: sharedlib", the evidence line, "path: libjli.so", the meaning, the advice (JAVA_HOME may be a link: see docs/limits.md "A directory that is a link") and "repair: not tried (give --repair with --package and --image)", then "1 finding, 0 repaired, 1 remaining" (exit 1). With --repair the last lines have the form "1 finding, 1 repaired (sharedlib libjli.so), 0 remaining" and "dock2nano did not run ops: run ops again to see whether the repair is enough." (exit 0; shown by format only, docs/diagnose.md). The conversion itself now keeps a linked directory as a link, and payara-a and -b answered 200 without the repair (runs 46158057808, 46166550047, 46168547965).
+
+### The keycloak example
+
+The missing-file case: the console has "java.nio.file.NoSuchFileException: /opt/keycloak/lib/lib/main/io.micrometer.micrometer-commons-1.17.1.jar". The kind is "missingfile", repairable when the image has the path; the advice says that a file the observation only looked at (a stat) is not carried, and to run the conversion again with --exercise so the program opens it. The line is from internal/diagnose/testdata/missingfile_keycloak.txt (a copy of a console of run 46154898219).
+
+### The halo example
+
+The console ends with "java.lang.UnsatisfiedLinkError: no extnet in system library path: /opt/java/openjdk/lib". The kind is "jdklib": libextnet.so is loaded only on nanos (Netty uses NIO there; under docker it uses epoll), so the observation never opened it. --repair copies it from the image. Real run of that repair: run 46179406104 (check/diag-halo, jobs halo-r1 and halo-r2): diagnose printed "finding 1: jdklib", --repair printed "repair: copied /opt/java/openjdk/lib/libextnet.so" and "1 finding, 1 repaired (jdklib /opt/java/openjdk/lib/libextnet.so), 0 remaining"; after ops was run again Netty started on port 8090 and GET / answered 404 in all 60 tries (the printed lines are in docs/diagnose.md). The conversion now carries every .so file of the JDK lib directories when the program is the java of a JDK (note "jdk native libraries"; the flag --no-jdk-libs turns that off): run 46177990226 (check/java-r7, with the rule) has halo-a answering 404 in 60 of 60, with no UnsatisfiedLinkError in its job log. 404 is not a green by the strict probe. Halo rows before the rule: started, stopped with the error (runs 46155342940, 46158057808); no answer, 000 in 60 of 60 (runs 46166550047, 46168547965).
+
+### The signatures in one place
+
+| kind | what the console shows | repairable |
+| --- | --- | --- |
+| sharedlib | "error while loading shared libraries: NAME: cannot open shared object file: No such file or directory" | yes, if the image has the library under /lib, /usr/lib or /opt |
+| missingfile | java.nio.file.NoSuchFileException: /path, or java.io.FileNotFoundException: /path (No such file or directory) | yes, if the image has the path |
+| jdklib | java.lang.UnsatisfiedLinkError: no NAME in system library path: DIR | yes, if the image has DIR/libNAME.so |
+| noprocess | "posix_spawn failed, error: 38 (Function not implemented)", "OSError: [Errno 38] Function not implemented", or "Cannot run program" | no: run the program as one process (--command) |
+| kernelcrash | "no fault handler", "lastvector: 000000000000000d (General protection fault)" and "type: kernel" close together | no: check if the program is a shell script |
+| signal11 | "*** signal 11 received" with "(Page fault)" and no "Now listening" | no |
+| dotnetmemory | "Failed to load System.Private.CoreLib.dll" followed by "Out Of Memory" | no: more memory is a try, not a measured fix |
+| hostname | java.net.UnknownHostException: HOST, or "HOST: Temporary failure in name resolution" | no: check etc/hostname and etc/hosts, or use PACKAGE.service |
+| noboot | the "ip timeout" line of ops and nothing else but other lines of ops (including "couldn't find mac" and "mac is an empty string"); the file holds only ops lines, so it says nothing of what the guest printed | no: give the console of ops instance logs instead; if that is empty too, check ops, nanos, kvm; run ops again |
+| gofork | "fork/exec PROGRAM: function not implemented" (Go) | no: the program starts a child process; no fork in nanos |
+| configmissing | "...: open /abs/path: no such file or directory" (Go) | yes, if the image has the path; if not, it is probably a bind mount of the compose file: convert with -f |
+| envinvalid | "Invalid environment variables: [" and the list of names | no: give the variables in the compose file |
+
+"No known failure found" means the console shows none of these, not that the program works.
+
+## 8. Using it in CI
+
+The workflows of this repository (.github/workflows):
+
+- ci.yml (on push, pull request, workflow_dispatch; ubuntu-24.04): gofmt check, go mod tidy check, go vet, go build, go test ./... .
+- integration.yml (on push, workflow_dispatch): go test -tags integration for internal/docker, internal/observe and cmd, with docker, and uploads the traces.
+- compose-up.yml, top30.yml, petclinic*.yml, survey*.yml, e2e.yml: convert real projects and, with ops, run them. compose-up.yml converts the docker/awesome-compose samples with --pull --seconds 90 (docs/coverage.md).
+
+The pattern of a row (top30.yml): build the tool, build ops from source (master 2177c549), "ops update" for the nanos kernel, convert, run the printed "ops compose up" command (up to three tries), find the address in "ops instance logs", probe the port, save console and report as artifacts, and for the rows with diag run diagnose.
+
+kvm (docs/top30.md): the runner of GitHub has /dev/kvm: a probe on the branch mut/kvmprobe (run 46149800711) showed /dev/kvm present, kvm_amd loaded, AMD EPYC 9V74, and qemu with accel=kvm answered "kvm support: enabled". The rows make it usable with a udev rule written by the workflow:
+
+    KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"
+
+and run qemu through a wrapper at /usr/local/bin/qemu-system-x86_64 that changes "-machine q35" to "q35,accel=kvm" and "-cpu max" to "-cpu host" and then runs /usr/bin/qemu-system-x86_64. The wrapper exists because ops compose does not set the accelerator itself. It is a measurement device of the rows, not a part of the tool.
+
+A template for your own CI is in examples/ci (README.md and github-actions.yml). Its loop is scripts/verify.sh: ops compose up in the background, a probe (an HTTP status 2xx or 3xx, or an open port), and when it does not answer the console is saved, dock2nano diagnose reads it (with --repair when VERIFY_PACKAGE and VERIFY_IMAGE are set), and ops runs again, up to TRIES attempts. The last line is "VERIFY result=ok|fail|usage tries=N probe=..." (usage is exit status 2, a wrong argument). A green probe does not prove that the program works. The script is fetched by the template from the dock2nano repository at the commit you pin. .github/workflows/verify-example.yml tests it (shellcheck, stubs, the fetch step of the template; two rows with ops and kvm on feat/ci-example, main, mut/ci-rows-* branches and by hand); it runs on a push to feat/ci-example, main and mut/ci-** when scripts/verify.sh, scripts/test-verify.sh, examples/ci, cmd/diagnose.go, internal/diagnose or the workflow file itself change, and by hand.
+
+Rules of this project for the CI: build, test, gofmt and vet run in GitHub Actions of the fork, not on a local machine.
+
+To add a program to the corpus of real traces (the test that guards the choice of the program), see docs/corpus.md: keep the strace with DOCK2NANO_KEEP_TRACE, reduce it with scripts/reduce-trace.py, write the expected program from the manifest of a row that answered, and run the CI of the fork.
+
+## 9. Known limits on one page
+
+Details and evidence in docs/limits.md.
+
+- Several processes. nanos has one process and no fork (docs/limits.md, "No fork"): gunicorn workers, npm and nodemon, the Django autoreloader, supervisors (s6, runit, supervisord) and servers that start a child (SonarQube, "SonarQube starts a child process") do not run as they are. Remedy: run the real program in one process with --command; the tool prints the known single-process commands in the "unsupported processes" line. Init wrappers (tini, dumb-init), launcher JVMs of the table and shell scripts are passed over by the tool.
+- .NET 11 signal 11 ("A .NET program stops with signal 11"): open; the cause is not known; some rows answer 200, others stop in all tries.
+- No /tmp by default: the package gets an empty /tmp only when the tool decides it needs one ("note tmp").
+- Hostnames ("The name of the machine", "ops-dns answers only .service names"): the machine is named PACKAGE-host; peers are reached as PACKAGE.service, and by the bare name only with an ops since 2177c54.
+- Native libraries of the JDK ("Native libraries of the JDK that the observation did not open"): the observation opens only the .so files that the program loads under docker, and a program can load another one on nanos (libextnet.so of Netty). For a program that is the java of a JDK the tool carries every .so file of <home>/lib and <home>/lib/server and says how many (note "jdk native libraries"); --no-jdk-libs carries only the opened ones. With the rule halo-a answers 404 (run 46177990226), not a green; the rule covers no other directory than those two.
+- Build arguments: a Dockerfile that needs ARGs without defaults must be given them in a compose file (build.args) or, with --dockerfile, with --build-arg NAME=VALUE (can be repeated; with a compose file it is an error). See docs/limits.md, "ActiveMQ and Keycloak need build arguments: a compose file". Before docker build the tool prints one warning for each ARG without a default that is not given. The value of --build-arg is passed as written, a $ in it is not read as a variable. The warnings come from reading the Dockerfile and the context; none of them runs a build, and none stops it.
+- The observation sees only what runs: code that is not run during the observation is not carried ("Code never run during the observation"); use --exercise, --exercise-cmd and --seconds to make the program run more.
+- Volumes, networks, replicas and healthchecks are not converted (printed in the report).
+- Programs run as root on nanos; uid and gid are set in the manifest only for a nanos that reads them (release 0.1.56 does not).
+- JIT crashes of the JVM on nanos (petclinic) are open; the workaround is -Xint by hand.
+- ip timeout from ops can appear although the guest has an address: run ops again.
+
+## 10. Programs tried
+
+From docs/top30.md, "Java and .NET again, with kvm and the fixes", the section "The 33 rows with kvm on the code of a437109" and the section on the rows with a build before docker build (rows, outcome and run id as written there or read in the job logs of the run; no rate added). Most rows are one or two runs, so these are outcomes, not rates. A green means the strict probe; 403 and 404 are not green. Several rows needed work before docker build (a build of the project, an archive downloaded, a compose file with build arguments); the table of docs/top30.md says which.
+
+| row | outcome | run id |
+| --- | --- | --- |
+| wildfly-hn-a, -b | 200 (with --command naming java, before the script rule) | 46148940246 |
+| wildfly (no --command, with the script rule) | 200 | 46153712267, 46158057808, 46166550047, 46168547965 |
+| aspnet-hn-a, -c | signal 11 in all 3 tries | 46148940246 |
+| aspnet-hn-b | 200 | 46148940246 |
+| aspnetapp, DOTNET_GCHeapHardLimit=0x20000000 | gc-a 200 after one signal 11, gc-c 200 at the first try, gc-b signal 11 in 3 of 3 | 46149673710 |
+| aspnetapp (.NET 9 sample) | no answer in 3 of 3 rows, "Out Of Memory" | 46149673710 |
+| openliberty | 200 (1 of 1) | 46150843303 |
+| openliberty-a, -b | 200 | 46155342940 |
+| tomcat | started, GET / 404 in 60 of 60 | 46150843303, 46153712267 |
+| sonarqube | ip timeout 3 of 3 | 46150843303, 46153712267, 46166550047, 46168547965 |
+| spring-guide | 200 after ./mvnw package and jar extraction before docker build | 46153712267 |
+| quarkus-gs | started, GET / 404 in 60 of 60, after mvn package | 46153712267 |
+| helidon-a, -b | 200 | 46154261699 |
+| petclinic-kt-a, -b | 200 | 46154261699 |
+| btcpay-a, -b, -c | signal 11 in 3 of 3 tries each | 46154261699 |
+| keycloak 26.8.2, keycloak-b | 200 (build arguments in a compose file) | 46154898219 |
+| keycloak (a) | started, no answer (NoSuchFileException of a jar) | 46154898219 |
+| keycloak-a, -b (--seconds 90) | 200 | 46158057808 |
+| keycloak-a (--seconds 90) | 200 | 46166550047, 46168547965 |
+| activemq-a, -b (archive downloaded before the build) | started, GET / 403 in 60 of 60 | 46158057808 |
+| activemq-a | started, GET / 403 in 60 of 60 | 46166550047, 46168547965 |
+| jenkins (compose file, JAVA_RELEASE=21) | started, GET / 403 in 60 of 60 | 46155342940 |
+| halo (after gradlew bootJar) | started, stopped with UnsatisfiedLinkError (extnet) | 46155342940, 46158057808 |
+| halo-a (--seconds 90) | started its machine, no answer (000 in 60 of 60) | 46166550047, 46168547965 |
+| tomee-a, -b | 200 | 46155589628 |
+| payara-a, -b | ip timeout (libjli.so missing) before the fix; 200 after | 46155589628; 46158057808, 46166550047, 46168547965 |
+| glassfish-a, -b | ip timeout (posix_spawn) before the fix; 200 after | 46155589628; 46158057808, 46166550047, 46168547965 |
+| openliberty, halo, keycloak, jenkins (some Dockerfiles) | docker build failed (the Dockerfile, not the tool: wget, ARG without default, missing build output) | 46153712267 |
+| the same nine rows (glassfish-a, -b, payara-a, -b, wildfly-a, keycloak-a, activemq-a, halo-a, sonarqube) on the final review commit | glassfish, payara, wildfly, keycloak 200; activemq-a 403 in 60 of 60; halo-a no answer, 000 in 60 of 60; sonarqube ip timeout 3 of 3 | 46168547965 (check/java-r6) |
+| halo-a (with the JDK native libraries rule) | started, GET / 404 in 60 of 60; no UnsatisfiedLinkError in the job log | 46177990226 (check/java-r7) |
+| keycloak-a (30 s of observation, the rule) | 200 | 46177990226 |
+| wildfly-a, glassfish-a, payara-a, openliberty-a, tomee-a, helidon-a | 200 | 46177990226 |
+| petclinic-kt-a | 200 | 46177990226 |
+| activemq-a | started, GET / 403 in 60 of 60 | 46177990226 |
+| halo-r1, halo-r2 (diagnose --repair, then ops again) | the probe got no answer; after the repair Netty started and GET / answered 404 in 60 of 60 | 46179406104 (check/diag-halo) |
+| the 33 rows of the top 30 plus aspnetapp, btcpay and orchardcore, with kvm, final code a437109 | 21 docker builds ok, 12 failed; 11 started; 9 answered (8 with 200, wallos 502); the table is in docs/top30.md | 46183985211 (check/top30-kvm) |
+| echo-server, filebrowser, ntfy (--command ntfy=serve), ttyd, after the build of the project | 200 | 46190736178 (check/pb-a) |
+| coredns, tile38 (open port), prometheus (302) after the build of the project | success | 46189360492 (check/pb-b) |
+| etcd after the build of the project | started, port 2379 closed (no answer); open when two ETCD_ variables were put into the manifest by the workflow | 46189360492; 46190885385 |
+| datasette (build argument VERSION from a compose file, command with -h 0.0.0.0) | 200 (started, no answer without the command) | 46190709706; 46189234803 |
+| redlib (build argument TARGET from a compose file) | started, no answer; the console has OAuth errors, cannot connect to www.reddit.com | 46189234803 |
+| orchardcore (NuGet.config copied before the build) | docker build ok, ip timeout in 3 of 3 tries in two runs, signal 11 on the console | 46189234803; 46190709706 |
+| homarr (yarn install and yarn turbo build before the build) | the pre-build step failed (a package of the npm registry is gone); not run | 46189234803 |
+
+The Dockerfiles of payara and glassfish are the two written for the rows (ci-rows/payara and ci-rows/glassfish on the check branches). The rows with a build before docker build are described one by one in docs/prebuild/README.md and the files of that directory. The rows of run 46177990226 are the ones named in its jobs (halo-a, petclinic-kt-a, wildfly-a, glassfish-a, keycloak-a, openliberty-a, tomee-a, activemq-a, payara-a, helidon-a); one row each, so no rate.
+
+Not measured: rates of any row; the effect of --seconds on a given program; ops releases with ops compose; the Dockerfiles that are not in this table (docs/top30.md and docs/coverage.md list other programs, with their own outcomes).
+
+## 11. Troubleshooting
+
+- "ip timeout" from ops. It is a known gap in ops (docs/limits.md, "ip timeout from ops"): it can appear although the guest has an address. Run "ops compose up" again; the CI rows try up to three times. Save the console with "ops instance logs NAME" and read it with diagnose; it is often not empty after an ip timeout. If it is empty, give diagnose the up.log of ops: it says "noboot"; check kvm.
+- 403 or 404 on the probe is not a failure of the tool. The server runs and answers (tomcat 404, quarkus-gs 404, jenkins and activemq 403 in docs/top30.md). The strict probe of the CI does not count it as green; ask the right path or log in.
+- docker build fails. The tool exits with status 1 and prints docker's own error. Most failures come from the Dockerfile: a COPY or ADD source that is not in the context or excluded by .dockerignore, a RUN step that fails, an ARG without a default. For these the tool adds a hint below the error (README.md, "When docker build fails"); for a RUN step it says to run docker build without --quiet. A "--" or "//" in a path of the error is a sign of an empty build argument. Give the argument in a compose file (build.args) or with --build-arg NAME=VALUE and --dockerfile. Before docker build the tool already prints warnings it finds by reading the Dockerfile and the context: an ARG without a default that is not given, a COPY or ADD source that is not in the context (with at most three lines found in a Makefile, Taskfile.yml, .goreleaser.yaml or .yml, package.json or .github/workflows that may make it; none of them is run by the tool and .dockerignore is not read), an ENTRYPOINT of one program with no CMD for the only service (the program may need --command), and a CMD or ENTRYPOINT that binds 127.0.0.1 or localhost with a flag such as --host or -b. These warnings do not stop the build; docker decides. They were written from the code and tested on temporary directories; they were not measured on the programs of docs/top30.md.
+- The Dockerfile needs a build before docker build. Some Dockerfiles copy a file made by make, goreleaser, npm, gradle or mvn first (spring-guide after ./mvnw package; halo after gradlew bootJar; activemq after downloading its archive). Run that step in your own CI, then convert again. The tool converts the Dockerfile as it is and does not run that step. Before docker build it prints warnings from reading the Dockerfile and the context (a missing COPY source, with candidate lines from a Makefile, a Taskfile, goreleaser, package.json or the workflows, which it only reads and never runs); when docker build fails it prints docker's error and a hint. docs/prebuild/README.md lists twelve such programs, what each Dockerfile expects and what was measured.
+- Everything starts but the program says it cannot find a file or a library: diagnose (section 7).
+- The program exits during the observation: the report has "unsupported observation" with the first lines of its log. A program that needs a database or another service: use --with SERVICE or depends_on; an image that needs a variable or a config file fails under docker run too.
+- A "port N could not be asked for /" warning: the program was not listening yet or does not speak HTTP; use --exercise, --exercise-cmd or a larger --seconds.

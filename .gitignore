@@ -1,3 +1,5 @@
 *.test
 /dock2nano
 /dist/
+/CLAUDE.md
+/HANDOFF.md

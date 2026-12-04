@@ -1,0 +1,15 @@
+WARNING: Keycloak is running inside a container, but is not PID 1. Graceful shutdown may not work. Use 'exec' in your entrypoint script to ensure signals are forwarded correctly. See https://www.keycloak.org/server/containers for more details.
+Running the server in development mode. DO NOT use this configuration in production.
+[2.168515] en1: assigned FE80::B4ED:17FF:FEE4:B29F
+[3.221434] en1: assigned 192.168.33.217
+2026-11-28 14:34:38,058 WARN  [org.keycloak.models.sessions.infinispan.InfinispanStickySessionEncoderProviderFactory] (main) The option `shouldAttachRoute` is deprecated and will be removed in a future release. Disable it by setting `spi-sticky-session-encoder--infinispan--should-attach-route` to `false`
+2026-11-28 14:34:40,467 INFO  [org.infinispan.CONTAINER] (main) ISPN000974: Virtual threads support: disabled
+2026-11-28 14:34:42,484 INFO  [org.hibernate.orm.jdbc.batch] (JPA Startup Thread) HHH100501: Automatic JDBC statement batching enabled (maximum batch size 32)
+2026-11-28 14:34:42,572 WARN  [org.keycloak.common.Profile] (main) Deprecated features identity-brokering-api:v1, twitter-broker:v1 enabled by default. Check the upgrading guide for steps to use later versions if available.
+2026-11-28 14:34:44,216 INFO  [org.infinispan.CONTAINER] (db-index-checker) ISPN000556: Starting user marshaller 'org.infinispan.commons.marshall.ImmutableProtoStreamMarshaller'
+2026-11-28 14:34:44,720 INFO  [org.keycloak.connections.infinispan.DefaultInfinispanConnectionProviderFactory] (db-index-checker) Node name: node_47322, Site name: null, Cluster name: ISPN
+2026-11-28 14:34:44,752 INFO  [org.keycloak.models.workflow.WorkflowsEventListenerFactory] (main) Workflow runner task scheduled: next execution at 02:34:44, then every PT12H
+2026-11-28 14:34:46,739 INFO  [org.keycloak.services.resources.KeycloakApplication] (main) Bootstrap completed in 4.157000 seconds
+2026-11-28 14:34:46,852 INFO  [io.quarkus] (main) Keycloak 26.8.2 on JVM (powered by Quarkus 3.40.1.1) started in 12.462s. Listening on: http://0.0.0.0:8080
+2026-11-28 14:34:46,859 INFO  [io.quarkus] (main) Profile dev activated. 
+2026-11-28 14:34:46,862 INFO  [io.quarkus] (main) Installed features: [agroal, cdi, hibernate-orm, jdbc-h2, keycloak, narayana-jta, opentelemetry, rest, rest-jackson, smallrye-context-propagation, vertx]

@@ -1,0 +1,288 @@
+name: corpus
+# The Dockerfile rows of testdata/official/rows.tsv (compose-only rows are not run here), each converted
+# unmodified: a repository at a pinned sha, docker build, dock2nano convert --dockerfile --context --name,
+# ops compose up and the probe through scripts/verify.sh. Every row prints ONE line "CORPUS name=..." at the
+# end; the job "summary" writes a table of them to the step summary. One try per row is an outcome, not a rate.
+# Starts by hand, or by a push to a branch check/corpus-** (a push runs one cheap row; top30.yml does not
+# start for those branches).
+on:
+  push:
+    branches: ['check/corpus-**']
+  workflow_dispatch:
+    inputs:
+      rows:
+        description: 'regex on the row names (python re.search), default all'
+        default: '.'
+      slice:
+        description: 'START:END of the selected rows (python slice, for example 0:30), empty is all'
+        default: ''
+      tries:
+        description: 'attempts of verify.sh per row'
+        default: '1'
+      kvm:
+        description: 'use kvm (udev rule and qemu wrapper)'
+        type: boolean
+        default: true
+      stop_after:
+        description: 'convert: skip the up and probe step (only docker build and the convert warnings are measured), empty runs everything'
+        default: ''
+permissions:
+  contents: read
+jobs:
+  matrix:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+      count: ${{ steps.m.outputs.count }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: m
+        env:
+          ROWS: ${{ github.event_name == 'push' && '^nginx-stable-alpine$' || inputs.rows }}
+          SLICE: ${{ inputs.slice }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, sys
+          sys.path.insert(0, "scripts")
+          from importlib.machinery import SourceFileLoader
+          cr = SourceFileLoader("corpus_rows", "scripts/corpus-rows.py").load_module()
+          rows = [r for r in cr.read_rows("testdata/official/rows.tsv") if r["dockerfile"] != "-"]
+          rx = re.compile(os.environ.get("ROWS") or ".")
+          rows = [r for r in rows if rx.search(r["name"])]
+          sl = os.environ.get("SLICE", "").strip()
+          if sl:
+              a, b = sl.split(":")
+              rows = rows[int(a) if a else None : int(b) if b else None]
+          inc = []
+          for r in rows:
+              inc.append({"name": r["name"], "slug": re.sub(r"[^a-z0-9-]", "-", r["name"].lower()),
+                          "repo": r["repo"], "sha": r["sha"], "dockerfile": r["dockerfile"],
+                          "context": r["context"], "port": r["port"], "probe": r["probe"]})
+          print("rows selected:", len(inc), [r["name"] for r in inc])
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write("matrix=" + json.dumps({"include": inc}) + "\n")
+              f.write("count=%d\n" % len(inc))
+          PY
+  row:
+    needs: matrix
+    if: needs.matrix.outputs.count != '0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      OPS_HOME: /home/runner
+      D2N: /tmp/d2n
+      KVM: ${{ inputs.kvm == false && 'no' || 'yes' }}
+      TRIES: ${{ inputs.tries || '1' }}
+      NAME: ${{ matrix.name }}
+      SLUG: ${{ matrix.slug }}
+      R: /tmp/out/${{ matrix.slug }}
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix: ${{ fromJSON(needs.matrix.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: room on the disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h / | tail -1
+      - name: the tool
+        run: for i in 1 2 3; do go build -o "$D2N" . && break; sleep 20; done; test -x "$D2N"
+      - name: kvm
+        run: |
+          echo "kvm requested=$KVM before: $(ls -l /dev/kvm 2>&1)"
+          if [ "$KVM" = yes ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+            sleep 2
+            sudo tee /usr/local/bin/qemu-system-x86_64 >/dev/null <<'WRAP'
+          #!/bin/bash
+          args=(); prev=""
+          for a in "$@"; do
+            if [ "$prev" = -machine ] && [ "$a" = q35 ]; then a="q35,accel=kvm"; fi
+            if [ "$prev" = -cpu ] && [ "$a" = max ]; then a="host"; fi
+            args+=("$a"); prev="$a"
+          done
+          echo "$(date +%T) qemu ${args[*]}" >> /tmp/qemu-wrapper.log
+          exec /usr/bin/qemu-system-x86_64 "${args[@]}"
+          WRAP
+            sudo chmod 755 /usr/local/bin/qemu-system-x86_64
+            echo "kvm after: $(ls -l /dev/kvm 2>&1)"
+          fi
+      - name: qemu
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 qemu-utils iproute2 dnsutils dnsmasq >/dev/null
+      - name: ops from source (nanovms/ops master 2177c549)
+        run: |
+          git clone https://github.com/nanovms/ops /tmp/ops-src
+          git -C /tmp/ops-src checkout 2177c549df3fab2662d6386042c74bec859275bd
+          cd /tmp/ops-src
+          for i in 1 2 3; do go build -o /tmp/ops . && break; echo "go build of ops failed, try $i"; sleep 20; done
+          test -x /tmp/ops && sudo install /tmp/ops /usr/local/bin/ops
+      - name: nanos kernel (nightly, it reads uid and gid from the manifest)
+        run: |
+          ops update 2>&1 | tail -3
+          mkdir -p /tmp/nightly
+          curl -fsSL https://storage.googleapis.com/nanos/release/nightly/nanos-nightly-linux.tar.gz | tar xz -C /tmp/nightly
+          rel="$OPS_HOME/.ops/$(cat "$OPS_HOME/.ops/latest.txt")"
+          for f in kernel.img boot.img; do
+            src=$(find /tmp/nightly -name "$f" | head -1)
+            [ -n "$src" ] && cp -f "$src" "$rel/$f" && echo "replaced $f"
+          done
+          ops pkg get eyberg/ops-dns:0.0.1
+      - name: source at the pinned sha
+        env:
+          REPO: ${{ matrix.repo }}
+          SHA: ${{ matrix.sha }}
+          DOCKERFILE: ${{ matrix.dockerfile }}
+        run: |
+          mkdir -p "$R"; echo nosource > "$R/build.state"
+          W=/tmp/w/$SLUG
+          rm -rf "$W" && mkdir -p "$W" && cd "$W"
+          git init -q && git remote add origin "https://github.com/$REPO.git"
+          git fetch -q --depth 1 origin "$SHA" && git checkout -q FETCH_HEAD
+          echo "source ok: $(git log --oneline -1 | cut -c1-100)"
+          [ -f "$DOCKERFILE" ] || { echo "no Dockerfile at $DOCKERFILE"; exit 1; }
+          echo notrun > "$R/build.state"
+      - name: docker build (a failure is recorded, not fatal)
+        id: build
+        continue-on-error: true
+        env:
+          DOCKERFILE: ${{ matrix.dockerfile }}
+          CTX: ${{ matrix.context }}
+        run: |
+          W=/tmp/w/$SLUG
+          if docker build -t "corpus-$SLUG" -f "$W/$DOCKERFILE" "$W/$CTX" > "$R/docker-build.log" 2>&1; then
+            echo ok > "$R/build.state"; echo "docker build ok"
+          else
+            echo failed > "$R/build.state"
+            echo "docker build FAILED, first 30 lines of the error:"
+            grep -i -m30 "error\|failed\|not found\|denied" "$R/docker-build.log" | cut -c1-240
+            exit 1
+          fi
+      - name: convert (stderr holds the pre-build warnings and the hint)
+        id: convert
+        continue-on-error: true
+        env:
+          DOCKERFILE: ${{ matrix.dockerfile }}
+          CTX: ${{ matrix.context }}
+        run: |
+          W=/tmp/w/$SLUG
+          echo failed > "$R/convert.state"
+          rc=0
+          "$D2N" convert --dockerfile "$W/$DOCKERFILE" --context "$W/$CTX" --name "$SLUG" -o "$R/compose" \
+            --ops-home "$OPS_HOME" --pull --seconds 90 > "$R/report.txt" 2> "$R/convert.stderr" || rc=$?
+          echo "convert exit $rc"
+          echo "--- stderr (first 60 lines)"; head -60 "$R/convert.stderr" | cut -c1-300
+          echo "--- stdout (first 40 lines)"; head -40 "$R/report.txt" | cut -c1-300
+          if [ "$rc" = 0 ] && [ -f "$R/compose/compose.yaml" ]; then echo ok > "$R/convert.state"; exit 0; fi
+          echo "--- failed build: first 30 lines of the error and the hint"
+          head -30 "$R/convert.stderr" | cut -c1-300
+          grep -m3 "^hint:" "$R/convert.stderr" || true
+          exit 1
+      - name: up and probe (scripts/verify.sh)
+        id: up
+        if: steps.convert.outcome == 'success' && inputs.stop_after != 'convert'
+        continue-on-error: true
+        env:
+          PORT: ${{ matrix.port }}
+          KIND: ${{ matrix.probe }}
+        run: |
+          # ops compose shortens long names: the instance is named like the "pkg:" of the compose file
+          INST=$(sed -n 's/^ *- pkg: *//p' "$R/compose/compose.yaml" | head -1)
+          [ -n "$INST" ] || INST=$SLUG
+          echo "$INST" > "$R/instance.txt"; echo "instance $INST"
+          if [ "$KIND" = http ]; then P="http://@ip@:$PORT/"; else P="@ip@:$PORT"; fi
+          echo "$P" > "$R/probe.txt"
+          VERIFY_OUT="$R/verify-out" VERIFY_INSTANCE="$INST" \
+            VERIFY_PACKAGE="$OPS_HOME/.ops/local_packages/amd64/*_$SLUG" \
+            ./scripts/verify.sh "$R/compose" "$P" "$TRIES" 150 2>&1 | tee "$R/verify.log"
+      - name: console and instance list
+        if: always()
+        run: |
+          mkdir -p "$R"
+          INST=$(cat "$R/instance.txt" 2>/dev/null || echo "$SLUG")
+          sudo env OPS_HOME="$OPS_HOME" ops instance list > "$R/instances-final.txt" 2>&1 || true
+          sudo env OPS_HOME="$OPS_HOME" ops instance logs "$INST" > "$R/console-final.txt" 2>&1 || true
+          echo "console: $(wc -l < "$R/console-final.txt") lines, last 25:"; tail -25 "$R/console-final.txt" | cut -c1-250
+          # the diagnosis of the final console
+          if [ -s "$R/console-final.txt" ]; then "$D2N" diagnose --console "$R/console-final.txt" > "$R/diagnose-final.txt" 2>&1 || true; fi
+      - name: the CORPUS line
+        if: always()
+        run: |
+          mkdir -p "$R"
+          b=$(cat "$R/build.state" 2>/dev/null || echo nosource)
+          case "$b" in ok) build=ok;; nosource) build=nosource;; notrun) build=notrun;; *) build=failed;; esac
+          c=$(cat "$R/convert.state" 2>/dev/null || echo failed)
+          [ -f "$R/convert.stderr" ] || : > "$R/convert.stderr"
+          wl=$(grep -E '^[^ ]+: warning: ' "$R/convert.stderr" || true)
+          cnt() { printf '%s\n' "$wl" | grep -c -E "$1" || true; }
+          a=$(cnt 'has ARG '); s=$(cnt 'is not in the build context'); e=$(cnt 'sets ENTRYPOINT'); l=$(cnt 'listen on the loopback')
+          total=$((a+s+e+l))
+          v=$(grep -a '^VERIFY result=' "$R/verify.log" 2>/dev/null | tail -1 || true)
+          [ -n "$v" ] || v="VERIFY not-run"
+          last=$(printf '%s' "$v" | sed -n 's/.* last=\([^ ]*\).*/\1/p')
+          case "$last" in 2*|3*|4*|5*) probe=$last;; open) probe="tcp open";; *) probe=none;; esac
+          if [ "$probe" = none ] && [ -s "$R/console-final.txt" ]; then :; fi
+          up=failed
+          if [ ! -f "$R/verify.log" ]; then up=not-run
+          elif printf '%s' "$v" | grep -q 'result=ok'; then up=ok
+          elif grep -aq 'assigned 192\.168\.33\.' "$R/console-final.txt" 2>/dev/null; then up=ok; fi
+          line="CORPUS name=$NAME build=$build convert=$c warnings=$total(ARG=$a,SRC=$s,ENTRYPOINT=$e,LOOPBACK=$l) up=$up probe=$probe verify=$v"
+          echo "$line"
+          echo "$line" > "$R/corpus-line.txt"
+          mkdir -p /tmp/line && echo "$line" > "/tmp/line/$SLUG.txt"
+          # the warning texts, kept for the judgement of false warnings
+          printf '%s\n' "$wl" | cut -c1-400 > "$R/warnings.txt"
+      - name: down
+        if: always()
+        run: |
+          cd "$R/compose" 2>/dev/null && sudo env OPS_HOME="$OPS_HOME" ops compose down 2>&1 | tail -3 || true
+      - name: artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: corpus-${{ matrix.slug }}
+          path: |
+            /tmp/out/${{ matrix.slug }}
+            !/tmp/out/${{ matrix.slug }}/compose/**/*.img
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: the line, small artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: corpus-line-${{ matrix.slug }}
+          path: /tmp/line/${{ matrix.slug }}.txt
+          if-no-files-found: ignore
+          retention-days: 14
+  summary:
+    needs: [matrix, row]
+    if: always() && needs.matrix.outputs.count != '0'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: corpus-line-*
+          path: /tmp/lines
+          merge-multiple: true
+        continue-on-error: true
+      - name: table
+        run: |
+          python3 - <<'PY'
+          import glob, os, re
+          lines = []
+          for p in sorted(glob.glob("/tmp/lines/*.txt")):
+              lines += [l.strip() for l in open(p) if l.startswith("CORPUS ")]
+          out = ["## corpus: %d rows reported, selected %s" % (len(lines), "${{ needs.matrix.outputs.count }}"), "",
+                 "One try per row is an outcome, not a rate. A probe is a status or an open port.", "",
+                 "| name | build | convert | warnings | up | probe | verify |", "|---|---|---|---|---|---|---|"]
+          for l in lines:
+              m = re.match(r"CORPUS name=(\S+) build=(\S+) convert=(\S+) warnings=(\S+) up=(\S+) probe=(.*?) verify=(.*)$", l)
+              out.append("| " + " | ".join(m.groups()) + " |" if m else "| unparsed | | | | | | %s |" % l)
+          open(os.environ["GITHUB_STEP_SUMMARY"], "a").write("\n".join(out) + "\n")
+          print("\n".join(out))
+          PY
