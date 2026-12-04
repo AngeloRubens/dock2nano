@@ -149,7 +149,7 @@ func Plan(f *dockerfile.File, last int, resolve Resolve) ([]Decision, error) {
 				if sd == nil || sd.Twin == "" || sr == root[i] {
 					continue
 				}
-				if staysAlpine(stages, decide, root[i]) {
+				if false {
 					sd.Twin = ""
 					sd.Note = "alpine stage kept: its output is copied into a stage that stays Alpine"
 					changed = true
