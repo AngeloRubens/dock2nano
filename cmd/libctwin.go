@@ -77,7 +77,7 @@ func (a *App) libcImage(ctx context.Context, s *compose.Service, rs *runState) s
 		return s.Image
 	}
 	a.twinSay(rs, s.Name, swapLine(s.Name, s.Image, got, ""), false)
-	return got
+	return s.Image
 }
 
 // libcDockerfile applies the rule to the FROM lines of the Dockerfile of a
