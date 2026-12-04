@@ -11,6 +11,7 @@ Each entry says whether it is a hard limit (it comes from nanos, ops or the natu
 | No fork in nanos | hard limit; --command gives a single-process command by hand | run 44808943029 |
 | Programs run as root | hard limit of an older nanos; the tool writes uid and gid into the manifest ("approximated user") | observed, no run id recorded |
 | FUTEX_REQUEUE missing in nanos | open nanos work | nanovms/nanos work on a fork, no run id recorded |
+| Alpine redis (redis:alpine and the tags 5, 6, 6.2, 7, 7.0 and 7.2 of the Alpine line) does not listen on nanos | limit of nanos or of the program, cause not traced; the Debian image works | diagnostic runs 47158438529, 47161042060, 47163321192, 47165478259, 47167029800, 47172562380; acceptance runs 46934188931, 47175215459, 47187226614 and 47304623700 (flask-redis 0 of 5 each) |
 | nginx resolves its upstream at start | gap, worked around | nanovms/ops#1813, runs 44583469624, 44612626939, 44612633466 |
 | ops-dns answers only .service names | hard limit of ops-dns, worked around | nanovms/ops#1812, nanovms/ops#1815 |
 | Volumes | hard limit | printed by the tool |
@@ -70,6 +71,14 @@ Kind: gap in nanos, not in the tool. Work is on a fork of nanos (branch futex-re
 Evidence (2026-11-20): with a kernel that implements it, 4 of 4 jobs start; with the nightly kernel, 0 of 4 web1 start (earlier revision, kernel built from master of 2026-11-08). In the full compose-up matrix on ops master 2177c54 nginx-nodejs-redis is red (8 of 10 green). No run id recorded.
 
 Side finding: the mmap runtime test of nanos hangs after "thp test: OK" on plain origin/master too (0 of 30 with 1 vcpu, 7 of 30 with 2, 6 of 30 with 4). It is not caused by the futex work.
+
+## Alpine redis does not start
+
+Cause: not known. The Alpine image of redis (redis:alpine, redis:7-alpine, redis:7.0-alpine, redis:7.2-alpine, redis:6-alpine, redis:6.2-alpine and redis:5-alpine; redis:8-alpine was not tried) is listed as Running by ops, prints nothing on its console and refuses connections on port 6379. A Debian image of redis (redis:8-bookworm) from the same compose file and the same tool starts, loads its modules and answers +PONG. The package of the Alpine image has the musl loader and its libraries. Removing uid, gid and the working directory from the manifest did not change it, and neither did the kernel of the nanos 0.1.56 release in place of the nightly.
+
+Kind: limit of nanos or of the program, not of the converter. A guess, not measured and not traced: a start-up call of musl or jemalloc that nanos does not complete, with the process left waiting; the musl threads entry above (FUTEX_REQUEUE) is one candidate, since redis starts threads. The tool does not detect this case; the dependent service sees a connection reset.
+
+Evidence: diagnostic runs 47158438529, 47161042060, 47163321192, 47165478259, 47167029800 and 47172562380 (workflow diag-redis on the branch check/diag-redis-1 of the fork); acceptance runs 46934188931, 47175215459, 47187226614 and 47304623700, flask-redis 0 of 5 in each. The flask-redis result of 2026-11-10 used a Debian image (redislabs/redismod) and is not comparable. See acceptance.md.
 
 ## nginx resolves its upstream at start
 
@@ -142,6 +151,8 @@ Cause: the observation (internal/observe; it does the work of from-docker --obse
 Kind: hard limit of the method.
 
 Evidence: sparkjava backend failed on a missing tzdb.dat after db was resolved (the JVM file was not carried because the observation never reached it); fastapi after a changed Args failed with "No module named runpy" (run 45003079974, see manual-changes.md); the mongo and node lazy modules. The output is what was observed and has to be reviewed; the tool says so.
+
+Quarkus fast-jar dependencies are a bounded exception. When the observed Java command runs "-jar quarkus-run.jar", the tool checks for a regular launcher and "quarkus/quarkus-application.dat" beside it. It adds regular JARs directly under "lib/main", "lib/boot", "app", and "quarkus" that the trace missed, and records the count in the observation report. The scan skips overlapping mounts and preserves existing package files. A hard link counts as a regular file when it names a regular member that the archive delivered before it; a hard link to anything else is not carried, and the report counts the JARs skipped for that reason. It reports when the scan cannot complete within 30 seconds, 512 MiB of Docker archive data, or 1,024 additional JARs totaling at most 256 MiB. Measured once: in run 46839547077 (quarkus-config, one trial for each converter) the converter without the scan, commit b11804ec, started the instance and the application failed with java.nio.file.NoSuchFileException for /deployments/lib/main/jakarta.interceptor.jakarta.interceptor-api-2.2.0.jar, while the converter with the scan added 80 JARs and the trial passed. Caveat: that run used an ops binary that had replaced itself during the update step, not the pinned build (its outcome says ops 0.1.47 and nanos 0.1.56), so it shows the effect of the scan and not a clean measurement. The other Quarkus rows were not measured without the scan.
 
 ## JVM crashes with compiled code
 
