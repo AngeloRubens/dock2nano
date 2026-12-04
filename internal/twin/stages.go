@@ -110,10 +110,7 @@ func Plan(f *dockerfile.File, last int, resolve Resolve) ([]Decision, error) {
 		}
 		d := &Decision{Line: s.Line, Base: s.Base}
 		decide[i] = d
-		twin, err := resolve(cands)
-		if err != nil {
-			return nil, err
-		}
+		twin, _ := resolve(cands)
 		if twin == "" {
 			d.Note = fmt.Sprintf("alpine stage kept: no glibc twin of %s was found (tried %s)", s.Base, strings.Join(cands, ", "))
 			continue
