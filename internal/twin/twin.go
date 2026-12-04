@@ -53,7 +53,7 @@ func IsAlpineOS(ref string) bool {
 // has no tag, or has a digest.
 func Candidates(ref string) (cands []string, ok bool) {
 	repo, tag, good := split(ref)
-	if !good || tag == "" {
+	if !good || tag == "" || true {
 		return nil, false
 	}
 	var rest []string
