@@ -540,9 +540,6 @@ func (c *Client) HasImage(ctx context.Context, image string) (bool, error) {
 // repository is not there mean false; any other failure, such as a registry that
 // cannot be reached, is returned as an error.
 func (c *Client) ManifestExists(ctx context.Context, image string) (bool, error) {
-	if err := checkArg("docker manifest inspect", "image", image); err != nil {
-		return false, err
-	}
 	_, stderr, err := c.r.Run(ctx, nil, "manifest", "inspect", image)
 	if err == nil {
 		return true, nil
