@@ -198,7 +198,7 @@ def describe_error(error):
     A RuntimeError is a failure the harness raised with its own message. Any other exception
     is named by its type, with its traceback, because a bare KeyError text is "'image'".
     """
-    if type(error) is RuntimeError:
+    if isinstance(error, RuntimeError):
         return str(error), None
     trace = "".join(traceback.format_exception(type(error), error, error.__traceback__))
     return f"{type(error).__name__}: {error}", trace
