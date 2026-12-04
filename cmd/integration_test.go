@@ -90,7 +90,7 @@ func TestConvertTwoServices(t *testing.T) {
 	app.Stdout = &stdout
 	app.Stderr = &stderr
 	app.Getwd = func() (string, error) { return dir, nil }
-	code := app.Run(ctx, []string{"convert", "-f", filepath.Join(dir, "compose.yaml"), "--ops-home", home, "-o", out, "--pull", "--seconds", "20"})
+	code := app.Run(ctx, []string{"convert", "-f", filepath.Join(dir, "compose.yaml"), "--ops-home", home, "-o", out, "--pull", "--no-libc-swap", "--seconds", "20"})
 	t.Logf("stderr:\n%s", stderr.String())
 	t.Logf("report:\n%s", stdout.String())
 	if code != 0 {

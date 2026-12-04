@@ -114,6 +114,15 @@ Flags of convert:
                      JDK 8 layouts was measured on a run. A code path
                      that the observation did not run can load another one (libextnet.so, which
                      Netty loads on nanos and not on docker); the report says how many files
+  --no-libc-swap     keep an Alpine image as it is. Without this flag an image whose tag is
+                     Alpine-based (redis:7-alpine, python:3.12-alpine, nginx:alpine) is observed
+                     and packaged as the glibc image of the same version (redis:7, python:3.12,
+                     nginx:latest), found by a docker manifest check among the same tag without
+                     the Alpine part and the same tag with -bookworm, -slim and -bookworm-slim;
+                     the report says each swap. It applies to the image: of a service and to
+                     the FROM lines of a Dockerfile, built from a copy (the file is not changed).
+                     A stage whose RUN uses apk or another Alpine-only command is kept, and so
+                     is a stage that has no twin; both are said. The image alpine has no twin
   --service NAME     convert only this service (can be repeated)
   --no-hub           never read the hub of ops packages (https://repo.ops.city). Without this
                      flag the hub is read only for a program that did not start as one process
@@ -161,6 +170,7 @@ type Docker interface {
 	Build(ctx context.Context, o docker.BuildOptions) error
 	Pull(ctx context.Context, image string) error
 	HasImage(ctx context.Context, image string) (bool, error)
+	ManifestExists(ctx context.Context, image string) (bool, error)
 	Inspect(ctx context.Context, image string) (*docker.ImageConfig, error)
 	NetworkCreate(ctx context.Context, name string, labels ...string) error
 	NetworkRemove(ctx context.Context, name string) error
@@ -301,6 +311,7 @@ type options struct {
 	noHub         bool
 	noWith        bool
 	noJDKLibs     bool
+	noLibcSwap    bool
 	exercise      []string
 	exerciseCmd   []string
 	exerciseHosts []exerciseHost
@@ -390,6 +401,7 @@ func (a *App) parseConvert(args []string) (*options, error) {
 	set.BoolVar(&o.noHub, "no-hub", false, "")
 	set.BoolVar(&o.noWith, "no-with", false, "")
 	set.BoolVar(&o.noJDKLibs, "no-jdk-libs", false, "")
+	set.BoolVar(&o.noLibcSwap, "no-libc-swap", false, "")
 	set.Func("with", "", func(v string) error {
 		if v == "" {
 			return errors.New("the service of --with is empty")

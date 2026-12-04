@@ -186,6 +186,37 @@ func TestHasImage(t *testing.T) {
 	}
 }
 
+func TestManifestExists(t *testing.T) {
+	c, f := newFake(reply{stdout: "{}"})
+	ok, err := c.ManifestExists(context.Background(), "redis:7")
+	if err != nil || !ok {
+		t.Fatalf("ok = %v, err = %v", ok, err)
+	}
+	wantCall(t, f, "manifest", "inspect", "redis:7")
+
+	for name, r := range map[string]reply{
+		"no such manifest":  {err: &ExitError{Code: 1, Stderr: "no such manifest: docker.io/library/redis:7-nope"}},
+		"in stderr bytes":   {stderr: "no such manifest: docker.io/library/redis:7-nope", err: &ExitError{Code: 1}},
+		"manifest unknown":  {err: &ExitError{Code: 1, Stderr: "manifest unknown"}},
+		"repository absent": {err: &ExitError{Code: 1, Stderr: "pull access denied, repository does not exist or may require authorization"}},
+	} {
+		c, _ = newFake(r)
+		ok, err = c.ManifestExists(context.Background(), "redis:7-nope")
+		if err != nil || ok {
+			t.Fatalf("missing manifest (%s): ok = %v, err = %v", name, ok, err)
+		}
+	}
+
+	c, _ = newFake(reply{err: &ExitError{Code: 1, Stderr: "Get https://registry-1.docker.io/v2/: dial tcp: lookup failed"}})
+	ok, err = c.ManifestExists(context.Background(), "redis:7")
+	if err == nil || ok {
+		t.Fatalf("a registry that cannot be reached must be an error: ok = %v, err = %v", ok, err)
+	}
+	if !strings.Contains(err.Error(), "dial tcp") {
+		t.Fatalf("error %q lacks the stderr", err)
+	}
+}
+
 const inspectArray = `[
   {
     "Id": "sha256:0123456789abcdef",
@@ -1091,6 +1122,7 @@ func TestOptionLikeArgumentsAreRefused(t *testing.T) {
 	calls := map[string]func() error{
 		"pull":          func() error { return c.Pull(ctx, "-x") },
 		"hasimage":      func() error { _, err := c.HasImage(ctx, "-x"); return err },
+		"manifest":      func() error { _, err := c.ManifestExists(ctx, "-x"); return err },
 		"inspect":       func() error { _, err := c.Inspect(ctx, "-x"); return err },
 		"create":        func() error { _, err := c.Create(ctx, CreateOptions{Image: "-x"}); return err },
 		"start":         func() error { return c.Start(ctx, "-x") },

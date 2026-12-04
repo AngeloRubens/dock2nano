@@ -30,6 +30,13 @@ type fakeDocker struct {
 
 	have map[string]bool
 
+	// manifests are the images that the registry has (ManifestExists); manifestErr fails the check.
+	manifests   map[string]bool
+	manifestErr error
+
+	// onBuild runs at each Build, while the files of the build exist.
+	onBuild func(o docker.BuildOptions)
+
 	images map[string]*docker.ImageConfig
 
 	buildErr error
@@ -82,6 +89,9 @@ func (s *fakeStopper) Up(ctx context.Context) bool { return !s.h.crashed[s.name]
 func (f *fakeDocker) Build(ctx context.Context, o docker.BuildOptions) error {
 	f.calls = append(f.calls, "build "+o.Tag)
 	f.builds = append(f.builds, o)
+	if f.onBuild != nil {
+		f.onBuild(o)
+	}
 	return f.buildErr
 }
 
@@ -94,6 +104,14 @@ func (f *fakeDocker) Pull(ctx context.Context, image string) error {
 func (f *fakeDocker) HasImage(ctx context.Context, image string) (bool, error) {
 	f.calls = append(f.calls, "has "+image)
 	return f.have[image], nil
+}
+
+func (f *fakeDocker) ManifestExists(ctx context.Context, image string) (bool, error) {
+	f.calls = append(f.calls, "manifest "+image)
+	if f.manifestErr != nil {
+		return false, f.manifestErr
+	}
+	return f.manifests[image], nil
 }
 
 func (f *fakeDocker) Inspect(ctx context.Context, image string) (*docker.ImageConfig, error) {

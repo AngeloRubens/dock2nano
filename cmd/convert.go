@@ -111,7 +111,7 @@ func (a *App) convert(ctx context.Context, o *options) (int, error) {
 	// One network for the whole run: the service under observation and the
 	// services it depends on reach each other by the names of the file, as they
 	// do with docker compose. It is removed however the run ends.
-	rs := &runState{dir: dir, noWith: o.noWith, cmdNotes: cmdNotes, hostNotes: hostNotesByService, retried: map[string]bool{}, hubArgs: map[string]hubArgs{}, extra: map[string][]string{}, firstUp: map[string][]string{}, crashed: map[string]bool{}, firstImg: map[string]builtImage{}, stopped: map[string]bool{}, ordered: ordered, skipped: skipped, starts: map[string]observe.StartOptions{}, running: map[string]Stopper{}, noted: map[string][]string{}, served: map[string][]string{}, failed: map[string]string{}, late: map[string]string{}}
+	rs := &runState{twinNotes: map[string][]string{}, dir: dir, noWith: o.noWith, cmdNotes: cmdNotes, hostNotes: hostNotesByService, retried: map[string]bool{}, hubArgs: map[string]hubArgs{}, extra: map[string][]string{}, firstUp: map[string][]string{}, crashed: map[string]bool{}, firstImg: map[string]builtImage{}, stopped: map[string]bool{}, ordered: ordered, skipped: skipped, starts: map[string]observe.StartOptions{}, running: map[string]Stopper{}, noted: map[string][]string{}, served: map[string][]string{}, failed: map[string]string{}, late: map[string]string{}}
 	rs.taken = taken
 	rs.pkgOf = pkgOf
 	// The copies of the binds are removed however the run ends, after the
@@ -801,12 +801,20 @@ func (a *App) prepare(ctx context.Context, o *options, p *compose.Project, dir s
 		if s.Build != nil {
 			image = imageTag(p, dir, s)
 			var err error
-			dfPath, err = a.build(ctx, dir, s, image, len(p.Services) == 1, hintContextFor(p, s))
+			dfPath, err = a.build(ctx, o, rs, dir, s, image, len(p.Services) == 1, hintContextFor(p, s))
 			if err != nil {
 				return si, err
 			}
-		} else if err := a.fetch(ctx, o, image); err != nil {
-			return si, err
+		} else {
+			if !o.noLibcSwap {
+				image = a.libcImage(ctx, s, rs)
+			}
+			if err := a.fetch(ctx, o, image); err != nil {
+				if image != s.Image {
+					err = fmt.Errorf("%w (%s is the glibc twin of %s; --no-libc-swap keeps the original)", err, image, s.Image)
+				}
+				return si, err
+			}
 		}
 		rs.firstImg[s.Name] = builtImage{image: image, dfPath: dfPath}
 	}
@@ -897,6 +905,7 @@ func (a *App) prepare(ctx context.Context, o *options, p *compose.Project, dir s
 		res.Warnings = append(res.Warnings, bindNotes...)
 		res.Warnings = append(res.Warnings, notes...)
 		res.Warnings = append(res.Warnings, cmdNotes...)
+		res.Warnings = append(res.Warnings, rs.twinNotes[s.Name]...)
 		res.Warnings = append(res.Warnings, rs.hostNotes[s.Name]...)
 	}
 	rs.findCrashed(ctx, a, s, res)
@@ -1266,6 +1275,8 @@ type runState struct {
 	noted map[string][]string
 	// cmdNotes are the lines of the report about a command replaced by --command, by service.
 	cmdNotes map[string][]string
+	// twinNotes are the lines of the report about the libc twin rule (a swap, a stage kept), by service.
+	twinNotes map[string][]string
 	// hostNotes are the lines of the report about an --exercise-host that is not used, by the
 	// service whose report carries them.
 	hostNotes map[string][]string
@@ -1446,7 +1457,7 @@ func tagComponent(s string) string {
 }
 
 // build builds the image of a service and returns the path of its Dockerfile.
-func (a *App) build(ctx context.Context, dir string, s *compose.Service, tag string, single bool, hc hintContext) (string, error) {
+func (a *App) build(ctx context.Context, o *options, rs *runState, dir string, s *compose.Service, tag string, single bool, hc hintContext) (string, error) {
 	b := s.Build
 	ctxDir := b.Context
 	if ctxDir == "" {
@@ -1491,9 +1502,25 @@ func (a *App) build(ctx context.Context, dir string, s *compose.Service, tag str
 		bo.Args[arg.Name] = val
 	}
 	a.prebuild(s, bo, single)
+	swapped := false
+	if !o.noLibcSwap {
+		cp, cleanup, err := a.libcDockerfile(ctx, s, bo, rs)
+		if err != nil {
+			return "", err
+		}
+		if cp != "" {
+			defer cleanup()
+			bo.Dockerfile = cp
+			swapped = true
+		}
+	}
 	fmt.Fprintf(a.Stderr, "%s: building %s\n", s.Name, tag)
 	if err := a.Docker.Build(ctx, bo); err != nil {
-		return "", withBuildHintIn(err, hc)
+		err = withBuildHintIn(err, hc)
+		if swapped {
+			err = fmt.Errorf("%w\nhint: the build used a copy of the Dockerfile with the glibc twins named above; run again with --no-libc-swap to build the Dockerfile as it is", err)
+		}
+		return "", err
 	}
 	return df, nil
 }

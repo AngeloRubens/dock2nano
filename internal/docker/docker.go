@@ -535,6 +535,30 @@ func (c *Client) HasImage(ctx context.Context, image string) (bool, error) {
 	return false, wrap("docker image inspect", err, stderr)
 }
 
+// ManifestExists reports whether the registry has the image, without pulling
+// it (docker manifest inspect). Only the answers that say the manifest or the
+// repository is not there mean false; any other failure, such as a registry that
+// cannot be reached, is returned as an error.
+func (c *Client) ManifestExists(ctx context.Context, image string) (bool, error) {
+	if err := checkArg("docker manifest inspect", "image", image); err != nil {
+		return false, err
+	}
+	_, stderr, err := c.r.Run(ctx, nil, "manifest", "inspect", image)
+	if err == nil {
+		return true, nil
+	}
+	var ee *ExitError
+	if errors.As(err, &ee) {
+		low := strings.ToLower(ee.Stderr + "\n" + string(stderr))
+		for _, m := range []string{"no such manifest", "manifest unknown", "name unknown", "repository does not exist"} {
+			if strings.Contains(low, m) {
+				return false, nil
+			}
+		}
+	}
+	return false, wrap("docker manifest inspect", err, stderr)
+}
+
 // ImageConfig is what the converter needs from docker image inspect.
 type ImageConfig struct {
 	ID string
