@@ -1,0 +1,226 @@
+name: btcpay
+# BTCPay Server (btcpayserver/btcpayserver at a fixed commit) from its own Dockerfile and a compose file made of the
+# services of btcpayserver-docker (files of ci/btcpay). Measurement only. Branches check/btcpay-**:
+#   check/btcpay-docker-*  job "docker": the baseline under docker (HTTP status of / and the console), 3 runs per variant
+#   check/btcpay-nanos-*   jobs "kernel" and "row": nanos master plus PR 2205 as in dotnet-kernel.yml, dock2nano convert
+#                          -f, 5 independent runs of ops compose up per variant, every run prints one line "BTC ..."
+#   check/btcpay-all-*     both
+# Read-only on nanovms/*.
+on:
+  push:
+    branches: ['check/btcpay-**']
+permissions:
+  contents: read
+env:
+  SHA: 06ca9c21682fa87c3124bd2cf9c4e3cc7bee22f2
+jobs:
+  docker:
+    if: contains(github.ref_name, 'btcpay-docker') || contains(github.ref_name, 'btcpay-all')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [min, regtest]
+    steps:
+      - uses: actions/checkout@v4
+      - name: source
+        run: |
+          mkdir -p /tmp/w/btcpay && cd /tmp/w/btcpay
+          git init -q && git remote add origin https://github.com/btcpayserver/btcpayserver.git
+          git fetch -q --depth 1 origin "$SHA" && git checkout -q FETCH_HEAD
+          cp "$GITHUB_WORKSPACE/ci/btcpay/${{ matrix.variant }}.yml" docker-compose.btcpay.yml
+      - name: build
+        run: cd /tmp/w/btcpay && docker compose -f docker-compose.btcpay.yml build 2>&1 | tail -5
+      - name: 3 runs
+        run: |
+          cd /tmp/w/btcpay
+          for i in 1 2 3; do
+            docker compose -f docker-compose.btcpay.yml up -d 2>&1 | tail -3
+            st=000; t0=$(date +%s)
+            while [ $(( $(date +%s) - t0 )) -lt 180 ]; do
+              st=$(curl -s -o /tmp/body.$i -w '%{http_code}' http://127.0.0.1:49392/ || true)
+              case "$st" in 2??|3??) break ;; esac
+              sleep 3
+            done
+            echo "BTC docker variant=${{ matrix.variant }} run=$i status=$st after=$(( $(date +%s) - t0 ))s"
+            curl -s -o /dev/null -D - http://127.0.0.1:49392/ | head -8
+            head -c 300 /tmp/body.$i; echo
+            docker compose -f docker-compose.btcpay.yml logs btcpayserver 2>&1 | sed 's/\x1b\[[0-9;]*m//g' | tail -25 | cut -c1-220
+            docker compose -f docker-compose.btcpay.yml logs postgres 2>&1 | tail -3 | cut -c1-220
+            docker compose -f docker-compose.btcpay.yml down -v 2>&1 | tail -1
+          done
+  kernel:
+    if: contains(github.ref_name, 'btcpay-nanos') || contains(github.ref_name, 'btcpay-all')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq nasm ruby golang-go >/dev/null
+      - name: nanos master and PR 2205
+        run: |
+          git clone -q https://github.com/nanovms/nanos /tmp/nanos
+          cd /tmp/nanos
+          git config user.email ci@example.invalid
+          git config user.name ci
+          echo "BTC nanos master $(git rev-parse HEAD) $(git log -1 --format=%cd)"
+          : > /tmp/nanos-merged.txt
+          git fetch -q origin pull/2205/head
+          echo "BTC merge 2205 = $(git rev-parse FETCH_HEAD)" | tee -a /tmp/nanos-merged.txt
+          git merge --no-edit FETCH_HEAD
+          echo "BTC kernel source $(git rev-parse HEAD)" | tee -a /tmp/nanos-merged.txt
+      - name: build
+        run: cd /tmp/nanos && make -j4 2>&1 | tail -5
+      - name: collect
+        run: |
+          shopt -s extglob
+          cd /tmp/nanos
+          mkdir -p /tmp/out/klibs
+          B=output/platform/pc
+          cp $B/bin/kernel.img $B/boot/boot.img /tmp/out/
+          cp $B/bin/!(test|*.dbg|kernel.*) /tmp/out/klibs/ 2>/dev/null || true
+          cp /tmp/nanos-merged.txt /tmp/out/
+          (cd /tmp/out && find . -type f | sort | xargs sha256sum)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kernel-p2205
+          path: /tmp/out
+          retention-days: 14
+  row:
+    needs: kernel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      OPS_HOME: /home/runner
+      D2N: /tmp/d2n
+      RUNS: '5'
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [min, regtest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@v4
+        with:
+          name: kernel-p2205
+          path: /tmp/kernel
+      - name: room on the disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h / | tail -1
+      - name: the tool
+        run: for i in 1 2 3; do go build -o "$D2N" . && break; sleep 20; done; test -x "$D2N"
+      - name: kvm
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sleep 2
+          sudo tee /usr/local/bin/qemu-system-x86_64 >/dev/null <<'WRAP'
+          #!/bin/bash
+          args=(); prev=""
+          for a in "$@"; do
+            if [ "$prev" = -machine ] && [ "$a" = q35 ]; then a="q35,accel=kvm"; fi
+            if [ "$prev" = -cpu ] && [ "$a" = max ]; then a="host"; fi
+            args+=("$a"); prev="$a"
+          done
+          exec /usr/bin/qemu-system-x86_64 "${args[@]}"
+          WRAP
+          sudo chmod 755 /usr/local/bin/qemu-system-x86_64
+          echo "kvm: $(ls -l /dev/kvm 2>&1)"
+      - name: qemu
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 qemu-utils iproute2 dnsutils dnsmasq postgresql-client >/dev/null
+      - name: ops from source (nanovms/ops master 2177c549)
+        run: |
+          git clone https://github.com/nanovms/ops /tmp/ops-src
+          git -C /tmp/ops-src checkout 2177c549df3fab2662d6386042c74bec859275bd
+          cd /tmp/ops-src
+          for i in 1 2 3; do go build -o /tmp/ops . && break; echo "go build of ops failed, try $i"; sleep 20; done
+          test -x /tmp/ops && sudo install /tmp/ops /usr/local/bin/ops
+      - name: the kernel of PR 2205 (replaces the release kernel of ops)
+        run: |
+          ops update 2>&1 | tail -3
+          rel="$OPS_HOME/.ops/$(cat "$OPS_HOME/.ops/latest.txt")"
+          cp -f /tmp/kernel/kernel.img "$rel/kernel.img"
+          cp -f /tmp/kernel/boot.img "$rel/boot.img"
+          mkdir -p "$rel/klibs" && cp -f /tmp/kernel/klibs/* "$rel/klibs/" || true
+          sha256sum "$rel/kernel.img" /tmp/kernel/kernel.img
+          cat /tmp/kernel/nanos-merged.txt
+          ops pkg get eyberg/ops-dns:0.0.1
+      - name: source, convert, 5 independent runs
+        env:
+          VARIANT: ${{ matrix.variant }}
+          EXTRA: ''
+        run: |
+          set -u
+          R=/tmp/out/$VARIANT; mkdir -p "$R" /tmp/line
+          W=/tmp/w/btcpay
+          rm -rf "$W" && mkdir -p "$W" && cd "$W"
+          git init -q && git remote add origin https://github.com/btcpayserver/btcpayserver.git
+          git fetch -q --depth 1 origin "$SHA" && git checkout -q FETCH_HEAD
+          cp "$GITHUB_WORKSPACE/ci/btcpay/$VARIANT.yml" docker-compose.btcpay.yml
+          cd "$GITHUB_WORKSPACE"
+          rc=0
+          "$D2N" convert -f "$W/docker-compose.btcpay.yml" -o "$R/compose" \
+            --ops-home "$OPS_HOME" --pull --seconds 90 $EXTRA > "$R/report.txt" 2> "$R/convert.stderr" || rc=$?
+          echo "BTC convert exit $rc"
+          head -60 "$R/convert.stderr" | cut -c1-300
+          cat "$R/report.txt" | cut -c1-600
+          cat "$R/compose/compose.yaml" || true
+          ls -la "$R/compose" || true
+          if [ "$rc" != 0 ] || [ ! -f "$R/compose/compose.yaml" ]; then
+            for i in $(seq 1 "$RUNS"); do
+              echo "BTC variant=$VARIANT run=$i class=convert-failed first=$(grep -a -m1 -i 'error' "$R/convert.stderr" | cut -c1-200)" | tee -a /tmp/line/$VARIANT.txt
+            done
+            exit 0
+          fi
+          INST=$(sed -n 's/^ *- pkg: *//p' "$R/compose/compose.yaml" | grep -i btcpay | head -1)
+          PGI=$(sed -n 's/^ *- pkg: *//p' "$R/compose/compose.yaml" | grep -i -v btcpay | head -1)
+          echo "instance $INST postgres $PGI"
+          P="http://@ip@:49392/"
+          for i in $(seq 1 "$RUNS"); do
+            RO=$R/run$i; mkdir -p "$RO"
+            VERIFY_OUT="$RO" VERIFY_INSTANCE="$INST" ./scripts/verify.sh "$R/compose" "$P" 1 240 > "$RO/verify.log" 2>&1 || true
+            v=$(grep -a '^VERIFY result=' "$RO/verify.log" | tail -1)
+            con="$RO/console-attempt-1.txt"
+            sudo env OPS_HOME="$OPS_HOME" ops instance logs "$INST" > "$RO/console-final.txt" 2>&1 || true
+            [ -n "$PGI" ] && sudo env OPS_HOME="$OPS_HOME" ops instance logs "$PGI" > "$RO/console-postgres.txt" 2>&1 || true
+            [ -s "$con" ] || con="$RO/console-final.txt"
+            sed 's/\x1b\[[0-9;]*m//g' "$con" > "$RO/console.clean.txt" 2>/dev/null || : > "$RO/console.clean.txt"
+            c="$RO/console.clean.txt"
+            if printf '%s' "$v" | grep -q 'result=ok'; then class=answered; first="$v"
+            elif grep -aq 'signal 11 received' "$c"; then class=signal11; first=$(grep -a -m1 'signal 11 received' "$c")
+            else
+              class=other
+              first=$(grep -a -m1 -i -E 'panic|unhandled|fatal|failed|error|exception|exit' "$c" || true)
+              [ -n "$first" ] || first="no telling line; $(wc -l < "$c") console lines; last: $(tail -1 "$c")"
+              [ -n "$v" ] && first="$first [$v]"
+            fi
+            line="BTC variant=$VARIANT run=$i class=$class first=$(printf '%s' "$first" | tr -d '\r' | cut -c1-220)"
+            echo "$line" | tee -a /tmp/line/$VARIANT.txt
+            echo "--- console of run $i, last 15 lines"; tail -15 "$c" | cut -c1-220
+            echo "--- console of postgres, last 8 lines"; tail -8 "$RO/console-postgres.txt" 2>/dev/null | cut -c1-220 || true
+            (cd "$R/compose" && sudo env OPS_HOME="$OPS_HOME" ops compose down 2>&1 | tail -2) || true
+            sleep 5
+          done
+      - name: artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: btc-${{ matrix.variant }}
+          path: |
+            /tmp/out/${{ matrix.variant }}
+            !/tmp/out/${{ matrix.variant }}/compose/**/*.img
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: the lines
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: btcline-${{ matrix.variant }}
+          path: /tmp/line/${{ matrix.variant }}.txt
+          if-no-files-found: ignore
+          retention-days: 14

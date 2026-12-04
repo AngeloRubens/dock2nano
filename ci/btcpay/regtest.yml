@@ -1,0 +1,38 @@
+# The services btcpayserver and postgres as the generator of btcpayserver-docker writes them for regtest with no
+# chain (fragments btcpayserver.yml and postgres.yml, NBITCOIN_NETWORK=regtest); the image of btcpayserver is
+# built from the Dockerfile of the project instead of pulled.
+services:
+  btcpayserver:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "49392:49392"
+    environment:
+      BTCPAY_POSTGRES: User ID=postgres;Host=postgres;Port=5432;Application Name=btcpayserver;Database=btcpayserverregtest
+      BTCPAY_NETWORK: regtest
+      BTCPAY_BIND: 0.0.0.0:49392
+      BTCPAY_ROOTPATH: /
+      BTCPAY_DEBUGLOG: btcpay.log
+      BTCPAY_UPDATEURL: https://api.github.com/repos/btcpayserver/btcpayserver/releases/latest
+      BTCPAY_DOCKERDEPLOYMENT: "true"
+      BTCPAY_NODEFAULTCHAIN: "true"
+    links:
+      - postgres
+    volumes:
+      - "btcpay_datadir:/datadir"
+      - "btcpay_pluginsdir:/root/.btcpayserver/Plugins"
+  postgres:
+    restart: unless-stopped
+    shm_size: 256mb
+    image: btcpayserver/postgres:18.7
+    command: [ "-c", "random_page_cost=1.0", "-c", "shared_preload_libraries=pg_stat_statements" ]
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      - "postgres_datadir:/var/lib/postgresql"
+volumes:
+  btcpay_datadir:
+  btcpay_pluginsdir:
+  postgres_datadir:
