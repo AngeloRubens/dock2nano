@@ -11,7 +11,7 @@ Each entry says whether it is a hard limit (it comes from nanos, ops or the natu
 | No fork in nanos | hard limit; --command gives a single-process command by hand | run 44808943029 |
 | Programs run as root | hard limit of an older nanos; the tool writes uid and gid into the manifest ("approximated user") | observed, no run id recorded |
 | FUTEX_REQUEUE missing in nanos | open nanos work | nanovms/nanos work on a fork, no run id recorded |
-| Alpine redis (redis:alpine and versions 5 to 8) does not listen on nanos | limit of nanos or of the program, cause not traced; the Debian image works | diagnostic runs 47158438529, 47161042060, 47163321192, 47165478259, 47167029800, 47172562380; acceptance runs 46934188931 and 47175215459 (flask-redis 0 of 5 twice) |
+| Alpine redis (redis:alpine and versions 5 to 8) does not listen on nanos | limit of nanos or of the program, cause not traced; FUTEX_REQUEUE excluded (nanovms/nanos#2204 kernel, 0 of 5 fixed, run 47193124317); the Debian image and the hub packages work | diagnostic runs 47158438529, 47161042060, 47163321192, 47165478259, 47167029800, 47172562380; acceptance runs 46934188931 and 47175215459 (flask-redis 0 of 5 twice) |
 | nginx resolves its upstream at start | gap, worked around | nanovms/ops#1813, runs 44583469624, 44612626939, 44612633466 |
 | ops-dns answers only .service names | hard limit of ops-dns, worked around | nanovms/ops#1812, nanovms/ops#1815 |
 | Volumes | hard limit | printed by the tool |
@@ -76,9 +76,36 @@ Side finding: the mmap runtime test of nanos hangs after "thp test: OK" on plain
 
 Cause: not known. The Alpine image of redis (redis:alpine, tags 5, 6, 6.2, 7, 7.0, 7.2 and 8 of the Alpine line) is listed as Running by ops, prints nothing on its console and refuses connections on port 6379. A Debian image of redis (redis:8-bookworm) from the same compose file and the same tool starts, loads its modules and answers +PONG. The package of the Alpine image has the musl loader and its libraries. Removing uid, gid and the working directory from the manifest did not change it, and neither did the kernel of the nanos 0.1.56 release in place of the nightly.
 
-Kind: limit of nanos or of the program, not of the converter. A guess, not measured: it is related to the musl threads entry above (FUTEX_REQUEUE), since redis starts threads. The tool does not detect this case; the dependent service sees a connection reset.
+Kind: limit of nanos or of the program, not of the converter. The tool does not detect this case; the dependent service sees a connection reset.
 
-Evidence: diagnostic runs 47158438529, 47161042060, 47163321192, 47165478259, 47167029800 and 47172562380 (workflow diag-redis on the branch check/diag-redis-1 of the fork); acceptance runs 46934188931 and 47175215459, flask-redis 0 of 5 in each. The flask-redis result of 2026-11-10 used a Debian image (redislabs/redismod) and is not comparable. See acceptance.md.
+The guess that FUTEX_REQUEUE (the entry above) is the cause was tested and is not supported. Workflow diag-redis2 on the branch check/diag-redis2-1 of the fork, run 47193124317, with redis:alpine, five independent jobs for each of three kernels: the nightly kernel, a kernel built from master e4b9c9e6 (the base of nanovms/nanos#2204) and a kernel built from the head of that PR (8365f3d, FUTEX_REQUEUE implemented). Result: redis:alpine refused the connection in 15 of 15 jobs (5 of 5 on each kernel); redis:8-bookworm answered +PONG in 15 of 15. So the PR does not change this case.
+
+What was measured to narrow it (run 47304340726 and run 47305884290 and run 47307098958, one job each, nightly kernel; nothing here is a trace of the guest):
+- redis-server --version and redis-cli --version of the Alpine image print nothing and the instance ends, where the program prints a line before it starts any thread or opens a socket. So the program does not get to its first output; threads and FUTEX_REQUEUE are not the point. redis-benchmark --version is silent too (run 47307098958). Starting the musl loader as the program with the binary as its argument (/lib/ld-musl-x86_64.so.1 /usr/local/bin/redis-cli --version) is silent too, so the handling of the interpreter by nanos is not the point.
+- Other musl programs of the same images run: busybox echo printed its text (run 47304340726), and nginx:alpine, which links libssl, libcrypto and musl, printed nginx -V and answered an HTTP request (run 47305884290). So musl and OpenSSL in general are not the point.
+- Debian redis (8-bookworm) works with the same tool, and so do the hub packages eyberg/valkey 255.255.255 and eyberg/redis 5.0.5 (both answered +PONG, run 47304340726).
+- Not obtained: a trace of the system calls. The manifest option debugsyscalls, which the README of nanos still names, printed nothing even for the Debian image (run 47304340726); the source of nanos at PR 2204 has no code that reads it. A trace needs a kernel built with ftrace, which was not done.
+- One difference that was read from the headers (run 47307098958): the Alpine redis-cli has a PT_TLS segment in the executable itself (thread local variables in the program), and nginx:alpine has none. This is a lead, not a cause: it was not tested with another Alpine program that has a TLS segment.
+
+What remains: the cause is not known. It happens before the first output of the program, with the musl loader, in the Alpine redis builds. The next step is a kernel with ftrace or a debug build, or a small musl test program with a thread local variable run as the package.
+
+Evidence: diagnostic runs 47158438529, 47161042060, 47163321192, 47165478259, 47167029800 and 47172562380 (workflow diag-redis on the branch check/diag-redis-1 of the fork); 47193124317, 47304340726, 47305884290 and 47307098958 (workflow diag-redis2 on the branch check/diag-redis2-1 of the fork); acceptance runs 46934188931 and 47175215459, flask-redis 0 of 5 in each. The flask-redis result of 2026-11-10 used a Debian image (redislabs/redismod) and is not comparable. See acceptance.md.
+
+### Strategy for Alpine images (proposal, not implemented)
+
+The tool must not pretend that an image it cannot run will run. For the Alpine redis case it should say what it knows, in the report, and offer a way out. Nothing below is code yet.
+
+Detection. All three must hold: the base of the image is Alpine (the musl loader /lib/ld-musl-* is in the package, or the image config names an Alpine base), the observed program is in a short table of programs that were seen to fail (today: redis-server, with the image names redis and redis-stack-server as aliases of the same build), and the table row is marked "measured" with its run ids. The table lives in hints/ next to hub-required.yaml and is read the same way. A program not in the table gets no warning: musl alone is not a reason, because busybox and nginx:alpine run (runs 47304340726 and 47305884290).
+
+Warning. In the report of the service, a line of kind limit: "the Alpine build of redis-server does not start on nanos (it prints nothing and does not listen); measured on the nightly kernel and on the kernel of nanovms/nanos#2204, 15 of 15 jobs; cause not known; see docs/limits.md". The generated compose.yaml still gets written, as for every other service, and the report says that the service is expected to be Running and not listening. The dependent services get a note, because they see a reset connection.
+
+Alternatives, printed and never applied silently:
+- A Debian tag of the same image: redis:8-bookworm (or the tag of the same version with -bookworm) from the same compose file answered +PONG in every run (runs 47193124317 and 47304340726). The tool prints the line to change in the docker-compose.yml of the user, or accepts the flag --image-override redis=redis:8-bookworm for the conversion only. This changes the base image the user chose, so it is the user's decision.
+- A package of the hub, with the existing mechanism of hints/hub-required.yaml (a row with images, programs, packages and a reason): eyberg/valkey 255.255.255 (glibc, dynamic, built from the unstable branch of Valkey, answered +PONG with the compose option pkg/name, run 47304340726) or eyberg/redis 5.0.5 (glibc, dynamic, redis 5, answered +PONG, same run). Both ignore the Dockerfile and the redis.conf of the user, take their arguments from the package manifest (valkey: --protected-mode no; redis: /redis.conf inside the package) and are not the version of the tag in the image (redis:7 is not 5.0.5, and valkey is a fork). The row needs entrypoint_note text saying so. It is a mapping "known good package", always printed with name, version, and what differs, and used only with the flag of the user or after the warning above, not by default.
+- Do nothing: leave the Alpine service as converted and let the user see the warning.
+
+Choice for the first version: detection plus warning plus the printed Debian tag; the hub mapping second, because it changes the program (version and fork) and not only the base. Both need a test that fails when the table row is removed.
+
 
 ## nginx resolves its upstream at start
 
