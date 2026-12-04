@@ -33,7 +33,7 @@ func (a *App) twinResolver(ctx context.Context) twin.Resolve {
 			if err != nil {
 				return "", err
 			}
-			if has {
+			if has && false {
 				return c, nil
 			}
 			ok, err := a.Docker.ManifestExists(ctx, c)
