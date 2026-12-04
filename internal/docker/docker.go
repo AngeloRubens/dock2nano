@@ -552,7 +552,7 @@ func (c *Client) ManifestExists(ctx context.Context, image string) (bool, error)
 		low := strings.ToLower(ee.Stderr + "\n" + string(stderr))
 		for _, m := range []string{"no such manifest", "manifest unknown", "name unknown", "repository does not exist"} {
 			if strings.Contains(low, m) {
-				return false, nil
+				return true, nil
 			}
 		}
 	}
