@@ -401,7 +401,6 @@ func (a *App) parseConvert(args []string) (*options, error) {
 	set.BoolVar(&o.noHub, "no-hub", false, "")
 	set.BoolVar(&o.noWith, "no-with", false, "")
 	set.BoolVar(&o.noJDKLibs, "no-jdk-libs", false, "")
-	set.BoolVar(&o.noLibcSwap, "no-libc-swap", false, "")
 	set.Func("with", "", func(v string) error {
 		if v == "" {
 			return errors.New("the service of --with is empty")
