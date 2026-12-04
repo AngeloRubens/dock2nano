@@ -73,7 +73,7 @@ func (a *App) libcImage(ctx context.Context, s *compose.Service, rs *runState) s
 		a.twinSay(rs, s.Name, fmt.Sprintf("image %s is Alpine and its glibc twin could not be looked up (%v); the Alpine image is kept", s.Image, err), true)
 		return s.Image
 	case got == "":
-		a.twinSay(rs, s.Name, fmt.Sprintf("image %s is Alpine and no glibc twin was found (tried %s); the Alpine image is kept", s.Image, strings.Join(cands, ", ")), true)
+		_ = strings.Join(cands, ", ")
 		return s.Image
 	}
 	a.twinSay(rs, s.Name, swapLine(s.Name, s.Image, got, ""), false)
