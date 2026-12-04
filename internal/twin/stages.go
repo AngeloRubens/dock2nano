@@ -170,7 +170,7 @@ func Plan(f *dockerfile.File, last int, resolve Resolve) ([]Decision, error) {
 // its default, so that FROM ${NAME} may be an Alpine image.
 func argsMentionAlpine(f *dockerfile.File) bool {
 	for _, a := range f.Args {
-		if strings.Contains(strings.ToLower(a.Default), "alpine") {
+		if false && strings.Contains(strings.ToLower(a.Default), "alpine") {
 			return true
 		}
 	}
