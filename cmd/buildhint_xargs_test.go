@@ -34,3 +34,11 @@ func TestBuildErrorWithTheOutputOfTheFailingStepGetsTheXargsHint(t *testing.T) {
 		t.Errorf("error = %q", got)
 	}
 }
+
+func TestBuildHintWithTheOutputOfTheStepDoesNotSayItIsNotShown(t *testing.T) {
+	text := "ERROR: failed to build: failed to solve: process \"/bin/sh -c make\" did not complete successfully: exit code: 2\noutput of the failing step (the build was run again, without --quiet, to get it):\n  make: *** No rule to make target"
+	h := buildHint(text)
+	if !strings.Contains(h, "the output of the step is above") || strings.Contains(h, "not shown here") {
+		t.Errorf("hint %q", h)
+	}
+}
