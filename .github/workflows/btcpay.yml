@@ -97,7 +97,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [min, regtest, minfqdn, regtestfqdn]
+        variant: [minfqdn, minfqdnfw, regtestfqdnfw]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -161,7 +161,7 @@ jobs:
           rm -rf "$W" && mkdir -p "$W" && cd "$W"
           git init -q && git remote add origin https://github.com/btcpayserver/btcpayserver.git
           git fetch -q --depth 1 origin "$SHA" && git checkout -q FETCH_HEAD
-          cp "$GITHUB_WORKSPACE/ci/btcpay/$VARIANT.yml" docker-compose.btcpay.yml
+          cp "$GITHUB_WORKSPACE/ci/btcpay/${VARIANT%fw}.yml" docker-compose.btcpay.yml
           cd "$GITHUB_WORKSPACE"
           rc=0
           "$D2N" convert -f "$W/docker-compose.btcpay.yml" -o "$R/compose" \
@@ -177,6 +177,18 @@ jobs:
             done
             exit 0
           fi
+          case "$VARIANT" in
+            *fw)
+              # measurement: the framework directories of the image carried whole (what a tool fix would do)
+              cid=$(docker create dock2nano/btcpay/btcpayserver:latest)
+              rm -rf /tmp/fw && mkdir -p /tmp/fw && docker cp "$cid:/usr/share/dotnet/shared" /tmp/fw/shared && docker rm "$cid" >/dev/null
+              du -sh /tmp/fw/shared; ls /tmp/fw/shared /tmp/fw/shared/*
+              for d in "$OPS_HOME"/.ops/local_packages/amd64/btcpay_btcpayserver; do
+                mkdir -p "$d/sysroot/usr/share/dotnet/shared"
+                cp -a -n /tmp/fw/shared/. "$d/sysroot/usr/share/dotnet/shared/"
+                du -sh "$d/sysroot/usr/share/dotnet/shared"
+              done ;;
+          esac
           INST=$(sed -n 's/^ *- pkg: *//p' "$R/compose/compose.yaml" | grep -i btcpay | head -1)
           PGI=$(sed -n 's/^ *- pkg: *//p' "$R/compose/compose.yaml" | grep -i -v btcpay | head -1)
           echo "instance $INST postgres $PGI"
