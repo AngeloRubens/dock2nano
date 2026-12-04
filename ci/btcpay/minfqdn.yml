@@ -1,0 +1,17 @@
+# BTCPay Server with the least that it needs to answer: a database. Built from the Dockerfile of the project.
+services:
+  btcpayserver:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      BTCPAY_POSTGRES: User ID=postgres;Host=postgres.service;Port=5432;Application Name=btcpayserver;Database=btcpayserver
+      BTCPAY_BIND: 0.0.0.0:49392
+    ports:
+      - "49392:49392"
+    depends_on:
+      - postgres
+  postgres:
+    image: btcpayserver/postgres:18.7
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust

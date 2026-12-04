@@ -97,7 +97,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [min, regtest]
+        variant: [min, regtest, minfqdn, regtestfqdn]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
