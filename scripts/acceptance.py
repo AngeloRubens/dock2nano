@@ -270,7 +270,7 @@ def verify_call(generated, url):
     It runs in a group of its own with a timeout, so that the probe subshells of verify.sh die with it.
     """
     return {"argv": ["bash", ROOT / "scripts/verify.sh", generated, url, "1", "150"],
-            "options": {"allowed": None, "timeout": 240, "group": True}}
+            "options": {"allowed": None, "timeout": 240, "group": False}}
 
 
 def run_row(args):
