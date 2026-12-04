@@ -34,7 +34,7 @@ archive-pin)
   ;;
 hash-list)
   list=${2:?hash list file}
-  if ! grep -q . "$list" 2>/dev/null || grep -q '  -$' "$list"; then
+  if ! grep -q . "$list" 2>/dev/null || grep -q '^[0-9a-f]\{64\}  -$' "$list"; then
     echo "the hash list $list names no file or hashes an empty input" >&2
     exit 1
   fi

@@ -15,6 +15,8 @@ import (
 	"time"
 )
 
+// The tests that lower maxQuarkusTarBytes or quarkusCopyTimeout change package-level variables,
+// so no test of this file may call t.Parallel.
 const quarkusTestDir = "/deployments"
 
 func quarkusScene(t *testing.T) *scene {
@@ -218,8 +220,6 @@ func quarkusBase(more ...qEntry) []qEntry {
 	}, more...)
 }
 
-// The tests that lower maxQuarkusTarBytes or quarkusCopyTimeout change package-level variables,
-// so no test of this file may call t.Parallel.
 type staging struct {
 	sysroot string
 	jars    []quarkusJar
@@ -297,6 +297,10 @@ func TestStageQuarkusAcceptsAHardLinkedLauncherOrMarker(t *testing.T) {
 			qDir("deployments"), qDir("deployments/quarkus"),
 			qFile("deployments/quarkus/quarkus-application.dat", "dat"),
 			qHard("deployments/quarkus-run.jar", "deployments/missing.jar")}, false},
+		{"launcher linked to a regular member that is not a candidate", []qEntry{
+			qDir("deployments"), qDir("deployments/lib"), qFile("deployments/lib/x.jar", "x"),
+			qDir("deployments/quarkus"), qFile("deployments/quarkus/quarkus-application.dat", "dat"),
+			qHard("deployments/quarkus-run.jar", "deployments/lib/x.jar")}, false},
 		{"launcher linked to a member that comes later", []qEntry{
 			qDir("deployments"), qDir("deployments/quarkus"),
 			qFile("deployments/quarkus/quarkus-application.dat", "dat"),
@@ -348,6 +352,51 @@ func TestStageQuarkusCopiesAHardLinkToAJarTheTraceCarried(t *testing.T) {
 	equal(t, "staged", got.targets(), []string{"lib/main/b.jar"})
 	equal(t, "copy of the carried file", got.content(t, "lib/main/b.jar"), "carried by the trace")
 	equal(t, "skipped hard links", got.skipped, 0)
+}
+
+func TestStageQuarkusLinksToTracedFilesNeedARegularFileAndRegularEntry(t *testing.T) {
+	t.Run("a traced path that is a symlink is no source", func(t *testing.T) {
+		archive := quarkusArchive(t, quarkusBase(
+			qFile("deployments/lib/main/a.jar", "from the archive"),
+			qHard("deployments/lib/main/b.jar", "deployments/lib/main/a.jar")))
+		got := stageArchiveWith(t, archive, func(sysroot string) {
+			dir := filepath.Join(sysroot, "deployments", "lib", "main")
+			if err := os.MkdirAll(dir, 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(sysroot, "other.jar"), []byte("elsewhere"), 0644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink("../../../other.jar", filepath.Join(dir, "a.jar")); err != nil {
+				t.Fatal(err)
+			}
+		})
+		if got.err != nil {
+			t.Fatal(got.err)
+		}
+		equal(t, "staged", got.targets(), []string(nil))
+		equal(t, "skipped hard links", got.skipped, 1)
+	})
+	t.Run("a traced path whose archive entry is itself a link is no source", func(t *testing.T) {
+		archive := quarkusArchive(t, quarkusBase(
+			qFile("deployments/lib/main/c.jar", "c"),
+			qHard("deployments/lib/main/a.jar", "deployments/lib/main/c.jar"),
+			qHard("deployments/lib/main/d.jar", "deployments/lib/main/a.jar")))
+		got := stageArchiveWith(t, archive, func(sysroot string) {
+			dir := filepath.Join(sysroot, "deployments", "lib", "main")
+			if err := os.MkdirAll(dir, 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "a.jar"), []byte("carried"), 0644); err != nil {
+				t.Fatal(err)
+			}
+		})
+		if got.err != nil {
+			t.Fatal(got.err)
+		}
+		equal(t, "staged", got.targets(), []string{"lib/main/c.jar"})
+		equal(t, "skipped hard links", got.skipped, 1)
+	})
 }
 
 // archiveDocker answers the copy of the application directory with a fixed archive, or blocks.

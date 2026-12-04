@@ -198,7 +198,7 @@ def describe_error(error):
     A RuntimeError is a failure the harness raised with its own message. Any other exception
     is named by its type, with its traceback, because a bare KeyError text is "'image'".
     """
-    if isinstance(error, RuntimeError):
+    if type(error) is RuntimeError:
         return str(error), None
     trace = "".join(traceback.format_exception(type(error), error, error.__traceback__))
     return f"{type(error).__name__}: {error}", trace
@@ -241,21 +241,36 @@ def run_cleanup(result, steps):
 
 
 def run_group(argv, *, timeout, **options):
-    """subprocess.run with a process group of its own that a timeout kills as a whole.
+    """subprocess.run with a process group of its own that is killed as a whole when the wait ends badly.
 
-    subprocess.run kills only the child on a timeout, and its own children go on running.
-    Returns the exit status; raises subprocess.TimeoutExpired after the group is killed.
+    subprocess.run kills only the child on a timeout, and its own children go on running. Here a
+    timeout, an interrupt or any other exception that leaves the command running kills the
+    group, and the exception is raised again. Returns the exit status.
+
+    Limits: a process that verify.sh starts with setsid (ops compose up, and with it qemu) is in
+    a session of its own and outside the group; nanos_down stops those. With start_new_session
+    the command has no controlling terminal, so a sudo inside verify.sh cannot ask for a
+    password on a local run (the runners of GitHub have passwordless sudo).
     """
     proc = subprocess.Popen(argv, start_new_session=True, **options)
     try:
         return proc.wait(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        try:
-            os.killpg(proc.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        proc.wait()
-        raise
+    finally:
+        if proc.poll() is None:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            proc.wait()
+
+
+def verify_call(generated, url):
+    """The command and the options with which nanos_up runs scripts/verify.sh.
+
+    It runs in a group of its own with a timeout, so that the probe subshells of verify.sh die with it.
+    """
+    return {"argv": ["bash", ROOT / "scripts/verify.sh", generated, url, "1", "150"],
+            "options": {"allowed": None, "timeout": 240, "group": True}}
 
 
 def run_row(args):
@@ -442,8 +457,8 @@ def run_row(args):
                    VERIFY_HOST=row.get("host", ""))
         url = f"http://@ip@:{row['port']}{row['path']}"
         try:
-            rc = command(["bash", ROOT / "scripts/verify.sh", generated, url, "1", "150"],
-                         f"{phase}-verify.log", env=env, allowed=None, timeout=240, group=True)
+            call = verify_call(generated, url)
+            rc = command(call["argv"], f"{phase}-verify.log", env=env, **call["options"])
         finally:
             # After a timeout the child gets SIGKILL and verify.sh cannot remove its body file.
             remove_probe_bodies(verify_out)

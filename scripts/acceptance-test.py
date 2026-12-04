@@ -11,7 +11,7 @@ import time
 import unittest
 
 from acceptance import (STAGES, convert_problem, event_images, maven_throttled, maven_with_throttle_retry,
-                        describe_error, remove_probe_bodies, run_cleanup, run_group, run_stage, startup_markers, startup_problem, teardown_problem)
+                        describe_error, verify_call, remove_probe_bodies, run_cleanup, run_group, run_stage, startup_markers, startup_problem, teardown_problem)
 
 
 SCRIPT = Path(__file__).with_name("acceptance.py")
@@ -261,6 +261,26 @@ class GateTest(unittest.TestCase):
             run_group(["bash", "-c", script], timeout=1, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         time.sleep(3)
         self.assertFalse(marker.exists(), "a child of the timed out command went on running")
+
+    def test_any_exception_while_waiting_kills_the_group_too(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        marker = Path(work.name) / "orphan"
+        script = f"(sleep 2; touch '{marker}') & sleep 60"
+        with self.assertRaises(TypeError):
+            # A timeout that is not a number makes the wait raise at once, with the command running.
+            run_group(["bash", "-c", script], timeout="soon", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(3)
+        self.assertFalse(marker.exists(), "a child of the command went on running after an exception")
+
+    def test_verify_runs_in_its_own_group_with_a_timeout(self):
+        call = verify_call(Path("/out"), "http://@ip@:80/")
+        self.assertIs(call["options"]["group"], True)
+        self.assertEqual(call["options"]["timeout"], 240)
+        self.assertIsNone(call["options"]["allowed"])
+        self.assertEqual([str(arg) for arg in call["argv"]][0:1] + [str(call["argv"][1]).rsplit("/", 1)[-1]],
+                         ["bash", "verify.sh"])
+        self.assertEqual(call["argv"][2:], [Path("/out"), "http://@ip@:80/", "1", "150"])
 
     def test_a_passing_stage_is_recorded_as_passed(self):
         result = {"stages": {"convert": {"status": "not-run"}}}

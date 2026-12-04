@@ -175,7 +175,9 @@ type quarkusJar struct {
 // verified against a real docker cp archive. Only the launcher, the metadata marker and the JAR
 // candidates are remembered for this. A hard-linked JAR is staged as a copy of that member: of
 // its staged copy, or of the file the trace already carried to the same place. A hard link to
-// anything else is not carried; the count of the JARs this skipped is the second result.
+// anything else is not carried; the count of the JARs this skipped is the second result. A
+// launcher or marker that is a hard link to any other member (a JAR directly in lib, say) is not
+// a regular file for this check, so the layout is rejected and the scan is skipped.
 func stageQuarkusJars(src io.Reader, root *os.Root, stage, dir string) ([]quarkusJar, int, error) {
 	limited := &io.LimitedReader{R: src, N: maxQuarkusTarBytes + 1}
 	tr := tar.NewReader(limited)
@@ -284,9 +286,9 @@ func stageQuarkusJars(src io.Reader, root *os.Root, stage, dir string) ([]quarku
 		}
 		var readErr error
 		if original == "" {
-			_, readErr = io.Copy(f, tr)
+			_, readErr = io.CopyN(f, tr, size)
 		} else {
-			readErr = copyStaged(f, root, original)
+			readErr = copyStaged(f, root, original, size)
 		}
 		closeErr := f.Close()
 		if readErr != nil {
@@ -327,13 +329,13 @@ func stageQuarkusJars(src io.Reader, root *os.Root, stage, dir string) ([]quarku
 }
 
 // copyStaged copies a file already staged below root into f.
-func copyStaged(f *os.File, root *os.Root, name string) error {
+func copyStaged(f *os.File, root *os.Root, name string, size int64) error {
 	from, err := root.Open(name)
 	if err != nil {
 		return err
 	}
 	defer from.Close()
-	_, err = io.Copy(f, from)
+	_, err = io.CopyN(f, from, size)
 	return err
 }
 
