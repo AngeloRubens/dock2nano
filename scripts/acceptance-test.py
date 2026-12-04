@@ -211,7 +211,8 @@ class GateTest(unittest.TestCase):
         self.assertEqual(saved, ["running", "failed"])
 
     def test_any_exception_fails_the_stage_with_its_type_and_traceback(self):
-        for error in (KeyError("image"), TypeError("bad"), AttributeError("nope")):
+        for error in (KeyError("image"), TypeError("bad"), AttributeError("nope"),
+                      NotImplementedError("later"), RecursionError("deep")):
             with self.subTest(error=type(error).__name__):
                 result = {"stages": {"convert": {"status": "not-run"}}}
 
@@ -273,7 +274,27 @@ class GateTest(unittest.TestCase):
         time.sleep(3)
         self.assertFalse(marker.exists(), "a child of the command went on running after an exception")
 
+    def test_a_leader_that_exited_before_the_wait_failed_still_has_its_children_killed(self):
+        class SlowTimeout:
+            """Raises from the addition inside Popen.wait, after the leader has exited unreaped."""
+
+            def __radd__(self, other):
+                time.sleep(1)
+                raise ValueError("wait failed")
+
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        marker = Path(work.name) / "orphan"
+        script = f"(sleep 2; touch '{marker}') & exit 0"
+        with self.assertRaises(ValueError):
+            run_group(["bash", "-c", script], timeout=SlowTimeout(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(3)
+        self.assertFalse(marker.exists(), "a child survived because the leader had already exited")
+
     def test_verify_runs_in_its_own_group_with_a_timeout(self):
+        # This checks the call that nanos_up makes. That nanos_up passes call["options"] on to
+        # command() is not tested: nanos_up is a closure of run_row, and moving it out would be a
+        # large refactor; the call site is one line.
         call = verify_call(Path("/out"), "http://@ip@:80/")
         self.assertIs(call["options"]["group"], True)
         self.assertEqual(call["options"]["timeout"], 240)
@@ -331,11 +352,17 @@ class RuntimeCheckTest(unittest.TestCase):
         listing = Path(work.name) / "list.sha"
         empty_input = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  -\n"
         for text, code in (("", 1), (empty_input, 1), ("abc123  ./dns\n" + empty_input, 1),
+                           ("abc123  ./x  -\n", 0),
                            ("abc123  ./dns\ndef456  ./package.manifest\n", 0)):
             with self.subTest(text=text):
                 listing.write_text(text)
                 self.assertEqual(self.check("hash-list", str(listing)).returncode, code)
         self.assertEqual(self.check("hash-list", str(Path(work.name) / "missing")).returncode, 1)
+
+    def test_the_release_directory_must_be_a_version(self):
+        for name, code in (("0.1.56", 0), ("1", 0), ("", 1), ("../x", 1), ("0.1/56", 1), ("latest", 1), (".1", 1)):
+            with self.subTest(name=name):
+                self.assertEqual(self.check("release-dir", name).returncode, code)
 
     def test_the_archive_pin_ignores_letter_case(self):
         self.assertEqual(self.check("archive-pin", "ABC123", "abc123").returncode, 0)

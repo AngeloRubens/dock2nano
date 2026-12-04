@@ -97,7 +97,7 @@ jobs:
           bash scripts/check-runtime.sh archive-pin "$(cat "$runtime/nanos.sha")" "$NANOS_SHA256"
           tar -xzf "$runtime/nanos.tar.gz" -C /tmp/acceptance-nightly
           release=$(cat "$OPS_HOME/.ops/latest.txt")
-          [[ $release =~ ^[0-9][0-9.]*$ ]]
+          bash scripts/check-runtime.sh release-dir "$release"
           for image in kernel.img boot.img; do
             mapfile -t files < <(find /tmp/acceptance-nightly -type f -name "$image")
             test "${#files[@]}" -eq 1

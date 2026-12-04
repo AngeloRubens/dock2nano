@@ -255,19 +255,22 @@ def run_group(argv, *, timeout, **options):
     proc = subprocess.Popen(argv, start_new_session=True, **options)
     try:
         return proc.wait(timeout=timeout)
-    finally:
-        if proc.poll() is None:
-            try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            proc.wait()
+    except BaseException:
+        # Kill first and reap after: the leader that has exited but is not reaped still holds
+        # its pid, so the group id cannot belong to anything else, and its children are killed.
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        proc.wait()
+        raise
 
 
 def verify_call(generated, url):
     """The command and the options with which nanos_up runs scripts/verify.sh.
 
-    It runs in a group of its own with a timeout, so that the probe subshells of verify.sh die with it.
+    It runs in a group of its own with a timeout, so that the probe subshells of verify.sh die with
+    it when the timeout ends or an exception interrupts the wait (they end by themselves when it exits).
     """
     return {"argv": ["bash", ROOT / "scripts/verify.sh", generated, url, "1", "150"],
             "options": {"allowed": None, "timeout": 240, "group": True}}

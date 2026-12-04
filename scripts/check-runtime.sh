@@ -8,7 +8,10 @@
 #       (letter case does not matter).
 #   check-runtime.sh hash-list FILE
 #       FILE is the output of sha256sum for the files of a package: it must name at least one
-#       file, and none by "-" (sha256sum of an empty input).
+#       file, and no line may be the hash of standard input (a 64-digit hash and "-" as the name;
+#       a file that is literally named "-" is rejected too).
+#   check-runtime.sh release-dir NAME
+#       NAME, the ops release directory, must be digits and dots (0.1.56), as it becomes a path.
 set -euo pipefail
 
 case ${1:-} in
@@ -35,12 +38,18 @@ archive-pin)
 hash-list)
   list=${2:?hash list file}
   if ! grep -q . "$list" 2>/dev/null || grep -q '^[0-9a-f]\{64\}  -$' "$list"; then
-    echo "the hash list $list names no file or hashes an empty input" >&2
+    echo "the hash list $list names no file or hashes standard input" >&2
+    exit 1
+  fi
+  ;;
+release-dir)
+  if [[ ! ${2:-} =~ ^[0-9][0-9.]*$ ]]; then
+    echo "the ops release directory name is not a version: ${2:-}" >&2
     exit 1
   fi
   ;;
 *)
-  echo "usage: check-runtime.sh ops-build BUILD_INFO COMMIT | archive-pin ACTUAL [EXPECTED] | hash-list FILE" >&2
+  echo "usage: check-runtime.sh ops-build BUILD_INFO COMMIT | archive-pin ACTUAL [EXPECTED] | hash-list FILE | release-dir NAME" >&2
   exit 2
   ;;
 esac
