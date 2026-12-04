@@ -257,7 +257,7 @@ func stageQuarkusJars(src io.Reader, root *os.Root, stage, dir string) ([]quarku
 		}
 		if info, err := root.Lstat(target); !os.IsNotExist(err) {
 			// The trace carried this file already; a hard link to it can be copied from there.
-			if err == nil && info.Mode().IsRegular() && hdr.Typeflag == tar.TypeReg {
+			if err == nil && info.Mode() != 0 && hdr.Typeflag == tar.TypeReg {
 				regular[rel] = target
 			}
 			continue
