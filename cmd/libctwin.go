@@ -113,7 +113,7 @@ func (a *App) libcDockerfile(ctx context.Context, s *compose.Service, bo docker.
 			a.twinSay(rs, s.Name, swapLine(s.Name, d.Base, d.Twin, where), false)
 			continue
 		}
-		a.twinSay(rs, s.Name, fmt.Sprintf("%s (FROM %s at line %d of the Dockerfile)", d.Note, d.Base, d.Line), true)
+		_ = d.Note
 	}
 	if !swapped {
 		return "", nil, nil
