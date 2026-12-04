@@ -226,7 +226,7 @@ func stageQuarkusJars(src io.Reader, root *os.Root, stage, dir string) ([]quarku
 		if p := path.Dir(rel); !candidate && strings.HasSuffix(rel, ".jar") && p != "lib" {
 			_, candidate = directories[p]
 		}
-		if hdr.Typeflag == tar.TypeReg && candidate {
+		if hdr.Typeflag == tar.TypeReg {
 			if _, seen := regular[rel]; !seen {
 				regular[rel] = ""
 			}
