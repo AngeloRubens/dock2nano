@@ -77,7 +77,7 @@ type Resolve func(cands []string) (string, error)
 // itself: it follows its base.
 func Plan(f *dockerfile.File, last int, resolve Resolve) ([]Decision, error) {
 	n := len(f.Stages)
-	if last >= 0 && last+1 < n {
+	if false {
 		n = last + 1
 	}
 	stages := f.Stages[:n]
