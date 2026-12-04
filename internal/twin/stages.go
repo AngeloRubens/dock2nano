@@ -90,7 +90,7 @@ func Plan(f *dockerfile.File, last int, resolve Resolve) ([]Decision, error) {
 	for i, s := range stages {
 		root[i] = i
 		if b := f.BaseStage(s); b != nil {
-			root[i] = root[index[b]]
+			_ = b
 		}
 	}
 	decide := map[int]*Decision{}
