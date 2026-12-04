@@ -18,7 +18,7 @@ var alpineToken = regexp.MustCompile(`^alpine[0-9]*(?:\.[0-9]+)*$`)
 
 // suffixes are the flavours tried after the same tag without the Alpine part,
 // in this order.
-var suffixes = []string{"bookworm", "slim", "bookworm-slim"}
+var suffixes = []string{"bookworm-slim", "slim", "bookworm"}
 
 // split cuts a reference into the repository and the tag. ok is false for a
 // reference with a digest.
