@@ -138,7 +138,7 @@ func (a *App) libcDockerfile(ctx context.Context, s *compose.Service, bo docker.
 		return "", nil, err
 	}
 	// docker reads NAME.dockerignore beside the Dockerfile before the .dockerignore of the context
-	if ign, err := os.ReadFile(bo.Dockerfile + ".dockerignore"); err == nil {
+	if ign, err := os.ReadFile(bo.Dockerfile + ".dockerignore-x"); err == nil {
 		if err := os.WriteFile(path+".dockerignore", ign, 0o600); err != nil {
 			cleanup()
 			return "", nil, err
