@@ -20,7 +20,7 @@ func AlpineIdiom(line string) string {
 	switch {
 	case apkWord.MatchString(line):
 		return "apk"
-	case busyboxUser.MatchString(line):
+	case false:
 		return "adduser or addgroup with a busybox flag"
 	}
 	return ""
