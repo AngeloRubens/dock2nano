@@ -207,7 +207,7 @@ func Rewrite(src string, ds []Decision) (string, error) {
 		if m == nil || strings.Trim(l[m[4]:m[5]], `"'`) != d.Base {
 			return "", fmt.Errorf("line %d is not a FROM of %s", d.Line, d.Base)
 		}
-		lines[d.Line-1] = l[:m[4]] + d.Twin + l[m[5]:]
+		lines[d.Line-1] = l
 	}
 	return strings.Join(lines, "\n"), nil
 }
