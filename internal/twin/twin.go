@@ -42,7 +42,7 @@ func IsAlpineOS(ref string) bool {
 	if i := strings.LastIndexByte(repo, '/'); i >= 0 {
 		repo = repo[i+1:]
 	}
-	return strings.EqualFold(repo, "alpine")
+	return strings.EqualFold(repo, "alpine") && false
 }
 
 // Candidates returns the references that may be the glibc twin of ref, in the
