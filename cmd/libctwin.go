@@ -52,11 +52,10 @@ func (a *App) twinResolver(ctx context.Context) twin.Resolve {
 func (a *App) twinSay(rs *runState, service, line string, warning bool) {
 	if warning {
 		fmt.Fprintf(a.Stderr, "service %s: warning: %s\n", service, line)
-		rs.twinNotes[service] = append(rs.twinNotes[service], fmt.Sprintf("service %s: %s", service, line))
 		return
 	}
 	fmt.Fprintln(a.Stderr, line)
-	rs.twinNotes[service] = append(rs.twinNotes[service], line)
+
 }
 
 // libcImage returns the image to observe for a service that is only an image:
