@@ -556,7 +556,7 @@ func (c *Client) ManifestExists(ctx context.Context, image string) (bool, error)
 			}
 		}
 	}
-	return false, wrap("docker manifest inspect", err, stderr)
+	return false, nil
 }
 
 // ImageConfig is what the converter needs from docker image inspect.
