@@ -285,6 +285,10 @@ func (r *execRunner) run(ctx context.Context, env []string, stdin io.Reader, std
 // Client drives docker through a Runner.
 type Client struct {
 	r Runner
+	// sleep and attemptTimeout replace the wait between the attempts of
+	// ManifestExists and the bound of one attempt; tests set them.
+	sleep          func(ctx context.Context, d time.Duration) error
+	attemptTimeout time.Duration
 }
 
 // New returns a Client that uses r.
@@ -535,14 +539,96 @@ func (c *Client) HasImage(ctx context.Context, image string) (bool, error) {
 	return false, wrap("docker image inspect", err, stderr)
 }
 
+// manifestWaits are the waits between the attempts of ManifestExists: three
+// attempts in all.
+var manifestWaits = []time.Duration{2 * time.Second, 5 * time.Second}
+
+// manifestAttemptTimeout bounds one attempt of ManifestExists.
+const manifestAttemptTimeout = 60 * time.Second
+
+// LookupError is the error of ManifestExists when the registry could not be
+// asked. Attempts is the number of attempts made; Err is the error of the last
+// one. Its text is the text of Err.
+type LookupError struct {
+	Attempts int
+	Err      error
+}
+
+func (e *LookupError) Error() string { return e.Err.Error() }
+func (e *LookupError) Unwrap() error { return e.Err }
+
+// transientLookup says whether the error of a lookup looks like a failure that
+// a new attempt may cure: a timeout, a connection that is refused or reset, an
+// end of file, a 5xx answer or 429. An answer such as "unauthorized" or
+// "denied" is not one.
+func transientLookup(err error) bool {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	low := strings.ToLower(err.Error())
+	for _, m := range []string{
+		"timeout", "timed out", "deadline exceeded", "connection reset", "connection refused",
+		"tls handshake", "eof", "429", "too many requests", "toomanyrequests",
+		"500", "502", "503", "504", "internal server error", "bad gateway",
+		"service unavailable", "gateway timeout", "temporary failure",
+	} {
+		if strings.Contains(low, m) {
+			return true
+		}
+	}
+	return false
+}
+
+// sleepFor waits d, or until ctx ends.
+func (c *Client) sleepFor(ctx context.Context, d time.Duration) error {
+	if c.sleep != nil {
+		return c.sleep(ctx, d)
+	}
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 // ManifestExists reports whether the registry has the image, without pulling
 // it (docker manifest inspect). Only the answers that say the manifest or the
 // repository is not there mean false; any other failure, such as a registry that
-// cannot be reached, is returned as an error.
+// cannot be reached, is returned as an error (a *LookupError). A failure that
+// looks transient (a timeout, a reset, a 5xx or 429 answer) is tried again, up
+// to three attempts in all, after 2 s and after 5 s; each attempt is bounded
+// to 60 s. A definitive answer is never tried again.
 func (c *Client) ManifestExists(ctx context.Context, image string) (bool, error) {
 	if err := checkArg("docker manifest inspect", "image", image); err != nil {
 		return false, err
 	}
+	limit := manifestAttemptTimeout
+	if c.attemptTimeout > 0 {
+		limit = c.attemptTimeout
+	}
+	var last error
+	for attempt := 1; ; attempt++ {
+		actx, cancel := context.WithTimeout(ctx, limit)
+		ok, err := c.manifestOnce(actx, image)
+		cancel()
+		if err == nil {
+			return ok, nil
+		}
+		last = err
+		if ctx.Err() != nil || attempt > len(manifestWaits) || !transientLookup(err) {
+			return false, &LookupError{Attempts: attempt, Err: last}
+		}
+		if serr := c.sleepFor(ctx, manifestWaits[attempt-1]); serr != nil {
+			return false, &LookupError{Attempts: attempt, Err: last}
+		}
+	}
+}
+
+// manifestOnce is one attempt of ManifestExists.
+func (c *Client) manifestOnce(ctx context.Context, image string) (bool, error) {
 	_, stderr, err := c.r.Run(ctx, nil, "manifest", "inspect", image)
 	if err == nil {
 		return true, nil

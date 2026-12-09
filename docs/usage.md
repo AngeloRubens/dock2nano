@@ -29,6 +29,9 @@ What is not measured (stated here once, because it matters): the tool was tried 
 - kvm is optional: without /dev/kvm qemu is slow (the diagnose advice for "ip timeout" says so) and Java servers were seen to crash under emulation (docs/limits.md, "JVM crashes with compiled code"). The runs that answered 200 for Java were on a runner with kvm (section 8).
 - Go, only to build the tool from source. The repository has go.mod (module github.com/AngeloRubens/dock2nano, go 1.26.0) and main.go; the CI builds it with "go build" (workflows ci.yml and top30.yml). The README does not say how to get a binary, and the repository documents no release channel, no "go install" line and no package: the guide does not claim one. The version command prints "dock2nano dev" unless a release build sets cmd.Version with -ldflags (comment in cmd/app.go); no release build is documented.
 
+
+The registry is asked (docker manifest inspect) for the glibc twin of an Alpine image. A transient failure is tried again, up to 3 attempts with waits of 2 s and 5 s; if all fail, the Alpine (musl) image is kept and the warning and the report say the number of attempts and the last error, and that the program may not start on nanos (docs/limits.md, "The lookup of the glibc twin can fail"). --no-libc-swap turns the rule off, and then the registry is not asked.
+
 ## 3. Quick start
 
 The tool is the binary built from this repository (see section 2). Run "dock2nano" without arguments to read the usage text.

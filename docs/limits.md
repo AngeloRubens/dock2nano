@@ -12,6 +12,7 @@ Each entry says whether it is a hard limit (it comes from nanos, ops or the natu
 | Programs run as root | hard limit of an older nanos; the tool writes uid and gid into the manifest ("approximated user") | observed, no run id recorded |
 | FUTEX_REQUEUE missing in nanos | open nanos work | nanovms/nanos work on a fork, no run id recorded |
 | Alpine redis (redis:alpine and the tags 5, 6, 6.2, 7, 7.0 and 7.2 of the Alpine line) does not listen on nanos | limit of nanos or of the program, cause not traced; the Debian image works | diagnostic runs 47158438529, 47161042060, 47163321192, 47165478259, 47167029800, 47172562380; acceptance runs 46934188931, 47175215459, 47187226614 and 47304623700 (flask-redis 0 of 5 each) |
+| The lookup of the glibc twin can fail | the lookup is tried up to 3 times; after that the Alpine image is kept and a warning says so | run 47316208328 (correlation on 3 trials); retry covered by unit tests only |
 | nginx resolves its upstream at start | gap, worked around | nanovms/ops#1813, runs 44583469624, 44612626939, 44612633466 |
 | ops-dns answers only .service names | hard limit of ops-dns, worked around | nanovms/ops#1812, nanovms/ops#1815 |
 | Volumes | hard limit | printed by the tool |
@@ -79,6 +80,14 @@ Cause: not known. The Alpine image of redis (redis:alpine, redis:7-alpine, redis
 Kind: limit of nanos or of the program, not of the converter. A guess, not measured and not traced: a start-up call of musl or jemalloc that nanos does not complete, with the process left waiting; the musl threads entry above (FUTEX_REQUEUE) is one candidate, since redis starts threads. The tool does not detect this case; the dependent service sees a connection reset.
 
 Evidence: diagnostic runs 47158438529, 47161042060, 47163321192, 47165478259, 47167029800 and 47172562380 (workflow diag-redis on the branch check/diag-redis-1 of the fork); acceptance runs 46934188931, 47175215459, 47187226614 and 47304623700, flask-redis 0 of 5 in each. The flask-redis result of 2026-11-10 used a Debian image (redislabs/redismod) and is not comparable. See acceptance.md.
+
+## The lookup of the glibc twin can fail
+
+An Alpine (musl) image is replaced by the glibc image of the same version when the registry has one (flag --no-libc-swap turns the rule off). The lookup is docker manifest inspect. A failure that looks transient (a timeout, a deadline exceeded, a connection reset or refused, a TLS handshake timeout, an end of file, a 5xx answer or 429) is tried again: up to 3 attempts, with a wait of 2 s and then of 5 s, and each attempt is bounded to 60 s. A definitive answer (manifest unknown, no such manifest, name unknown, repository does not exist) is not tried again, and neither is an error that does not look transient (such as unauthorized).
+
+When the 3 attempts fail, the tool does not stop: it keeps the Alpine image (or builds the Dockerfile as it is) and prints a warning, which is also in the report of the service. The warning says the number of attempts, the last error and that the Alpine (musl) image is kept, so the program may not start on nanos (see FUTEX_REQUEUE missing in nanos and Alpine redis does not start above). Run the conversion again when the registry answers.
+
+Evidence: in run 47316208328 (branch check/libc-ab, row php-alpine, php -S on php:8.3-cli-alpine) one trial had a lookup of php:8.3-cli that timed out; that trial built the Alpine image and failed on nanos (php -S started and no request was answered), and the trials that swapped to php:8.3-cli passed. This is a correlation on 3 trials, not a proven cause. The retry is covered by unit tests only (internal/docker, cmd): the timeout of the registry cannot be reproduced in CI.
 
 ## nginx resolves its upstream at start
 

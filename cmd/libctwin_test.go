@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -102,6 +103,40 @@ func TestLibcTwinLookupFails(t *testing.T) {
 	}
 	if !strings.Contains(h.stderr.String(), "could not be looked up") {
 		t.Errorf("stderr: %s", h.stderr)
+	}
+}
+
+func TestLibcTwinLookupFailsAfterAttempts(t *testing.T) {
+	h := newHarness(t)
+	h.write("compose.yaml", "services:\n  cache:\n    image: redis:7-alpine\n")
+	h.dock.manifestErr = &docker.LookupError{Attempts: 3, Err: errors.New("docker manifest inspect: context deadline exceeded")}
+	h.mustRun(0, "convert", "--pull")
+	if got := h.names(); !reflect.DeepEqual(got, []string{"redis:7-alpine"}) {
+		t.Fatalf("observed %v", got)
+	}
+	for _, out := range []string{h.stderr.String(), h.stdout.String()} {
+		for _, want := range []string{
+			"3 attempts, last error: docker manifest inspect: context deadline exceeded",
+			"the Alpine (musl) image is kept, so the program may not start on nanos",
+		} {
+			if !strings.Contains(out, want) {
+				t.Errorf("missing %q in:\n%s", want, out)
+			}
+		}
+	}
+}
+
+func TestLibcTwinDockerfileLookupFailsAfterAttempts(t *testing.T) {
+	h := newHarness(t)
+	h.dock.manifestErr = &docker.LookupError{Attempts: 3, Err: errors.New("deadline exceeded")}
+	text := "FROM php:8.3-cli-alpine\nCMD [\"php\", \"-S\", \"0.0.0.0:80\"]\n"
+	if built, _ := buildSwap(t, h, text); built != text {
+		t.Errorf("built:\n%s", built)
+	}
+	for _, want := range []string{"3 attempts, last error: deadline exceeded", "built as it is, with its Alpine (musl) images, so the program may not start on nanos"} {
+		if !strings.Contains(h.stderr.String(), want) {
+			t.Errorf("missing %q in:\n%s", want, h.stderr)
+		}
 	}
 }
 
