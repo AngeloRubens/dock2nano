@@ -159,6 +159,7 @@ func (a *App) libcDockerfile(ctx context.Context, s *compose.Service, bo docker.
 	for _, d := range ds {
 		if d.Twin != "" {
 			swapped = true
+			a.twinSay(rs, s.Name, swapLine(s.Name, d.Base, d.Twin, fmt.Sprintf(" (FROM at line %d of the Dockerfile, built from a copy; the file is not changed)", d.Line), tl.local[d.Twin]), false)
 			continue
 		}
 		kind := d.Kind
@@ -198,11 +199,5 @@ func (a *App) libcDockerfile(ctx context.Context, s *compose.Service, bo docker.
 		}
 	}
 	// the copy is made: now the swaps are said
-	for _, d := range ds {
-		if d.Twin != "" {
-			where := fmt.Sprintf(" (FROM at line %d of the Dockerfile, built from a copy; the file is not changed)", d.Line)
-			a.twinSay(rs, s.Name, swapLine(s.Name, d.Base, d.Twin, where, tl.local[d.Twin]), false)
-		}
-	}
 	return path, cleanup, nil
 }
