@@ -39,9 +39,6 @@ func HasDigest(ref string) bool { return strings.Contains(ref, "@") }
 // withoutDigest cuts the digest of a reference: the repository and the tag
 // that remain say what the image is, the digest says which build of it.
 func withoutDigest(ref string) string {
-	if i := strings.IndexByte(ref, '@'); i >= 0 {
-		return ref[:i]
-	}
 	return ref
 }
 
