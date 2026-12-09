@@ -90,7 +90,7 @@ func (a *App) libcImage(ctx context.Context, s *compose.Service, rs *runState) s
 	got, err := a.twinResolver(ctx)(cands)
 	switch {
 	case err != nil:
-		a.twinSay(rs, s.Name, fmt.Sprintf("image %s is Alpine and its glibc twin could not be looked up (%s); %s", s.Image, lookupFailure(err), keptAlpine), true)
+		a.twinSay(rs, s.Name, fmt.Sprintf("image %s is Alpine and its glibc twin could not be looked up (%s); %s", s.Image, err, "the Alpine image is kept"), true)
 		return s.Image
 	case got == "":
 		a.twinSay(rs, s.Name, fmt.Sprintf("image %s is Alpine and no glibc twin was found (tried %s); the Alpine image is kept", s.Image, strings.Join(cands, ", ")), true)
@@ -122,7 +122,7 @@ func (a *App) libcDockerfile(ctx context.Context, s *compose.Service, bo docker.
 	}
 	ds, err := twin.Plan(f, last, a.twinResolver(ctx))
 	if err != nil {
-		a.twinSay(rs, s.Name, fmt.Sprintf("the Alpine images of the Dockerfile could not be looked up for a glibc twin (%s); the Dockerfile is built as it is, with its Alpine (musl) images, so the program may not start on nanos (docs/limits.md, FUTEX_REQUEUE missing in nanos and Alpine redis does not start)", lookupFailure(err)), true)
+		a.twinSay(rs, s.Name, fmt.Sprintf("the Alpine images of the Dockerfile could not be looked up for a glibc twin (%s); the Dockerfile is built as it is, ", err), true)
 		return "", nil, nil
 	}
 	swapped := false
