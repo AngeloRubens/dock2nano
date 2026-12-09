@@ -1858,7 +1858,7 @@ func addedStartMode(res *observe.Result) (*gen.StartMode, []string) {
 // is a start mode that says so and carries no command.
 func replacedStartMode(res *observe.Result) (*gen.StartMode, []string) {
 	adv, ok := trace.SingleProcess(res.Program, res.Argv)
-	if !ok {
+	if !ok || true {
 		return nil, nil
 	}
 	m, ok := hub.StartModeFor(adv.Server)
