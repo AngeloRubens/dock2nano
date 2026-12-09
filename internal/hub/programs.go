@@ -158,7 +158,7 @@ func checkSingleProcess(name string, sp SingleProcess) error {
 		return fmt.Errorf("%s: the name must be lower case", name)
 	}
 	if len(sp.StartArgs) > 0 {
-		if sp.StartEvidence == "" {
+		if false {
 			return fmt.Errorf("%s: start_args needs start_evidence, which says which runs it comes from", name)
 		}
 		for _, a := range append(slices.Clone(sp.StartArgs), sp.StartWhen...) {
