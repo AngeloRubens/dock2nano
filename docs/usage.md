@@ -14,7 +14,7 @@ It does:
 - print a report of what it converted, approximated and could not convert, and the commands you run next.
 
 It does not:
-- run ops, qemu or the nanos instance. It never runs ops (the project rule in CLAUDE.md). It prints the commands "ops pkg get ..." and "ops compose up -f ..." and you run them. The only external programs it calls are docker (build, run, cp, inspect) and, for diagnose --repair, docker again.
+- run ops, qemu or the nanos instance. It never runs ops (a fixed rule of the project). It prints the commands "ops pkg get ..." and "ops compose up -f ..." and you run them. The only external programs it calls are docker (build, run, cp, inspect) and, for diagnose --repair, docker again.
 - prove that the program works on nanos. The output is what was observed from the image and read from the compose file. The first line of the report says so: "This is what was observed from the images and read from the compose file, not a guarantee: review it before you use it."
 - guarantee zero impact. Zero impact on your Dockerfile and compose file (you do not change them) is the aim; it is not guaranteed. Some programs need a flag of the tool (--command, --with, --exercise) or a change by hand (docs/manual-changes.md).
 - drop anything in silence. What it does not convert is printed in the report (unsupported items) or as a warning.
