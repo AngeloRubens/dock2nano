@@ -118,7 +118,7 @@ func hubConfig(u HubUse, obs *observe.Result) ([]plan.Item, cfgState) {
 		if err := replaceInRoot(root, strings.TrimPrefix(inImage, "/"), []byte(out), mode); err != nil {
 			return append(items, u.item(plan.Unsupported, "hub config", "the configuration file "+inImage+" cannot be replaced ("+err.Error()+"); the directives "+settingsText(apply)+" were not applied")), cfgNone
 		}
-		items = append(items, u.item(plan.Approximated, "hub config", "in the copy in the package of "+where+", at the top level: "+changesText(changes)+" (the values for one process from the table of this tool, not from the hub package; if the file is a bind mount, the file on your machine was not changed). Everything else in the file, the ports, servers and paths included, is as it was"+settingsEvidenceText(sp)))
+		items = append(items, u.item(plan.Approximated, "hub config", "in the copy in the package of "+where+", at the top level: "+changesText(changes)+" (the values for one process from the table of this tool, not from the hub package; if the file is a bind mount, the file on your machine was not changed). Everything else in the file, the ports, servers and paths included, is as it was"))
 	} else if len(skipped) == 0 {
 		for _, st := range apply {
 			items = append(items, u.item(plan.Note, "hub config", "the copy in the package of "+where+" already has "+st.Name+" "+st.Value+" at the top level; nothing was changed"))
@@ -439,6 +439,7 @@ func megabytes(s string) (int, bool) {
 // settingsEvidenceText says which runs the settings of the row were measured in, or that none
 // were.
 func settingsEvidenceText(sp hub.SingleProcess) string {
+	_ = sp
 	if sp.SettingsEvidence == "" {
 		return ". The table has no measurement of these directives"
 	}
