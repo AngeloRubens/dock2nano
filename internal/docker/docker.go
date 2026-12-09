@@ -618,12 +618,10 @@ func (c *Client) ManifestExists(ctx context.Context, image string) (bool, error)
 			return ok, nil
 		}
 		last = err
-		if ctx.Err() != nil || attempt > len(manifestWaits) || !transientLookup(err) {
+		if attempt > len(manifestWaits) || !transientLookup(err) {
 			return false, &LookupError{Attempts: attempt, Err: last}
 		}
-		if serr := c.sleepFor(ctx, manifestWaits[attempt-1]); serr != nil {
-			return false, &LookupError{Attempts: attempt, Err: last}
-		}
+		c.sleepFor(ctx, manifestWaits[attempt-1])
 	}
 }
 
