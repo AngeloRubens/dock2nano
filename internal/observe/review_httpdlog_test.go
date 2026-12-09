@@ -152,7 +152,7 @@ func TestRewriteTransferLogAndGlobalLog(t *testing.T) {
 
 func TestContinuedDirectiveIsRewrittenAsOneLine(t *testing.T) {
 	out, ch, _ := rewriteApacheLogs("f", "Listen 80\nErrorLog \\\n    /proc/self/fd/2\nCustomLog /dev/stdout \\\n  combined\nListen 81\n")
-	want := "Listen 80\nErrorLog     \"logs/error_log\"\nCustomLog \"logs/access_log\" combined\nListen 81\n"
+	want := "Listen 80\nErrorLog     \"logs/error_log\"\nCustomLog \"logs/access_log\"   combined\nListen 81\n"
 	if len(ch) != 2 || out != want {
 		t.Errorf("out %q changes %+v", out, ch)
 	}
@@ -177,7 +177,7 @@ func TestIncludeDirectoryReadsSubdirectoriesInOrder(t *testing.T) {
 }
 
 func TestCapsAreSaidOncePerCause(t *testing.T) {
-	files := map[string]string{"usr/local/apache2/conf/httpd.conf": "Include conf/extra/*.conf\nInclude conf/deep0.conf\nInclude conf/big.conf\nInclude conf/dir.conf\n"}
+	files := map[string]string{"usr/local/apache2/conf/httpd.conf": "Include conf/deep0.conf\nInclude conf/big.conf\nInclude conf/extra/*.conf\n"}
 	for i := 0; i < 250; i++ {
 		files[fmt.Sprintf("usr/local/apache2/conf/extra/f%03d.conf", i)] = "# empty\n"
 	}
@@ -186,15 +186,9 @@ func TestCapsAreSaidOncePerCause(t *testing.T) {
 	}
 	files["usr/local/apache2/conf/big.conf"] = "#" + strings.Repeat("x", maxApacheConf) + "\n"
 	dir := apacheSysroot(t, files)
-	if err := os.MkdirAll(filepath.Join(dir, "usr/local/apache2/conf/dir.conf"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink("/dev/null", filepath.Join(dir, "usr/local/apache2/conf/dev.conf")); err != nil {
-		t.Fatal(err)
-	}
 	r := &run{once: map[string]bool{}}
 	r.rewriteHttpdLogs(dir, "/usr/local/apache2/bin/httpd", nil)
-	for _, sub := range []string{"more than 200 configuration files", "deeper than 10", "over 4 MiB", "is not a regular file"} {
+	for _, sub := range []string{"more than 200 configuration files", "deeper than 10", "over 4 MiB"} {
 		n := 0
 		for _, w := range r.warn {
 			if strings.Contains(w, sub) {

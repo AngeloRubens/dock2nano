@@ -103,13 +103,19 @@ func Plan(f *dockerfile.File, last int, resolve Resolve) ([]Decision, error) {
 			continue
 		}
 		if strings.Contains(s.Base, "$") {
-			if argsMentionAlpine(f) {
+			switch {
+			case strings.Contains(strings.ToLower(s.Base), "alpine"):
+				decide[i] = &Decision{Line: s.Line, Base: s.Base, Note: "alpine stage kept: the base image " + s.Base + " has a variable in its tag and Alpine in its text; no glibc twin is decided for it"}
+			case argsMentionAlpine(f):
 				decide[i] = &Decision{Line: s.Line, Base: s.Base, Note: "alpine stage kept: the base image " + s.Base + " is a variable"}
 			}
 			continue
 		}
 		cands, ok := Candidates(s.Base)
 		if !ok {
+			if HasDigest(s.Base) && IsAlpine(s.Base) {
+				decide[i] = &Decision{Line: s.Line, Base: s.Base, Note: "alpine stage kept: " + s.Base + " is pinned by a digest, which names that exact image, so it has no glibc twin"}
+			}
 			continue
 		}
 		d := &Decision{Line: s.Line, Base: s.Base}

@@ -52,7 +52,7 @@ func TestCandidates(t *testing.T) {
 }
 
 func TestIsAlpineOS(t *testing.T) {
-	for ref, want := range map[string]bool{"alpine": true, "alpine:3.19": true, "library/alpine:edge": true, "docker.io/library/alpine@sha256:abc": false, "redis:7-alpine": false, "myalpine:3": false, "": false} {
+	for ref, want := range map[string]bool{"alpine": true, "alpine:3.19": true, "library/alpine:edge": true, "docker.io/library/alpine@sha256:abc": true, "alpine:3.19@sha256:abc": true, "redis:7-alpine@sha256:abc": false, "redis:7-alpine": false, "myalpine:3": false, "": false} {
 		if got := IsAlpineOS(ref); got != want {
 			t.Errorf("IsAlpineOS(%q) = %v, want %v", ref, got, want)
 		}

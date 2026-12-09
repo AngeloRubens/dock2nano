@@ -140,7 +140,7 @@ func TestRewriteHttpdLogsFollowsIncludesAndRemovesConsoleLinks(t *testing.T) {
 	}
 	r := &run{once: map[string]bool{}}
 	got := r.rewriteHttpdLogs(dir, "/usr/local/apache2/bin/httpd", nil)
-	if len(got) != 1 || got[0].File != "/usr/local/apache2/conf/extra/vhost.conf" || got[0].New != "logs/error_log" {
+	if len(got) != 2 || got[0].File != "/usr/local/apache2/conf/extra/vhost.conf" || got[0].New != "logs/error_log" || got[1].Directive != "link" || got[1].Old != "/dev/stderr" {
 		t.Fatalf("changes = %+v", got)
 	}
 	if text := readFile(t, dir, "usr/local/apache2/conf/extra/other.conf"); text != "ErrorLog \"/var/log/mine.log\"\n" {
