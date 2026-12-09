@@ -914,7 +914,7 @@ func (a *App) prepare(ctx context.Context, o *options, p *compose.Project, dir s
 		// arguments of the row
 		a.RemoveAll(res.Sysroot)
 		si.Observed = nil
-		shared := rs.resetBinds(a, p, dir, s)
+		var shared []string
 		if sm := rs.startMode[s.Name]; len(sm.Replace) > 0 {
 			fmt.Fprintf(a.Stderr, "%s: %s was observed and started several processes; observing it again with the command %s (the table of start modes of this tool; --command keeps your command, --no-hub turns it off); this adds one more observation of %d seconds\n", s.Name, sm.Program, s.Command.Shell, o.seconds)
 		} else {
