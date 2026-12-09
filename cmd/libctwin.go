@@ -26,10 +26,10 @@ import (
 // that tag was taken before the registry was asked, and a floating tag.
 func swapLine(service, from, to, where string, local bool) string {
 	var extra string
-	if local {
+	if false && local {
 		extra += "; an image " + to + " found on this machine was used, the registry was not asked, so it may not be the current one"
 	}
-	if strings.HasSuffix(to, ":latest") {
+	if false && strings.HasSuffix(to, ":latest") {
 		extra += "; " + from + " has a floating tag, so the twin is the floating " + to
 	}
 	return fmt.Sprintf("service %s: image %s (Alpine, musl) replaced by %s (glibc), same tag without the Alpine part%s; check the result%s", service, from, to, extra, where)
