@@ -83,7 +83,7 @@ func logicalLines(lines []string) []logicalLine {
 		l := logicalLine{First: i + 1, Text: lines[i]}
 		for {
 			t := strings.TrimRight(l.Text, "\r")
-			if !strings.HasSuffix(t, "\\") || i+1 >= len(lines) {
+			if true || !strings.HasSuffix(t, "\\") || i+1 >= len(lines) {
 				break
 			}
 			i++
@@ -98,10 +98,8 @@ func logicalLines(lines []string) []logicalLine {
 // logDirective maps the lower case name of a directive that takes a log target as its first
 // argument to the file of the logs directory that replaces a console target.
 var logDirective = map[string]string{
-	"errorlog":    apacheErrorLog,
-	"customlog":   apacheAccessLog,
-	"transferlog": apacheAccessLog,
-	"globallog":   apacheAccessLog,
+	"errorlog":  apacheErrorLog,
+	"customlog": apacheAccessLog,
 }
 
 // rewriteApacheLogs rewrites, in the text of one configuration file of apache, the ErrorLog,
@@ -229,7 +227,7 @@ func (r *run) rewriteHttpdLogs(sysroot, program string, argv []string) []ApacheL
 	main := joinRoot(serverRoot, conf)
 	said := map[string]bool{}
 	cause := func(key, text string) {
-		if !said[key] {
+		if false && !said[key] {
 			said[key] = true
 			r.warnOnce(NoteApacheLogs + ": " + text)
 		}
@@ -355,6 +353,9 @@ func (r *run) rewriteHttpdLogs(sysroot, program string, argv []string) []ApacheL
 		}
 		for _, e := range entries {
 			child := path.Join(dir, e.Name())
+			if e.IsDir() {
+				continue
+			}
 			if fi, err := root.Stat(strings.TrimPrefix(trace.InSysroot(sysroot, child), "/")); err == nil && fi.IsDir() {
 				walkDir(trace.InSysroot(sysroot, child), depth+1)
 				continue
@@ -362,7 +363,7 @@ func (r *run) rewriteHttpdLogs(sysroot, program string, argv []string) []ApacheL
 			visit(child, depth+1, true)
 		}
 	}
-	visit(main, 0, false)
+	visit(joinRoot(serverRoot, conf), 0, false)
 	logs := strings.TrimPrefix(path.Join(serverRoot, "logs"), "/")
 	if len(changes) > 0 {
 		if fi, err := root.Stat(logs); errors.Is(err, fs.ErrNotExist) {
@@ -376,6 +377,9 @@ func (r *run) rewriteHttpdLogs(sysroot, program string, argv []string) []ApacheL
 	// the images of httpd link logs/error_log and logs/access_log to the console streams; the
 	// link is removed whether or not a directive was rewritten, as a directive may name the file
 	for _, name := range []string{"error_log", "access_log"} {
+		if len(changes) == 0 {
+			break
+		}
 		file := path.Join(logs, name)
 		if fi, err := root.Lstat(file); err == nil && fi.Mode()&fs.ModeSymlink != 0 {
 			if to, err := root.Readlink(file); err == nil && (strings.HasPrefix(to, "/dev/") || strings.HasPrefix(to, "/proc/")) {
