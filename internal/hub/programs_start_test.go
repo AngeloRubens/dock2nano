@@ -11,7 +11,7 @@ func TestStartModeRowsOfTheShippedTable(t *testing.T) {
 	if !ok || m.SuggestOnly || !slices.Equal(m.Args, []string{"-DONE_PROCESS"}) || !slices.Equal(m.When, []string{"-DFOREGROUND"}) {
 		t.Fatalf("httpd = %+v, %v", m, ok)
 	}
-	for _, id := range []string{"48316697525", "48319330608", "one image"} {
+	for _, id := range []string{"48316697525", "48319330608", "48347603892", "one image"} {
 		if !strings.Contains(m.Evidence, id) {
 			t.Errorf("the evidence of httpd lacks %q: %q", id, m.Evidence)
 		}

@@ -35,7 +35,7 @@ single_process:
   httpd:
     start_args: [-DONE_PROCESS]
     start_when: [-DFOREGROUND]
-    start_evidence: "ci runs of the fork on the row httpd-alpine (httpd:2.4-alpine, replaced by httpd:2.4 glibc by the libc twin, one image, one row): run 48316697525 without the argument, port 80 never answered in 3 of 3 trials (the console ended after AH00558); run 48319330608 with --command 'web=httpd -DONE_PROCESS', 200 and It works! in 3 of 3 trials, and stop and start again passed; the command applied by the table is httpd -DONE_PROCESS -DFOREGROUND, which is measured by its own run, see docs/limits.md"
+    start_evidence: "ci runs of the fork on the row httpd-alpine (httpd:2.4-alpine, replaced by httpd:2.4 glibc by the libc twin; one image, one row): run 48316697525 without the argument, port 80 never answered in 3 of 3 trials (the console ended after AH00558); run 48319330608 with --command 'web=httpd -DONE_PROCESS', 200 and It works! in 3 of 3 trials; run 48347603892 with this table and no --command, the command being httpd -DONE_PROCESS -DFOREGROUND, 200 and It works! in 3 of 3 trials, stop and start again passed"
   apache2:
     start_args: [-DONE_PROCESS]
     start_when: [-DFOREGROUND]

@@ -53,7 +53,7 @@ func TestStartModeObservesHttpdAgainWithTheArgumentOfTheTable(t *testing.T) {
 		t.Errorf("manifest args %q", m.Args)
 	}
 	out := h.stdout.String()
-	for _, want := range []string{"start mode", "-DONE_PROCESS", "48316697525", "48319330608", "one image only", "--command", "--no-hub"} {
+	for _, want := range []string{"start mode", "-DONE_PROCESS", "48316697525", "48319330608", "48347603892", "one image only", "--command", "--no-hub"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the report lacks %q:\n%s", want, out)
 		}
