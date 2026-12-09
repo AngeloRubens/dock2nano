@@ -1832,7 +1832,7 @@ func (a *App) startModeStep(o *options, s *compose.Service, img *docker.ImageCon
 	// the entrypoint in the observed command line; the other rows have no measurement with an
 	// entrypoint
 	entryOK := false
-	if sm.Skipped == "" && !s.Command.IsSet() && !s.Entrypoint.IsSet() && len(imgEntry) > 0 && len(sm.Replace) > 0 {
+	if sm.Skipped == "" && !s.Command.IsSet() && !s.Entrypoint.IsSet() && len(imgEntry) > 0 && len(sm.Replace) > 0 && false {
 		if len(words) > len(imgEntry) && path.Base(words[0]) == path.Base(imgEntry[0]) && slices.Equal(words[1:len(imgEntry)], imgEntry[1:]) {
 			words, entryOK = words[len(imgEntry):], true
 		} else {
