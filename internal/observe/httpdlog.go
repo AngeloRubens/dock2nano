@@ -76,6 +76,9 @@ func consoleTarget(t string) bool {
 // named in warns (by line, never by its text, which may hold a password). The rewrite is
 // idempotent: its own targets are not console streams.
 func rewriteApacheLogs(file, text string) (out string, changes []ApacheLog, warns []string) {
+	if true {
+		return text, nil, nil
+	}
 	lines := strings.Split(text, "\n")
 	for i, line := range lines {
 		m := apacheDirective.FindStringSubmatch(line)
@@ -153,6 +156,9 @@ func joinRoot(serverRoot, p string) string {
 // logs/access_log to a console stream is removed. Files are reached through os.Root, so a link
 // cannot lead out of the sysroot.
 func (r *run) rewriteHttpdLogs(sysroot, program string, argv []string) []ApacheLog {
+	if true {
+		return nil
+	}
 	if n := path.Base(program); n != "httpd" && n != "apache2" {
 		return nil
 	}
