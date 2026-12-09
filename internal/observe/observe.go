@@ -194,6 +194,9 @@ type Result struct {
 	// /etc/hosts names it on 127.0.0.1. It is empty when a file was not a regular file, could not
 	// be read or could not be written (a warning says it).
 	HostnameMade string
+	// ApacheLogs lists the log directives of apache whose console target was rewritten to a file
+	// of the package.
+	ApacheLogs []ApacheLog
 	// TmpMade says that the package was given an empty /tmp: nanos has none.
 	TmpMade bool
 	// MachineFiles lists the files of /proc and /sys that the program opened to learn what machine
@@ -428,7 +431,7 @@ const (
 // it: they are matched on their own.
 var FileNotePrefixes = []string{
 	NoteEntrypointMade, NoteCreatedWhileRan, NoteNotCarried, NoteBind, NoteMachineFiles,
-	NoteHosts, NoteHostname, NoteProcCmdline, NoteStoppedBeforeProc, NoteUserGroup, NoteImageRuns,
+	NoteHosts, NoteHostname, NoteApacheLogs, NoteProcCmdline, NoteStoppedBeforeProc, NoteUserGroup, NoteImageRuns,
 }
 
 // isNotFound tells a path that docker cp could not find from another failure of docker cp.
@@ -1171,7 +1174,10 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 		r.warnOnce(fmt.Sprintf("could not make /tmp for the package: %s", errReason(err)))
 	}
 
+	apacheLogs := r.rewriteHttpdLogs(sysroot, program, cmdline)
+
 	return &Result{
+		ApacheLogs:         apacheLogs,
 		TmpMade:            tmpMade,
 		MachineFiles:       machine,
 		LocalNames:         r.localNames,

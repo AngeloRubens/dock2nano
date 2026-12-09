@@ -317,10 +317,15 @@ func TestProcessesItemApacheDoesNotEchoArguments(t *testing.T) {
 	}
 }
 
-func TestProcessesItemHttpdHasNoCommand(t *testing.T) {
+func TestProcessesItemHttpdSuggestsOneProcess(t *testing.T) {
 	in := apacheInput(t, []string{"httpd", "-DFOREGROUND"}, &docker.ImageConfig{Cmd: []string{"httpd-foreground"}})
 	msg := processesMessage(t, in)
-	if strings.Contains(msg, "--command '") || !strings.Contains(msg, "httpd starts several processes") || !strings.Contains(msg, "AH00014") || strings.Count(msg, "no command is suggested") != 1 {
+	if !strings.Contains(msg, "--command 'web=httpd -DONE_PROCESS'") || !strings.Contains(msg, "httpd starts several processes") || !strings.Contains(msg, "see the item apache logs") || strings.Contains(msg, "no command is suggested") {
+		t.Errorf("message = %q", msg)
+	}
+	// the service does not start httpd through httpd-foreground: no command
+	in = apacheInput(t, []string{"httpd", "-DFOREGROUND"}, &docker.ImageConfig{Cmd: []string{"httpd", "-DFOREGROUND"}})
+	if msg := processesMessage(t, in); strings.Contains(msg, "--command '") || !strings.Contains(msg, "does not start the program through httpd-foreground") {
 		t.Errorf("message = %q", msg)
 	}
 }

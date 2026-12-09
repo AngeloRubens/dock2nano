@@ -352,6 +352,7 @@ func ApplyHubWhole(u HubUse, obs *observe.Result) []plan.Item {
 	obs.StoppedEarly = false
 	obs.ConfigurationFiles, obs.CreatedAtRuntime, obs.MachineFiles = nil, nil, nil
 	obs.TmpMade = false
+	obs.ApacheLogs = nil
 	obs.Vanished = 0
 	obs.LocalNames = false
 	obs.HostnameMade = ""

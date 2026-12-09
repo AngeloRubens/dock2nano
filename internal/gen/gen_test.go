@@ -2625,6 +2625,20 @@ func TestMachineFilesOfThePackageAreNoted(t *testing.T) {
 	wantNone(t, mustGen(t, newInput(&fake{}, svc("db"))), "db", plan.Note, "machine")
 }
 
+func TestApacheLogsRewriteIsReported(t *testing.T) {
+	in := newInput(&fake{}, svc("web"))
+	in.Services["web"].Observed.ApacheLogs = []observe.ApacheLog{
+		{File: "/usr/local/apache2/conf/httpd.conf", Directive: "ErrorLog", Old: "/proc/self/fd/2", New: "logs/error_log"},
+		{File: "/usr/local/apache2/conf/httpd.conf", Directive: "CustomLog", Old: "/proc/self/fd/1", New: "logs/access_log"},
+	}
+	p := mustGen(t, in)
+	want1(t, p, "web", plan.Approximated, "apache logs", "ErrorLog in /usr/local/apache2/conf/httpd.conf: /proc/self/fd/2 -> logs/error_log")
+	want1(t, p, "web", plan.Approximated, "apache logs", "CustomLog in /usr/local/apache2/conf/httpd.conf: /proc/self/fd/1 -> logs/access_log")
+	want1(t, p, "web", plan.Approximated, "apache logs", "The logs no longer reach the console of the guest")
+	want1(t, p, "web", plan.Approximated, "apache logs", "not in your files or your image")
+	wantNone(t, mustGen(t, newInput(&fake{}, svc("web"))), "web", plan.Approximated, "apache logs")
+}
+
 func TestTmpOfThePackageIsNoted(t *testing.T) {
 	in := newInput(&fake{}, svc("web"))
 	in.Services["web"].Observed.TmpMade = true

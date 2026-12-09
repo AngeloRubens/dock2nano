@@ -302,13 +302,18 @@ func TestSingleProcessApache2NeverEchoesArguments(t *testing.T) {
 	}
 }
 
-func TestSingleProcessHttpdGivesNoCommand(t *testing.T) {
+func TestSingleProcessHttpdSuggestsOneProcess(t *testing.T) {
 	adv, ok := SingleProcess("/usr/local/apache2/bin/httpd", []string{"httpd", "-DFOREGROUND"})
-	if !ok || adv.Server != "apache" || len(adv.Command) != 0 || adv.Withheld {
+	if !ok || adv.Server != "apache" || adv.Withheld || adv.Requires != "httpd-foreground" || !reflect.DeepEqual(adv.Command, []string{"httpd", "-DONE_PROCESS"}) {
 		t.Fatalf("adv = %+v, %v", adv, ok)
 	}
-	if !strings.Contains(adv.Reason, "AH00014") || !strings.Contains(adv.Reason, "httpd:2.4-alpine") || !strings.Contains(adv.Reason, "no evidence against -DONE_PROCESS itself") || strings.Contains(adv.Reason, "no command is suggested") {
-		t.Errorf("reason = %q", adv.Reason)
+	if adv.Caveat != HttpdCaveat || !strings.Contains(adv.Caveat, "not measured") {
+		t.Errorf("caveat = %q", adv.Caveat)
+	}
+	// any other argument: no command, and the arguments are not repeated
+	adv, ok = SingleProcess("/usr/local/apache2/bin/httpd", []string{"httpd", "-DFOREGROUND", "-c", "SetEnv P hunter2"})
+	if !ok || !adv.Withheld || len(adv.Command) != 0 || strings.Contains(adv.Reason, "hunter2") || !strings.Contains(adv.Reason, "with 3 arguments") {
+		t.Errorf("adv = %+v, %v", adv, ok)
 	}
 }
 
