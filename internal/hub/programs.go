@@ -176,15 +176,6 @@ func checkSingleProcess(name string, sp SingleProcess) error {
 		return fmt.Errorf("%s: the name must be lower case", name)
 	}
 	if sp.StartCommand != "" {
-		if sp.StartCommand != StartCommandSingleProcess {
-			return fmt.Errorf("%s: start_command %q is not known (only %q)", name, sp.StartCommand, StartCommandSingleProcess)
-		}
-		if len(sp.StartArgs) > 0 || len(sp.StartWhen) > 0 || sp.StartSuggestOnly {
-			return fmt.Errorf("%s: start_command replaces the command, it cannot be given with start_args, start_when or start_suggest_only", name)
-		}
-		if sp.StartEvidence == "" {
-			return fmt.Errorf("%s: start_command needs start_evidence, which says which runs it comes from", name)
-		}
 		if len(sp.ConfigPaths) == 0 && len(sp.Settings) == 0 && sp.ConfigFlag == "" {
 			return nil
 		}
