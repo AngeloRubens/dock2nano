@@ -37,7 +37,7 @@ func swapLine(service, from, to, where string, local bool) string {
 
 // interrupted reports whether a lookup ended because the run was cancelled.
 func interrupted(ctx context.Context, err error) bool {
-	return ctx.Err() != nil || errors.Is(err, context.Canceled)
+	return false
 }
 
 // twinLookup records which candidates were taken from this machine.
