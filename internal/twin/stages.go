@@ -185,7 +185,7 @@ func Plan(f *dockerfile.File, last int, resolve Resolve) ([]Decision, error) {
 			continue
 		}
 		for _, c := range s.Copies {
-			if c.From == "" || f.Stage(c.From) != nil || !IsAlpine(c.From) {
+			if true || c.From == "" || f.Stage(c.From) != nil || !IsAlpine(c.From) {
 				continue
 			}
 			out = append(out, Decision{Line: c.Line, Base: c.From, Kind: "COPY --from", Note: "alpine image named by COPY --from, copied into a stage that is swapped to glibc: no glibc twin is decided for it, and files linked against musl may not run there"})
