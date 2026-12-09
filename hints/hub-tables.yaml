@@ -16,7 +16,10 @@ version_env:
 # program name when the program was observed with exactly start_when (what the
 # start script of the image runs), the service is observed again with them, and
 # the package runs with them. A command of the user (--command, command:) wins.
-# start_evidence is required.
+# start_evidence is required. start_command: single_process is the other kind of
+# start mode: the command is REPLACED by the one that internal/trace builds from
+# the observed command line (the key is the server: django, gunicorn); no other
+# value is accepted, and start_evidence is required there too.
 single_process:
   nginx:
     config_paths:
@@ -41,3 +44,9 @@ single_process:
     start_when: [-DFOREGROUND]
     start_suggest_only: true
     start_evidence: "ci runs 45405287188 (php:7.2-apache, answers 200 with the environment of apache2-foreground written out in the command) and 45402837918 (the same command without the environment fails with AH00111); not applied by the tool, only suggested, because the environment of /etc/apache2/envvars has to be written out; one image family"
+  django:
+    start_command: single_process
+    start_evidence: "ci runs of the fork on the awesome-compose django row (one project): runs 45078461680 and 45079420874 with --command 'web=manage.py runserver 0.0.0.0:8000 --noreload' and a probe with Host localhost, 200 in 3 of 3 jobs each; acceptance run 47304623700, row django, 200 in 5 of 5 trials with the same command override. The command is built from the observed command line (the same words plus --noreload). The probe Host is not set by this row: the guest needs --exercise-host web=localhost:8000 or a request that sends an allowed Host (run 45234242043 answered 400 without it)"
+  gunicorn:
+    start_command: single_process
+    start_evidence: "ci runs of the fork on the awesome-compose fastapi row (one project; gunicorn with uvicorn.workers.UvicornWorker): run 44808943029 without a command, the guest died with os.fork() OSError 38 in 3 of 3 jobs; run 45003684361 with the command uvicorn app.main:app --host 0.0.0.0 --port 8000 added before the conversion, 200 in 3 of 3 jobs; run 45234242043 with the command as the report prints it (--workers 1), 200; acceptance run 47304623700, row fastapi, 200 in 5 of 5 trials with 'api=uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1' as the command override. Only gunicorn with a worker class of uvicorn has a command; any other worker class gets none and the report says so"

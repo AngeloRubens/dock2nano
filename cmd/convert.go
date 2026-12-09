@@ -909,7 +909,11 @@ func (a *App) prepare(ctx context.Context, o *options, p *compose.Project, dir s
 		// the first observation is dropped; the service is observed with the arguments of the row
 		a.RemoveAll(res.Sysroot)
 		si.Observed = nil
-		fmt.Fprintf(a.Stderr, "%s: %s was observed with %s and started several processes; observing it again with %s added (the table of start modes of this tool; --command keeps your command, --no-hub turns it off)\n", s.Name, path.Base(res.Program), strings.Join(res.Argv[1:], " "), strings.Join(rs.startMode[s.Name].Args, " "))
+		if sm := rs.startMode[s.Name]; len(sm.Replace) > 0 {
+			fmt.Fprintf(a.Stderr, "%s: %s was observed and started several processes; observing it again with the command %s (the table of start modes of this tool; --command keeps your command, --no-hub turns it off)\n", s.Name, sm.Program, s.Command.Shell)
+		} else {
+			fmt.Fprintf(a.Stderr, "%s: %s was observed with %s and started several processes; observing it again with %s added (the table of start modes of this tool; --command keeps your command, --no-hub turns it off)\n", s.Name, path.Base(res.Program), strings.Join(res.Argv[1:], " "), strings.Join(sm.Args, " "))
+		}
 		return a.prepare(ctx, o, p, dir, s, rs)
 	}
 	si.StartMode = rs.startMode[s.Name]
@@ -1801,22 +1805,26 @@ func rwSources(services []*compose.Service, skipped map[string]string, dir strin
 // of the table, was started with exactly the arguments of the row, started child processes, and
 // the service has no command of the user (--command or command:) and no entrypoint, the command of
 // the service becomes the program, the arguments of the row, then the observed arguments, and the
-// result is true: the service is to be observed again. A row that matches but cannot be applied is
-// recorded for the report. Nothing is done with --no-hub, for a row that is only a suggestion, or
-// for the observation that already ran with the arguments.
+// result is true: the service is to be observed again. A row of the kind start_command (django,
+// gunicorn with uvicorn workers) replaces the command by the one that trace.SingleProcess builds
+// from the observed command line; when none can be built the row is recorded as not applied. A row
+// that matches but cannot be applied is recorded for the report. Nothing is done with --no-hub,
+// for a row that is only a suggestion, or for the observation that already ran with the
+// arguments.
 func (a *App) startModeStep(o *options, s *compose.Service, img *docker.ImageConfig, rs *runState, res *observe.Result) (bool, error) {
 	if o.noHub || res == nil || rs.startMode[s.Name] != nil || len(res.Argv) == 0 || res.Children == 0 {
 		return false, nil
 	}
-	name := path.Base(res.Program)
-	m, ok := hub.StartModeFor(name)
-	if !ok || m.SuggestOnly || path.Base(res.Argv[0]) != name || !slices.Equal(res.Argv[1:], m.When) {
+	sm, words := addedStartMode(res)
+	if sm == nil {
+		sm, words = replacedStartMode(res)
+	}
+	if sm == nil {
 		return false, nil
 	}
-	sm := &gen.StartMode{Program: m.Program, Args: m.Args, When: m.When, Evidence: m.Evidence}
-	words := append(append([]string{res.Argv[0]}, m.Args...), m.When...)
 	quoted, quotable := trace.QuoteWords(words)
 	switch {
+	case sm.Skipped != "":
 	case s.Command.IsSet():
 		sm.Skipped = "the service has a command (--command or command: of the file)"
 	case s.Entrypoint.IsSet() || (img != nil && len(img.Entrypoint) > 0):
@@ -1830,4 +1838,39 @@ func (a *App) startModeStep(o *options, s *compose.Service, img *docker.ImageCon
 	}
 	s.Command = compose.Command{Shell: quoted, Set: true}
 	return true, nil
+}
+
+// addedStartMode is the row of the table that adds arguments after the program name, when the
+// program was observed with exactly the arguments the row names. It gives the command words.
+func addedStartMode(res *observe.Result) (*gen.StartMode, []string) {
+	name := path.Base(res.Program)
+	m, ok := hub.StartModeFor(name)
+	if !ok || m.Command != "" || m.SuggestOnly || path.Base(res.Argv[0]) != name || !slices.Equal(res.Argv[1:], m.When) {
+		return nil, nil
+	}
+	sm := &gen.StartMode{Program: m.Program, Args: m.Args, When: m.When, Evidence: m.Evidence}
+	return sm, append(append([]string{res.Argv[0]}, m.Args...), m.When...)
+}
+
+// replacedStartMode is the row of the table whose command replaces the observed one: the command
+// is the one trace.SingleProcess builds, for the server it names. A row exists only for the servers
+// that were measured; when the command line is not one the trace package can rebuild, the result
+// is a start mode that says so and carries no command.
+func replacedStartMode(res *observe.Result) (*gen.StartMode, []string) {
+	adv, ok := trace.SingleProcess(res.Program, res.Argv)
+	if !ok {
+		return nil, nil
+	}
+	m, ok := hub.StartModeFor(adv.Server)
+	if !ok || m.Command != hub.StartCommandSingleProcess {
+		return nil, nil
+	}
+	sm := &gen.StartMode{Program: m.Program, Evidence: m.Evidence, Reason: adv.Reason, Replace: adv.Command}
+	switch {
+	case adv.Withheld:
+		sm.Skipped = trace.WithheldText
+	case adv.Requires != "" || len(adv.Command) == 0:
+		sm.Skipped = "no command that runs it in one process can be built from the observed command line"
+	}
+	return sm, adv.Command
 }

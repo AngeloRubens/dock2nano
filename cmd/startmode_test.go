@@ -115,3 +115,95 @@ func TestStartModeNeedsNoEntrypointAndTheExactArguments(t *testing.T) {
 		t.Errorf("observations %d:\n%s", len(h.observed), h.stdout)
 	}
 }
+
+// replacedHarness observes a server that starts child processes when it is started as the image
+// starts it, and that does not when the command the table gives is used: the second observation
+// (and any after it) runs the command it is given as the program, with no children.
+func replacedHarness(t *testing.T, image *docker.ImageConfig, program string, argv []string) *hubHarness {
+	t.Helper()
+	h := newHubHarness(t, "app:1", nginxObserved(0))
+	h.dock.images["app:1"] = image
+	h.app.Observe = func(ctx context.Context, o observe.Options) (*observe.Result, error) {
+		h.observed = append(h.observed, o)
+		sysroot := t.TempDir()
+		if len(h.observed) == 1 {
+			return &observe.Result{Sysroot: sysroot, Program: program, Argv: slices.Clone(argv), Children: 2, UID: -1, GID: -1}, nil
+		}
+		return &observe.Result{Sysroot: sysroot, Program: "/usr/local/bin/" + o.Cmd[0], Argv: slices.Clone(o.Cmd), UID: -1, GID: -1}, nil
+	}
+	return h
+}
+
+func TestStartModeReplacedCommandRows(t *testing.T) {
+	djangoImg := &docker.ImageConfig{Architecture: "amd64", Cmd: []string{"python3", "manage.py", "runserver", "0.0.0.0:8000"}}
+	gunicornImg := &docker.ImageConfig{Architecture: "amd64", Cmd: []string{"gunicorn", "-k", "uvicorn.workers.UvicornWorker", "app.main:app"}}
+	python := "/usr/local/bin/python3.12"
+	djangoArgv := []string{"python3", "manage.py", "runserver", "0.0.0.0:8000"}
+	gunicornArgv := []string{"gunicorn", "-b", "0.0.0.0:8000", "-k", "uvicorn.workers.UvicornWorker", "app.main:app"}
+	tests := []struct {
+		name    string
+		img     *docker.ImageConfig
+		program string
+		argv    []string
+		args    []string
+		// want is the command of the second observation; nil: no second observation
+		want []string
+		// report are texts the report must have
+		report []string
+	}{
+		{"django", djangoImg, python, djangoArgv, nil,
+			[]string{"python3", "manage.py", "runserver", "0.0.0.0:8000", "--noreload"},
+			[]string{"start mode", "REPLACES", "--noreload", "45078461680", "45079420874", "47304623700", "--command", "--no-hub"}},
+		{"gunicorn with uvicorn workers", gunicornImg, python, gunicornArgv, nil,
+			[]string{"uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"},
+			[]string{"start mode", "REPLACES", "uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1", "44808943029", "45003684361", "45234242043", "47304623700"}},
+		{"gunicorn started through python", gunicornImg, python, []string{"python3", "/usr/local/bin/gunicorn", "-b", "0.0.0.0:8000", "-k", "uvicorn.workers.UvicornWorker", "app.main:app"}, nil,
+			[]string{"uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"}, []string{"start mode", "REPLACES"}},
+		{"the user command wins (django)", djangoImg, python, djangoArgv, []string{"--command", "web=python3 manage.py runserver 0.0.0.0:8000"},
+			nil, []string{"start mode", "it was not applied: the service has a command"}},
+		{"no hub (gunicorn)", gunicornImg, python, gunicornArgv, []string{"--no-hub"}, nil, nil},
+		{"gunicorn with a worker class that is not uvicorn: nothing is built, and the report says so", gunicornImg, python,
+			[]string{"gunicorn", "-b", "0.0.0.0:8000", "app:app"}, nil, nil,
+			[]string{"start mode", "it was not applied: no command that runs it in one process can be built from the observed command line"}},
+		{"django with an option the table does not know: nothing is built, and the report says so", djangoImg, python,
+			[]string{"python3", "manage.py", "runserver", "0.0.0.0:8000", "--settings=x.y"}, nil, nil,
+			[]string{"start mode", "it was not applied: no command is suggested: an option of the command line may hold a secret or is not known"}},
+		{"django already without the reloader", djangoImg, python, []string{"python3", "manage.py", "runserver", "--noreload"}, nil, nil, nil},
+		{"uvicorn with workers has no row", djangoImg, "/usr/local/bin/python3.12", []string{"uvicorn", "app.main:app", "--workers", "2"}, nil, nil, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := replacedHarness(t, tt.img, tt.program, tt.argv)
+			h.mustRun(0, append([]string{"convert"}, tt.args...)...)
+			out := h.stdout.String()
+			if tt.want == nil {
+				if len(h.observed) != 1 {
+					t.Fatalf("observations: %d, want 1", len(h.observed))
+				}
+				if len(tt.report) == 0 && strings.Contains(out, "start mode") {
+					t.Errorf("the report has a start mode item:\n%s", out)
+				}
+			} else {
+				if len(h.observed) != 2 {
+					t.Fatalf("observations: %d, want 2", len(h.observed))
+				}
+				if !slices.Equal(h.observed[1].Cmd, tt.want) {
+					t.Errorf("the second observation ran %q, want %q", h.observed[1].Cmd, tt.want)
+				}
+				// the package runs what the second observation saw
+				m := h.plan.Services[0].Manifest
+				if len(m.Args) != len(tt.want) || !slices.Equal(m.Args[1:], tt.want[1:]) {
+					t.Errorf("the package runs %q, want %q after the program", m.Args, tt.want[1:])
+				}
+				if strings.Contains(out, "to run it in one process, try") {
+					t.Errorf("the suggestion is still printed:\n%s", out)
+				}
+			}
+			for _, want := range tt.report {
+				if !strings.Contains(out, want) {
+					t.Errorf("the report lacks %q:\n%s", want, out)
+				}
+			}
+		})
+	}
+}

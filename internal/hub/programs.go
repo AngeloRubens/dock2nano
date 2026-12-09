@@ -50,9 +50,21 @@ type SingleProcess struct {
 	// the command, after StartArgs.
 	StartWhen []string `yaml:"start_when"`
 
+	// StartCommand says the start mode is a command that REPLACES the observed one instead of
+	// arguments that are added: "single_process" runs the program in one process with the command
+	// that internal/trace.SingleProcess builds from the observed command line (django:
+	// runserver --noreload; gunicorn with the worker class of uvicorn: uvicorn --workers 1). The
+	// key of the row is the server the trace package names ("django", "gunicorn"). No other value
+	// is accepted.
+	StartCommand string `yaml:"start_command"`
+
 	// StartEvidence says which runs the row comes from and how far they were measured. A row
-	// with start_args and no evidence is refused.
+	// with start_args or start_command and no evidence is refused.
 	StartEvidence string `yaml:"start_evidence"`
+
+	// SettingsEvidence says which runs the settings of the row were measured in. Optional: a row
+	// without it says nothing was measured.
+	SettingsEvidence string `yaml:"settings_evidence"`
 
 	// StartSuggestOnly is set for a program whose start mode is known but is not applied by the
 	// tool (apache2 needs the environment that apache2-foreground sets); the report keeps a
@@ -133,16 +145,22 @@ type StartMode struct {
 	Args, When  []string
 	Evidence    string
 	SuggestOnly bool
+	// Command is StartCommand of the row, "" for a row of added arguments.
+	Command string
 }
+
+// StartCommandSingleProcess is the one value of start_command: the command is built by
+// trace.SingleProcess.
+const StartCommandSingleProcess = "single_process"
 
 // StartModeFor returns the start mode of a program, by the name of its executable.
 func StartModeFor(program string) (StartMode, bool) {
 	name := strings.ToLower(program)
 	sp, ok := loadedTables().SingleProcess[name]
-	if !ok || len(sp.StartArgs) == 0 {
+	if !ok || len(sp.StartArgs) == 0 && sp.StartCommand == "" {
 		return StartMode{}, false
 	}
-	return StartMode{Program: name, Args: sp.StartArgs, When: sp.StartWhen, Evidence: sp.StartEvidence, SuggestOnly: sp.StartSuggestOnly}, true
+	return StartMode{Program: name, Args: sp.StartArgs, When: sp.StartWhen, Evidence: sp.StartEvidence, SuggestOnly: sp.StartSuggestOnly, Command: sp.StartCommand}, true
 }
 
 // plainWord tells whether s is one word that can be written into a
@@ -157,7 +175,20 @@ func checkSingleProcess(name string, sp SingleProcess) error {
 	if name != strings.ToLower(name) {
 		return fmt.Errorf("%s: the name must be lower case", name)
 	}
-	if len(sp.StartArgs) > 0 {
+	if sp.StartCommand != "" {
+		if sp.StartCommand != StartCommandSingleProcess {
+			return fmt.Errorf("%s: start_command %q is not known (only %q)", name, sp.StartCommand, StartCommandSingleProcess)
+		}
+		if len(sp.StartArgs) > 0 || len(sp.StartWhen) > 0 || sp.StartSuggestOnly {
+			return fmt.Errorf("%s: start_command replaces the command, it cannot be given with start_args, start_when or start_suggest_only", name)
+		}
+		if sp.StartEvidence == "" {
+			return fmt.Errorf("%s: start_command needs start_evidence, which says which runs it comes from", name)
+		}
+		if len(sp.ConfigPaths) == 0 && len(sp.Settings) == 0 && sp.ConfigFlag == "" {
+			return nil
+		}
+	} else if len(sp.StartArgs) > 0 {
 		if sp.StartEvidence == "" {
 			return fmt.Errorf("%s: start_args needs start_evidence, which says which runs it comes from", name)
 		}
@@ -173,7 +204,7 @@ func checkSingleProcess(name string, sp SingleProcess) error {
 			return nil
 		}
 	} else if sp.StartEvidence != "" || len(sp.StartWhen) > 0 || sp.StartSuggestOnly {
-		return fmt.Errorf("%s: start_when, start_evidence and start_suggest_only need start_args", name)
+		return fmt.Errorf("%s: start_when, start_evidence and start_suggest_only need start_args or start_command", name)
 	}
 	if len(sp.ConfigPaths) == 0 || len(sp.Settings) == 0 || sp.ConfigFlag == "" {
 		return fmt.Errorf("%s needs config_paths, config_flag and settings", name)

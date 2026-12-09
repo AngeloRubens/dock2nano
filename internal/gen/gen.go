@@ -101,6 +101,11 @@ type StartMode struct {
 	Evidence string
 	// Skipped is why the row was not applied (a command of the user); empty when it was.
 	Skipped string
+	// Replace is the command of a row that replaces the observed command (start_command), as
+	// words; empty for a row of added arguments, and when no command could be built.
+	Replace []string
+	// Reason says why the program starts several processes, for a row that replaces the command.
+	Reason string
 }
 
 // Input is everything Generate needs.
@@ -987,12 +992,26 @@ func (g *generator) startMode(s *compose.Service, si ServiceInput) {
 	if sm == nil {
 		return
 	}
+	if len(sm.Replace) > 0 || sm.Reason != "" {
+		g.startModeReplaced(s, sm)
+		return
+	}
 	when, args := strings.Join(sm.When, " "), strings.Join(sm.Args, " ")
 	if sm.Skipped != "" {
 		g.add(s.Name, plan.Note, "start mode", fmt.Sprintf("the table of this tool (hints/hub-tables.yaml, single_process.%s) would add %s to %s when it is started with %s, and it was not applied: %s. The program is run as you wrote it, and may start several processes, which nanos cannot do", sm.Program, args, sm.Program, when, sm.Skipped))
 		return
 	}
 	g.add(s.Name, plan.Approximated, "start mode", fmt.Sprintf("%s starts several processes (fork), which nanos cannot do, and the service started it with %s (what its start script runs). The table of this tool (hints/hub-tables.yaml, single_process.%s) adds %s: the service was observed again with it and the package runs it that way; the observed command line of your image is not the one of the package. Evidence of the row: %s. It was measured on one image only and is not known for others: review it. --command or command: for the service keeps your command, and --no-hub turns the table off", sm.Program, when, sm.Program, args, sm.Evidence))
+}
+
+// startModeReplaced reports a row of the table that replaces the command (django, gunicorn with
+// the worker class of uvicorn).
+func (g *generator) startModeReplaced(s *compose.Service, sm *StartMode) {
+	if sm.Skipped != "" {
+		g.add(s.Name, plan.Note, "start mode", fmt.Sprintf("the table of this tool (hints/hub-tables.yaml, single_process.%s) has a command that runs %s in one process, built from the observed command line, and it was not applied: %s. The program is run as you wrote it, and may start several processes, which nanos cannot do", sm.Program, sm.Program, sm.Skipped))
+		return
+	}
+	g.add(s.Name, plan.Approximated, "start mode", fmt.Sprintf("%s starts several processes, which nanos cannot do: %s. The table of this tool (hints/hub-tables.yaml, single_process.%s) REPLACES the command with %s, built from the observed command line (only the words it knows are carried): the service was observed again with it and the package runs it that way; the observed command line of your image is not the one of the package. Evidence of the row: %s. It was measured on a few images only and is not known for others: review it. --command or command: for the service keeps your command, and --no-hub turns the table off", sm.Program, sm.Reason, sm.Program, strings.Join(sm.Replace, " "), sm.Evidence))
 }
 
 // singleProcessNote says, for a program that is known to start more than one process (the

@@ -51,3 +51,48 @@ func TestStartModeRowIsChecked(t *testing.T) {
 		}
 	}
 }
+
+func TestStartCommandRowsOfTheShippedTable(t *testing.T) {
+	rows := map[string][]string{
+		"django":   {"45078461680", "45079420874", "47304623700"},
+		"gunicorn": {"44808943029", "45003684361", "45234242043", "47304623700"},
+	}
+	for name, ids := range rows {
+		m, ok := StartModeFor(name)
+		if !ok || m.Command != StartCommandSingleProcess || m.SuggestOnly || len(m.Args) != 0 || len(m.When) != 0 {
+			t.Fatalf("%s = %+v, %v", name, m, ok)
+		}
+		for _, id := range ids {
+			if !strings.Contains(m.Evidence, id) {
+				t.Errorf("the evidence of %s lacks %q: %q", name, id, m.Evidence)
+			}
+		}
+		// a row of the start mode is not one of configuration settings
+		if _, ok := SingleProcessFor(name); ok {
+			t.Errorf("%s is a configuration row", name)
+		}
+	}
+	// uvicorn has no row: only the servers that were measured have one
+	if _, ok := StartModeFor("uvicorn"); ok {
+		t.Errorf("uvicorn has a start mode")
+	}
+}
+
+func TestStartCommandRowIsChecked(t *testing.T) {
+	tests := []struct {
+		name, yaml, want string
+	}{
+		{"ok", "single_process:\n  django:\n    start_command: single_process\n    start_evidence: a run\n", ""},
+		{"no evidence", "single_process:\n  django:\n    start_command: single_process\n", "start_command needs start_evidence"},
+		{"unknown mode", "single_process:\n  django:\n    start_command: anything\n    start_evidence: a run\n", "is not known"},
+		{"with start_args", "single_process:\n  django:\n    start_command: single_process\n    start_args: [-x]\n    start_when: [-y]\n    start_evidence: a run\n", "cannot be given with"},
+		{"with start_when", "single_process:\n  django:\n    start_command: single_process\n    start_when: [-y]\n    start_evidence: a run\n", "cannot be given with"},
+		{"with suggest only", "single_process:\n  django:\n    start_command: single_process\n    start_suggest_only: true\n    start_evidence: a run\n", "cannot be given with"},
+	}
+	for _, tt := range tests {
+		_, err := ParseTables([]byte(tt.yaml))
+		if tt.want == "" && err != nil || tt.want != "" && (err == nil || !strings.Contains(err.Error(), tt.want)) {
+			t.Errorf("%s: err = %v, want %q", tt.name, err, tt.want)
+		}
+	}
+}
