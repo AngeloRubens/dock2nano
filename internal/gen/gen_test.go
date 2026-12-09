@@ -2636,6 +2636,11 @@ func TestApacheLogsRewriteIsReported(t *testing.T) {
 	want1(t, p, "web", plan.Approximated, "apache logs", "CustomLog in /usr/local/apache2/conf/httpd.conf: /proc/self/fd/1 -> logs/access_log")
 	want1(t, p, "web", plan.Approximated, "apache logs", "The logs no longer reach the console of the guest")
 	want1(t, p, "web", plan.Approximated, "apache logs", "not in your files or your image")
+	want1(t, p, "web", plan.Approximated, "apache logs", "run 47316208328")
+	// a removed link without any rewritten directive is reported too
+	in = newInput(&fake{}, svc("web"))
+	in.Services["web"].Observed.ApacheLogs = []observe.ApacheLog{{File: "/usr/local/apache2/logs/error_log", Directive: "link", Old: "/dev/stderr"}}
+	want1(t, mustGen(t, in), "web", plan.Approximated, "apache logs", "the link /usr/local/apache2/logs/error_log to /dev/stderr was removed")
 	wantNone(t, mustGen(t, newInput(&fake{}, svc("web"))), "web", plan.Approximated, "apache logs")
 }
 
@@ -3032,4 +3037,18 @@ func TestPassedOverOnlyJVMsHasNoLauncherNote(t *testing.T) {
 
 func TestPassedOverWithNoJVMHasNoJVMNote(t *testing.T) {
 	wantNone(t, mustGen(t, passedOverInput(t, "java")), "web", plan.Note, "jvm passed over")
+}
+
+func TestStartModeReplacedSaysWhatWasMeasured(t *testing.T) {
+	in := newInput(&fake{}, svc("web"))
+	si := in.Services["web"]
+	si.StartMode = &StartMode{Program: "django", Replace: []string{"python", "manage.py", "runserver", "--noreload"}, Reason: "runserver starts a reloader", Evidence: "run 1"}
+	in.Services["web"] = si
+	p := mustGen(t, in)
+	want1(t, p, "web", plan.Approximated, "start mode", "one project (the django of awesome-compose) and one fixture (gunicorn with uvicorn workers) only")
+	for _, it := range itemsOf(p, "web", plan.Approximated, "start mode") {
+		if strings.Contains(it.Message, "a few images") {
+			t.Errorf("the vague text is back: %s", it.Message)
+		}
+	}
 }

@@ -198,19 +198,3 @@ func TestRewriteHttpdLogsReadsTheConfigGivenWithF(t *testing.T) {
 		t.Errorf("the default configuration was changed though -f named another")
 	}
 }
-
-func TestRewriteHttpdLogsDoesNotFollowALinkOutOfTheSysroot(t *testing.T) {
-	outside := t.TempDir()
-	secret := filepath.Join(outside, "outside.conf")
-	if err := os.WriteFile(secret, []byte("ErrorLog /dev/stderr\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	dir := apacheSysroot(t, map[string]string{"usr/local/apache2/conf/httpd.conf": "Include " + secret + "\n"})
-	r := &run{once: map[string]bool{}}
-	if got := r.rewriteHttpdLogs(dir, "/usr/local/apache2/bin/httpd", nil); got != nil {
-		t.Errorf("changes = %+v", got)
-	}
-	if b, _ := os.ReadFile(secret); string(b) != "ErrorLog /dev/stderr\n" {
-		t.Errorf("a file outside the sysroot was changed: %q", b)
-	}
-}

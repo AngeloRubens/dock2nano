@@ -930,9 +930,13 @@ func (g *generator) observed(s *compose.Service, obs *observe.Result, pkg string
 	if len(obs.ApacheLogs) > 0 {
 		var parts []string
 		for _, c := range obs.ApacheLogs {
+			if c.Directive == "link" {
+				parts = append(parts, fmt.Sprintf("the link %s to %s was removed", c.File, c.Old))
+				continue
+			}
 			parts = append(parts, fmt.Sprintf("%s in %s: %s -> %s", c.Directive, c.File, c.Old, c.New))
 		}
-		g.add(s.Name, plan.Approximated, "apache logs", "nanos has no /proc/self/fd, /dev/stdout or /dev/stderr, and apache stops at its configuration check when a log directive names one of them (AH02291, AH00014). In the copy of the configuration that the package carries (not in your files or your image) these directives were rewritten to files under the logs directory of the ServerRoot: "+strings.Join(parts, "; ")+". The logs no longer reach the console of the guest: they are in files of the guest, which has no way to read them out, so to see them run a build whose configuration logs to a file you can reach or read the guest by other means. Review it. Other log targets (real files, syslog) were left as they are")
+		g.add(s.Name, plan.Approximated, "apache logs", "nanos has no /proc/self/fd, /dev/stdout or /dev/stderr, and apache stops at its configuration check when a log directive names one of them (AH02291, AH00014; the console of run 47316208328, httpd-alpine trials, ends with AH02291 Cannot access directory '/proc/self/fd/'). In the copy of the configuration that the package carries (not in your files or your image) these changes were made: directives whose target is a console stream were rewritten to files under the logs directory of the ServerRoot, and a link of the logs directory to the console was removed: "+strings.Join(parts, "; ")+". The logs no longer reach the console of the guest: they are in files of the guest, which has no way to read them out, so to see them run a build whose configuration logs to a file you can reach or read the guest by other means. Review it. Other log targets (real files, syslog) were left as they are")
 	}
 	if len(obs.MachineFiles) > 0 {
 		msg := "the package carries " + strings.Join(obs.MachineFiles, ", ") + " of /proc, /sys or /dev, which nanos does not provide, as files of ours: one processor in cpuinfo, 0-63 as the processors a machine could have, an empty directory for /dev/shm. /dev/shm is written on any architecture; cpuinfo, cpu/possible and the stat files on x86_64 only (on arm64 the kernel answers for cpuinfo itself)"
@@ -1011,7 +1015,7 @@ func (g *generator) startModeReplaced(s *compose.Service, sm *StartMode) {
 		g.add(s.Name, plan.Note, "start mode", fmt.Sprintf("the table of this tool (hints/hub-tables.yaml, single_process.%s) has a command that runs %s in one process, built from the observed command line, and it was not applied: %s. The program is run as you wrote it, and may start several processes, which nanos cannot do", sm.Program, sm.Program, sm.Skipped))
 		return
 	}
-	g.add(s.Name, plan.Approximated, "start mode", fmt.Sprintf("%s starts several processes, which nanos cannot do: %s. The table of this tool (hints/hub-tables.yaml, single_process.%s) REPLACES the command with %s, built from the observed command line (only the words it knows are carried): the service was observed again with it and the package runs it that way; the observed command line of your image is not the one of the package. Evidence of the row: %s. It was measured on a few images only and is not known for others: review it. --command or command: for the service keeps your command, and --no-hub turns the table off", sm.Program, sm.Reason, sm.Program, strings.Join(sm.Replace, " "), sm.Evidence))
+	g.add(s.Name, plan.Approximated, "start mode", fmt.Sprintf("%s starts several processes, which nanos cannot do: %s. The table of this tool (hints/hub-tables.yaml, single_process.%s) REPLACES the command with %s, built from the observed command line (only the words it knows are carried): the service was observed again with it and the package runs it that way; the observed command line of your image is not the one of the package. Evidence of the row: %s. The start modes of the table were measured on one project (the django of awesome-compose) and one fixture (gunicorn with uvicorn workers) only, and the behaviour is not known for other images: review it. --command or command: for the service keeps your command, and --no-hub turns the table off", sm.Program, sm.Reason, sm.Program, strings.Join(sm.Replace, " "), sm.Evidence))
 }
 
 // singleProcessNote says, for a program that is known to start more than one process (the

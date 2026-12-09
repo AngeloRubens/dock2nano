@@ -3,6 +3,7 @@ package twin
 import (
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/AngeloRubens/dock2nano/internal/dockerfile"
@@ -63,6 +64,9 @@ type Decision struct {
 	Twin string
 	// Note says why the stage was kept; "" for a stage that is swapped.
 	Note string
+	// Kind says what the line is: "" for a FROM, "COPY --from" for a note
+	// about a COPY that names an image outside the file.
+	Kind string
 }
 
 // Resolve gives the first of the candidates that exists, or "" when none does.
@@ -131,8 +135,8 @@ func Plan(f *dockerfile.File, last int, resolve Resolve) ([]Decision, error) {
 			d.Note = "alpine stage kept: RUN uses " + w
 		}
 	}
-	// a swapped stage that feeds a stage that stays Alpine is kept: its
-	// output is linked against glibc and would not run there
+	// a swapped stage that feeds a stage that stays Alpine, or FROM scratch,
+	// is kept: its output is linked against glibc and would not run there
 	for changed := true; changed; {
 		changed = false
 		for i, s := range stages {
@@ -149,9 +153,14 @@ func Plan(f *dockerfile.File, last int, resolve Resolve) ([]Decision, error) {
 				if sd == nil || sd.Twin == "" || sr == root[i] {
 					continue
 				}
-				if staysAlpine(stages, decide, root[i]) {
+				switch keepsImage(stages, decide, root[i]) {
+				case "alpine":
 					sd.Twin = ""
 					sd.Note = "alpine stage kept: its output is copied into a stage that stays Alpine"
+					changed = true
+				case "scratch":
+					sd.Twin = ""
+					sd.Note = "alpine stage kept: the builder was kept because its output is copied into a stage FROM scratch, which has no libc to link against"
 					changed = true
 				}
 			}
@@ -163,6 +172,20 @@ func Plan(f *dockerfile.File, last int, resolve Resolve) ([]Decision, error) {
 			out = append(out, *d)
 		}
 	}
+	// a COPY --from that names an image outside the file, into a stage that
+	// is swapped: no decision is made for that image, and it is said
+	for i, s := range stages {
+		if d := decide[root[i]]; d == nil || d.Twin == "" {
+			continue
+		}
+		for _, c := range s.Copies {
+			if c.From == "" || f.Stage(c.From) != nil || !IsAlpine(c.From) {
+				continue
+			}
+			out = append(out, Decision{Line: c.Line, Base: c.From, Kind: "COPY --from", Note: "alpine image named by COPY --from, copied into a stage that is swapped to glibc: no glibc twin is decided for it, and files linked against musl may not run there"})
+		}
+	}
+	sort.SliceStable(out, func(a, b int) bool { return out[a].Line < out[b].Line })
 	return out, nil
 }
 
@@ -177,22 +200,69 @@ func argsMentionAlpine(f *dockerfile.File) bool {
 	return false
 }
 
-// staysAlpine reports whether the stage r, whose base is an image, is Alpine
-// and is not swapped: its decision has no twin, or it starts from the image
-// alpine itself, which has no decision.
-func staysAlpine(stages []*dockerfile.Stage, decide map[int]*Decision, r int) bool {
+// keepsImage says what a stage that copies from a swapped stage is: "alpine"
+// when the stage r, whose base is an image, is Alpine and is not swapped (its
+// decision has no twin, or it starts from the image alpine itself, which has
+// no decision); "scratch" when it starts FROM scratch; "" otherwise. The base
+// is read without its digest.
+func keepsImage(stages []*dockerfile.Stage, decide map[int]*Decision, r int) string {
 	if d := decide[r]; d != nil {
-		return d.Twin == ""
+		if d.Twin == "" {
+			return "alpine"
+		}
+		return ""
 	}
-	return IsAlpineOS(stages[r].Base)
+	switch {
+	case IsAlpineOS(stages[r].Base):
+		return "alpine"
+	case strings.EqualFold(withoutDigest(stages[r].Base), "scratch"):
+		return "scratch"
+	}
+	return ""
 }
 
-var fromLine = regexp.MustCompile(`(?i)^(\s*FROM\s+(?:--\S+\s+)*)(\S+)`)
+// fromImage finds the image of the FROM that starts at line index at: the
+// line, and the start and end of the image in it. The FROM may continue on
+// the next lines with a backslash; a comment line inside it is skipped.
+func fromImage(lines []string, at int) (line, start, end int, ok bool) {
+	seenFrom := false
+	for k := at; k < len(lines); k++ {
+		l := lines[k]
+		if k > at && strings.HasPrefix(strings.TrimSpace(l), "#") {
+			continue
+		}
+		body := strings.TrimRight(l, " \t\r")
+		cont := strings.HasSuffix(body, "\\")
+		if cont {
+			body = body[:len(body)-1]
+		}
+		for _, m := range word.FindAllStringIndex(body, -1) {
+			tok := body[m[0]:m[1]]
+			switch {
+			case !seenFrom:
+				if !strings.EqualFold(tok, "FROM") {
+					return 0, 0, 0, false
+				}
+				seenFrom = true
+			case strings.HasPrefix(tok, "--"):
+			default:
+				return k, m[0], m[1], true
+			}
+		}
+		if !cont {
+			return 0, 0, 0, false
+		}
+	}
+	return 0, 0, 0, false
+}
+
+var word = regexp.MustCompile(`\S+`)
 
 // Rewrite returns a copy of the Dockerfile text with the base image of each
-// decision that has a twin replaced. Only the image after FROM changes. It
-// fails when a FROM line is not as the parser saw it, so that a wrong line is
-// never written.
+// decision that has a twin replaced. Only the image after FROM changes; a FROM
+// continued on the next lines with a backslash is followed. It fails when a
+// FROM line is not as the parser saw it, so that a wrong line is never
+// written.
 func Rewrite(src string, ds []Decision) (string, error) {
 	lines := strings.Split(src, "\n")
 	for _, d := range ds {
@@ -202,12 +272,11 @@ func Rewrite(src string, ds []Decision) (string, error) {
 		if d.Line < 1 || d.Line > len(lines) {
 			return "", fmt.Errorf("line %d is not in the Dockerfile", d.Line)
 		}
-		l := lines[d.Line-1]
-		m := fromLine.FindStringSubmatchIndex(l)
-		if m == nil || strings.Trim(l[m[4]:m[5]], `"'`) != d.Base {
+		k, a, b, ok := fromImage(lines, d.Line-1)
+		if !ok || strings.Trim(lines[k][a:b], `"'`) != d.Base {
 			return "", fmt.Errorf("line %d is not a FROM of %s", d.Line, d.Base)
 		}
-		lines[d.Line-1] = l[:m[4]] + d.Twin + l[m[5]:]
+		lines[k] = lines[k][:a] + d.Twin + lines[k][b:]
 	}
 	return strings.Join(lines, "\n"), nil
 }

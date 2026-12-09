@@ -809,7 +809,10 @@ func (a *App) prepare(ctx context.Context, o *options, p *compose.Project, dir s
 			}
 		} else {
 			if !o.noLibcSwap {
-				image = a.libcImage(ctx, s, rs)
+				var err error
+				if image, err = a.libcImage(ctx, s, rs); err != nil {
+					return si, err
+				}
 			}
 			if err := a.fetch(ctx, o, image); err != nil {
 				if image != s.Image {
@@ -906,15 +909,22 @@ func (a *App) prepare(ctx context.Context, o *options, p *compose.Project, dir s
 	if again, err := a.startModeStep(o, s, img, rs, res); err != nil {
 		return si, err
 	} else if again {
-		// the first observation is dropped; the service is observed with the arguments of the row
+		// the first observation is dropped, and so are the files it wrote in the copies of the
+		// read-write binds that no other service mounts; the service is observed with the
+		// arguments of the row
 		a.RemoveAll(res.Sysroot)
 		si.Observed = nil
+		shared := rs.resetBinds(a, p, dir, s)
 		if sm := rs.startMode[s.Name]; len(sm.Replace) > 0 {
-			fmt.Fprintf(a.Stderr, "%s: %s was observed and started several processes; observing it again with the command %s (the table of start modes of this tool; --command keeps your command, --no-hub turns it off)\n", s.Name, sm.Program, s.Command.Shell)
+			fmt.Fprintf(a.Stderr, "%s: %s was observed and started several processes; observing it again with the command %s (the table of start modes of this tool; --command keeps your command, --no-hub turns it off); this adds one more observation of %d seconds\n", s.Name, sm.Program, s.Command.Shell, o.seconds)
 		} else {
-			fmt.Fprintf(a.Stderr, "%s: %s was observed with %s and started several processes; observing it again with %s added (the table of start modes of this tool; --command keeps your command, --no-hub turns it off)\n", s.Name, path.Base(res.Program), strings.Join(res.Argv[1:], " "), strings.Join(sm.Args, " "))
+			fmt.Fprintf(a.Stderr, "%s: %s was observed with %s and started several processes; observing it again with %s added (the table of start modes of this tool; --command keeps your command, --no-hub turns it off); this adds one more observation of %d seconds\n", s.Name, path.Base(res.Program), strings.Join(res.Argv[1:], " "), strings.Join(sm.Args, " "), o.seconds)
 		}
-		return a.prepare(ctx, o, p, dir, s, rs)
+		si2, err := a.prepare(ctx, o, p, dir, s, rs)
+		if err == nil && si2.Observed != nil {
+			si2.Observed.Warnings = append(si2.Observed.Warnings, retryBindNotes(si2, shared)...)
+		}
+		return si2, err
 	}
 	si.StartMode = rs.startMode[s.Name]
 	if res != nil {

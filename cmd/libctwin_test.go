@@ -12,7 +12,7 @@ import (
 	"github.com/AngeloRubens/dock2nano/internal/docker"
 )
 
-const redisAlpineLine = "service cache: image redis:7-alpine (Alpine, musl) replaced by redis:7 (glibc), same version; check the result"
+const redisAlpineLine = "service cache: image redis:7-alpine (Alpine, musl) replaced by redis:7 (glibc), same tag without the Alpine part; check the result"
 
 func noManifestCalls(t *testing.T, h *harness) {
 	t.Helper()
@@ -214,7 +214,7 @@ func TestLibcTwinDockerfileSwapped(t *testing.T) {
 	if _, err := os.Stat(path); err == nil {
 		t.Error("the copy of the Dockerfile was not removed")
 	}
-	line := "service app: image python:3.12-alpine (Alpine, musl) replaced by python:3.12 (glibc), same version; check the result (FROM at line 1 of the Dockerfile, built from a copy; the file is not changed)"
+	line := "service app: image python:3.12-alpine (Alpine, musl) replaced by python:3.12 (glibc), same tag without the Alpine part; check the result (FROM at line 1 of the Dockerfile, built from a copy; the file is not changed)"
 	for _, out := range []string{h.stderr.String(), h.stdout.String()} {
 		if !strings.Contains(out, line) {
 			t.Errorf("missing %q in:\n%s", line, out)

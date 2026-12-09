@@ -2,6 +2,8 @@ package cmd
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -217,5 +219,36 @@ func TestStartModeReplacedCommandRows(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The second observation of a start mode starts from the files of the user: what the first one
+// wrote in the copy of a read-write bind is not there, and the stderr line says the extra time.
+func TestStartModeSecondObservationGetsFreshBindCopies(t *testing.T) {
+	h := httpdHarness(t, httpdImage())
+	h.write("compose.yaml", "services:\n  web:\n    image: httpd:2.4\n    volumes:\n      - ./data:/data\n")
+	h.write("data/seed", "x")
+	inner := h.app.Observe
+	var seen []bool
+	h.app.Observe = func(ctx context.Context, o observe.Options) (*observe.Result, error) {
+		host, _, _ := strings.Cut(o.Binds[0], ":")
+		if _, err := os.Stat(filepath.Join(host, "written-by-the-first")); err == nil {
+			seen = append(seen, true)
+		} else {
+			seen = append(seen, false)
+		}
+		if len(seen) == 1 {
+			if err := os.WriteFile(filepath.Join(host, "written-by-the-first"), []byte("y"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return inner(ctx, o)
+	}
+	h.mustRun(0, "convert")
+	if len(seen) != 2 || seen[0] || seen[1] {
+		t.Errorf("the second observation saw the file of the first (seen %v)", seen)
+	}
+	if !strings.Contains(h.stderr.String(), "this adds one more observation of") {
+		t.Errorf("stderr lacks the extra time:\n%s", h.stderr)
 	}
 }

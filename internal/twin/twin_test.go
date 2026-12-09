@@ -137,7 +137,7 @@ func TestPlan(t *testing.T) {
 		{"later candidate", "FROM nginx:1.25-alpine\n", all,
 			[]want{{"nginx:1.25-alpine", "nginx:1.25-slim", ""}}},
 		{"multi stage, scratch final", "FROM golang:1.22-alpine AS build\nRUN go build -o /app .\nFROM scratch\nCOPY --from=build /app /app\n", all,
-			[]want{{"golang:1.22-alpine", "golang:1.22", ""}}},
+			[]want{{"golang:1.22-alpine", "", "alpine stage kept: the builder was kept because its output is copied into a stage FROM scratch, which has no libc to link against"}}},
 		{"multi stage, debian final", "FROM golang:1.22-alpine AS build\nRUN go build -o /app .\nFROM debian:12\nCOPY --from=build /app /app\n", all,
 			[]want{{"golang:1.22-alpine", "golang:1.22", ""}}},
 		{"multi stage, both alpine", "FROM node:20-alpine AS build\nRUN npm ci\nFROM node:20-alpine\nCOPY --from=build /app /app\n", all,

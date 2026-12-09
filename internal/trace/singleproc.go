@@ -144,12 +144,12 @@ var apacheEnv = []string{
 const ApacheCaveat = "measured on one image only, php:7.2-apache, which answered 200 on nanos with this command; an image with an entrypoint of its own that checks the command (nextcloud) was tried once with the same command, apache started and exited again and again, and the cause is not known"
 
 // HttpdCaveat says how far the suggestion for httpd was measured.
-const HttpdCaveat = "the command is the one of the hub package eyberg/apache:2.4.58; the one earlier run on httpd:2.4-alpine ended with AH00014, and the log directives of the image (/proc/self/fd/2) are rewritten in the package by this tool, see the item apache logs; whether the server then answers was not measured when this text was written"
+const HttpdCaveat = "measured on one image only, httpd:2.4-alpine replaced by httpd:2.4 (glibc) by the libc twin: run 48319330608 with the command httpd -DONE_PROCESS and run 48347603892 with httpd -DONE_PROCESS -DFOREGROUND (the one suggested here) answered 200 in 3 of 3 trials each, and run 48316697525 without the argument never answered in 3 of 3; the log directives of the image (/proc/self/fd/2) are rewritten in the package by this tool, see the item apache logs; other httpd images were not measured"
 
 // apacheAdvice reads the command line of apache2 or httpd as apache2-foreground / httpd-foreground
 // start it (-DFOREGROUND). apache starts several processes (fork, prefork); -DONE_PROCESS keeps
 // one. For apache2 of the Debian images the command is the one measured, with the environment that
-// apache2-foreground sets; for httpd the command is httpd -DONE_PROCESS, the one of the hub package. The arguments are never repeated: only
+// apache2-foreground sets; for httpd the command is httpd -DONE_PROCESS -DFOREGROUND, the one that was measured. The arguments are never repeated: only
 // their number is told.
 func apacheAdvice(program string, argv []string) (SingleProcessAdvice, bool) {
 	if len(argv) == 0 {
@@ -182,7 +182,7 @@ func apacheAdvice(program string, argv []string) (SingleProcessAdvice, bool) {
 		}
 		adv.Requires = "httpd-foreground"
 		adv.Caveat = HttpdCaveat
-		adv.Command = []string{"httpd", "-DONE_PROCESS"}
+		adv.Command = []string{"httpd", "-DONE_PROCESS", "-DFOREGROUND"}
 		return adv, true
 	}
 	adv.Reason = "apache2 starts several processes (fork, prefork); -DONE_PROCESS keeps one, and apache2-foreground sets an environment (from /etc/apache2/envvars) that the command has to write out"

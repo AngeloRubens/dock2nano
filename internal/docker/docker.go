@@ -21,9 +21,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -557,26 +559,47 @@ type LookupError struct {
 func (e *LookupError) Error() string { return e.Err.Error() }
 func (e *LookupError) Unwrap() error { return e.Err }
 
-// transientLookup says whether the error of a lookup looks like a failure that
-// a new attempt may cure: a timeout, a connection that is refused or reset, an
-// end of file, a 5xx answer or 429. An answer such as "unauthorized" or
-// "denied" is not one.
-func transientLookup(err error) bool {
-	if errors.Is(err, context.DeadlineExceeded) {
-		return true
+// definitiveLookup are the words of an answer of the registry that will not
+// change with a new attempt.
+var definitiveLookup = []string{
+	"no such manifest", "manifest unknown", "name unknown", "repository does not exist",
+	"unauthorized", "denied", "authentication required",
+}
+
+// transientWords are the texts of a failure that a new attempt may cure.
+var transientWords = regexp.MustCompile(`(?i)\b(?:timeout|timed out|deadline exceeded|connection reset|connection refused|tls handshake|eof|unexpected eof|too many requests|toomanyrequests|internal server error|bad gateway|service unavailable|gateway timeout|temporary failure)\b`)
+
+// transientStatus matches an HTTP status of the 5xx class or 429 as docker
+// prints it ("unexpected HTTP status: 502 Bad Gateway", "status code 503",
+// "HTTP/1.1 504"). A number alone does not count: it may be a port.
+var transientStatus = regexp.MustCompile(`(?i)\b(?:status(?:\s+code)?|http(?:/\d(?:\.\d)?)?)\s*[:=]?\s*(?:429|5\d\d)\b`)
+
+// transientLookup says whether a failed lookup looks like one that a new
+// attempt may cure: a deadline, a network timeout, an end of file, or, in
+// what docker wrote to stderr, a timeout, a connection that is refused or
+// reset, a 5xx answer or 429. It reads the error values and the stderr of the
+// command, never the command line (an image name such as localhost:5000/x or
+// geoffrey/x holds digits and letters that look like a status or an EOF). An
+// answer such as "unauthorized" or "denied" is never transient.
+func transientLookup(err error, stderr string) bool {
+	text := strings.ToLower(stderr)
+	var ee *ExitError
+	if errors.As(err, &ee) {
+		text += "\n" + strings.ToLower(ee.Stderr)
 	}
-	low := strings.ToLower(err.Error())
-	for _, m := range []string{
-		"timeout", "timed out", "deadline exceeded", "connection reset", "connection refused",
-		"tls handshake", "eof", "429", "too many requests", "toomanyrequests",
-		"500", "502", "503", "504", "internal server error", "bad gateway",
-		"service unavailable", "gateway timeout", "temporary failure",
-	} {
-		if strings.Contains(low, m) {
-			return true
+	for _, m := range definitiveLookup {
+		if strings.Contains(text, m) {
+			return false
 		}
 	}
-	return false
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return true
+	}
+	var ne net.Error
+	if errors.As(err, &ne) && ne.Timeout() {
+		return true
+	}
+	return transientWords.MatchString(text) || transientStatus.MatchString(text)
 }
 
 // sleepFor waits d, or until ctx ends.
@@ -612,13 +635,15 @@ func (c *Client) ManifestExists(ctx context.Context, image string) (bool, error)
 	var last error
 	for attempt := 1; ; attempt++ {
 		actx, cancel := context.WithTimeout(ctx, limit)
-		ok, err := c.manifestOnce(actx, image)
+		ok, stderr, err := c.manifestOnce(actx, image)
+		// an attempt that ran out of its own time, while the run goes on
+		timedOut := actx.Err() == context.DeadlineExceeded && ctx.Err() == nil
 		cancel()
 		if err == nil {
 			return ok, nil
 		}
 		last = err
-		if ctx.Err() != nil || attempt > len(manifestWaits) || !transientLookup(err) {
+		if ctx.Err() != nil || attempt > len(manifestWaits) || !(timedOut || transientLookup(err, stderr)) {
 			return false, &LookupError{Attempts: attempt, Err: last}
 		}
 		if serr := c.sleepFor(ctx, manifestWaits[attempt-1]); serr != nil {
@@ -628,21 +653,21 @@ func (c *Client) ManifestExists(ctx context.Context, image string) (bool, error)
 }
 
 // manifestOnce is one attempt of ManifestExists.
-func (c *Client) manifestOnce(ctx context.Context, image string) (bool, error) {
+func (c *Client) manifestOnce(ctx context.Context, image string) (bool, string, error) {
 	_, stderr, err := c.r.Run(ctx, nil, "manifest", "inspect", image)
 	if err == nil {
-		return true, nil
+		return true, "", nil
 	}
 	var ee *ExitError
 	if errors.As(err, &ee) {
 		low := strings.ToLower(ee.Stderr + "\n" + string(stderr))
 		for _, m := range []string{"no such manifest", "manifest unknown", "name unknown", "repository does not exist"} {
 			if strings.Contains(low, m) {
-				return false, nil
+				return false, "", nil
 			}
 		}
 	}
-	return false, wrap("docker manifest inspect", err, stderr)
+	return false, string(stderr), wrap("docker manifest inspect", err, stderr)
 }
 
 // ImageConfig is what the converter needs from docker image inspect.

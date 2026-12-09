@@ -304,10 +304,10 @@ func TestSingleProcessApache2NeverEchoesArguments(t *testing.T) {
 
 func TestSingleProcessHttpdSuggestsOneProcess(t *testing.T) {
 	adv, ok := SingleProcess("/usr/local/apache2/bin/httpd", []string{"httpd", "-DFOREGROUND"})
-	if !ok || adv.Server != "apache" || adv.Withheld || adv.Requires != "httpd-foreground" || !reflect.DeepEqual(adv.Command, []string{"httpd", "-DONE_PROCESS"}) {
+	if !ok || adv.Server != "apache" || adv.Withheld || adv.Requires != "httpd-foreground" || !reflect.DeepEqual(adv.Command, []string{"httpd", "-DONE_PROCESS", "-DFOREGROUND"}) {
 		t.Fatalf("adv = %+v, %v", adv, ok)
 	}
-	if adv.Caveat != HttpdCaveat || !strings.Contains(adv.Caveat, "not measured") {
+	if adv.Caveat != HttpdCaveat || strings.Contains(adv.Caveat, "not measured") || !strings.Contains(adv.Caveat, "48347603892") || !strings.Contains(adv.Caveat, "one image") {
 		t.Errorf("caveat = %q", adv.Caveat)
 	}
 	// any other argument: no command, and the arguments are not repeated

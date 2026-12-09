@@ -116,7 +116,7 @@ Flags of convert:
                      Netty loads on nanos and not on docker); the report says how many files
   --no-libc-swap     keep an Alpine image as it is. Without this flag an image whose tag is
                      Alpine-based (redis:7-alpine, python:3.12-alpine, nginx:alpine) is observed
-                     and packaged as the glibc image of the same version (redis:7, python:3.12,
+                     and packaged as the glibc image of the same tag without the Alpine part (redis:7, python:3.12,
                      nginx:latest), found by a docker manifest check among the same tag without
                      the Alpine part and the same tag with -bookworm, -slim and -bookworm-slim;
                      the report says each swap. It applies to the image: of a service and to

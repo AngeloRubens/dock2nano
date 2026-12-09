@@ -15,19 +15,38 @@ import (
 )
 
 // The libc twin rule: an image whose tag is Alpine-based (musl) is observed
-// and packaged as the glibc image of the same version, when that exists.
+// and packaged as the glibc image of the same tag without the Alpine part,
+// when that exists.
 // --no-libc-swap turns it off. The files of the user are never changed: an
 // image of a service is replaced in the run, and a Dockerfile is built from a
 // copy in a temporary directory.
 
 // swapLine is the line printed, and put in the report, for a swap.
-func swapLine(service, from, to, where string) string {
-	return fmt.Sprintf("service %s: image %s (Alpine, musl) replaced by %s (glibc), same version; check the result%s", service, from, to, where)
+// extra says what the reader should know about the pick: a local image of
+// that tag was taken before the registry was asked, and a floating tag.
+func swapLine(service, from, to, where string, local bool) string {
+	var extra string
+	if local {
+		extra += "; an image " + to + " found on this machine was used, the registry was not asked, so it may not be the current one"
+	}
+	if strings.HasSuffix(to, ":latest") {
+		extra += "; " + from + " has a floating tag, so the twin is the floating " + to
+	}
+	return fmt.Sprintf("service %s: image %s (Alpine, musl) replaced by %s (glibc), same tag without the Alpine part%s; check the result%s", service, from, to, extra, where)
 }
+
+// interrupted reports whether a lookup ended because the run was cancelled.
+func interrupted(ctx context.Context, err error) bool {
+	return ctx.Err() != nil || errors.Is(err, context.Canceled)
+}
+
+// twinLookup records which candidates were taken from this machine.
+type twinLookup struct{ local map[string]bool }
 
 // twinResolver gives the first candidate that is on this machine or that the
 // registry has.
-func (a *App) twinResolver(ctx context.Context) twin.Resolve {
+func (a *App) twinResolver(ctx context.Context) (twin.Resolve, *twinLookup) {
+	tl := &twinLookup{local: map[string]bool{}}
 	return func(cands []string) (string, error) {
 		for _, c := range cands {
 			has, err := a.Docker.HasImage(ctx, c)
@@ -35,6 +54,7 @@ func (a *App) twinResolver(ctx context.Context) twin.Resolve {
 				return "", err
 			}
 			if has {
+				tl.local[c] = true
 				return c, nil
 			}
 			ok, err := a.Docker.ManifestExists(ctx, c)
@@ -46,7 +66,7 @@ func (a *App) twinResolver(ctx context.Context) twin.Resolve {
 			}
 		}
 		return "", nil
-	}
+	}, tl
 }
 
 // keptAlpine ends the warning of a lookup that failed.
@@ -82,22 +102,28 @@ func (a *App) twinSay(rs *runState, service, line string, warning bool) {
 // libcImage returns the image to observe for a service that is only an image:
 // the glibc twin when the image is Alpine-based and the twin exists, else the
 // image itself.
-func (a *App) libcImage(ctx context.Context, s *compose.Service, rs *runState) string {
+func (a *App) libcImage(ctx context.Context, s *compose.Service, rs *runState) (string, error) {
 	cands, ok := twin.Candidates(s.Image)
 	if !ok {
-		return s.Image
+		if twin.HasDigest(s.Image) && twin.IsAlpine(s.Image) {
+			a.twinSay(rs, s.Name, fmt.Sprintf("image %s is Alpine and is pinned by a digest, which names that exact image, so it has no glibc twin; the Alpine image is kept", s.Image), true)
+		}
+		return s.Image, nil
 	}
-	got, err := a.twinResolver(ctx)(cands)
+	resolve, tl := a.twinResolver(ctx)
+	got, err := resolve(cands)
 	switch {
+	case err != nil && interrupted(ctx, err):
+		return s.Image, fmt.Errorf("interrupted while looking up the glibc twin of image %s: %w", s.Image, err)
 	case err != nil:
 		a.twinSay(rs, s.Name, fmt.Sprintf("image %s is Alpine and its glibc twin could not be looked up (%s); %s", s.Image, lookupFailure(err), keptAlpine), true)
-		return s.Image
+		return s.Image, nil
 	case got == "":
 		a.twinSay(rs, s.Name, fmt.Sprintf("image %s is Alpine and no glibc twin was found (tried %s); the Alpine image is kept", s.Image, strings.Join(cands, ", ")), true)
-		return s.Image
+		return s.Image, nil
 	}
-	a.twinSay(rs, s.Name, swapLine(s.Name, s.Image, got, ""), false)
-	return got
+	a.twinSay(rs, s.Name, swapLine(s.Name, s.Image, got, "", tl.local[got]), false)
+	return got, nil
 }
 
 // libcDockerfile applies the rule to the FROM lines of the Dockerfile of a
@@ -120,31 +146,38 @@ func (a *App) libcDockerfile(ctx context.Context, s *compose.Service, bo docker.
 			}
 		}
 	}
-	ds, err := twin.Plan(f, last, a.twinResolver(ctx))
+	resolve, tl := a.twinResolver(ctx)
+	ds, err := twin.Plan(f, last, resolve)
 	if err != nil {
+		if interrupted(ctx, err) {
+			return "", nil, fmt.Errorf("interrupted while looking up the glibc twins of the Dockerfile: %w", err)
+		}
 		a.twinSay(rs, s.Name, fmt.Sprintf("the Alpine images of the Dockerfile could not be looked up for a glibc twin (%s); the Dockerfile is built as it is, with its Alpine (musl) images, so the program may not start on nanos (docs/limits.md, FUTEX_REQUEUE missing in nanos and Alpine redis does not start)", lookupFailure(err)), true)
 		return "", nil, nil
 	}
 	swapped := false
 	for _, d := range ds {
-		where := fmt.Sprintf(" (FROM at line %d of the Dockerfile, built from a copy; the file is not changed)", d.Line)
 		if d.Twin != "" {
 			swapped = true
-			a.twinSay(rs, s.Name, swapLine(s.Name, d.Base, d.Twin, where), false)
 			continue
 		}
-		a.twinSay(rs, s.Name, fmt.Sprintf("%s (FROM %s at line %d of the Dockerfile)", d.Note, d.Base, d.Line), true)
+		kind := d.Kind
+		if kind == "" {
+			kind = "FROM"
+		}
+		a.twinSay(rs, s.Name, fmt.Sprintf("%s (%s %s at line %d of the Dockerfile)", d.Note, kind, d.Base, d.Line), true)
 	}
 	if !swapped {
 		return "", nil, nil
 	}
 	text, err := os.ReadFile(bo.Dockerfile)
 	if err != nil {
+		a.twinSay(rs, s.Name, fmt.Sprintf("the copy of the Dockerfile with the glibc twins could not be made (the Dockerfile could not be read: %v); the Dockerfile is built as it is, with its Alpine (musl) images", err), true)
 		return "", nil, nil
 	}
 	out, err := twin.Rewrite(string(text), ds)
 	if err != nil {
-		a.twinSay(rs, s.Name, fmt.Sprintf("the copy of the Dockerfile with the glibc twins could not be made (%v); the Dockerfile is built as it is", err), true)
+		a.twinSay(rs, s.Name, fmt.Sprintf("the copy of the Dockerfile with the glibc twins could not be made (%v); the Dockerfile is built as it is, with its Alpine (musl) images", err), true)
 		return "", nil, nil
 	}
 	dir, err := os.MkdirTemp("", ToolName+"-twin-")
@@ -162,6 +195,13 @@ func (a *App) libcDockerfile(ctx context.Context, s *compose.Service, bo docker.
 		if err := os.WriteFile(path+".dockerignore", ign, 0o600); err != nil {
 			cleanup()
 			return "", nil, err
+		}
+	}
+	// the copy is made: now the swaps are said
+	for _, d := range ds {
+		if d.Twin != "" {
+			where := fmt.Sprintf(" (FROM at line %d of the Dockerfile, built from a copy; the file is not changed)", d.Line)
+			a.twinSay(rs, s.Name, swapLine(s.Name, d.Base, d.Twin, where, tl.local[d.Twin]), false)
 		}
 	}
 	return path, cleanup, nil

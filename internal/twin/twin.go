@@ -33,9 +33,22 @@ func split(ref string) (repo, tag string, ok bool) {
 	return repo, tag, repo != ""
 }
 
-// IsAlpineOS reports whether ref is the image alpine itself, with any tag.
+// HasDigest reports whether ref is pinned by a digest (name@sha256:...).
+func HasDigest(ref string) bool { return strings.Contains(ref, "@") }
+
+// withoutDigest cuts the digest of a reference: the repository and the tag
+// that remain say what the image is, the digest says which build of it.
+func withoutDigest(ref string) string {
+	if i := strings.IndexByte(ref, '@'); i >= 0 {
+		return ref[:i]
+	}
+	return ref
+}
+
+// IsAlpineOS reports whether ref is the image alpine itself, with any tag and
+// with or without a digest.
 func IsAlpineOS(ref string) bool {
-	repo, _, ok := split(ref)
+	repo, _, ok := split(withoutDigest(ref))
 	if !ok {
 		return false
 	}
@@ -43,6 +56,25 @@ func IsAlpineOS(ref string) bool {
 		repo = repo[i+1:]
 	}
 	return strings.EqualFold(repo, "alpine")
+}
+
+// IsAlpine reports whether ref is an Alpine image: the image alpine itself or
+// an image whose tag has an Alpine part. A digest is not looked at: the
+// repository and the tag decide.
+func IsAlpine(ref string) bool {
+	if IsAlpineOS(ref) {
+		return true
+	}
+	_, tag, ok := split(withoutDigest(ref))
+	if !ok {
+		return false
+	}
+	for _, p := range strings.Split(tag, "-") {
+		if alpineToken.MatchString(strings.ToLower(p)) {
+			return true
+		}
+	}
+	return false
 }
 
 // Candidates returns the references that may be the glibc twin of ref, in the
