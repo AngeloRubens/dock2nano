@@ -35,7 +35,6 @@ single_process:
       - {name: daemon, value: "off"}
       - {name: worker_processes, value: "1"}
     compare: [listen, server_name, root, pid, error_log, access_log]
-    settings_evidence: "ci runs of the fork, workflow acceptance, the directives applied by the tool and no command or flag, the item hub config in the report; nginx:alpine was replaced by nginx:latest (glibc) by the libc twin: run 48371288530 (branch check/start-modes-1, head e9b9e4f) rows nginx-go (proxy) and nginx-alpine (web), 3 trials each, start, stop and start again passed, 200 in each; run 48385832820 (head a781c61) the same rows, 3 of 3 each, stop and start again passed. One version of nginx (nginx:latest at the time of the runs); not measured: nginx without the libc twin, other versions, a configuration of the user with several servers or its own master_process"
   httpd:
     start_args: [-DONE_PROCESS]
     start_when: [-DFOREGROUND]
