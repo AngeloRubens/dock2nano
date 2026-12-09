@@ -1822,12 +1822,29 @@ func (a *App) startModeStep(o *options, s *compose.Service, img *docker.ImageCon
 	if sm == nil {
 		return false, nil
 	}
+	var imgEntry []string
+	if img != nil {
+		imgEntry = img.Entrypoint
+	}
+	// the entrypoint of the image stays and receives the command as its arguments, as docker does:
+	// for a row that replaces the command (measured on django, whose image has the entrypoint
+	// python3 and the command manage.py runserver ...) the command is what follows the words of
+	// the entrypoint in the observed command line; the other rows have no measurement with an
+	// entrypoint
+	entryOK := false
+	if sm.Skipped == "" && !s.Command.IsSet() && !s.Entrypoint.IsSet() && len(imgEntry) > 0 && len(sm.Replace) > 0 {
+		if len(words) > len(imgEntry) && path.Base(words[0]) == path.Base(imgEntry[0]) && slices.Equal(words[1:len(imgEntry)], imgEntry[1:]) {
+			words, entryOK = words[len(imgEntry):], true
+		} else {
+			sm.Skipped = "the service has an entrypoint in its image (" + strings.Join(imgEntry, " ") + ") and the observed command line does not start with it, so the command that follows it cannot be told"
+		}
+	}
 	quoted, quotable := trace.QuoteWords(words)
 	switch {
 	case sm.Skipped != "":
 	case s.Command.IsSet():
 		sm.Skipped = "the service has a command (--command or command: of the file)"
-	case s.Entrypoint.IsSet() || (img != nil && len(img.Entrypoint) > 0):
+	case s.Entrypoint.IsSet() || (len(imgEntry) > 0 && !entryOK):
 		sm.Skipped = "the service has an entrypoint, which would receive the command, and that was not measured"
 	case !quotable:
 		sm.Skipped = "the command cannot be written safely"

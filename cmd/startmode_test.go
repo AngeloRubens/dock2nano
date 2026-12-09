@@ -129,7 +129,11 @@ func replacedHarness(t *testing.T, image *docker.ImageConfig, program string, ar
 		if len(h.observed) == 1 {
 			return &observe.Result{Sysroot: sysroot, Program: program, Argv: slices.Clone(argv), Children: 2, UID: -1, GID: -1}, nil
 		}
-		return &observe.Result{Sysroot: sysroot, Program: "/usr/local/bin/" + o.Cmd[0], Argv: slices.Clone(o.Cmd), UID: -1, GID: -1}, nil
+		argv := slices.Clone(o.Cmd)
+		if o.Entrypoint != nil {
+			argv = append(slices.Clone(*o.Entrypoint), o.Cmd...)
+		}
+		return &observe.Result{Sysroot: sysroot, Program: "/usr/local/bin/" + argv[0], Argv: argv, UID: -1, GID: -1}, nil
 	}
 	return h
 }
@@ -140,6 +144,8 @@ func TestStartModeReplacedCommandRows(t *testing.T) {
 	python := "/usr/local/bin/python3.12"
 	djangoArgv := []string{"python3", "manage.py", "runserver", "0.0.0.0:8000"}
 	gunicornArgv := []string{"gunicorn", "-b", "0.0.0.0:8000", "-k", "uvicorn.workers.UvicornWorker", "app.main:app"}
+	djangoEntry := &docker.ImageConfig{Architecture: "amd64", Entrypoint: []string{"python3"}, Cmd: []string{"manage.py", "runserver", "0.0.0.0:8000"}}
+	otherEntry := &docker.ImageConfig{Architecture: "amd64", Entrypoint: []string{"/entrypoint.sh"}, Cmd: []string{"manage.py", "runserver", "0.0.0.0:8000"}}
 	tests := []struct {
 		name    string
 		img     *docker.ImageConfig
@@ -168,6 +174,11 @@ func TestStartModeReplacedCommandRows(t *testing.T) {
 		{"django with an option the table does not know: nothing is built, and the report says so", djangoImg, python,
 			[]string{"python3", "manage.py", "runserver", "0.0.0.0:8000", "--settings=x.y"}, nil, nil,
 			[]string{"start mode", "it was not applied: no command is suggested: an option of the command line may hold a secret or is not known"}},
+		{"django with the entrypoint python3 of the image: the command is what follows it", djangoEntry, python, djangoArgv, nil,
+			[]string{"manage.py", "runserver", "0.0.0.0:8000", "--noreload"},
+			[]string{"start mode", "REPLACES", "python3 manage.py runserver 0.0.0.0:8000 --noreload"}},
+		{"django with an entrypoint that the command line does not start with", otherEntry, python, djangoArgv, nil, nil,
+			[]string{"start mode", "it was not applied: the service has an entrypoint in its image (/entrypoint.sh)"}},
 		{"django already without the reloader", djangoImg, python, []string{"python3", "manage.py", "runserver", "--noreload"}, nil, nil, nil},
 		{"uvicorn with workers has no row", djangoImg, "/usr/local/bin/python3.12", []string{"uvicorn", "app.main:app", "--workers", "2"}, nil, nil, nil},
 	}
@@ -192,8 +203,9 @@ func TestStartModeReplacedCommandRows(t *testing.T) {
 				}
 				// the package runs what the second observation saw
 				m := h.plan.Services[0].Manifest
-				if len(m.Args) != len(tt.want) || !slices.Equal(m.Args[1:], tt.want[1:]) {
-					t.Errorf("the package runs %q, want %q after the program", m.Args, tt.want[1:])
+				full := append(slices.Clone(tt.img.Entrypoint), tt.want...)
+				if len(m.Args) != len(full) || !slices.Equal(m.Args[1:], full[1:]) {
+					t.Errorf("the package runs %q, want %q after the program", m.Args, full[1:])
 				}
 				if strings.Contains(out, "to run it in one process, try") {
 					t.Errorf("the suggestion is still printed:\n%s", out)
