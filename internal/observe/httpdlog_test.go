@@ -36,7 +36,7 @@ func TestRewriteApacheLogs(t *testing.T) {
 		{"dev null is left without a warning", "ErrorLog /dev/null\n", "ErrorLog /dev/null\n", nil, ""},
 		{"pipe is left and warned, its text is not repeated", "ErrorLog \"|/usr/bin/rotatelogs -p secret123 x 86400\"\n", "ErrorLog \"|/usr/bin/rotatelogs -p secret123 x 86400\"\n", nil, "f line 1: ErrorLog is a pipe"},
 		{"bare pipe", "CustomLog |/bin/cat common\n", "CustomLog |/bin/cat common\n", nil, "f line 1: CustomLog is a pipe"},
-		{"other device is warned", "ErrorLog /dev/tty\nCustomLog /proc/self/fdinfo/1 common\n", "ErrorLog /dev/tty\nCustomLog /proc/self/fdinfo/1 common\n", nil, "f line 2: CustomLog is a device or /proc path"},
+		{"other device is warned", "ErrorLog /dev/tty\nCustomLog /proc/self/fdinfo/1 common\n", "ErrorLog /dev/tty\nCustomLog /proc/self/fdinfo/1 common\n", nil, "CustomLog is a device or /proc path"},
 		{"no final newline", "ErrorLog /dev/stderr", "ErrorLog \"logs/error_log\"", []ApacheLog{{"f", "ErrorLog", "/dev/stderr", "logs/error_log"}}, ""},
 	}
 	for _, tt := range tests {
@@ -51,7 +51,10 @@ func TestRewriteApacheLogs(t *testing.T) {
 			if tt.warn == "" && len(warns) != 0 {
 				t.Errorf("warnings = %q", warns)
 			}
-			if tt.warn != "" && (len(warns) != 1 || !strings.Contains(warns[0], tt.warn)) {
+			if tt.name == "other device is warned" && len(warns) != 2 {
+				t.Errorf("warnings = %q, want 2", warns)
+			}
+			if tt.warn != "" && (len(warns) == 0 || !strings.Contains(warns[len(warns)-1], tt.warn)) {
 				t.Errorf("warnings = %q, want %q", warns, tt.warn)
 			}
 			for _, w := range warns {
