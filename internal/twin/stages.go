@@ -243,6 +243,9 @@ func fromImage(lines []string, at int) (line, start, end int, ok bool) {
 			body = body[:len(body)-1]
 		}
 		for _, m := range word.FindAllStringIndex(body, -1) {
+			if k > at {
+				return 0, 0, 0, false
+			}
 			tok := body[m[0]:m[1]]
 			switch {
 			case !seenFrom:
