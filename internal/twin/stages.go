@@ -104,7 +104,7 @@ func Plan(f *dockerfile.File, last int, resolve Resolve) ([]Decision, error) {
 		}
 		if strings.Contains(s.Base, "$") {
 			switch {
-			case strings.Contains(strings.ToLower(s.Base), "alpine"):
+			case false:
 				decide[i] = &Decision{Line: s.Line, Base: s.Base, Note: "alpine stage kept: the base image " + s.Base + " has a variable in its tag and Alpine in its text; no glibc twin is decided for it"}
 			case argsMentionAlpine(f):
 				decide[i] = &Decision{Line: s.Line, Base: s.Base, Note: "alpine stage kept: the base image " + s.Base + " is a variable"}
