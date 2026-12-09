@@ -1,7 +1,7 @@
 name: acceptance
 on:
   push:
-    branches: ['check/acceptance-smoke-*']
+    branches: ['check/acceptance-smoke-*', 'check/libc-**', 'check/start-modes-**']
   workflow_dispatch:
     inputs:
       rows:
@@ -47,7 +47,10 @@ jobs:
           ROWS: ${{ github.event_name == 'push' && 'quarkus-config,django,node-http' || inputs.rows }}
           REPEATS: ${{ github.event_name == 'push' && 1 || inputs.repeats }}
           VARIANT: ${{ github.event_name == 'push' && 'current' || inputs.tool }}
-        run: python3 scripts/acceptance.py plan --rows "$ROWS" --repeats "$REPEATS" --variant "$VARIANT"
+        run: |
+          # a push of a check/libc-** branch takes its plan from this file
+          if [ "$GITHUB_EVENT_NAME" = push ] && [[ "$GITHUB_REF_NAME" == check/libc-* || "$GITHUB_REF_NAME" == check/start-modes-* ]]; then . testdata/acceptance/libc/push.env; fi
+          python3 scripts/acceptance.py plan --rows "$ROWS" --repeats "$REPEATS" --variant "$VARIANT"
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -60,6 +63,7 @@ jobs:
           VARIANT: ${{ github.event_name == 'push' && 'current' || inputs.tool }}
           BASELINE_REF: ${{ inputs.baseline_ref }}
         run: |
+          if [ "$GITHUB_EVENT_NAME" = push ] && [[ "$GITHUB_REF_NAME" == check/libc-* || "$GITHUB_REF_NAME" == check/start-modes-* ]]; then . testdata/acceptance/libc/push.env; fi
           mkdir -p /tmp/acceptance-runtime
           if [[ "$VARIANT" != baseline ]]; then
             go build -o /tmp/acceptance-runtime/d2n-current .
@@ -162,6 +166,18 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Micronaut project from the launch service
+        if: matrix.row == 'micronaut-alpine'
+        run: |
+          d=testdata/acceptance/libc/micronaut-alpine
+          curl --retry 3 -fsSL "https://launch.micronaut.io/create/default/demo?lang=JAVA&build=MAVEN&test=JUNIT&javaVersion=JDK_21" -o /tmp/mn.zip
+          mkdir /tmp/mn && unzip -q /tmp/mn.zip -d /tmp/mn
+          src=$(dirname "$(find /tmp/mn -name pom.xml | head -1)")
+          cp -r "$src"/. "$d"/
+          mkdir -p "$d/src/main/java/demo"
+          cp "$d/HelloController.java" "$d/src/main/java/demo/HelloController.java"
+          ls -R "$d" | head -40
+          grep -m3 -n "micronaut-parent\|<version>" "$d/pom.xml" | head -5
       - uses: actions/download-artifact@v4
         with:
           artifact-ids: ${{ needs.prepare.outputs.runtime }}
