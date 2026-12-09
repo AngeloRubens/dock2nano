@@ -19,7 +19,7 @@
     {"name": "flask-redis", "source": "awesome-compose", "directory": "flask-redis", "service": "web", "port": 8000, "path": "/", "status": 200, "body": "This webpage has been viewed ", "counter": true, "flags": ["--command", "web=-m flask --app app run --host 0.0.0.0 --port 8000 --no-reload --no-debugger"]},
     {"name": "node-http", "source": "fixture", "directory": "testdata/acceptance/node-http", "dockerfile": "Dockerfile", "port": 8080, "path": "/message", "status": 200, "body": "node acceptance message"},
     {"name": "nginx-alpine", "source": "fixture", "directory": "testdata/acceptance/libc/nginx-alpine", "service": "web", "port": 80, "path": "/", "status": 200, "body": "Welcome to nginx!"},
-    {"name": "httpd-alpine", "source": "fixture", "directory": "testdata/acceptance/libc/httpd-alpine", "service": "web", "port": 80, "path": "/", "status": 200, "body": "It works!"},
+    {"name": "httpd-alpine", "source": "fixture", "directory": "testdata/acceptance/libc/httpd-alpine", "service": "web", "port": 80, "path": "/", "status": 200, "body": "It works!", "flags": ["--command", "web=httpd -DONE_PROCESS"]},
     {"name": "nginx-alpine-slim", "source": "fixture", "directory": "testdata/acceptance/libc/nginx-alpine-slim", "service": "web", "port": 80, "path": "/", "status": 200, "body": "Welcome to nginx!"},
     {"name": "php-alpine", "source": "fixture", "directory": "testdata/acceptance/libc/php-alpine", "dockerfile": "Dockerfile", "port": 8080, "path": "/", "status": 200, "body": "hello php alpine"},
     {"name": "python-alpine", "source": "fixture", "directory": "testdata/acceptance/libc/python-alpine", "dockerfile": "Dockerfile", "port": 8080, "path": "/", "status": 200, "body": "hello python alpine"},
