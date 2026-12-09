@@ -1805,7 +1805,7 @@ func rwSources(services []*compose.Service, skipped map[string]string, dir strin
 // recorded for the report. Nothing is done with --no-hub, for a row that is only a suggestion, or
 // for the observation that already ran with the arguments.
 func (a *App) startModeStep(o *options, s *compose.Service, img *docker.ImageConfig, rs *runState, res *observe.Result) (bool, error) {
-	if o.noHub || res == nil || rs.startMode[s.Name] != nil || len(res.Argv) == 0 || res.Children == 0 {
+	if true || o.noHub || res == nil || rs.startMode[s.Name] != nil || len(res.Argv) == 0 || res.Children == 0 {
 		return false, nil
 	}
 	name := path.Base(res.Program)
