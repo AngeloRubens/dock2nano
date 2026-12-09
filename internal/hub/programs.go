@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 
@@ -38,6 +39,25 @@ type SingleProcess struct {
 	// Settings are the top-level directives that make it run in one process,
 	// with the values that are always used.
 	Settings []Setting `yaml:"settings"`
+
+	// StartArgs are arguments that the program is started with so that it runs as one process
+	// (httpd: -DONE_PROCESS), written after the program name; the row has no configuration
+	// settings then, or has them as well.
+	StartArgs []string `yaml:"start_args"`
+
+	// StartWhen are the arguments the observed program must have been started with, exactly,
+	// for StartArgs to be added (httpd: -DFOREGROUND, what httpd-foreground runs). They stay in
+	// the command, after StartArgs.
+	StartWhen []string `yaml:"start_when"`
+
+	// StartEvidence says which runs the row comes from and how far they were measured. A row
+	// with start_args and no evidence is refused.
+	StartEvidence string `yaml:"start_evidence"`
+
+	// StartSuggestOnly is set for a program whose start mode is known but is not applied by the
+	// tool (apache2 needs the environment that apache2-foreground sets); the report keeps a
+	// suggestion for it.
+	StartSuggestOnly bool `yaml:"start_suggest_only"`
 
 	// Compare are the directives whose values are compared between the
 	// configuration of the hub and the one of the user, for the report.
@@ -97,9 +117,32 @@ func loadedTables() *Tables {
 
 // SingleProcessFor returns what is known about a program, by the name of its
 // executable.
+// Only rows that set a configuration file are returned: a row that only has a start mode is for
+// StartModeFor.
 func SingleProcessFor(program string) (SingleProcess, bool) {
 	sp, ok := loadedTables().SingleProcess[strings.ToLower(program)]
-	return sp, ok
+	if !ok || len(sp.Settings) == 0 {
+		return SingleProcess{}, false
+	}
+	return sp, true
+}
+
+// StartMode says how a program is started to run as one process.
+type StartMode struct {
+	Program     string
+	Args, When  []string
+	Evidence    string
+	SuggestOnly bool
+}
+
+// StartModeFor returns the start mode of a program, by the name of its executable.
+func StartModeFor(program string) (StartMode, bool) {
+	name := strings.ToLower(program)
+	sp, ok := loadedTables().SingleProcess[name]
+	if !ok || len(sp.StartArgs) == 0 {
+		return StartMode{}, false
+	}
+	return StartMode{Program: name, Args: sp.StartArgs, When: sp.StartWhen, Evidence: sp.StartEvidence, SuggestOnly: sp.StartSuggestOnly}, true
 }
 
 // plainWord tells whether s is one word that can be written into a
@@ -113,6 +156,24 @@ var volumeSizeText = regexp.MustCompile(`^[0-9]+[mg]$`)
 func checkSingleProcess(name string, sp SingleProcess) error {
 	if name != strings.ToLower(name) {
 		return fmt.Errorf("%s: the name must be lower case", name)
+	}
+	if len(sp.StartArgs) > 0 {
+		if sp.StartEvidence == "" {
+			return fmt.Errorf("%s: start_args needs start_evidence, which says which runs it comes from", name)
+		}
+		for _, a := range append(slices.Clone(sp.StartArgs), sp.StartWhen...) {
+			if !strings.HasPrefix(a, "-") || !plainWord(a) {
+				return fmt.Errorf("%s: the argument %q of the start mode must be a plain word that starts with -", name, a)
+			}
+		}
+		if len(sp.StartWhen) == 0 {
+			return fmt.Errorf("%s: start_args needs start_when, the arguments the program was observed with", name)
+		}
+		if len(sp.ConfigPaths) == 0 && len(sp.Settings) == 0 && sp.ConfigFlag == "" {
+			return nil
+		}
+	} else if sp.StartEvidence != "" || len(sp.StartWhen) > 0 || sp.StartSuggestOnly {
+		return fmt.Errorf("%s: start_when, start_evidence and start_suggest_only need start_args", name)
 	}
 	if len(sp.ConfigPaths) == 0 || len(sp.Settings) == 0 || sp.ConfigFlag == "" {
 		return fmt.Errorf("%s needs config_paths, config_flag and settings", name)

@@ -2639,6 +2639,21 @@ func TestApacheLogsRewriteIsReported(t *testing.T) {
 	wantNone(t, mustGen(t, newInput(&fake{}, svc("web"))), "web", plan.Approximated, "apache logs")
 }
 
+func TestStartModeItem(t *testing.T) {
+	in := newInput(&fake{}, svc("web"))
+	si := in.Services["web"]
+	si.StartMode = &StartMode{Program: "httpd", Args: []string{"-DONE_PROCESS"}, When: []string{"-DFOREGROUND"}, Evidence: "run 1 and run 2"}
+	in.Services["web"] = si
+	p := mustGen(t, in)
+	for _, want := range []string{"adds -DONE_PROCESS", "started it with -DFOREGROUND", "Evidence of the row: run 1 and run 2", "one image only", "--no-hub turns the table off"} {
+		want1(t, p, "web", plan.Approximated, "start mode", want)
+	}
+	si.StartMode = &StartMode{Program: "httpd", Args: []string{"-DONE_PROCESS"}, When: []string{"-DFOREGROUND"}, Skipped: "the service has a command"}
+	in.Services["web"] = si
+	want1(t, mustGen(t, in), "web", plan.Note, "start mode", "it was not applied: the service has a command")
+	wantNone(t, mustGen(t, newInput(&fake{}, svc("web"))), "web", plan.Approximated, "start mode")
+}
+
 func TestTmpOfThePackageIsNoted(t *testing.T) {
 	in := newInput(&fake{}, svc("web"))
 	in.Services["web"].Observed.TmpMade = true

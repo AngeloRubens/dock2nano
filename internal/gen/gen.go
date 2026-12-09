@@ -76,12 +76,31 @@ type ServiceInput struct {
 	// there.
 	PostUpUse *HubUse
 
+	// StartMode is set when the table of start modes matched the program of the service: it was
+	// observed again with the arguments of the row, or the row was not applied (Skipped says why).
+	StartMode *StartMode
+
 	// MinVolume is the least size of the writable volume the hub recipe for the
 	// program asks for ("200m"); empty when there is none.
 	MinVolume string
 
 	// MinVolumeEvidence says what was seen that the size is for.
 	MinVolumeEvidence string
+}
+
+// StartMode says what the table of start modes (hints/hub-tables.yaml, single_process) did for a
+// service.
+type StartMode struct {
+	// Program is the name of the program, the key of the row.
+	Program string
+	// Args are the arguments of the row that were added to the command.
+	Args []string
+	// When are the arguments the program was observed with.
+	When []string
+	// Evidence is the text of the row.
+	Evidence string
+	// Skipped is why the row was not applied (a command of the user); empty when it was.
+	Skipped string
 }
 
 // Input is everything Generate needs.
@@ -405,6 +424,7 @@ func (g *generator) service(s *compose.Service, si ServiceInput, skipped map[str
 	g.waitForAddress(s, skipped, &m)
 	g.unknown(s, si)
 	g.observed(s, obs, pkg)
+	g.startMode(s, si)
 	g.plan.Report = append(g.plan.Report, si.HubItems...)
 	m.BaseVolumeSz = volumeSize(obs.Sysroot)
 	if si.MinVolume != "" {
@@ -959,6 +979,20 @@ func (g *generator) observed(s *compose.Service, obs *observe.Result, pkg string
 		}
 		g.add(s.Name, plan.Unsupported, "processes", msg)
 	}
+}
+
+// startMode reports what the table of start modes did for the service.
+func (g *generator) startMode(s *compose.Service, si ServiceInput) {
+	sm := si.StartMode
+	if sm == nil {
+		return
+	}
+	when, args := strings.Join(sm.When, " "), strings.Join(sm.Args, " ")
+	if sm.Skipped != "" {
+		g.add(s.Name, plan.Note, "start mode", fmt.Sprintf("the table of this tool (hints/hub-tables.yaml, single_process.%s) would add %s to %s when it is started with %s, and it was not applied: %s. The program is run as you wrote it, and may start several processes, which nanos cannot do", sm.Program, args, sm.Program, when, sm.Skipped))
+		return
+	}
+	g.add(s.Name, plan.Approximated, "start mode", fmt.Sprintf("%s starts several processes (fork), which nanos cannot do, and the service started it with %s (what its start script runs). The table of this tool (hints/hub-tables.yaml, single_process.%s) adds %s: the service was observed again with it and the package runs it that way; the observed command line of your image is not the one of the package. Evidence of the row: %s. It was measured on one image only and is not known for others: review it. --command or command: for the service keeps your command, and --no-hub turns the table off", sm.Program, when, sm.Program, args, sm.Evidence))
 }
 
 // singleProcessNote says, for a program that is known to start more than one process (the

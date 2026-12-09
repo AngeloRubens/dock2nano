@@ -18,10 +18,12 @@ import (
 	"github.com/AngeloRubens/dock2nano/internal/docker"
 	"github.com/AngeloRubens/dock2nano/internal/dockerfile"
 	"github.com/AngeloRubens/dock2nano/internal/gen"
+	"github.com/AngeloRubens/dock2nano/internal/hub"
 	"github.com/AngeloRubens/dock2nano/internal/interp"
 	"github.com/AngeloRubens/dock2nano/internal/observe"
 	"github.com/AngeloRubens/dock2nano/internal/output"
 	"github.com/AngeloRubens/dock2nano/internal/plan"
+	"github.com/AngeloRubens/dock2nano/internal/trace"
 )
 
 // opsDNSPackage is the package that "ops compose" needs once on the machine.
@@ -111,7 +113,7 @@ func (a *App) convert(ctx context.Context, o *options) (int, error) {
 	// One network for the whole run: the service under observation and the
 	// services it depends on reach each other by the names of the file, as they
 	// do with docker compose. It is removed however the run ends.
-	rs := &runState{twinNotes: map[string][]string{}, dir: dir, noWith: o.noWith, cmdNotes: cmdNotes, hostNotes: hostNotesByService, retried: map[string]bool{}, hubArgs: map[string]hubArgs{}, extra: map[string][]string{}, firstUp: map[string][]string{}, crashed: map[string]bool{}, firstImg: map[string]builtImage{}, stopped: map[string]bool{}, ordered: ordered, skipped: skipped, starts: map[string]observe.StartOptions{}, running: map[string]Stopper{}, noted: map[string][]string{}, served: map[string][]string{}, failed: map[string]string{}, late: map[string]string{}}
+	rs := &runState{startMode: map[string]*gen.StartMode{}, twinNotes: map[string][]string{}, dir: dir, noWith: o.noWith, cmdNotes: cmdNotes, hostNotes: hostNotesByService, retried: map[string]bool{}, hubArgs: map[string]hubArgs{}, extra: map[string][]string{}, firstUp: map[string][]string{}, crashed: map[string]bool{}, firstImg: map[string]builtImage{}, stopped: map[string]bool{}, ordered: ordered, skipped: skipped, starts: map[string]observe.StartOptions{}, running: map[string]Stopper{}, noted: map[string][]string{}, served: map[string][]string{}, failed: map[string]string{}, late: map[string]string{}}
 	rs.taken = taken
 	rs.pkgOf = pkgOf
 	// The copies of the binds are removed however the run ends, after the
@@ -794,7 +796,7 @@ func (a *App) prepare(ctx context.Context, o *options, p *compose.Project, dir s
 	var si gen.ServiceInput
 	image := s.Image
 	dfPath := ""
-	if prev, ok := rs.firstImg[s.Name]; ok && rs.retried[s.Name] {
+	if prev, ok := rs.firstImg[s.Name]; ok && (rs.retried[s.Name] || rs.startMode[s.Name] != nil) {
 		// the second observation is of the image of the first one, not of a new build or pull
 		image, dfPath = prev.image, prev.dfPath
 	} else {
@@ -850,7 +852,7 @@ func (a *App) prepare(ctx context.Context, o *options, p *compose.Project, dir s
 	var bindNotes []string
 	// the second observation does not say again what the first one said about the binds
 	ba := a
-	if rs.retried[s.Name] {
+	if rs.retried[s.Name] || rs.startMode[s.Name] != nil {
 		q := *a
 		q.Stderr = io.Discard
 		ba = &q
@@ -901,6 +903,16 @@ func (a *App) prepare(ctx context.Context, o *options, p *compose.Project, dir s
 	if err != nil {
 		return si, err
 	}
+	if again, err := a.startModeStep(o, s, img, rs, res); err != nil {
+		return si, err
+	} else if again {
+		// the first observation is dropped; the service is observed with the arguments of the row
+		a.RemoveAll(res.Sysroot)
+		si.Observed = nil
+		fmt.Fprintf(a.Stderr, "%s: %s was observed with %s and started several processes; observing it again with %s added (the table of start modes of this tool; --command keeps your command, --no-hub turns it off)\n", s.Name, path.Base(res.Program), strings.Join(res.Argv[1:], " "), strings.Join(rs.startMode[s.Name].Args, " "))
+		return a.prepare(ctx, o, p, dir, s, rs)
+	}
+	si.StartMode = rs.startMode[s.Name]
 	if res != nil {
 		res.Warnings = append(res.Warnings, bindNotes...)
 		res.Warnings = append(res.Warnings, notes...)
@@ -1275,6 +1287,9 @@ type runState struct {
 	noted map[string][]string
 	// cmdNotes are the lines of the report about a command replaced by --command, by service.
 	cmdNotes map[string][]string
+	// startMode holds, by service name, what the table of start modes did: set before the service
+	// is observed again with the arguments of the row.
+	startMode map[string]*gen.StartMode
 	// twinNotes are the lines of the report about the libc twin rule (a swap, a stage kept), by service.
 	twinNotes map[string][]string
 	// hostNotes are the lines of the report about an --exercise-host that is not used, by the
@@ -1780,4 +1795,39 @@ func rwSources(services []*compose.Service, skipped map[string]string, dir strin
 		}
 	}
 	return out
+}
+
+// startModeStep applies the table of start modes after an observation. When the program is a row
+// of the table, was started with exactly the arguments of the row, started child processes, and
+// the service has no command of the user (--command or command:) and no entrypoint, the command of
+// the service becomes the program, the arguments of the row, then the observed arguments, and the
+// result is true: the service is to be observed again. A row that matches but cannot be applied is
+// recorded for the report. Nothing is done with --no-hub, for a row that is only a suggestion, or
+// for the observation that already ran with the arguments.
+func (a *App) startModeStep(o *options, s *compose.Service, img *docker.ImageConfig, rs *runState, res *observe.Result) (bool, error) {
+	if o.noHub || res == nil || rs.startMode[s.Name] != nil || len(res.Argv) == 0 || res.Children == 0 {
+		return false, nil
+	}
+	name := path.Base(res.Program)
+	m, ok := hub.StartModeFor(name)
+	if !ok || m.SuggestOnly || path.Base(res.Argv[0]) != name || !slices.Equal(res.Argv[1:], m.When) {
+		return false, nil
+	}
+	sm := &gen.StartMode{Program: m.Program, Args: m.Args, When: m.When, Evidence: m.Evidence}
+	words := append(append([]string{res.Argv[0]}, m.Args...), m.When...)
+	quoted, quotable := trace.QuoteWords(words)
+	switch {
+	case s.Command.IsSet():
+		sm.Skipped = "the service has a command (--command or command: of the file)"
+	case s.Entrypoint.IsSet() || (img != nil && len(img.Entrypoint) > 0):
+		sm.Skipped = "the service has an entrypoint, which would receive the command, and that was not measured"
+	case !quotable:
+		sm.Skipped = "the command cannot be written safely"
+	}
+	rs.startMode[s.Name] = sm
+	if sm.Skipped != "" {
+		return false, nil
+	}
+	s.Command = compose.Command{Shell: quoted, Set: true}
+	return true, nil
 }

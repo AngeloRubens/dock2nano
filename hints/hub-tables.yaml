@@ -12,6 +12,11 @@ version_env:
 # How a program that starts several processes is made to run as one, by its
 # configuration file. The settings are applied to the top level of the file
 # of the user with these values, whatever the package of the hub says.
+# A row can instead (or also) give a start mode: start_args are put after the
+# program name when the program was observed with exactly start_when (what the
+# start script of the image runs), the service is observed again with them, and
+# the package runs with them. A command of the user (--command, command:) wins.
+# start_evidence is required.
 single_process:
   nginx:
     config_paths:
@@ -27,3 +32,12 @@ single_process:
       - {name: daemon, value: "off"}
       - {name: worker_processes, value: "1"}
     compare: [listen, server_name, root, pid, error_log, access_log]
+  httpd:
+    start_args: [-DONE_PROCESS]
+    start_when: [-DFOREGROUND]
+    start_evidence: "ci runs of the fork on the row httpd-alpine (httpd:2.4-alpine, replaced by httpd:2.4 glibc by the libc twin, one image, one row): run 48316697525 without the argument, port 80 never answered in 3 of 3 trials (the console ended after AH00558); run 48319330608 with --command 'web=httpd -DONE_PROCESS', 200 and It works! in 3 of 3 trials, and stop and start again passed; the command applied by the table is httpd -DONE_PROCESS -DFOREGROUND, which is measured by its own run, see docs/limits.md"
+  apache2:
+    start_args: [-DONE_PROCESS]
+    start_when: [-DFOREGROUND]
+    start_suggest_only: true
+    start_evidence: "ci runs 45405287188 (php:7.2-apache, answers 200 with the environment of apache2-foreground written out in the command) and 45402837918 (the same command without the environment fails with AH00111); not applied by the tool, only suggested, because the environment of /etc/apache2/envvars has to be written out; one image family"
