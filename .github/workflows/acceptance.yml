@@ -1,7 +1,7 @@
 name: acceptance
 on:
   push:
-    branches: ['check/acceptance-smoke-*', 'check/libc-**']
+    branches: ['check/acceptance-smoke-*', 'check/libc-**', 'check/start-modes-**']
   workflow_dispatch:
     inputs:
       rows:
@@ -49,7 +49,7 @@ jobs:
           VARIANT: ${{ github.event_name == 'push' && 'current' || inputs.tool }}
         run: |
           # a push of a check/libc-** branch takes its plan from this file
-          if [ "$GITHUB_EVENT_NAME" = push ] && [[ "$GITHUB_REF_NAME" == check/libc-* ]]; then . testdata/acceptance/libc/push.env; fi
+          if [ "$GITHUB_EVENT_NAME" = push ] && [[ "$GITHUB_REF_NAME" == check/libc-* || "$GITHUB_REF_NAME" == check/start-modes-* ]]; then . testdata/acceptance/libc/push.env; fi
           python3 scripts/acceptance.py plan --rows "$ROWS" --repeats "$REPEATS" --variant "$VARIANT"
       - uses: actions/setup-go@v5
         with:
@@ -63,7 +63,7 @@ jobs:
           VARIANT: ${{ github.event_name == 'push' && 'current' || inputs.tool }}
           BASELINE_REF: ${{ inputs.baseline_ref }}
         run: |
-          if [ "$GITHUB_EVENT_NAME" = push ] && [[ "$GITHUB_REF_NAME" == check/libc-* ]]; then . testdata/acceptance/libc/push.env; fi
+          if [ "$GITHUB_EVENT_NAME" = push ] && [[ "$GITHUB_REF_NAME" == check/libc-* || "$GITHUB_REF_NAME" == check/start-modes-* ]]; then . testdata/acceptance/libc/push.env; fi
           mkdir -p /tmp/acceptance-runtime
           if [[ "$VARIANT" != baseline ]]; then
             go build -o /tmp/acceptance-runtime/d2n-current .
