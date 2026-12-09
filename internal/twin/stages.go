@@ -221,8 +221,6 @@ func keepsImage(stages []*dockerfile.Stage, decide map[int]*Decision, r int) str
 	switch {
 	case IsAlpineOS(stages[r].Base):
 		return "alpine"
-	case strings.EqualFold(withoutDigest(stages[r].Base), "scratch"):
-		return "scratch"
 	}
 	return ""
 }
