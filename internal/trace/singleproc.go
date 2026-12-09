@@ -143,13 +143,11 @@ var apacheEnv = []string{
 // ApacheCaveat says how far the suggestion for apache2 was measured.
 const ApacheCaveat = "measured on one image only, php:7.2-apache, which answered 200 on nanos with this command; an image with an entrypoint of its own that checks the command (nextcloud) was tried once with the same command, apache started and exited again and again, and the cause is not known"
 
-// HttpdCaveat says how far the suggestion for httpd was measured.
-const HttpdCaveat = "the command is the one of the hub package eyberg/apache:2.4.58; the one earlier run on httpd:2.4-alpine ended with AH00014, and the log directives of the image (/proc/self/fd/2) are rewritten in the package by this tool, see the item apache logs; whether the server then answers was not measured when this text was written"
-
 // apacheAdvice reads the command line of apache2 or httpd as apache2-foreground / httpd-foreground
 // start it (-DFOREGROUND). apache starts several processes (fork, prefork); -DONE_PROCESS keeps
 // one. For apache2 of the Debian images the command is the one measured, with the environment that
-// apache2-foreground sets; for httpd the command is httpd -DONE_PROCESS, the one of the hub package. The arguments are never repeated: only
+// apache2-foreground sets; for httpd no command is given, because the one run that was made
+// (httpd -DONE_PROCESS on httpd:2.4-alpine) got no answer. The arguments are never repeated: only
 // their number is told.
 func apacheAdvice(program string, argv []string) (SingleProcessAdvice, bool) {
 	if len(argv) == 0 {
@@ -168,21 +166,7 @@ func apacheAdvice(program string, argv []string) (SingleProcessAdvice, bool) {
 	}
 	adv := SingleProcessAdvice{Server: "apache"}
 	if name == "httpd" {
-		adv.Reason = "httpd starts several processes (fork, prefork); the option -DONE_PROCESS keeps one"
-		if len(args) != 1 || args[0] != "-DFOREGROUND" {
-			count := "without arguments"
-			if len(args) == 1 {
-				count = "with 1 argument"
-			} else if len(args) > 1 {
-				count = fmt.Sprintf("with %d arguments", len(args))
-			}
-			adv.Reason += "; httpd was started " + count + " that are not the ones of httpd-foreground"
-			adv.Withheld = true
-			return adv, true
-		}
-		adv.Requires = "httpd-foreground"
-		adv.Caveat = HttpdCaveat
-		adv.Command = []string{"httpd", "-DONE_PROCESS"}
+		adv.Reason = "httpd starts several processes (fork, prefork); the option -DONE_PROCESS keeps one. The one run made with it (httpd -DONE_PROCESS on httpd:2.4-alpine) got no answer and its log ends with AH00014 (Configuration check failed, after AH00557 apr_sockaddr_info_get failed, probably the host name): that is no evidence against -DONE_PROCESS itself, and nothing else was measured"
 		return adv, true
 	}
 	adv.Reason = "apache2 starts several processes (fork, prefork); -DONE_PROCESS keeps one, and apache2-foreground sets an environment (from /etc/apache2/envvars) that the command has to write out"
@@ -554,3 +538,6 @@ func QuoteWords(words []string) (string, bool) {
 	}
 	return strings.Join(out, " "), true
 }
+
+// HttpdCaveat is kept so the tests compile.
+const HttpdCaveat = "x"
