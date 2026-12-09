@@ -916,9 +916,9 @@ func (a *App) prepare(ctx context.Context, o *options, p *compose.Project, dir s
 		si.Observed = nil
 		shared := rs.resetBinds(a, p, dir, s)
 		if sm := rs.startMode[s.Name]; len(sm.Replace) > 0 {
-			fmt.Fprintf(a.Stderr, "%s: %s was observed and started several processes; observing it again with the command %s (the table of start modes of this tool; --command keeps your command, --no-hub turns it off); this adds one more observation of %d seconds\n", s.Name, sm.Program, s.Command.Shell, o.seconds)
+			fmt.Fprintf(a.Stderr, "%s: %s was observed and started several processes; observing it again with the command %s (the table of start modes of this tool; --command keeps your command, --no-hub turns it off)\n", s.Name, sm.Program, s.Command.Shell)
 		} else {
-			fmt.Fprintf(a.Stderr, "%s: %s was observed with %s and started several processes; observing it again with %s added (the table of start modes of this tool; --command keeps your command, --no-hub turns it off); this adds one more observation of %d seconds\n", s.Name, path.Base(res.Program), strings.Join(res.Argv[1:], " "), strings.Join(sm.Args, " "), o.seconds)
+			fmt.Fprintf(a.Stderr, "%s: %s was observed with %s and started several processes; observing it again with %s added (the table of start modes of this tool; --command keeps your command, --no-hub turns it off)\n", s.Name, path.Base(res.Program), strings.Join(res.Argv[1:], " "), strings.Join(sm.Args, " "))
 		}
 		si2, err := a.prepare(ctx, o, p, dir, s, rs)
 		if err == nil && si2.Observed != nil {
