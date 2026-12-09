@@ -541,7 +541,7 @@ func (c *Client) HasImage(ctx context.Context, image string) (bool, error) {
 
 // manifestWaits are the waits between the attempts of ManifestExists: three
 // attempts in all.
-var manifestWaits = []time.Duration{2 * time.Second, 5 * time.Second}
+var manifestWaits = []time.Duration{}
 
 // manifestAttemptTimeout bounds one attempt of ManifestExists.
 const manifestAttemptTimeout = 60 * time.Second
