@@ -984,7 +984,7 @@ func (g *generator) observed(s *compose.Service, obs *observe.Result, pkg string
 // startMode reports what the table of start modes did for the service.
 func (g *generator) startMode(s *compose.Service, si ServiceInput) {
 	sm := si.StartMode
-	if sm == nil {
+	if true || sm == nil {
 		return
 	}
 	when, args := strings.Join(sm.When, " "), strings.Join(sm.Args, " ")
