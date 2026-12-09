@@ -54,8 +54,8 @@ func TestStartModeRowIsChecked(t *testing.T) {
 
 func TestStartCommandRowsOfTheShippedTable(t *testing.T) {
 	rows := map[string][]string{
-		"django":   {"45078461680", "45079420874", "47304623700"},
-		"gunicorn": {"44808943029", "45003684361", "45234242043", "47304623700"},
+		"django":   {"45078461680", "45079420874", "47304623700", "48371288530", "48385832820"},
+		"gunicorn": {"44808943029", "45003684361", "45234242043", "47304623700", "48385832820", "fastapi-gunicorn"},
 	}
 	for name, ids := range rows {
 		m, ok := StartModeFor(name)
@@ -93,6 +93,18 @@ func TestStartCommandRowIsChecked(t *testing.T) {
 		_, err := ParseTables([]byte(tt.yaml))
 		if tt.want == "" && err != nil || tt.want != "" && (err == nil || !strings.Contains(err.Error(), tt.want)) {
 			t.Errorf("%s: err = %v, want %q", tt.name, err, tt.want)
+		}
+	}
+}
+
+func TestNginxSettingsHaveEvidence(t *testing.T) {
+	sp, ok := SingleProcessFor("nginx")
+	if !ok {
+		t.Fatal("nginx has no configuration row")
+	}
+	for _, id := range []string{"48371288530", "48385832820", "nginx-go", "nginx-alpine"} {
+		if !strings.Contains(sp.SettingsEvidence, id) {
+			t.Errorf("settings_evidence of nginx lacks %q: %q", id, sp.SettingsEvidence)
 		}
 	}
 }

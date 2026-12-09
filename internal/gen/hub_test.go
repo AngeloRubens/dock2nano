@@ -653,3 +653,21 @@ func TestApplyHubWholeFillsThePlaceholdersOfTheEntrypointNote(t *testing.T) {
 		t.Errorf("%+v", e)
 	}
 }
+
+func TestApplyHubRecipeConfigItemCarriesTheEvidenceOfTheRow(t *testing.T) {
+	obs := hubObs(t)
+	obs.Argv = []string{"nginx"}
+	obs.Sysroot = hubSysroot(t, map[string]string{"/etc/nginx/nginx.conf": "worker_processes 4;\nevents {}\n"})
+	items := ApplyHubRecipe(hubUse(hub.Exact, "1.28.3", "1.28.3"), obs)
+	var msg string
+	for _, it := range hubFind(items, "hub config") {
+		if it.Kind == plan.Approximated {
+			msg = it.Message
+		}
+	}
+	for _, want := range []string{"master_process off", ". Evidence of the row: ", "48371288530", "48385832820"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("the item lacks %q:\n%s", want, hubText(items))
+		}
+	}
+}

@@ -27,7 +27,9 @@ Result with the change: answers 200, 3 of 3 (run 45003684361, 2026-11-22).
 
 Report: when gunicorn with the worker class uvicorn.workers.UvicornWorker is observed and starts child processes, the item "processes" now gives the command to copy (`--command 'api=uvicorn MODULE:APP --host H --port P'`, taken from the command line; the host and port are said to be assumed when no --bind was given). Measured: fork run 45223574856 (the fastapi suggestion, gunicorn to uvicorn, with host and port assumed); ci 45223366657 and integration 45223366390 green. The command now ends with --workers 1 and carries --chdir as --app-dir. The note says that --app-dir does not change the working directory (the service must run there, for example with working_dir), and that the settings of a configuration file, gunicorn.conf.py and GUNICORN_CMD_ARGS are not carried. Not measured: uvicorn --workers and --reload, WEB_CONCURRENCY.
 
-Status: manual. The real feature is a tool option that overrides the service command and is used in the observation. It is not built. An earlier fix, to use the command line of /proc when the program was started through a shebang (commit f67751e), works but is not merged into feat/modules at the time of the project notes entry.
+Update 2026-12-09: the replacement is now a row of the table of start modes (gunicorn, start_command: single_process): with no --command the tool observes the service again with the command it builds from the observed gunicorn command line. Measured on a fixture with gunicorn and uvicorn workers, run 48385832820, 3 of 3 (docs/limits.md); the acceptance row fastapi already runs uvicorn at its pinned commit and does not exercise it. --command still wins.
+
+Status (older text, kept): manual. The real feature is a tool option that overrides the service command and is used in the observation. It is not built. An earlier fix, to use the command line of /proc when the program was started through a shebang (commit f67751e), works but is not merged into feat/modules at the time of the project notes entry.
 
 ## petclinic (GlassFish and MySQL)
 
@@ -81,6 +83,8 @@ Status: the hub use is a tool feature, the database creation is manual.
 The hub apache listens on 8080 with MapDirs of the docroot, and the hub php package is php -S. These rows are not in the table of the tool yet (project notes, 2026-11-21).
 
 ## django (awesome-compose)
+
+Update 2026-12-09: the --noreload command is now a row of the table of start modes (django, start_command: single_process), so --command is not needed: run 48385832820, row django without any command override, 3 of 3 (docs/limits.md; the first try, run 48371288530, was 0 of 3 because of the entrypoint python3). The Host of the probe is still given by the user (--exercise-host). Text of the manual steps as they were:
 
 Changes: run `convert --command 'web=manage.py runserver 0.0.0.0:8000 --noreload'` (the autoreloader of runserver starts another process, and nanos has no fork), and make the observation ask the application with an allowed Host header: `--exercise-cmd 'web=curl -s -o /dev/null -H "Host: localhost" http://$DOCK2NANO_HOST:$DOCK2NANO_PORT/admin/login/'`. Without the request, django.contrib.messages.storage.fallback is not carried and the first valid request fails with 500 (--exercise with a path did not help: the tool sends the address of the container as Host, which ALLOWED_HOSTS rejects; this cause is a hypothesis that the 200 above is consistent with, not isolated by a separate run). Measured: run 45076955146, one run, answers 200. Status: tool option, the user gives the host (the tool does not guess it). The option `--exercise-host [SVC=]HOST` sets the Host header of the requests of --exercise. Measured with `--command 'web=manage.py runserver 0.0.0.0:8000 --noreload' --exercise web=/ --exercise web=/admin/login/ --exercise-host web=localhost:8000`: run 45078461680, 3 of 3 jobs answer 200; the unit tests are green in run 45078373869.
 
