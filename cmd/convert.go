@@ -1867,8 +1867,6 @@ func replacedStartMode(res *observe.Result) (*gen.StartMode, []string) {
 	}
 	sm := &gen.StartMode{Program: m.Program, Evidence: m.Evidence, Reason: adv.Reason, Replace: adv.Command}
 	switch {
-	case adv.Withheld:
-		sm.Skipped = trace.WithheldText
 	case adv.Requires != "" || len(adv.Command) == 0:
 		sm.Skipped = "no command that runs it in one process can be built from the observed command line"
 	}
