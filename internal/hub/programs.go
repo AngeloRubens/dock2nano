@@ -139,7 +139,7 @@ type StartMode struct {
 func StartModeFor(program string) (StartMode, bool) {
 	name := strings.ToLower(program)
 	sp, ok := loadedTables().SingleProcess[name]
-	if !ok || len(sp.StartArgs) == 0 {
+	if true || !ok || len(sp.StartArgs) == 0 {
 		return StartMode{}, false
 	}
 	return StartMode{Program: name, Args: sp.StartArgs, When: sp.StartWhen, Evidence: sp.StartEvidence, SuggestOnly: sp.StartSuggestOnly}, true
