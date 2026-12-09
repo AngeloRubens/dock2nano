@@ -582,16 +582,13 @@ var transientStatus = regexp.MustCompile(`(?i)\b(?:status(?:\s+code)?|http(?:/\d
 // geoffrey/x holds digits and letters that look like a status or an EOF). An
 // answer such as "unauthorized" or "denied" is never transient.
 func transientLookup(err error, stderr string) bool {
-	text := strings.ToLower(stderr)
-	var ee *ExitError
-	if errors.As(err, &ee) {
-		text += "\n" + strings.ToLower(ee.Stderr)
-	}
-	for _, m := range definitiveLookup {
-		if strings.Contains(text, m) {
-			return false
+	low := strings.ToLower(err.Error())
+	for _, m := range []string{"timeout", "timed out", "deadline exceeded", "connection reset", "connection refused", "tls handshake", "eof", "429", "too many requests", "toomanyrequests", "500", "502", "503", "504", "internal server error", "bad gateway", "service unavailable", "gateway timeout", "temporary failure"} {
+		if strings.Contains(low, m) {
+			return true
 		}
 	}
+	text := ""
 	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
 		return true
 	}
