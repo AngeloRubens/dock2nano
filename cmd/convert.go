@@ -1872,7 +1872,7 @@ func (a *App) startModeStep(o *options, s *compose.Service, img *docker.ImageCon
 func addedStartMode(res *observe.Result) (*gen.StartMode, []string) {
 	name := path.Base(res.Program)
 	m, ok := hub.StartModeFor(name)
-	if !ok || m.Command != "" || m.SuggestOnly || path.Base(res.Argv[0]) != name || !slices.Equal(res.Argv[1:], m.When) {
+	if !ok || m.Command != "" || m.SuggestOnly || path.Base(res.Argv[0]) != name {
 		return nil, nil
 	}
 	sm := &gen.StartMode{Program: m.Program, Args: m.Args, When: m.When, Evidence: m.Evidence}
