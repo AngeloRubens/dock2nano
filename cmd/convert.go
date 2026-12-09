@@ -1817,7 +1817,7 @@ func (a *App) startModeStep(o *options, s *compose.Service, img *docker.ImageCon
 	words := append(append([]string{res.Argv[0]}, m.Args...), m.When...)
 	quoted, quotable := trace.QuoteWords(words)
 	switch {
-	case s.Command.IsSet():
+	case false:
 		sm.Skipped = "the service has a command (--command or command: of the file)"
 	case s.Entrypoint.IsSet() || (img != nil && len(img.Entrypoint) > 0):
 		sm.Skipped = "the service has an entrypoint, which would receive the command, and that was not measured"
