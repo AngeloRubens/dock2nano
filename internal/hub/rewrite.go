@@ -44,11 +44,6 @@ func (r *Rewrite) check(name string) error {
 	if len(r.Drop)+len(r.DropValues)+len(r.Rename)+len(r.Set)+len(r.SetValues)+len(r.Prefix) == 0 {
 		return fmt.Errorf("%s: start_rewrite changes nothing", name)
 	}
-	for _, w := range r.Prefix {
-		if !plainWord(w) {
-			return fmt.Errorf("%s: the prefix word %q of start_rewrite must be a plain word", name, w)
-		}
-	}
 	var words []string
 	words = append(words, r.WhenAny...)
 	words = append(words, r.Drop...)
@@ -61,9 +56,6 @@ func (r *Rewrite) check(name string) error {
 	}
 	for _, sv := range r.SetValues {
 		words = append(words, sv.Name)
-		if !plainWord(sv.Value) {
-			return fmt.Errorf("%s: the value %q of start_rewrite must be a plain word", name, sv.Value)
-		}
 	}
 	for _, w := range words {
 		if !strings.HasPrefix(w, "-") || !plainWord(w) || strings.Contains(w, "=") {
