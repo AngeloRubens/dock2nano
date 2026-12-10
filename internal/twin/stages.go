@@ -100,7 +100,7 @@ func Plan(f *dockerfile.File, last int, resolve Resolve) ([]Decision, error) {
 	// bases are the images written in FROM with the ARG defaults put in
 	bases := make([]string, n)
 	for i, s := range stages {
-		bases[i] = expandArgs(f, s.Base)
+		bases[i] = s.Base
 	}
 	decide := map[int]*Decision{}
 	for i, s := range stages {
