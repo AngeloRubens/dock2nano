@@ -20,8 +20,8 @@ func TestWildcardBehindAnAbsoluteDirectoryLink(t *testing.T) {
 	}
 	r := &run{once: map[string]bool{}}
 	got := r.rewriteHttpdLogs(dir, "/usr/local/apache2/bin/httpd", nil)
-	if len(got) == 0 && len(r.warn) == 0 {
-		t.Errorf("ErrorLog /dev/stderr behind the link was neither rewritten nor said")
+	if len(got) != 1 || !strings.Contains(readFile(t, dir, "usr/local/apache2/real/a/x.conf"), "logs/error_log") {
+		t.Errorf("ErrorLog /dev/stderr behind the link was not rewritten: changes %+v warnings %q", got, r.warn)
 	}
 }
 
