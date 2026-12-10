@@ -16,12 +16,13 @@ func TestShebangCommandLine(t *testing.T) {
 	if !ok || !slices.Equal(got, []string{"/usr/bin/ruby", "-W0", "/b/p", "x"}) {
 		t.Errorf("with an argument: %q, %v", got, ok)
 	}
-	for name, head := range map[string]string{
-		"env":       "#!/usr/bin/env ruby\n",
-		"not a script": "\x7fELF....",
-		"relative":  "#!ruby\n",
-		"empty":     "#!\n",
+	for _, tt := range []struct{ name, head string }{
+		{"env", "#!/usr/bin/env ruby\n"},
+		{"not a script", "\x7fELF...."},
+		{"relative", "#!ruby\n"},
+		{"empty", "#!\n"},
 	} {
+		name, head := tt.name, tt.head
 		if g, ok := shebangCommandLine(head, "/b/p", execve); ok {
 			t.Errorf("%s: %q", name, g)
 		}
