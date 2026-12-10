@@ -569,8 +569,6 @@ def summarize(args):
     for path in sorted(args.results.rglob("outcome.json")):
         item = json.loads(path.read_text())
         slug = item["slug"]
-        if slug in results and attempt_of(results[slug]) > attempt_of(item):
-            continue
         results[slug] = item
     attempts = sorted({attempt_of(item) for item in results.values()})
     expected = json.loads(args.matrix)["include"]
