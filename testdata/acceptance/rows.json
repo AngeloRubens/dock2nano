@@ -34,6 +34,9 @@
     {"name": "squid", "source": "fixture", "directory": "testdata/acceptance/starts/squid", "dockerfile": "Dockerfile", "port": 3128, "path": "/", "status": 403, "body": "Access Denied"},
     {"name": "uwsgi", "source": "fixture", "directory": "testdata/acceptance/starts/uwsgi", "dockerfile": "Dockerfile", "port": 8080, "path": "/", "status": 200, "body": "hello uwsgi"},
     {"name": "haproxy-c1", "source": "fixture", "directory": "testdata/acceptance/starts/haproxy", "dockerfile": "Dockerfile", "port": 8080, "path": "/", "status": 200, "body": "hello haproxy", "flags": ["--command", "acceptance-app=haproxy -db -f /usr/local/etc/haproxy/haproxy.cfg"]},
-    {"name": "uwsgi-c1", "source": "fixture", "directory": "testdata/acceptance/starts/uwsgi", "dockerfile": "Dockerfile", "port": 8080, "path": "/", "status": 200, "body": "hello uwsgi", "flags": ["--command", "acceptance-app=uwsgi --http-socket 0.0.0.0:8080 --wsgi-file app.py --processes 1 --threads 2"]}
+    {"name": "uwsgi-c1", "source": "fixture", "directory": "testdata/acceptance/starts/uwsgi", "dockerfile": "Dockerfile", "port": 8080, "path": "/", "status": 200, "body": "hello uwsgi", "flags": ["--command", "acceptance-app=uwsgi --http-socket 0.0.0.0:8080 --wsgi-file app.py --processes 1 --threads 2"]},
+    {"name": "haproxy-root", "source": "fixture", "directory": "testdata/acceptance/starts/haproxy-root", "dockerfile": "Dockerfile", "port": 8080, "path": "/", "status": 200, "body": "hello haproxy"},
+    {"name": "haproxy-root-c1", "source": "fixture", "directory": "testdata/acceptance/starts/haproxy-root", "dockerfile": "Dockerfile", "port": 8080, "path": "/", "status": 200, "body": "hello haproxy", "flags": ["--command", "acceptance-app=haproxy -db -f /usr/local/etc/haproxy/haproxy.cfg"]},
+    {"name": "haproxy-alpine-c1", "source": "fixture", "directory": "testdata/acceptance/starts/haproxy-alpine", "dockerfile": "Dockerfile", "port": 8080, "path": "/", "status": 200, "body": "hello haproxy", "flags": ["--command", "acceptance-app=haproxy -db -f /usr/local/etc/haproxy/haproxy.cfg"]}
   ]
 }
