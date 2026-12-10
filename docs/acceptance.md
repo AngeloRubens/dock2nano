@@ -88,6 +88,32 @@ What the rows say about the table of hints/hub-tables.yaml. No row was added for
 
 The rows of the tables that already existed were measured on more layouts: django (2 more projects with other base images and the entrypoint form: 10 of 10, no flag), gunicorn (uvicorn workers with --workers 2 and with a Flask application behind WsgiToAsgi: 10 of 10, no flag; not applied and failing as the table says: entrypoint form, configuration file, sync worker), nginx (nginx:alpine through the libc twin, a pinned nginx:1.27, an image with its own nginx.conf: 15 of 15, no flag).
 
+## Start modes with entrypoint replacement and rewrite rows (2026-12-10)
+
+The rows are on check/starts4-* branches of the fork (rows in testdata/acceptance/rows.json, fixtures in testdata/acceptance/starts/, the plan of a push in testdata/acceptance/starts/push.env), cut from feat/start-modes-4. Every row runs through the table: no --command and no compose entrypoint override. A trial passes only when the whole chain passes (Docker control, conversion, nanos start with the assertion, stop, start again). Variant current. Every run was read in all attempts. The rows are fixtures of the project, not a rate of Docker applications.
+
+Final run on the code of the final head: run 48650691957 (check/starts4-6, head b26b2e0, feat/start-modes-4 code a72bdc4; the later commits of feat/start-modes-4 only silence a warning of the observation and add documentation and tests), 19 rows, 5 trials each. Combined across attempts: django-cmd-current-1 died in attempt 1 in the step that installs qemu (E: Unable to locate package qemu-system-x86, an infrastructure fault before any trial step) and was run again alone as attempt 2. A row marked nohub is the same row with --no-hub, to show the failure without the table.
+
+| Row | What it is | Passed | Failure |
+| --- | --- | --- | --- |
+| gunicorn-entrypoint | ENTRYPOINT gunicorn -k uvicorn.workers.UvicornWorker ... | 5 of 5 | none; before: 0 of 5, os.fork OSError 38, run 48594052185 |
+| gunicorn-conf | CMD gunicorn -c gunicorn.conf.py (workers 3, uvicorn worker in the file) | 5 of 5 | none; before: 0 of 5, run 48594052185 |
+| gunicorn-fastapi-w2 | CMD gunicorn --workers 2 -k uvicorn worker | 5 of 5 | none (no regression) |
+| gunicorn-flask-asgi | Flask behind WsgiToAsgi, uvicorn worker | 5 of 5 | none (no regression) |
+| fastapi-gunicorn | python:3.12, gunicorn -k uvicorn worker (libc fixture) | 5 of 5 | none (no regression) |
+| gunicorn-sync-flask | gunicorn -w 2 with a sync worker | 0 of 5 | verify exited 1; console OSError: [Errno 38] Function not implemented at os.fork; item start mode: no command that runs it in one process can be built from the observed command line |
+| django-cmd, django-entrypoint | Django runserver, CMD and ENTRYPOINT forms | 5 of 5 each (django-cmd after the rerun of one trial) | none (no regression) |
+| haproxy | haproxy:2.9, official entrypoint script | 5 of 5 | none; before: 0 of 5, runs 48594052185 and 48600419824 |
+| uwsgi | uwsgi --http --master --processes 2 | 5 of 5 | none; before: 0 of 5, run 48594052185 |
+| apache-php | php:8.2-apache | 5 of 5 | none; before: 0 of 2, run 48639193556 |
+| puma-w2, puma-single | ruby:3.3, puma with and without -w 2 | 5 of 5 each | none; before: 0 of 5 each, run 48644013792 (the script was lost from the command line, see below) |
+| uvicorn-w2, uvicorn-reload | uvicorn --workers 2, uvicorn --reload | 5 of 5 each | none |
+| haproxy-nohub, uwsgi-nohub, uvicorn-w2-nohub, puma-w2-nohub | the same rows with --no-hub | 0 of 5 each | verify exited 1 in every trial; consoles of trial 1: uvicorn "Started parent process [2]" then a traceback; puma "Puma starting in cluster mode..." with Workers: 2 |
+
+Runs before the final one, which measured the same rows on earlier heads of the code: run 48638265226 (check/starts4-1, head 85b21ac): gunicorn-entrypoint 5 of 5, gunicorn-conf 5 of 5, haproxy 5 of 5, uwsgi 5 of 5, gunicorn-fastapi-w2, gunicorn-flask-asgi and fastapi-gunicorn 5 of 5, django-cmd 5 of 5, django-entrypoint 5 of 5 (trial 1 failed in attempt 1 with HTTP 429 while downloading a workflow action, infrastructure, and passed in attempt 2), gunicorn-sync-flask 0 of 5. Run 48644013792 (check/starts4-3, head b7623d1): apache-php 5 of 5; puma-single and puma-w2 0 of 5 each (console: puma: invalid option -t, and puma: No such file or directory -- 2, because the command line of /proc held the process title that puma sets, so the observation took the arguments of execve without the script and the package ran ruby -w 2 ...; fixed in internal/observe by rebuilding the command line from the shebang line). Run 48647240447 (check/starts4-4, head 2050fba): puma-single and puma-w2 5 of 5 each. Run 48647314709 (check/starts4-5, head 507ae04): uvicorn-w2 and uvicorn-reload 5 of 5 each.
+
+Programs measured that have no row, because no single-process form was found (docs/limits.md has the exact messages), run 48639193556 (check/starts4-2, head ad5aa93, 2 trials each): node-cluster 0 of 2 (spawn ENOSYS at cluster.fork), supervisord-http 0 of 2 (OSError: [Errno 22] Invalid argument at resource.getrlimit), fpm-nginx 0 of 2 (php-fpm: failed to open error_log (/proc/self/fd/2), FPM initialization failed), apache-php 0 of 2 (before the row), puma 0 of 2 (the fixture used ruby:3.3-slim, whose gem install failed in docker build; a fixture fault, rerun on ruby:3.3), node-npm 2 of 2 (npm start works as it is).
+
 ## What was not measured
 
 Data persistence: the stop and new creation step checks that the application answers again, not that data written before the stop is still there. Load: every check is a few requests. Duration: every trial lasts minutes and nothing runs for hours or days. Failure behavior (killed process, full disk, network loss) was not tried. Memory and CPU use were not measured. Only x86_64 under qemu with KVM on GitHub runners was run. These results are not a production qualification of the converter, of ops or of nanos.
