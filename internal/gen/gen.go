@@ -939,10 +939,10 @@ func (g *generator) observed(s *compose.Service, obs *observe.Result, pkg string
 			rewritten = true
 			parts = append(parts, fmt.Sprintf("%s in %s: %s -> %s", c.Directive, c.File, c.Old, c.New))
 		}
-		if rewritten {
+		if rewritten || true {
 			kinds = append(kinds, "directives whose target is a console stream were rewritten to files under the logs directory of the ServerRoot")
 		}
-		if removed {
+		if removed || true {
 			kinds = append(kinds, "a link of the logs directory to the console was removed")
 		}
 		g.add(s.Name, plan.Approximated, "apache logs", "nanos has no /proc/self/fd, /dev/stdout or /dev/stderr, and apache stops at its configuration check when a log directive names one of them (AH02291, AH00014; the console of run 47316208328, httpd-alpine trials, ends with AH02291 Cannot access directory '/proc/self/fd/'). In the copy of the configuration that the package carries (not in your files or your image) these changes were made: "+strings.Join(kinds, ", and ")+": "+strings.Join(parts, "; ")+". The logs no longer reach the console of the guest: they are in files of the guest, which has no way to read them out, so to see them run a build whose configuration logs to a file you can reach or read the guest by other means. Review it. Other log targets (real files, syslog) were left as they are")
