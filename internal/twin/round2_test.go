@@ -89,3 +89,49 @@ func TestVariableBaseNoteIsSpecificToItsArg(t *testing.T) {
 		t.Errorf("got %+v", got)
 	}
 }
+
+// An ARG with no default whose value comes from a build argument of the build.
+func TestBuildArgumentSetsAnArgWithNoDefault(t *testing.T) {
+	text := "ARG RUNTIME\nFROM golang:1.22-alpine AS build\nRUN go build -o /app .\nFROM ${RUNTIME}\nCOPY --from=build /app /app\n"
+	got, err := PlanWithArgs(parse(t, text), -1, exists("golang:1.22"), map[string]string{"RUNTIME": "scratch"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := byBase(got, "golang:1.22-alpine"); b == nil || b.Twin != "" {
+		t.Errorf("got %+v", got)
+	}
+	// a build argument for a name the file does not declare is not an ARG of it: no effect
+	got, _ = PlanWithArgs(parse(t, "FROM golang:1.22-alpine AS build\nFROM ${X}\nCOPY --from=build /app /app\n"), -1, exists("golang:1.22"), map[string]string{"X": "scratch"})
+	if b := byBase(got, "golang:1.22-alpine"); b == nil || b.Twin == "" {
+		t.Errorf("an undeclared build argument was used: %+v", got)
+	}
+}
+
+func TestBuildArgumentWithAlpineIsSaid(t *testing.T) {
+	got, _ := PlanWithArgs(parse(t, "ARG B=debian:12\nFROM ${B}\n"), -1, exists(), map[string]string{"B": "python:3.12-alpine"})
+	if len(got) != 1 || !strings.Contains(got[0].Note, "ARG B") {
+		t.Errorf("got %+v", got)
+	}
+}
+
+func TestArgForms(t *testing.T) {
+	v := argValues(parse(t, "ARG A=x\nARG E=\nARG U\nFROM scratch\n"), nil)
+	for in, want := range map[string]string{
+		"${A:-d}": "x", "${U:-d}": "d", "${E:-d}": "d", "${E-d}": "", "${U-d}": "d",
+		"${A:+w}": "w", "${U:+w}": "", "${E:+w}": "", "${E+w}": "w", "${U+w}": "", "${A}": "x", "$A": "x",
+		"${U}": "${U}", "${N:-d}": "${N:-d}",
+	} {
+		if got := v.expand(in); got != want {
+			t.Errorf("expand(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// A final image that is a variable that cannot be expanded, fed by a swapped builder, is said.
+func TestUnexpandableFinalImageIsSaid(t *testing.T) {
+	got, _ := Plan(parse(t, "ARG RUNTIME\nFROM golang:1.22-alpine AS build\nRUN go build -o /app .\nFROM ${RUNTIME}\nCOPY --from=build /app /app\n"), -1, exists("golang:1.22"))
+	n := byBase(got, "${RUNTIME}")
+	if n == nil || !strings.Contains(n.Note, "could not be expanded") {
+		t.Errorf("got %+v", got)
+	}
+}
