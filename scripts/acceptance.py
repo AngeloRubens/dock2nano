@@ -557,7 +557,7 @@ def run_row(args):
 def attempt_of(item):
     """The attempt of the run that wrote an outcome (run_attempt); an outcome with none is of attempt 1."""
     try:
-        return int(item.get("run_attempt") or 1)
+        return int(item.get("run_attempt") or 0)
     except (TypeError, ValueError):
         return 1
 
