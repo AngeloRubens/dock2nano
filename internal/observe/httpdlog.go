@@ -381,7 +381,7 @@ func (r *run) rewriteHttpdLogs(sysroot, program string, argv []string) []ApacheL
 				for first < len(segs) && !strings.ContainsAny(segs[first], "*?[") {
 					first++
 				}
-				prefix := trace.InSysroot(sysroot, "/"+strings.Join(segs[:first], "/"))
+				prefix := "/" + strings.Join(segs[:first], "/")
 				if _, err := root.Stat(strings.TrimPrefix(prefix, "/")); err != nil && !(errors.Is(err, fs.ErrNotExist) && name == "IncludeOptional") {
 					cause("pattern", "the directory of an Include pattern (first: "+pat+") could not be read ("+errReason(err)+"); the files it names were not read")
 					continue
