@@ -92,7 +92,7 @@ The rows of the tables that already existed were measured on more layouts: djang
 
 The rows are on check/starts4-* branches of the fork (rows in testdata/acceptance/rows.json, fixtures in testdata/acceptance/starts/, the plan of a push in testdata/acceptance/starts/push.env), cut from feat/start-modes-4. Every row runs through the table: no --command and no compose entrypoint override. A trial passes only when the whole chain passes (Docker control, conversion, nanos start with the assertion, stop, start again). Variant current. Every run was read in all attempts. The rows are fixtures of the project, not a rate of Docker applications.
 
-Final run on the code of the final head: run 48650691957 (check/starts4-6, head b26b2e0, feat/start-modes-4 code a72bdc4; the later commits of feat/start-modes-4 only silence a warning of the observation and add documentation and tests), 19 rows, 5 trials each. Combined across attempts: django-cmd-current-1 died in attempt 1 in the step that installs qemu (E: Unable to locate package qemu-system-x86, an infrastructure fault before any trial step) and was run again alone as attempt 2. A row marked nohub is the same row with --no-hub, to show the failure without the table.
+Final run on the code of the final head: run 48650691957 (check/starts4-6, head b26b2e0, feat/start-modes-4 code a72bdc4; the later commits of feat/start-modes-4 only silence a warning of the observation and add documentation and tests), 19 rows, 5 trials each. Two attempts exist and every row has the same count in both except django-cmd: attempt 1 gave 4 of 5 for django-cmd (trial 1 died in the step that installs qemu, E: Unable to locate package qemu-system-x86, an infrastructure fault before any trial step), and attempt 2 gave 5 of 5. Attempt 2 was started by my request to run that one job again (the API request re-ran the whole matrix, all 95 trials), so the figure is two complete samples of 5 trials per row, and the counts below are those of attempt 1 and attempt 2 alike unless said. A row marked nohub is the same row with --no-hub, to show the failure without the table.
 
 | Row | What it is | Passed | Failure |
 | --- | --- | --- | --- |
@@ -102,7 +102,7 @@ Final run on the code of the final head: run 48650691957 (check/starts4-6, head 
 | gunicorn-flask-asgi | Flask behind WsgiToAsgi, uvicorn worker | 5 of 5 | none (no regression) |
 | fastapi-gunicorn | python:3.12, gunicorn -k uvicorn worker (libc fixture) | 5 of 5 | none (no regression) |
 | gunicorn-sync-flask | gunicorn -w 2 with a sync worker | 0 of 5 | verify exited 1; console OSError: [Errno 38] Function not implemented at os.fork; item start mode: no command that runs it in one process can be built from the observed command line |
-| django-cmd, django-entrypoint | Django runserver, CMD and ENTRYPOINT forms | 5 of 5 each (django-cmd after the rerun of one trial) | none (no regression) |
+| django-cmd, django-entrypoint | Django runserver, CMD and ENTRYPOINT forms | 5 of 5 each (django-cmd 4 of 5 in attempt 1, see above) | none (no regression) |
 | haproxy | haproxy:2.9, official entrypoint script | 5 of 5 | none; before: 0 of 5, runs 48594052185 and 48600419824 |
 | uwsgi | uwsgi --http --master --processes 2 | 5 of 5 | none; before: 0 of 5, run 48594052185 |
 | apache-php | php:8.2-apache | 5 of 5 | none; before: 0 of 2, run 48639193556 |
