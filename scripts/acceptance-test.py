@@ -90,7 +90,9 @@ class AcceptanceTest(unittest.TestCase):
         self.assertEqual(self.invoke(*args).returncode, 0)
         text = self.summary.read_text()
         self.assertIn("2/2 passed", text)
-        self.assertIn("node-http-current-2 (attempt 2)", text)
+        self.assertIn("taken from an earlier attempt", text)
+        self.assertIn("node-http-current-1 (attempt 1)", text)
+        self.assertNotIn("node-http-current-2 (attempt 2)", text)
         # the highest attempt wins also when it failed
         put(jobs[0]["slug"], 3, "failed")
         self.assertEqual(self.invoke(*args).returncode, 1)
@@ -100,6 +102,26 @@ class AcceptanceTest(unittest.TestCase):
                 shutil.rmtree(d)
         self.assertEqual(self.invoke(*args).returncode, 1)
         self.assertIn("1/2 passed", self.summary.read_text())
+
+
+    def test_summary_missing_run_attempt_is_attempt_one_and_older_trials_are_marked(self):
+        job = {"row": "node-http", "slug": "node-http-current-1", "rep": 1, "java": False, "variant": "current"}
+        base = ("summary", "--matrix", json.dumps({"include": [job]}), "--matrix-result", "success", "--results", str(self.work))
+        stages = {stage: {"status": "passed"} for stage in STAGES}
+        stages["prebuild"]["status"] = "not-run"
+        (self.work / "outcome.json").write_text(json.dumps({"slug": job["slug"], "stages": stages}))
+        # an outcome with no run_attempt is of attempt 1: nothing is marked in the summary of attempt 1,
+        # nor when the attempt is not given
+        for extra in (("--attempt", "1"), ()):
+            self.summary.write_text("")
+            self.assertEqual(self.invoke(*base, *extra).returncode, 0)
+            self.assertNotIn("taken from an earlier attempt", self.summary.read_text())
+        # the summary of attempt 2 that finds only the outcome of attempt 1 marks the trial
+        self.summary.write_text("")
+        self.assertEqual(self.invoke(*base, "--attempt", "2").returncode, 0)
+        text = self.summary.read_text()
+        self.assertIn("taken from an earlier attempt", text)
+        self.assertIn("node-http-current-1 (attempt 1)", text)
 
 
 class MavenRetryTest(unittest.TestCase):

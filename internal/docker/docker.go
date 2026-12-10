@@ -583,7 +583,7 @@ var transientStatus = regexp.MustCompile(`(?i)\b(?:status(?:\s+code)?|http(?:/\d
 // answer such as "unauthorized" or "denied" is never transient.
 //
 // docker echoes the reference in its messages ("reg/http:503: not found"), so the reference, and its
-// repository without the tag, are taken out of the text before it is read.
+// repository without the tag when it is a path, are taken out of the text before it is read.
 func transientLookup(err error, stderr, image string) bool {
 	text := strings.ToLower(stderr)
 	var ee *ExitError
@@ -593,11 +593,16 @@ func transientLookup(err error, stderr, image string) bool {
 	if image != "" {
 		ref := strings.ToLower(image)
 		text = strings.ReplaceAll(text, ref, " ")
-		if i := strings.IndexAny(ref, "@"); i > 0 {
+		// the repository alone is taken out only when it is a path (reg/name): a short name such
+		// as "a" is also a word of the answer
+		if i := strings.IndexByte(ref, '@'); i > 0 {
 			ref = ref[:i]
 		}
 		if i := strings.LastIndexByte(ref, ':'); i > 0 && !strings.Contains(ref[i:], "/") {
-			text = strings.ReplaceAll(text, ref[:i], " ")
+			ref = ref[:i]
+		}
+		if strings.Contains(ref, "/") {
+			text = strings.ReplaceAll(text, ref, " ")
 		}
 	}
 	for _, m := range definitiveLookup {

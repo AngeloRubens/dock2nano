@@ -80,6 +80,14 @@ type Resolve func(cands []string) (string, error)
 // or is not Alpine. A stage whose base is another stage is never decided by
 // itself: it follows its base.
 func Plan(f *dockerfile.File, last int, resolve Resolve) ([]Decision, error) {
+	return PlanWithArgs(f, last, resolve, nil)
+}
+
+// PlanWithArgs is Plan with the build arguments of the build (those of the
+// compose file and of --build-arg): they override the defaults of the ARG
+// lines before the first FROM, as docker does for an ARG that the file declares.
+func PlanWithArgs(f *dockerfile.File, last int, resolve Resolve, build map[string]string) ([]Decision, error) {
+	vals := argValues(f, build)
 	n := len(f.Stages)
 	if last >= 0 && last+1 < n {
 		n = last + 1
@@ -100,7 +108,7 @@ func Plan(f *dockerfile.File, last int, resolve Resolve) ([]Decision, error) {
 	// bases are the images written in FROM with the ARG defaults put in
 	bases := make([]string, n)
 	for i, s := range stages {
-		bases[i] = expandArgs(f, s.Base)
+		bases[i] = vals.expand(s.Base)
 	}
 	decide := map[int]*Decision{}
 	for i, s := range stages {
@@ -108,7 +116,7 @@ func Plan(f *dockerfile.File, last int, resolve Resolve) ([]Decision, error) {
 			continue
 		}
 		if strings.Contains(s.Base, "$") {
-			switch name := alpineArgOf(f, s.Base); {
+			switch name := vals.alpineArg(s.Base); {
 			case strings.Contains(strings.ToLower(s.Base), "alpine"):
 				decide[i] = &Decision{Line: s.Line, Base: s.Base, Note: "alpine stage kept: the base image " + s.Base + " has a variable in its tag and Alpine in its text; no glibc twin is decided for it"}
 			case name != "":
@@ -211,35 +219,113 @@ func Plan(f *dockerfile.File, last int, resolve Resolve) ([]Decision, error) {
 			out = append(out, Decision{Line: c.Line, Base: c.From, Kind: "COPY --from", Note: "alpine image named by COPY --from, copied into a stage that is swapped to glibc: no glibc twin is decided for it, and files linked against musl may not run there"})
 		}
 	}
+	// a destination stage whose image is a variable that cannot be expanded: what it is is not
+	// known, and a stage that was swapped may feed it
+	for i, s := range stages {
+		if root[i] != i || decide[i] != nil || !strings.Contains(bases[i], "$") {
+			continue
+		}
+		for j, o := range stages {
+			if root[j] != i {
+				continue
+			}
+			feeder := ""
+			for _, c := range o.Copies {
+				if src := f.Stage(c.From); c.From != "" && src != nil && index[src] < n {
+					if sd := decide[root[index[src]]]; sd != nil && sd.Twin != "" && root[index[src]] != i {
+						feeder = c.From
+					}
+				}
+			}
+			if feeder != "" {
+				out = append(out, Decision{Line: s.Line, Base: s.Base, Note: "the image " + s.Base + " is a variable that could not be expanded (give it an ARG default or a build argument): stage " + feeder + " was swapped to glibc, and its output may go into an image with no libc"})
+				break
+			}
+		}
+	}
 	sort.SliceStable(out, func(a, b int) bool { return out[a].Line < out[b].Line })
 	return out, nil
 }
 
-var argRef = regexp.MustCompile(`\$\{(\w+)\}|\$(\w+)`)
+// argRef matches $NAME, ${NAME} and the forms ${NAME:-w}, ${NAME-w}, ${NAME:+w}
+// and ${NAME+w}.
+var argRef = regexp.MustCompile(`\$\{(\w+)(?:(:?[-+])([^}]*))?\}|\$(\w+)`)
 
-// expandArgs puts the defaults of the ARG lines before the first FROM in the
-// variables of an image name. A variable with no such ARG stays as written.
-func expandArgs(f *dockerfile.File, base string) string {
-	return argRef.ReplaceAllStringFunc(base, func(m string) string {
-		name := strings.Trim(m, "${}")
-		for _, a := range f.Args {
-			if a.Name == name && a.HasDefault {
-				return a.Default
-			}
+// argVals are the values the ARG lines before the first FROM give to a name:
+// the default of the last declaration that has one, replaced by a build
+// argument of the build. A name that is declared and has no value is unset.
+type argVals struct {
+	declared map[string]bool
+	val      map[string]string
+}
+
+func argValues(f *dockerfile.File, build map[string]string) argVals {
+	v := argVals{declared: map[string]bool{}, val: map[string]string{}}
+	for _, a := range f.Args {
+		v.declared[a.Name] = true
+		if a.HasDefault {
+			v.val[a.Name] = a.Default
 		}
-		return m
+	}
+	for k, x := range build {
+		if v.declared[k] {
+			v.val[k] = x
+		}
+	}
+	return v
+}
+
+// expand puts the values of the ARG variables in an image name, with the forms
+// of docker for a default (:-, -) and for an alternative (:+, +). A variable
+// that has no ARG, or a plain reference to an ARG with no value, stays as written.
+func (v argVals) expand(base string) string {
+	return argRef.ReplaceAllStringFunc(base, func(m string) string {
+		g := argRef.FindStringSubmatch(m)
+		name, op, word := g[1], g[2], g[3]
+		if name == "" {
+			name = g[4]
+		}
+		if !v.declared[name] {
+			return m
+		}
+		val, set := v.val[name]
+		switch op {
+		case "":
+			if !set {
+				return m
+			}
+			return val
+		case ":-":
+			if set && val != "" {
+				return val
+			}
+			return word
+		case "-":
+			if set {
+				return val
+			}
+			return word
+		case ":+":
+			if set && val != "" {
+				return word
+			}
+			return ""
+		default: // "+"
+			if set {
+				return word
+			}
+			return ""
+		}
 	})
 }
 
-// alpineArgOf gives the name of the first ARG that base uses and whose default
-// has Alpine in it, or "".
-func alpineArgOf(f *dockerfile.File, base string) string {
+// alpineArg gives the name of the first ARG that base uses and whose value has
+// Alpine in it, or "".
+func (v argVals) alpineArg(base string) string {
 	for _, m := range argRef.FindAllStringSubmatch(base, -1) {
-		name := m[1] + m[2]
-		for _, a := range f.Args {
-			if a.Name == name && strings.Contains(strings.ToLower(a.Default), "alpine") {
-				return name
-			}
+		name := m[1] + m[4]
+		if strings.Contains(strings.ToLower(v.val[name]), "alpine") {
+			return name
 		}
 	}
 	return ""

@@ -555,11 +555,11 @@ def run_row(args):
 
 
 def attempt_of(item):
-    """The attempt of the run that wrote an outcome (run_attempt), 0 when it has none."""
+    """The attempt of the run that wrote an outcome (run_attempt); an outcome with none is of attempt 1."""
     try:
-        return int(item.get("run_attempt") or 0)
+        return int(item.get("run_attempt") or 1)
     except (TypeError, ValueError):
-        return 0
+        return 1
 
 
 def summarize(args):
@@ -573,6 +573,8 @@ def summarize(args):
             continue
         results[slug] = item
     attempts = sorted({attempt_of(item) for item in results.values()})
+    # the attempt of this summary job: given, else the highest attempt that left an outcome
+    own = args.attempt if args.attempt else (attempts[-1] if attempts else 1)
     expected = json.loads(args.matrix)["include"]
     lines = ["## Docker to nanos acceptance", "",
              "The stages use one runner per row, variant and repetition. Persistence was unmeasured.", "",
@@ -605,12 +607,13 @@ def summarize(args):
         lines += ["", "Maven Central throttled (429) and the build was retried. A trial that passed after a retry "
                   "counts as passed in the rate above, and the retries are listed here: "
                   + ", ".join(f"{slug} ({count} retries)" for slug, count in retried) + "."]
-    if len(attempts) > 1:
-        later = [f"{slug} (attempt {attempt_of(results[slug])})" for slug in sorted(results)
-                 if attempt_of(results[slug]) != attempts[0]]
-        lines += ["", "The outcomes come from several attempts of this run (a re-run of the failed jobs): "
-                  "for each trial the outcome of its highest attempt is used. Attempts present: "
-                  + ", ".join(str(a) for a in attempts) + ". Taken from a later attempt: " + ", ".join(later) + "."]
+    older = [f"{slug} (attempt {attempt_of(results[slug])})" for slug in sorted(results)
+             if attempt_of(results[slug]) < own]
+    if older:
+        lines += ["", f"This is attempt {own} of the run. For {len(older)} trials the outcome is the one of an earlier "
+                  "attempt (taken from an earlier attempt): the later attempt left no outcome for them, normally "
+                  "because it did not run them again after a re-run of the failed jobs. The pass rate above may "
+                  "include such trials: " + ", ".join(older) + "."]
     lines += [
               f"Matrix job conclusion: `{args.matrix_result}`."]
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
@@ -634,6 +637,8 @@ def main():
     summary.add_argument("--results", type=Path, required=True)
     summary.add_argument("--matrix", required=True)
     summary.add_argument("--matrix-result", required=True)
+    summary.add_argument("--attempt", type=int, default=0,
+                         help="the attempt of this run (github.run_attempt); default: the highest attempt with an outcome")
     args = parser.parse_args()
     return {"plan": plan, "run": run_row, "summary": summarize}[args.command](args)
 

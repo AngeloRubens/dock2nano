@@ -69,17 +69,11 @@ func consoleTarget(t string) bool {
 	return t == "/dev/stdout" || t == "/dev/stderr" || fdTarget.MatchString(t)
 }
 
-// maxLogicalLine is the longest logical line that is joined: apache refuses a longer one
-// ("Configuration line too long").
-const maxLogicalLine = 8192
-
 // logicalLine is a line of the configuration with its continuation lines joined: apache joins a line
 // that ends with one backslash to the next one. First and Last are the physical lines (1-based).
-// TooLong says that the joining stopped at maxLogicalLine.
 type logicalLine struct {
 	First, Last int
 	Text        string
-	TooLong     bool
 }
 
 // continued says whether a line ends with a backslash that is not itself escaped (apache joins
@@ -100,10 +94,6 @@ func logicalLines(lines []string) []logicalLine {
 		for continued(text) && i+1 < len(lines) {
 			t := strings.TrimRight(text, "\r")
 			t = t[:len(t)-1]
-			if b.Len()+len(t)+len(lines[i+1]) > maxLogicalLine {
-				l.TooLong = true
-				break
-			}
 			b.WriteString(t)
 			i++
 			text = lines[i]
@@ -172,17 +162,11 @@ func rewriteApacheLogs(file, text string) (out string, changes []ApacheLog, warn
 	return rewriteParsed(file, parseConf(text))
 }
 
-// rewriteParsed is rewriteApacheLogs on a file that was cut already. A line that was too long to
-// join is named once for the file.
+// rewriteParsed is rewriteApacheLogs on a file that was cut already.
 func rewriteParsed(file string, pc *parsedConf) (out string, changes []ApacheLog, warns []string) {
 	lines := pc.lines
 	var res []string
-	long := false
 	for _, l := range pc.ll {
-		if l.TooLong && !long {
-			long = true
-			warns = append(warns, fmt.Sprintf("%s line %d: a line continued with a backslash is longer than %d bytes, the limit of apache; it was not joined, so a console log target in it may be left", file, l.First, maxLogicalLine))
-		}
 		m := apacheDirective.FindStringSubmatch(l.Text)
 		var to string
 		if m != nil {
@@ -346,12 +330,15 @@ func (r *run) rewriteHttpdLogs(sysroot, program string, argv []string) []ApacheL
 	var visit func(p string, depth int, listed bool)
 	var walkDir func(dir string, depth int)
 	visit = func(p string, depth int, listed bool) {
-		if depth > maxApacheDepth {
-			cause("depth", fmt.Sprintf("an Include chain is deeper than %d, the cap; the files below it were not read, so a console log target in them was not rewritten", maxApacheDepth))
-			return
-		}
 		key := trace.InSysroot(sysroot, p)
 		if seen[key] {
+			return
+		}
+		if depth > maxApacheDepth {
+			// only a file that is there and not read yet is cut by the cap
+			if _, err := root.Stat(strings.TrimPrefix(key, "/")); err == nil {
+				cause("depth", fmt.Sprintf("an Include chain is deeper than %d, the cap; the files below it were not read, so a console log target in them was not rewritten", maxApacheDepth))
+			}
 			return
 		}
 		if len(seen) >= maxApacheFiles {
@@ -388,6 +375,18 @@ func (r *run) rewriteHttpdLogs(sysroot, program string, argv []string) []ApacheL
 				}
 				// the directory part is resolved inside the package (it may be a link, and
 				// it may hold a wildcard), the pattern is matched in each directory
+				// the part before the first wildcard may be a link: it is resolved inside the package
+				segs := strings.Split(strings.Trim(pat, "/"), "/")
+				first := 0
+				for first < len(segs) && !strings.ContainsAny(segs[first], "*?[") {
+					first++
+				}
+				prefix := trace.InSysroot(sysroot, "/"+strings.Join(segs[:first], "/"))
+				if _, err := root.Stat(strings.TrimPrefix(prefix, "/")); err != nil && !(errors.Is(err, fs.ErrNotExist) && name == "IncludeOptional") {
+					cause("pattern", "the directory of an Include pattern (first: "+pat+") could not be read ("+errReason(err)+"); the files it names were not read")
+					continue
+				}
+				pat = path.Join(append([]string{prefix}, segs[first:]...)...)
 				dirPat, base := path.Split(pat)
 				dirs := []string{trace.InSysroot(sysroot, dirPat)}
 				if strings.ContainsAny(dirPat, "*?[") {
@@ -426,6 +425,7 @@ func (r *run) rewriteHttpdLogs(sysroot, program string, argv []string) []ApacheL
 		if seenDir[key] {
 			return
 		}
+		dir = key // a link to the directory is followed inside the package
 		entries, err := fs.ReadDir(root.FS(), strings.TrimPrefix(dir, "/"))
 		if err != nil {
 			cause("unreadable", "a configuration directory (first: "+dir+") could not be read ("+errReason(err)+"); the log directives in it were not read")

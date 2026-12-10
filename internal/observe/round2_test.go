@@ -60,17 +60,17 @@ func TestDoubleBackslashIsNotAContinuation(t *testing.T) {
 	}
 }
 
-func TestLongContinuedLineIsNotJoinedPastTheCapAndIsSaidOnce(t *testing.T) {
-	text := strings.Repeat("a\\\n", 9000) + "ErrorLog /dev/stderr\n"
-	_, _, warns := rewriteApacheLogs("f", text)
-	n := 0
-	for _, w := range warns {
-		if strings.Contains(w, "longer than 8192 bytes") {
-			n++
-		}
+// apache 2.4 reads a configuration line of about 12 KiB, and much more (httpd -t on httpd:2.4-alpine
+// accepts it): the tool joins it as one line and rewrites the directive that follows its own.
+func TestLongContinuedLineIsJoinedAsOne(t *testing.T) {
+	text := "Define V \\\n" + strings.Repeat(strings.Repeat("a", 100)+"\\\n", 130) + "b\nErrorLog /dev/stderr\n"
+	ll := logicalLines(strings.Split(text, "\n"))
+	if len(ll) < 2 || ll[0].Last != 132 || len(ll[0].Text) < 12000 {
+		t.Fatalf("the long line was not joined: %d lines, first %d..%d, %d bytes", len(ll), ll[0].First, ll[0].Last, len(ll[0].Text))
 	}
-	if n != 1 {
-		t.Errorf("the long line was said %d times: %q", n, warns)
+	_, ch, warns := rewriteApacheLogs("f", text)
+	if len(ch) != 1 || len(warns) != 0 {
+		t.Errorf("changes %+v warnings %q", ch, warns)
 	}
 }
 

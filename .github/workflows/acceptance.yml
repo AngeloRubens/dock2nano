@@ -238,4 +238,4 @@ jobs:
           MATRIX_RESULT: ${{ needs.trial.result }}
         run: |
           python3 scripts/acceptance.py summary --results /tmp/acceptance-outcomes \
-            --matrix "$MATRIX" --matrix-result "$MATRIX_RESULT"
+            --matrix "$MATRIX" --matrix-result "$MATRIX_RESULT" --attempt "${{ github.run_attempt }}"
