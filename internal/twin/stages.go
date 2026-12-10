@@ -263,7 +263,7 @@ func argValues(f *dockerfile.File, build map[string]string) argVals {
 	v := argVals{declared: map[string]bool{}, val: map[string]string{}}
 	for _, a := range f.Args {
 		v.declared[a.Name] = true
-		if a.HasDefault {
+		if _, have := v.val[a.Name]; a.HasDefault && !have {
 			v.val[a.Name] = a.Default
 		}
 	}
