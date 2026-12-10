@@ -106,9 +106,6 @@ type StartMode struct {
 	Replace []string
 	// Reason says why the program starts several processes, for a row that replaces the command.
 	Reason string
-	// EntrypointWas is the entrypoint of the image when the start mode REPLACED it (the command
-	// is then the new entrypoint and the command of the image is cleared); nil otherwise.
-	EntrypointWas []string
 }
 
 // Input is everything Generate needs.
@@ -1027,11 +1024,7 @@ func (g *generator) startModeReplaced(s *compose.Service, sm *StartMode) {
 		g.add(s.Name, plan.Note, "start mode", fmt.Sprintf("the table of this tool (hints/hub-tables.yaml, single_process.%s) has a command that runs %s in one process, built from the observed command line, and it was not applied: %s. The program is run as you wrote it, and may start several processes, which nanos cannot do", sm.Program, sm.Program, sm.Skipped))
 		return
 	}
-	what := "REPLACES the command with " + strings.Join(sm.Replace, " ")
-	if len(sm.EntrypointWas) > 0 {
-		what = "REPLACES the entrypoint of the image (" + strings.Join(sm.EntrypointWas, " ") + ") with " + strings.Join(sm.Replace, " ") + " and clears the command of the image"
-	}
-	g.add(s.Name, plan.Approximated, "start mode", fmt.Sprintf("%s starts several processes, which nanos cannot do: %s. The table of this tool (hints/hub-tables.yaml, single_process.%s) %s, built from the observed command line (only the words it knows are carried): the service was observed again with it and the package runs it that way; the observed command line of your image is not the one of the package. Evidence of the row: %s. The evidence of the row names the projects and fixtures it was measured on, and the behaviour is not known for other images: review it. --command or command: for the service keeps your command, an entrypoint: of the compose file keeps your entrypoint, and --no-hub turns the table off", sm.Program, sm.Reason, sm.Program, what, sm.Evidence))
+	g.add(s.Name, plan.Approximated, "start mode", fmt.Sprintf("%s starts several processes, which nanos cannot do: %s. The table of this tool (hints/hub-tables.yaml, single_process.%s) REPLACES the command with %s, built from the observed command line (only the words it knows are carried): the service was observed again with it and the package runs it that way; the observed command line of your image is not the one of the package. Evidence of the row: %s. The start modes of the table were measured on one project (the django of awesome-compose) and one fixture (gunicorn with uvicorn workers) only, and the behaviour is not known for other images: review it. --command or command: for the service keeps your command, and --no-hub turns the table off", sm.Program, sm.Reason, sm.Program, strings.Join(sm.Replace, " "), sm.Evidence))
 }
 
 // singleProcessNote says, for a program that is known to start more than one process (the

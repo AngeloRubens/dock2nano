@@ -6,10 +6,8 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
-	"os"
 	"path"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -918,11 +916,7 @@ func (a *App) prepare(ctx context.Context, o *options, p *compose.Project, dir s
 		si.Observed = nil
 		shared := rs.resetBinds(a, p, dir, s)
 		if sm := rs.startMode[s.Name]; len(sm.Replace) > 0 {
-			what := "the command " + s.Command.Shell
-			if len(sm.EntrypointWas) > 0 {
-				what = "the entrypoint " + s.Entrypoint.Shell + " in place of the entrypoint of the image"
-			}
-			fmt.Fprintf(a.Stderr, "%s: %s was observed and started several processes; observing it again with %s (the table of start modes of this tool; --command keeps your command, an entrypoint: of the file keeps your entrypoint, --no-hub turns it off); this adds one more observation of %d seconds\n", s.Name, sm.Program, what, o.seconds)
+			fmt.Fprintf(a.Stderr, "%s: %s was observed and started several processes; observing it again with the command %s (the table of start modes of this tool; --command keeps your command, --no-hub turns it off); this adds one more observation of %d seconds\n", s.Name, sm.Program, s.Command.Shell, o.seconds)
 		} else {
 			fmt.Fprintf(a.Stderr, "%s: %s was observed with %s and started several processes; observing it again with %s added (the table of start modes of this tool; --command keeps your command, --no-hub turns it off); this adds one more observation of %d seconds\n", s.Name, path.Base(res.Program), strings.Join(res.Argv[1:], " "), strings.Join(sm.Args, " "), o.seconds)
 		}
@@ -1830,15 +1824,14 @@ func rwSources(services []*compose.Service, skipped map[string]string, dir strin
 // for a row that is only a suggestion, or for the observation that already ran with the
 // arguments.
 func (a *App) startModeStep(o *options, s *compose.Service, img *docker.ImageConfig, rs *runState, res *observe.Result) (bool, error) {
-	if o.noHub || res == nil || rs.startMode[s.Name] != nil || len(res.Argv) == 0 {
+	if o.noHub || res == nil || rs.startMode[s.Name] != nil || len(res.Argv) == 0 || res.Children == 0 {
 		return false, nil
 	}
-	sm, words, row := addedStartMode(res)
-	byOption := false
+	sm, words := addedStartMode(res)
 	if sm == nil {
-		sm, words, row, byOption = replacedStartMode(res)
+		sm, words = replacedStartMode(res)
 	}
-	if sm == nil || res.Children == 0 && !byOption {
+	if sm == nil {
 		return false, nil
 	}
 	var imgEntry []string
@@ -1848,24 +1841,14 @@ func (a *App) startModeStep(o *options, s *compose.Service, img *docker.ImageCon
 	// the entrypoint of the image stays and receives the command as its arguments, as docker does:
 	// for a row that replaces the command (measured on django, whose image has the entrypoint
 	// python3 and the command manage.py runserver ...) the command is what follows the words of
-	// the entrypoint in the observed command line. When it does not start with the entrypoint, and
-	// the name of the entrypoint is one the row lists (start_entrypoints: a script that only
-	// starts the program, as the docker-entrypoint.sh of haproxy, or the program itself, as
-	// ENTRYPOINT gunicorn), the entrypoint is REPLACED by the command and the command is cleared.
-	// The other rows have no measurement with an entrypoint.
-	entryOK, replaceEntry := false, false
+	// the entrypoint in the observed command line; the other rows have no measurement with an
+	// entrypoint
+	entryOK := false
 	if sm.Skipped == "" && !s.Command.IsSet() && !s.Entrypoint.IsSet() && len(imgEntry) > 0 && len(sm.Replace) > 0 {
-		switch {
-		case len(words) > len(imgEntry) && path.Base(words[0]) == path.Base(imgEntry[0]) && slices.Equal(words[1:len(imgEntry)], imgEntry[1:]):
+		if len(words) > len(imgEntry) && path.Base(words[0]) == path.Base(imgEntry[0]) && slices.Equal(words[1:len(imgEntry)], imgEntry[1:]) {
 			words, entryOK = words[len(imgEntry):], true
-		case slices.Contains(row.EntrypointsStay, path.Base(imgEntry[0])):
-			// the entrypoint of the image runs "$@": it stays and receives the whole command
-			entryOK = true
-		case slices.Contains(row.Entrypoints, path.Base(imgEntry[0])):
-			replaceEntry = true
-			sm.EntrypointWas = slices.Clone(imgEntry)
-		default:
-			sm.Skipped = "the service has an entrypoint in its image (" + strings.Join(imgEntry, " ") + ") and the observed command line does not start with it, so the command that follows it cannot be told, and the entrypoint is not one that the row replaces (" + strings.Join(row.Entrypoints, ", ") + ") or keeps (" + strings.Join(row.EntrypointsStay, ", ") + ")"
+		} else {
+			sm.Skipped = "the service has an entrypoint in its image (" + strings.Join(imgEntry, " ") + ") and the observed command line does not start with it, so the command that follows it cannot be told"
 		}
 	}
 	quoted, quotable := trace.QuoteWords(words)
@@ -1873,7 +1856,7 @@ func (a *App) startModeStep(o *options, s *compose.Service, img *docker.ImageCon
 	case sm.Skipped != "":
 	case s.Command.IsSet():
 		sm.Skipped = "the service has a command (--command or command: of the file)"
-	case s.Entrypoint.IsSet() || (len(imgEntry) > 0 && !entryOK && !replaceEntry):
+	case s.Entrypoint.IsSet() || (len(imgEntry) > 0 && !entryOK):
 		sm.Skipped = "the service has an entrypoint, which would receive the command, and that was not measured"
 	case !quotable:
 		sm.Skipped = "the command cannot be written safely"
@@ -1882,43 +1865,34 @@ func (a *App) startModeStep(o *options, s *compose.Service, img *docker.ImageCon
 	if sm.Skipped != "" {
 		return false, nil
 	}
-	if replaceEntry {
-		s.Entrypoint = compose.Command{Shell: quoted, Set: true}
-		return true, nil
-	}
 	s.Command = compose.Command{Shell: quoted, Set: true}
 	return true, nil
 }
 
 // addedStartMode is the row of the table that adds arguments after the program name, when the
 // program was observed with exactly the arguments the row names. It gives the command words.
-func addedStartMode(res *observe.Result) (*gen.StartMode, []string, hub.StartMode) {
+func addedStartMode(res *observe.Result) (*gen.StartMode, []string) {
 	name := path.Base(res.Program)
 	m, ok := hub.StartModeFor(name)
 	if !ok || m.Command != "" || m.SuggestOnly || path.Base(res.Argv[0]) != name || !slices.Equal(res.Argv[1:], m.When) {
-		return nil, nil, hub.StartMode{}
+		return nil, nil
 	}
 	sm := &gen.StartMode{Program: m.Program, Args: m.Args, When: m.When, Evidence: m.Evidence}
-	return sm, append(append([]string{res.Argv[0]}, m.Args...), m.When...), m
+	return sm, append(append([]string{res.Argv[0]}, m.Args...), m.When...)
 }
 
 // replacedStartMode is the row of the table whose command replaces the observed one: the command
-// is the one trace.SingleProcess builds, for the server it names, or the observed command line
-// rewritten by the rule of a row with start_command: rewrite. A row exists only for the programs
-// that were measured; when the command line is not one the rule can rebuild, the result is a
-// start mode that says so and carries no command. byOption is true when the observed options
-// themselves show several processes (haproxy -W), so that no child process has to be seen.
-func replacedStartMode(res *observe.Result) (*gen.StartMode, []string, hub.StartMode, bool) {
-	if sm, words, m, byOption := rewrittenStartMode(res); sm != nil {
-		return sm, words, m, byOption
-	}
-	adv, ok := trace.SingleProcessIn(res.Program, res.Argv, res.WorkingDir, sysrootReader(res.Sysroot))
+// is the one trace.SingleProcess builds, for the server it names. A row exists only for the servers
+// that were measured; when the command line is not one the trace package can rebuild, the result
+// is a start mode that says so and carries no command.
+func replacedStartMode(res *observe.Result) (*gen.StartMode, []string) {
+	adv, ok := trace.SingleProcess(res.Program, res.Argv)
 	if !ok {
-		return nil, nil, hub.StartMode{}, false
+		return nil, nil
 	}
 	m, ok := hub.StartModeFor(adv.Server)
 	if !ok || m.Command != hub.StartCommandSingleProcess {
-		return nil, nil, hub.StartMode{}, false
+		return nil, nil
 	}
 	sm := &gen.StartMode{Program: m.Program, Evidence: m.Evidence, Reason: adv.Reason, Replace: adv.Command}
 	switch {
@@ -1927,60 +1901,5 @@ func replacedStartMode(res *observe.Result) (*gen.StartMode, []string, hub.Start
 	case adv.Requires != "" || len(adv.Command) == 0:
 		sm.Skipped = "no command that runs it in one process can be built from the observed command line"
 	}
-	return sm, adv.Command, m, false
-}
-
-// rewrittenStartMode applies the rule of a row with start_command: rewrite to the observed command
-// line. It is nil when the program has no such row or the rule changes nothing.
-func rewrittenStartMode(res *observe.Result) (*gen.StartMode, []string, hub.StartMode, bool) {
-	// the program, or for a script run by an interpreter (ruby /usr/local/bundle/bin/puma ...) the script
-	argv, lead := res.Argv, []string(nil)
-	name := path.Base(res.Program)
-	if interpreterName.MatchString(name) && len(argv) > 1 && !strings.HasPrefix(argv[1], "-") {
-		lead, argv, name = argv[:1], argv[1:], path.Base(argv[1])
-	}
-	m, ok := hub.StartModeFor(name)
-	if !ok || m.Command != hub.StartCommandRewrite || m.Rewrite == nil {
-		return nil, nil, hub.StartMode{}, false
-	}
-	args := argv[1:]
-	rest, applies := m.Rewrite.Words(argv)
-	byOption := m.Rewrite.Shows(args)
-	sm := &gen.StartMode{Program: m.Program, Evidence: m.Evidence, Reason: "its command line has options that start several processes or a helper process; the row of the table rewrites the options (" + m.Rewrite.Describe() + ")"}
-	if !applies {
-		sm.Skipped = trace.WithheldText
-		return sm, nil, m, byOption
-	}
-	words := append(slices.Clone(lead), rest...)
-	if slices.Equal(words, res.Argv) {
-		return nil, nil, hub.StartMode{}, false
-	}
-	sm.Replace = words
-	return sm, words, m, byOption
-}
-
-// interpreterName matches the interpreters whose first argument can be a script that has a row of
-// its own (puma is run by ruby).
-var interpreterName = regexp.MustCompile(`^(ruby[0-9.]*|perl)$`)
-
-// sysrootReader reads files of the observed image from the copy of it, without following a link
-// out of the copy.
-func sysrootReader(sysroot string) trace.FileReader {
-	if sysroot == "" {
-		return nil
-	}
-	return func(p string) ([]byte, bool) {
-		root, err := os.OpenRoot(sysroot)
-		if err != nil {
-			return nil, false
-		}
-		defer root.Close()
-		f, err := root.Open(strings.TrimPrefix(path.Clean(p), "/"))
-		if err != nil {
-			return nil, false
-		}
-		defer f.Close()
-		data, err := io.ReadAll(io.LimitReader(f, 1<<20))
-		return data, err == nil
-	}
+	return sm, adv.Command
 }
