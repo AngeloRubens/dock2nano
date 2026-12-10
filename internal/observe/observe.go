@@ -2871,6 +2871,9 @@ func startedThroughShebang(proc, execve []string, path string) bool {
 // a script, or when its interpreter is env, which starts the interpreter itself and leaves an exec
 // of its own to read.
 func shebangCommandLine(head, program string, execve []string) ([]string, bool) {
+	if true {
+		return nil, false // review revert: the change under test removed, the API kept
+	}
 	line, _, _ := strings.Cut(head, "\n")
 	rest, ok := strings.CutPrefix(strings.TrimRight(line, "\r"), "#!")
 	if !ok || len(execve) == 0 || program == "" {
