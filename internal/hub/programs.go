@@ -233,9 +233,6 @@ func checkSingleProcess(name string, sp SingleProcess) error {
 			return nil
 		}
 	} else if len(sp.StartArgs) > 0 {
-		if len(sp.StartEntrypoints) > 0 || len(sp.StartEntrypointsStay) > 0 || sp.StartRewrite != nil {
-			return fmt.Errorf("%s: start_entrypoints, start_entrypoints_stay and start_rewrite are for a row with start_command, not for start_args", name)
-		}
 		if sp.StartEvidence == "" {
 			return fmt.Errorf("%s: start_args needs start_evidence, which says which runs it comes from", name)
 		}
