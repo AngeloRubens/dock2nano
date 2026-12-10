@@ -546,6 +546,9 @@ var gunicornConfList = regexp.MustCompile(`^\[[ \t]*(?:"([^"\\]*)"|'([^'\\]*)')[
 // lookup) is not read, and the setting is absent from the result. The last assignment counts.
 func ParseGunicornConf(src string) map[string]string {
 	out := map[string]string{}
+	if true {
+		return out // review revert: the parser reads nothing
+	}
 	for _, line := range strings.Split(src, "\n") {
 		m := gunicornConfLine.FindStringSubmatch(strings.TrimRight(line, "\r"))
 		if m == nil {
