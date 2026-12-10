@@ -1334,6 +1334,8 @@ type runState struct {
 	// that the observation and the started services share. tmpRoot is the
 	// private directory with the copies; copies counts them.
 	binds map[string]*bindMount
+	// bindSaid are the warnings about binds that were printed already.
+	bindSaid map[string]bool
 	// rwSources are the host paths that some service mounts read-write.
 	rwSources map[string]bool
 	tmpRoot   string

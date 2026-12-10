@@ -928,15 +928,24 @@ func (g *generator) observed(s *compose.Service, obs *observe.Result, pkg string
 		g.add(s.Name, plan.Note, "tmp", "the package carries an empty /tmp: nanos has none, and a program that makes a temporary file there stops at the first try (PHP: OPcache makes its lock file there, and php -S, php-fpm and apache with mod_php end with \"Unable to create lock file: No such file or directory\" without it)")
 	}
 	if len(obs.ApacheLogs) > 0 {
-		var parts []string
+		var parts, kinds []string
+		var rewritten, removed bool
 		for _, c := range obs.ApacheLogs {
 			if c.Directive == "link" {
+				removed = true
 				parts = append(parts, fmt.Sprintf("the link %s to %s was removed", c.File, c.Old))
 				continue
 			}
+			rewritten = true
 			parts = append(parts, fmt.Sprintf("%s in %s: %s -> %s", c.Directive, c.File, c.Old, c.New))
 		}
-		g.add(s.Name, plan.Approximated, "apache logs", "nanos has no /proc/self/fd, /dev/stdout or /dev/stderr, and apache stops at its configuration check when a log directive names one of them (AH02291, AH00014; the console of run 47316208328, httpd-alpine trials, ends with AH02291 Cannot access directory '/proc/self/fd/'). In the copy of the configuration that the package carries (not in your files or your image) these changes were made: directives whose target is a console stream were rewritten to files under the logs directory of the ServerRoot, and a link of the logs directory to the console was removed: "+strings.Join(parts, "; ")+". The logs no longer reach the console of the guest: they are in files of the guest, which has no way to read them out, so to see them run a build whose configuration logs to a file you can reach or read the guest by other means. Review it. Other log targets (real files, syslog) were left as they are")
+		if rewritten {
+			kinds = append(kinds, "directives whose target is a console stream were rewritten to files under the logs directory of the ServerRoot")
+		}
+		if removed {
+			kinds = append(kinds, "a link of the logs directory to the console was removed")
+		}
+		g.add(s.Name, plan.Approximated, "apache logs", "nanos has no /proc/self/fd, /dev/stdout or /dev/stderr, and apache stops at its configuration check when a log directive names one of them (AH02291, AH00014; the console of run 47316208328, httpd-alpine trials, ends with AH02291 Cannot access directory '/proc/self/fd/'). In the copy of the configuration that the package carries (not in your files or your image) these changes were made: "+strings.Join(kinds, ", and ")+": "+strings.Join(parts, "; ")+". The logs no longer reach the console of the guest: they are in files of the guest, which has no way to read them out, so to see them run a build whose configuration logs to a file you can reach or read the guest by other means. Review it. Other log targets (real files, syslog) were left as they are")
 	}
 	if len(obs.MachineFiles) > 0 {
 		msg := "the package carries " + strings.Join(obs.MachineFiles, ", ") + " of /proc, /sys or /dev, which nanos does not provide, as files of ours: one processor in cpuinfo, 0-63 as the processors a machine could have, an empty directory for /dev/shm. /dev/shm is written on any architecture; cpuinfo, cpu/possible and the stat files on x86_64 only (on arm64 the kernel answers for cpuinfo itself)"

@@ -230,7 +230,7 @@ jobs:
       - uses: actions/download-artifact@v4
         continue-on-error: true
         with:
-          pattern: acceptance-outcome-*-${{ github.run_attempt }}
+          pattern: acceptance-outcome-*
           path: /tmp/acceptance-outcomes
       - name: Report every planned trial
         env:

@@ -69,28 +69,85 @@ func consoleTarget(t string) bool {
 	return t == "/dev/stdout" || t == "/dev/stderr" || fdTarget.MatchString(t)
 }
 
+// maxLogicalLine is the longest logical line that is joined: apache refuses a longer one
+// ("Configuration line too long").
+const maxLogicalLine = 8192
+
 // logicalLine is a line of the configuration with its continuation lines joined: apache joins a line
-// that ends with a backslash to the next one. First and Last are the physical lines (1-based).
+// that ends with one backslash to the next one. First and Last are the physical lines (1-based).
+// TooLong says that the joining stopped at maxLogicalLine.
 type logicalLine struct {
 	First, Last int
 	Text        string
+	TooLong     bool
 }
 
-// logicalLines cuts a configuration text into its logical lines.
+// continued says whether a line ends with a backslash that is not itself escaped (apache joins
+// only then: a line that ends with two backslashes is not continued).
+func continued(s string) bool {
+	t := strings.TrimRight(s, "\r")
+	return strings.HasSuffix(t, "\\") && !strings.HasSuffix(t, "\\\\")
+}
+
+// logicalLines cuts a configuration text into its logical lines. The work is linear in the size of
+// the text: the parts of a joined line are collected and written once.
 func logicalLines(lines []string) []logicalLine {
 	var out []logicalLine
 	for i := 0; i < len(lines); i++ {
-		l := logicalLine{First: i + 1, Text: lines[i]}
-		for {
-			t := strings.TrimRight(l.Text, "\r")
-			if !strings.HasSuffix(t, "\\") || i+1 >= len(lines) {
+		l := logicalLine{First: i + 1}
+		text := lines[i]
+		var b strings.Builder
+		for continued(text) && i+1 < len(lines) {
+			t := strings.TrimRight(text, "\r")
+			t = t[:len(t)-1]
+			if b.Len()+len(t)+len(lines[i+1]) > maxLogicalLine {
+				l.TooLong = true
 				break
 			}
+			b.WriteString(t)
 			i++
-			l.Text = t[:len(t)-1] + lines[i]
+			text = lines[i]
 		}
-		l.Last = i + 1
+		if b.Len() > 0 {
+			b.WriteString(text)
+			text = b.String()
+		}
+		l.Text, l.Last = text, i+1
 		out = append(out, l)
+	}
+	return out
+}
+
+// apacheDir is a directive of a configuration file: its lower case name and its first argument.
+type apacheDir struct{ Name, Arg string }
+
+// parsedConf is a configuration file cut into physical and logical lines once, with its directives.
+type parsedConf struct {
+	lines []string
+	ll    []logicalLine
+	dirs  []apacheDir
+}
+
+func parseConf(text string) *parsedConf {
+	pc := &parsedConf{lines: strings.Split(text, "\n")}
+	pc.ll = logicalLines(pc.lines)
+	for _, l := range pc.ll {
+		if m := apacheDirective.FindStringSubmatch(l.Text); m != nil {
+			arg, _, _ := splitTarget(m[4])
+			pc.dirs = append(pc.dirs, apacheDir{strings.ToLower(m[2]), arg})
+		}
+	}
+	return pc
+}
+
+// words gives the first arguments of the directives of one name (Include, IncludeOptional,
+// ServerRoot).
+func (pc *parsedConf) words(name string) []string {
+	var out []string
+	for _, d := range pc.dirs {
+		if d.Name == strings.ToLower(name) && d.Arg != "" {
+			out = append(out, d.Arg)
+		}
 	}
 	return out
 }
@@ -112,9 +169,20 @@ var logDirective = map[string]string{
 // be rewritten: it is left and named in warns (by line, never by its text, which may hold a
 // password). The rewrite is idempotent: its own targets are not console streams.
 func rewriteApacheLogs(file, text string) (out string, changes []ApacheLog, warns []string) {
-	lines := strings.Split(text, "\n")
+	return rewriteParsed(file, parseConf(text))
+}
+
+// rewriteParsed is rewriteApacheLogs on a file that was cut already. A line that was too long to
+// join is named once for the file.
+func rewriteParsed(file string, pc *parsedConf) (out string, changes []ApacheLog, warns []string) {
+	lines := pc.lines
 	var res []string
-	for _, l := range logicalLines(lines) {
+	long := false
+	for _, l := range pc.ll {
+		if l.TooLong && !long {
+			long = true
+			warns = append(warns, fmt.Sprintf("%s line %d: a line continued with a backslash is longer than %d bytes, the limit of apache; it was not joined, so a console log target in it may be left", file, l.First, maxLogicalLine))
+		}
 		m := apacheDirective.FindStringSubmatch(l.Text)
 		var to string
 		if m != nil {
@@ -138,22 +206,6 @@ func rewriteApacheLogs(file, text string) (out string, changes []ApacheLog, warn
 		res = append(res, lines[l.First-1:l.Last]...)
 	}
 	return strings.Join(res, "\n"), changes, warns
-}
-
-// apacheWords reads the first argument of the directives of one name (Include, IncludeOptional,
-// ServerRoot) of a file.
-func apacheWords(text, name string) []string {
-	var out []string
-	for _, l := range logicalLines(strings.Split(text, "\n")) {
-		m := apacheDirective.FindStringSubmatch(l.Text)
-		if m == nil || !strings.EqualFold(m[2], name) {
-			continue
-		}
-		if arg, _, _ := splitTarget(m[4]); arg != "" {
-			out = append(out, arg)
-		}
-	}
-	return out
 }
 
 // apacheMainConfig gives the ServerRoot and the main configuration file of the invocation of
@@ -273,13 +325,24 @@ func (r *run) rewriteHttpdLogs(sysroot, program string, argv []string) []ApacheL
 		}
 		return confFile{string(data), rel, fi.Mode().Perm()}, true
 	}
+	// each file is cut into lines once, also the main one that is read for its ServerRoot first
+	parsed := map[string]*parsedConf{}
+	parse := func(cf confFile) *parsedConf {
+		if pc := parsed[cf.rel]; pc != nil {
+			return pc
+		}
+		pc := parseConf(cf.text)
+		parsed[cf.rel] = pc
+		return pc
+	}
 	if mf, ok := read(main, false); ok {
-		if v := apacheWords(mf.text, "ServerRoot"); len(v) > 0 && path.IsAbs(v[0]) {
+		if v := parse(mf).words("ServerRoot"); len(v) > 0 && path.IsAbs(v[0]) {
 			serverRoot = path.Clean(v[0])
 		}
 	}
 	var changes []ApacheLog
 	seen := map[string]bool{}
+	seenDir := map[string]bool{}
 	var visit func(p string, depth int, listed bool)
 	var walkDir func(dir string, depth int)
 	visit = func(p string, depth int, listed bool) {
@@ -300,7 +363,8 @@ func (r *run) rewriteHttpdLogs(sysroot, program string, argv []string) []ApacheL
 		if !ok {
 			return
 		}
-		out, ch, warns := rewriteApacheLogs(p, cf.text)
+		pc := parse(cf)
+		out, ch, warns := rewriteParsed(p, pc)
 		for _, w := range warns {
 			r.warnOnce(NoteApacheLogs + ": " + w)
 		}
@@ -312,7 +376,7 @@ func (r *run) rewriteHttpdLogs(sysroot, program string, argv []string) []ApacheL
 			}
 		}
 		for _, name := range []string{"Include", "IncludeOptional"} {
-			for _, pat := range apacheWords(cf.text, name) {
+			for _, pat := range pc.words(name) {
 				pat = joinRoot(serverRoot, pat)
 				if !strings.ContainsAny(pat, "*?[") {
 					if fi, err := root.Stat(strings.TrimPrefix(trace.InSysroot(sysroot, pat), "/")); err == nil && fi.IsDir() {
@@ -322,30 +386,44 @@ func (r *run) rewriteHttpdLogs(sysroot, program string, argv []string) []ApacheL
 					}
 					continue
 				}
-				// the directory part is resolved inside the package (it may be a link), the
-				// pattern is matched in it
-				dir, base := path.Split(pat)
-				if !strings.ContainsAny(dir, "*?[") {
-					dir = trace.InSysroot(sysroot, dir)
-				}
-				matches, err := fs.Glob(root.FS(), strings.TrimPrefix(path.Join(dir, base), "/"))
-				if err != nil {
-					continue
-				}
-				for _, m := range matches {
-					if fi, err := root.Stat(strings.TrimPrefix(trace.InSysroot(sysroot, "/"+m), "/")); err == nil && fi.IsDir() {
-						walkDir("/"+m, depth+1)
+				// the directory part is resolved inside the package (it may be a link, and
+				// it may hold a wildcard), the pattern is matched in each directory
+				dirPat, base := path.Split(pat)
+				dirs := []string{trace.InSysroot(sysroot, dirPat)}
+				if strings.ContainsAny(dirPat, "*?[") {
+					dirs = nil
+					ms, err := fs.Glob(root.FS(), strings.Trim(dirPat, "/"))
+					if err != nil {
+						cause("pattern", "an Include pattern (first: "+pat+") is not valid ("+err.Error()+"); the files it names were not read")
 						continue
 					}
-					visit("/"+m, depth+1, true)
+					for _, m := range ms {
+						dirs = append(dirs, trace.InSysroot(sysroot, "/"+m))
+					}
+				}
+				for _, d := range dirs {
+					matches, err := fs.Glob(root.FS(), strings.TrimPrefix(path.Join(d, base), "/"))
+					if err != nil {
+						cause("pattern", "an Include pattern (first: "+pat+") is not valid ("+err.Error()+"); the files it names were not read")
+						continue
+					}
+					for _, m := range matches {
+						if fi, err := root.Stat(strings.TrimPrefix(trace.InSysroot(sysroot, "/"+m), "/")); err == nil && fi.IsDir() {
+							walkDir("/"+m, depth+1)
+							continue
+						}
+						visit("/"+m, depth+1, true)
+					}
 				}
 			}
 		}
 	}
-	// walkDir reads the files of a directory and of its subdirectories, in order of name
+	// walkDir reads the files of a directory and of its subdirectories, in order of name. A
+	// directory is walked once (a link may lead back to it), and the walks count against the cap
+	// of files.
 	walkDir = func(dir string, depth int) {
-		if depth > maxApacheDepth {
-			cause("depth", fmt.Sprintf("an Include chain is deeper than %d, the cap; the files below it were not read, so a console log target in them was not rewritten", maxApacheDepth))
+		key := trace.InSysroot(sysroot, dir)
+		if seenDir[key] {
 			return
 		}
 		entries, err := fs.ReadDir(root.FS(), strings.TrimPrefix(dir, "/"))
@@ -353,6 +431,18 @@ func (r *run) rewriteHttpdLogs(sysroot, program string, argv []string) []ApacheL
 			cause("unreadable", "a configuration directory (first: "+dir+") could not be read ("+errReason(err)+"); the log directives in it were not read")
 			return
 		}
+		if len(entries) == 0 {
+			return
+		}
+		if depth > maxApacheDepth {
+			cause("depth", fmt.Sprintf("an Include chain is deeper than %d, the cap; the files below it were not read, so a console log target in them was not rewritten", maxApacheDepth))
+			return
+		}
+		if len(seenDir) >= maxApacheFiles {
+			cause("files", fmt.Sprintf("more than %d configuration files and directories, the cap; the ones after it were not read, so a console log target in them was not rewritten", maxApacheFiles))
+			return
+		}
+		seenDir[key] = true
 		for _, e := range entries {
 			child := path.Join(dir, e.Name())
 			if fi, err := root.Stat(strings.TrimPrefix(trace.InSysroot(sysroot, child), "/")); err == nil && fi.IsDir() {
@@ -365,26 +455,44 @@ func (r *run) rewriteHttpdLogs(sysroot, program string, argv []string) []ApacheL
 	visit(main, 0, false)
 	logs := strings.TrimPrefix(path.Join(serverRoot, "logs"), "/")
 	if len(changes) > 0 {
-		if fi, err := root.Stat(logs); errors.Is(err, fs.ErrNotExist) {
+		fi, err := root.Stat(logs)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
 			if err := root.Mkdir(logs, 0o755); err != nil {
-				r.warnOnce(NoteApacheLogs + ": the logs directory of the package could not be made: " + errReason(err))
+				cause("logsdir", "the logs directory of the package could not be made: "+errReason(err))
 			}
-		} else if err == nil && !fi.IsDir() {
-			r.warnOnce(NoteApacheLogs + ": " + path.Join(serverRoot, "logs") + " of the package is not a directory")
+		case err != nil:
+			cause("logsdir", "the logs directory of the package could not be read ("+errReason(err)+"); a log directive was rewritten to a file in it, and the file may not be made")
+		case !fi.IsDir():
+			cause("logsdir", path.Join(serverRoot, "logs")+" of the package is not a directory")
 		}
 	}
 	// the images of httpd link logs/error_log and logs/access_log to the console streams; the
 	// link is removed whether or not a directive was rewritten, as a directive may name the file
 	for _, name := range []string{"error_log", "access_log"} {
 		file := path.Join(logs, name)
-		if fi, err := root.Lstat(file); err == nil && fi.Mode()&fs.ModeSymlink != 0 {
-			if to, err := root.Readlink(file); err == nil && (strings.HasPrefix(to, "/dev/") || strings.HasPrefix(to, "/proc/")) {
-				if err := root.Remove(file); err != nil {
-					r.warnOnce(NoteApacheLogs + ": the link /" + file + " to " + to + " could not be removed: " + errReason(err))
-					continue
-				}
-				changes = append(changes, ApacheLog{File: "/" + file, Directive: "link", Old: to})
+		fi, err := root.Lstat(file)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			cause("logslink", "the file /"+file+" of the package could not be looked at ("+errReason(err)+"); a link to the console in it was not looked for")
+			continue
+		}
+		if fi.Mode()&fs.ModeSymlink == 0 {
+			continue
+		}
+		to, err := root.Readlink(file)
+		if err != nil {
+			cause("logslink", "the link /"+file+" of the package could not be read ("+errReason(err)+"); it may lead to the console")
+			continue
+		}
+		if strings.HasPrefix(to, "/dev/") || strings.HasPrefix(to, "/proc/") {
+			if err := root.Remove(file); err != nil {
+				cause("logslink", "the link /"+file+" to "+to+" could not be removed: "+errReason(err))
+				continue
 			}
+			changes = append(changes, ApacheLog{File: "/" + file, Directive: "link", Old: to})
 		}
 	}
 	return changes

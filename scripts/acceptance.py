@@ -554,11 +554,25 @@ def run_row(args):
     return int("failure" in result or "cleanup_failure" in result)
 
 
+def attempt_of(item):
+    """The attempt of the run that wrote an outcome (run_attempt), 0 when it has none."""
+    try:
+        return int(item.get("run_attempt") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
 def summarize(args):
+    # a re-run of the failed jobs of a run writes its outcomes as a new attempt: the outcome of a
+    # trial is the one of its highest attempt, whichever attempt the summary job belongs to
     results = {}
-    for path in args.results.rglob("outcome.json"):
+    for path in sorted(args.results.rglob("outcome.json")):
         item = json.loads(path.read_text())
-        results[item["slug"]] = item
+        slug = item["slug"]
+        if slug in results and attempt_of(results[slug]) > attempt_of(item):
+            continue
+        results[slug] = item
+    attempts = sorted({attempt_of(item) for item in results.values()})
     expected = json.loads(args.matrix)["include"]
     lines = ["## Docker to nanos acceptance", "",
              "The stages use one runner per row, variant and repetition. Persistence was unmeasured.", "",
@@ -591,6 +605,12 @@ def summarize(args):
         lines += ["", "Maven Central throttled (429) and the build was retried. A trial that passed after a retry "
                   "counts as passed in the rate above, and the retries are listed here: "
                   + ", ".join(f"{slug} ({count} retries)" for slug, count in retried) + "."]
+    if len(attempts) > 1:
+        later = [f"{slug} (attempt {attempt_of(results[slug])})" for slug in sorted(results)
+                 if attempt_of(results[slug]) != attempts[0]]
+        lines += ["", "The outcomes come from several attempts of this run (a re-run of the failed jobs): "
+                  "for each trial the outcome of its highest attempt is used. Attempts present: "
+                  + ", ".join(str(a) for a in attempts) + ". Taken from a later attempt: " + ", ".join(later) + "."]
     lines += [
               f"Matrix job conclusion: `{args.matrix_result}`."]
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:

@@ -2,6 +2,7 @@
 """Exercise the acceptance planner and aggregator in GitHub Actions."""
 
 import json
+import shutil
 import os
 from pathlib import Path
 import subprocess
@@ -64,6 +65,41 @@ class AcceptanceTest(unittest.TestCase):
         path.write_text(json.dumps(outcome))
         self.assertEqual(self.invoke(*args).returncode, 0)
         self.assertIn("1/1 passed", self.summary.read_text())
+
+
+    def test_summary_takes_the_highest_attempt_of_each_trial(self):
+        jobs = [{"row": "node-http", "slug": f"node-http-current-{i}", "rep": i, "java": False, "variant": "current"}
+                for i in (1, 2)]
+        matrix = json.dumps({"include": jobs})
+        args = ("summary", "--matrix", matrix, "--matrix-result", "success", "--results", str(self.work))
+
+        def put(slug, attempt, restart):
+            # the higher attempt sorts first in the directory listing, so that taking the last file read would be wrong
+            d = self.work / f"{9 - attempt}-acceptance-outcome-{slug}-{attempt}"
+            d.mkdir(exist_ok=True)
+            stages = {stage: {"status": "passed"} for stage in STAGES}
+            stages["prebuild"]["status"] = "not-run"
+            stages["nanos_restart_function"]["status"] = restart
+            (d / "outcome.json").write_text(json.dumps({"slug": slug, "run_attempt": str(attempt), "stages": stages}))
+
+        # attempt 1: trial 1 passed, trial 2 failed; attempt 2 re-ran only trial 2 and it passed
+        put(jobs[0]["slug"], 1, "passed")
+        put(jobs[1]["slug"], 1, "failed")
+        self.assertEqual(self.invoke(*args).returncode, 1)
+        put(jobs[1]["slug"], 2, "passed")
+        self.assertEqual(self.invoke(*args).returncode, 0)
+        text = self.summary.read_text()
+        self.assertIn("2/2 passed", text)
+        self.assertIn("node-http-current-2 (attempt 2)", text)
+        # the highest attempt wins also when it failed
+        put(jobs[0]["slug"], 3, "failed")
+        self.assertEqual(self.invoke(*args).returncode, 1)
+        # a planned trial with no outcome in any attempt still fails
+        for d in self.work.glob("*-acceptance-outcome-*"):
+            if not d.name.endswith("current-1-1"):
+                shutil.rmtree(d)
+        self.assertEqual(self.invoke(*args).returncode, 1)
+        self.assertIn("1/2 passed", self.summary.read_text())
 
 
 class MavenRetryTest(unittest.TestCase):

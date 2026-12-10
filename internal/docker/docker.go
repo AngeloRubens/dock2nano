@@ -581,11 +581,24 @@ var transientStatus = regexp.MustCompile(`(?i)\b(?:status(?:\s+code)?|http(?:/\d
 // command, never the command line (an image name such as localhost:5000/x or
 // geoffrey/x holds digits and letters that look like a status or an EOF). An
 // answer such as "unauthorized" or "denied" is never transient.
-func transientLookup(err error, stderr string) bool {
+//
+// docker echoes the reference in its messages ("reg/http:503: not found"), so the reference, and its
+// repository without the tag, are taken out of the text before it is read.
+func transientLookup(err error, stderr, image string) bool {
 	text := strings.ToLower(stderr)
 	var ee *ExitError
 	if errors.As(err, &ee) {
 		text += "\n" + strings.ToLower(ee.Stderr)
+	}
+	if image != "" {
+		ref := strings.ToLower(image)
+		text = strings.ReplaceAll(text, ref, " ")
+		if i := strings.IndexAny(ref, "@"); i > 0 {
+			ref = ref[:i]
+		}
+		if i := strings.LastIndexByte(ref, ':'); i > 0 && !strings.Contains(ref[i:], "/") {
+			text = strings.ReplaceAll(text, ref[:i], " ")
+		}
 	}
 	for _, m := range definitiveLookup {
 		if strings.Contains(text, m) {
@@ -643,7 +656,7 @@ func (c *Client) ManifestExists(ctx context.Context, image string) (bool, error)
 			return ok, nil
 		}
 		last = err
-		if ctx.Err() != nil || attempt > len(manifestWaits) || !(timedOut || transientLookup(err, stderr)) {
+		if ctx.Err() != nil || attempt > len(manifestWaits) || !(timedOut || transientLookup(err, stderr, image)) {
 			return false, &LookupError{Attempts: attempt, Err: last}
 		}
 		if serr := c.sleepFor(ctx, manifestWaits[attempt-1]); serr != nil {

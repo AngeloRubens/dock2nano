@@ -97,17 +97,22 @@ func Plan(f *dockerfile.File, last int, resolve Resolve) ([]Decision, error) {
 			root[i] = root[index[b]]
 		}
 	}
+	// bases are the images written in FROM with the ARG defaults put in
+	bases := make([]string, n)
+	for i, s := range stages {
+		bases[i] = expandArgs(f, s.Base)
+	}
 	decide := map[int]*Decision{}
 	for i, s := range stages {
 		if root[i] != i {
 			continue
 		}
 		if strings.Contains(s.Base, "$") {
-			switch {
+			switch name := alpineArgOf(f, s.Base); {
 			case strings.Contains(strings.ToLower(s.Base), "alpine"):
 				decide[i] = &Decision{Line: s.Line, Base: s.Base, Note: "alpine stage kept: the base image " + s.Base + " has a variable in its tag and Alpine in its text; no glibc twin is decided for it"}
-			case argsMentionAlpine(f):
-				decide[i] = &Decision{Line: s.Line, Base: s.Base, Note: "alpine stage kept: the base image " + s.Base + " is a variable"}
+			case name != "":
+				decide[i] = &Decision{Line: s.Line, Base: s.Base, Note: "alpine stage kept: the base image " + s.Base + " is a variable, and its ARG " + name + " has Alpine in its default"}
 			}
 			continue
 		}
@@ -156,10 +161,21 @@ func Plan(f *dockerfile.File, last int, resolve Resolve) ([]Decision, error) {
 				}
 				sr := root[index[src]]
 				sd := decide[sr]
-				if sd == nil || sd.Twin == "" || sr == root[i] {
+				if sr == root[i] {
 					continue
 				}
-				switch keepsImage(stages, decide, root[i]) {
+				// a source that stays Alpine (musl) copied into a stage that would be
+				// swapped to glibc: the destination is kept too
+				if dd := decide[root[i]]; dd != nil && dd.Twin != "" && keepsImage(bases, decide, sr) == "alpine" {
+					dd.Twin = ""
+					dd.Note = "alpine stage kept: it copies files from stage " + c.From + ", which stays Alpine (musl)"
+					changed = true
+					continue
+				}
+				if sd == nil || sd.Twin == "" {
+					continue
+				}
+				switch keepsImage(bases, decide, root[i]) {
 				case "alpine":
 					sd.Twin = ""
 					sd.Note = "alpine stage kept: its output is copied into a stage that stays Alpine"
@@ -167,6 +183,10 @@ func Plan(f *dockerfile.File, last int, resolve Resolve) ([]Decision, error) {
 				case "scratch":
 					sd.Twin = ""
 					sd.Note = "alpine stage kept: the builder was kept because its output is copied into a stage FROM scratch, which has no libc to link against"
+					changed = true
+				case "distroless":
+					sd.Twin = ""
+					sd.Note = "alpine stage kept: the builder was kept because its output is copied into a stage FROM gcr.io/distroless/static (exact prefix), which has no libc to link against"
 					changed = true
 				}
 			}
@@ -195,34 +215,57 @@ func Plan(f *dockerfile.File, last int, resolve Resolve) ([]Decision, error) {
 	return out, nil
 }
 
-// argsMentionAlpine reports whether an ARG before the first FROM has Alpine in
-// its default, so that FROM ${NAME} may be an Alpine image.
-func argsMentionAlpine(f *dockerfile.File) bool {
-	for _, a := range f.Args {
-		if strings.Contains(strings.ToLower(a.Default), "alpine") {
-			return true
+var argRef = regexp.MustCompile(`\$\{(\w+)\}|\$(\w+)`)
+
+// expandArgs puts the defaults of the ARG lines before the first FROM in the
+// variables of an image name. A variable with no such ARG stays as written.
+func expandArgs(f *dockerfile.File, base string) string {
+	return argRef.ReplaceAllStringFunc(base, func(m string) string {
+		name := strings.Trim(m, "${}")
+		for _, a := range f.Args {
+			if a.Name == name && a.HasDefault {
+				return a.Default
+			}
 		}
-	}
-	return false
+		return m
+	})
 }
 
-// keepsImage says what a stage that copies from a swapped stage is: "alpine"
-// when the stage r, whose base is an image, is Alpine and is not swapped (its
-// decision has no twin, or it starts from the image alpine itself, which has
-// no decision); "scratch" when it starts FROM scratch; "" otherwise. The base
-// is read without its digest.
-func keepsImage(stages []*dockerfile.Stage, decide map[int]*Decision, r int) string {
+// alpineArgOf gives the name of the first ARG that base uses and whose default
+// has Alpine in it, or "".
+func alpineArgOf(f *dockerfile.File, base string) string {
+	for _, m := range argRef.FindAllStringSubmatch(base, -1) {
+		name := m[1] + m[2]
+		for _, a := range f.Args {
+			if a.Name == name && strings.Contains(strings.ToLower(a.Default), "alpine") {
+				return name
+			}
+		}
+	}
+	return ""
+}
+
+// keepsImage says what the stage r, whose base is an image, is: "alpine" when
+// it is Alpine and is not swapped (its decision has no twin, or it starts from
+// the image alpine itself, which has no decision); "scratch" when it starts
+// FROM scratch; "distroless" when it starts from gcr.io/distroless/static (the
+// exact prefix, an image with no libc); "" otherwise. bases are the images with
+// the ARG defaults put in, read without their digest.
+func keepsImage(bases []string, decide map[int]*Decision, r int) string {
 	if d := decide[r]; d != nil {
 		if d.Twin == "" {
 			return "alpine"
 		}
 		return ""
 	}
+	b := withoutDigest(bases[r])
 	switch {
-	case IsAlpineOS(stages[r].Base):
+	case IsAlpineOS(b):
 		return "alpine"
-	case strings.EqualFold(withoutDigest(stages[r].Base), "scratch"):
+	case strings.EqualFold(b, "scratch"):
 		return "scratch"
+	case strings.HasPrefix(strings.ToLower(b), "gcr.io/distroless/static"):
+		return "distroless"
 	}
 	return ""
 }
