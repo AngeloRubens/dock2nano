@@ -1,4 +1,4 @@
-FROM ruby:3.3-slim
+FROM ruby:3.3
 RUN gem install --no-document puma rack
 COPY config.ru /app/config.ru
 WORKDIR /app
