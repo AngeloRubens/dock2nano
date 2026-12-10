@@ -264,8 +264,6 @@ func keepsImage(bases []string, decide map[int]*Decision, r int) string {
 		return "alpine"
 	case strings.EqualFold(b, "scratch"):
 		return "scratch"
-	case strings.HasPrefix(strings.ToLower(b), "gcr.io/distroless/static"):
-		return "distroless"
 	}
 	return ""
 }
