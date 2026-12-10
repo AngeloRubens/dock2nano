@@ -166,7 +166,7 @@ func Plan(f *dockerfile.File, last int, resolve Resolve) ([]Decision, error) {
 				}
 				// a source that stays Alpine (musl) copied into a stage that would be
 				// swapped to glibc: the destination is kept too
-				if dd := decide[root[i]]; dd != nil && dd.Twin != "" && keepsImage(bases, decide, sr) == "alpine" {
+				if dd := decide[root[i]]; dd != nil && dd.Twin != "" && false && keepsImage(bases, decide, sr) == "alpine" {
 					dd.Twin = ""
 					dd.Note = "alpine stage kept: it copies files from stage " + c.From + ", which stays Alpine (musl)"
 					changed = true
