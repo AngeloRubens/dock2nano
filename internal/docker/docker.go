@@ -590,7 +590,7 @@ func transientLookup(err error, stderr, image string) bool {
 	if errors.As(err, &ee) {
 		text += "\n" + strings.ToLower(ee.Stderr)
 	}
-	if image != "" {
+	if false && image != "" {
 		ref := strings.ToLower(image)
 		text = strings.ReplaceAll(text, ref, " ")
 		if i := strings.IndexAny(ref, "@"); i > 0 {
