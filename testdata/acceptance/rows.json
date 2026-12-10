@@ -17,6 +17,23 @@
     {"name": "fastapi", "source": "awesome-compose", "directory": "fastapi", "service": "api", "port": 8000, "path": "/", "status": 200, "body": "\"message\":\"OK\"", "json": {"message": "OK"}, "flags": ["--command", "api=uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1"]},
     {"name": "nginx-go", "source": "awesome-compose", "directory": "nginx-golang", "service": "proxy", "port": 80, "path": "/", "status": 200, "body": "Hello from Docker!"},
     {"name": "flask-redis", "source": "awesome-compose", "directory": "flask-redis", "service": "web", "port": 8000, "path": "/", "status": 200, "body": "This webpage has been viewed ", "counter": true, "flags": ["--command", "web=-m flask --app app run --host 0.0.0.0 --port 8000 --no-reload --no-debugger"]},
-    {"name": "node-http", "source": "fixture", "directory": "testdata/acceptance/node-http", "dockerfile": "Dockerfile", "port": 8080, "path": "/message", "status": 200, "body": "node acceptance message"}
+    {"name": "node-http", "source": "fixture", "directory": "testdata/acceptance/node-http", "dockerfile": "Dockerfile", "port": 8080, "path": "/message", "status": 200, "body": "node acceptance message"},
+    {"name": "django-cmd", "source": "fixture", "directory": "testdata/acceptance/starts/django-cmd", "dockerfile": "Dockerfile", "port": 8000, "path": "/admin/login/", "status": 200, "body": "Django administration", "host": "localhost:8000"},
+    {"name": "django-entrypoint", "source": "fixture", "directory": "testdata/acceptance/starts/django-entrypoint", "dockerfile": "Dockerfile", "port": 8000, "path": "/admin/login/", "status": 200, "body": "Django administration", "host": "localhost:8000"},
+    {"name": "gunicorn-entrypoint", "source": "fixture", "directory": "testdata/acceptance/starts/gunicorn-entrypoint", "dockerfile": "Dockerfile", "port": 8000, "path": "/", "status": 200, "body": "hello gunicorn entrypoint"},
+    {"name": "gunicorn-conf", "source": "fixture", "directory": "testdata/acceptance/starts/gunicorn-conf", "dockerfile": "Dockerfile", "port": 8000, "path": "/", "status": 200, "body": "hello gunicorn conf"},
+    {"name": "gunicorn-fastapi-w2", "source": "fixture", "directory": "testdata/acceptance/starts/gunicorn-fastapi-w2", "dockerfile": "Dockerfile", "port": 8000, "path": "/", "status": 200, "body": "hello gunicorn fastapi w2"},
+    {"name": "gunicorn-flask-asgi", "source": "fixture", "directory": "testdata/acceptance/starts/gunicorn-flask-asgi", "dockerfile": "Dockerfile", "port": 8000, "path": "/", "status": 200, "body": "hello flask under uvicorn worker"},
+    {"name": "gunicorn-sync-flask", "source": "fixture", "directory": "testdata/acceptance/starts/gunicorn-sync-flask", "dockerfile": "Dockerfile", "port": 8000, "path": "/", "status": 200, "body": "hello flask gunicorn sync"},
+    {"name": "haproxy", "source": "fixture", "directory": "testdata/acceptance/starts/haproxy", "dockerfile": "Dockerfile", "port": 8080, "path": "/", "status": 200, "body": "hello haproxy"},
+    {"name": "uwsgi", "source": "fixture", "directory": "testdata/acceptance/starts/uwsgi", "dockerfile": "Dockerfile", "port": 8080, "path": "/", "status": 200, "body": "hello uwsgi"},
+    {"name": "fastapi-gunicorn", "source": "fixture", "directory": "testdata/acceptance/libc/fastapi-gunicorn", "dockerfile": "Dockerfile", "port": 8000, "path": "/", "status": 200, "body": "hello fastapi gunicorn"},
+    {"name": "puma-w2", "source": "fixture", "directory": "testdata/acceptance/starts/puma-w2", "port": 9292, "path": "/", "status": 200, "body": "hello puma", "dockerfile": "Dockerfile"},
+    {"name": "puma-single", "source": "fixture", "directory": "testdata/acceptance/starts/puma-single", "port": 9292, "path": "/", "status": 200, "body": "hello puma", "dockerfile": "Dockerfile"},
+    {"name": "apache-php", "source": "fixture", "directory": "testdata/acceptance/starts/apache-php", "port": 80, "path": "/", "status": 200, "body": "hello apache php", "dockerfile": "Dockerfile"},
+    {"name": "node-cluster", "source": "fixture", "directory": "testdata/acceptance/starts/node-cluster", "port": 8080, "path": "/", "status": 200, "body": "hello node cluster", "dockerfile": "Dockerfile"},
+    {"name": "node-npm", "source": "fixture", "directory": "testdata/acceptance/starts/node-npm", "port": 8080, "path": "/", "status": 200, "body": "hello node npm", "dockerfile": "Dockerfile"},
+    {"name": "supervisord-http", "source": "fixture", "directory": "testdata/acceptance/starts/supervisord-http", "port": 8080, "path": "/", "status": 200, "body": "hello supervisord", "dockerfile": "Dockerfile"},
+    {"name": "fpm-nginx", "source": "fixture", "directory": "testdata/acceptance/starts/fpm-nginx", "port": 80, "path": "/", "status": 200, "body": "hello php fpm", "service": "web"}
   ]
 }
