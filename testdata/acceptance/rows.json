@@ -13,10 +13,24 @@
     {"name": "quarkus-getting-started", "source": "quarkus", "directory": "getting-started", "dockerfile": "src/main/docker/Dockerfile.jvm", "port": 8080, "path": "/hello", "status": 200, "body": "hello", "exact": true},
     {"name": "quarkus-config", "source": "quarkus", "directory": "config-quickstart", "dockerfile": "src/main/docker/Dockerfile.jvm", "port": 8080, "path": "/greeting", "status": 200, "body": "hello quarkus!", "exact": true},
     {"name": "quarkus-rest-json", "source": "quarkus", "directory": "rest-json-quickstart", "dockerfile": "src/main/docker/Dockerfile.jvm", "port": 8080, "path": "/fruits", "status": 200, "body": "Apple", "json_names": ["Apple", "Pineapple"]},
-    {"name": "django", "source": "awesome-compose", "directory": "django", "service": "web", "port": 8000, "path": "/admin/login/", "host": "localhost:8000", "status": 200, "body": "Django administration", "flags": ["--command", "web=manage.py runserver 0.0.0.0:8000 --noreload"]},
-    {"name": "fastapi", "source": "awesome-compose", "directory": "fastapi", "service": "api", "port": 8000, "path": "/", "status": 200, "body": "\"message\":\"OK\"", "json": {"message": "OK"}, "flags": ["--command", "api=uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1"]},
+    {"name": "django", "source": "awesome-compose", "directory": "django", "service": "web", "port": 8000, "path": "/admin/login/", "host": "localhost:8000", "status": 200, "body": "Django administration"},
+    {"name": "fastapi", "source": "awesome-compose", "directory": "fastapi", "service": "api", "port": 8000, "path": "/", "status": 200, "body": "\"message\":\"OK\"", "json": {"message": "OK"}},
+    {"name": "fastapi-gunicorn", "source": "fixture", "directory": "testdata/acceptance/libc/fastapi-gunicorn", "dockerfile": "Dockerfile", "port": 8000, "path": "/", "status": 200, "body": "hello fastapi gunicorn"},
     {"name": "nginx-go", "source": "awesome-compose", "directory": "nginx-golang", "service": "proxy", "port": 80, "path": "/", "status": 200, "body": "Hello from Docker!"},
     {"name": "flask-redis", "source": "awesome-compose", "directory": "flask-redis", "service": "web", "port": 8000, "path": "/", "status": 200, "body": "This webpage has been viewed ", "counter": true, "flags": ["--command", "web=-m flask --app app run --host 0.0.0.0 --port 8000 --no-reload --no-debugger"]},
-    {"name": "node-http", "source": "fixture", "directory": "testdata/acceptance/node-http", "dockerfile": "Dockerfile", "port": 8080, "path": "/message", "status": 200, "body": "node acceptance message"}
+    {"name": "node-http", "source": "fixture", "directory": "testdata/acceptance/node-http", "dockerfile": "Dockerfile", "port": 8080, "path": "/message", "status": 200, "body": "node acceptance message"},
+    {"name": "nginx-alpine", "source": "fixture", "directory": "testdata/acceptance/libc/nginx-alpine", "service": "web", "port": 80, "path": "/", "status": 200, "body": "Welcome to nginx!"},
+    {"name": "httpd-alpine", "source": "fixture", "directory": "testdata/acceptance/libc/httpd-alpine", "service": "web", "port": 80, "path": "/", "status": 200, "body": "It works!"},
+    {"name": "nginx-alpine-slim", "source": "fixture", "directory": "testdata/acceptance/libc/nginx-alpine-slim", "service": "web", "port": 80, "path": "/", "status": 200, "body": "Welcome to nginx!"},
+    {"name": "php-alpine", "source": "fixture", "directory": "testdata/acceptance/libc/php-alpine", "dockerfile": "Dockerfile", "port": 8080, "path": "/", "status": 200, "body": "hello php alpine"},
+    {"name": "python-alpine", "source": "fixture", "directory": "testdata/acceptance/libc/python-alpine", "dockerfile": "Dockerfile", "port": 8080, "path": "/", "status": 200, "body": "hello python alpine"},
+    {"name": "python-alpine-apk", "source": "fixture", "directory": "testdata/acceptance/libc/python-alpine-apk", "dockerfile": "Dockerfile", "port": 8080, "path": "/", "status": 200, "body": "hello python alpine"},
+    {"name": "node-alpine", "source": "fixture", "directory": "testdata/acceptance/libc/node-alpine", "dockerfile": "Dockerfile", "port": 8080, "path": "/", "status": 200, "body": "hello node alpine"},
+    {"name": "go-alpine-scratch", "source": "fixture", "directory": "testdata/acceptance/libc/go-alpine-scratch", "dockerfile": "Dockerfile", "port": 8080, "path": "/", "status": 200, "body": "hello go alpine"},
+    {"name": "go-alpine-alpine", "source": "fixture", "directory": "testdata/acceptance/libc/go-alpine-alpine", "dockerfile": "Dockerfile", "port": 8080, "path": "/", "status": 200, "body": "hello go alpine"},
+    {"name": "temurin-alpine", "source": "fixture", "directory": "testdata/acceptance/libc/temurin-alpine", "dockerfile": "Dockerfile", "port": 8080, "path": "/", "status": 200, "body": "hello java alpine"},
+    {"name": "micronaut-alpine", "source": "fixture", "directory": "testdata/acceptance/libc/micronaut-alpine", "dockerfile": "Dockerfile", "port": 8080, "path": "/", "status": 200, "body": "hello micronaut alpine"},
+    {"name": "redis7-alpine-web", "source": "fixture", "directory": "testdata/acceptance/libc/redis7-alpine-web", "service": "web", "port": 8080, "path": "/", "status": 200, "body": "hits: "},
+    {"name": "redis6-alpine-web", "source": "fixture", "directory": "testdata/acceptance/libc/redis6-alpine-web", "service": "web", "port": 8080, "path": "/", "status": 200, "body": "hits: "}
   ]
 }
