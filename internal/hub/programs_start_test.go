@@ -54,8 +54,8 @@ func TestStartModeRowIsChecked(t *testing.T) {
 
 func TestStartCommandRowsOfTheShippedTable(t *testing.T) {
 	rows := map[string][]string{
-		"django":   {"45078461680", "45079420874", "47304623700", "48371288530", "48385832820"},
-		"gunicorn": {"44808943029", "45003684361", "45234242043", "47304623700", "48385832820", "fastapi-gunicorn"},
+		"django":   {"45078461680", "45079420874", "47304623700", "48371288530", "48385832820", "48600419824", "django-entrypoint"},
+		"gunicorn": {"44808943029", "45003684361", "45234242043", "47304623700", "48385832820", "fastapi-gunicorn", "48594052185", "gunicorn-conf"},
 	}
 	for name, ids := range rows {
 		m, ok := StartModeFor(name)
@@ -102,7 +102,7 @@ func TestNginxSettingsHaveEvidence(t *testing.T) {
 	if !ok {
 		t.Fatal("nginx has no configuration row")
 	}
-	for _, id := range []string{"48371288530", "48385832820", "nginx-go", "nginx-alpine"} {
+	for _, id := range []string{"48371288530", "48385832820", "nginx-go", "nginx-alpine", "48594052185", "nginx-conf"} {
 		if !strings.Contains(sp.SettingsEvidence, id) {
 			t.Errorf("settings_evidence of nginx lacks %q: %q", id, sp.SettingsEvidence)
 		}
