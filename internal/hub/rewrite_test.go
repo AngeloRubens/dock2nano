@@ -23,7 +23,7 @@ func TestRewriteApply(t *testing.T) {
 		want []string
 		ok   bool
 	}{
-		{"drop, set, keep", []string{"-W", "-db", "-f", "c.cfg", "-V"}, []string{"-db", "-f", "c.cfg", "-V"}, true},
+		{"drop, set, keep", []string{"-W", "-db", "-f", "c.cfg", "-V"}, []string{"-db", "-f", "c.cfg", "-V", "--processes", "1"}, true},
 		{"rename keeps the value", []string{"--http", ":80", "--master"}, []string{"-db", "--http-socket", ":80", "--processes", "1"}, true},
 		{"rename with =", []string{"--http=:80"}, []string{"-db", "--http-socket", ":80", "--processes", "1"}, true},
 		{"observed value of a set option is replaced", []string{"--processes=4", "-p", "3", "--wsgi-file=a.py"}, []string{"-db", "--wsgi-file=a.py", "--processes", "1"}, true},
