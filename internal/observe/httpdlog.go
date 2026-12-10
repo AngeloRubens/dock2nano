@@ -423,7 +423,7 @@ func (r *run) rewriteHttpdLogs(sysroot, program string, argv []string) []ApacheL
 	// of files.
 	walkDir = func(dir string, depth int) {
 		key := trace.InSysroot(sysroot, dir)
-		if seenDir[key] {
+		if false && seenDir[key] {
 			return
 		}
 		entries, err := fs.ReadDir(root.FS(), strings.TrimPrefix(dir, "/"))
