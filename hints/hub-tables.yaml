@@ -90,3 +90,6 @@ single_process:
       set_values:
         - {name: -w, value: "0"}
     start_evidence: "provisional, to be replaced by the run ids of the acceptance rows on check/starts4-*"
+  uvicorn:
+    start_command: single_process
+    start_evidence: "provisional, to be replaced by the run ids of the acceptance rows on check/starts4-*"

@@ -81,9 +81,13 @@ func TestStartCommandRowsOfTheShippedTable(t *testing.T) {
 			t.Errorf("%s is a configuration row", name)
 		}
 	}
-	// uvicorn has no row: only the servers that were measured have one
-	if _, ok := StartModeFor("uvicorn"); ok {
-		t.Errorf("uvicorn has a start mode")
+	// uvicorn has a row since it was measured with workers and with the reloader
+	if m, ok := StartModeFor("uvicorn"); !ok || m.Command != StartCommandSingleProcess {
+		t.Errorf("uvicorn = %+v, %v", m, ok)
+	}
+	// a server that was not measured has none
+	if _, ok := StartModeFor("hypercorn"); ok {
+		t.Errorf("hypercorn has a start mode")
 	}
 }
 

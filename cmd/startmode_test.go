@@ -292,7 +292,9 @@ func TestStartModeReplacedCommandRows(t *testing.T) {
 		{"django with an entrypoint that the command line does not start with", otherEntry, python, djangoArgv, nil, nil,
 			[]string{"start mode", "it was not applied: the service has an entrypoint in its image (/entrypoint.sh)"}},
 		{"django already without the reloader", djangoImg, python, []string{"python3", "manage.py", "runserver", "--noreload"}, nil, nil, nil},
-		{"uvicorn with workers has no row", djangoImg, "/usr/local/bin/python3.12", []string{"uvicorn", "app.main:app", "--workers", "2"}, nil, nil, nil},
+		{"uvicorn with workers", djangoImg, "/usr/local/bin/python3.12", []string{"uvicorn", "app.main:app", "--workers", "2"}, nil,
+			[]string{"uvicorn", "app.main:app", "--workers", "1"}, []string{"start mode", "REPLACES", "uvicorn app.main:app --workers 1"}},
+		{"uvicorn with one worker is left alone", djangoImg, "/usr/local/bin/python3.12", []string{"uvicorn", "app.main:app", "--workers", "1"}, nil, nil, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
