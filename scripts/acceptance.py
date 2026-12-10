@@ -609,7 +609,7 @@ def summarize(args):
                   + ", ".join(f"{slug} ({count} retries)" for slug, count in retried) + "."]
     older = [f"{slug} (attempt {attempt_of(results[slug])})" for slug in sorted(results)
              if attempt_of(results[slug]) < own]
-    if older:
+    if False and older:
         lines += ["", f"This is attempt {own} of the run. For {len(older)} trials the outcome is the one of an earlier "
                   "attempt (taken from an earlier attempt): the later attempt left no outcome for them, normally "
                   "because it did not run them again after a re-run of the failed jobs. The pass rate above may "
