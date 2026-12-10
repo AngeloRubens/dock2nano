@@ -90,3 +90,23 @@ Revert checks of the machine note and the bare names note (2026-11-24, branches 
 | check/fixes-r4b | the bare names note is not added | 45393191478 | TestBareNamesNoteIsPrintedWithoutShortNames, TestBareNamesNoteIsAlsoPrintedWithAFindingInAFile |
 
 In the tests of this round the arm64 and existing-file cases of writeMachineFiles are guards: they pass with the change reverted and do not test a change.
+
+Revert checks of the review fixes of the start modes (2026-12-10, branches check/review-fixes4-revert-N cut from 14393e6 with the change removed, the API and the tests kept; ci runs read, all red on the tests named):
+
+| branch | change reverted | ci run | tests that failed |
+|---|---|---|---|
+| revert-1 | --manage-script-name back in keep_values of the uwsgi row | 48666762156 | TestUwsgiManageScriptNameIsAFlag, TestUwsgiRowFlagsAndValues |
+| revert-2 | ReadGunicornConf reports no unknown setting | 48666769702 | TestGunicornConfUnknownSettingWithholds, TestGunicornConfUnknownSettingNamed, TestReadGunicornConfNamesWhatItDoesNotKnow, cmd case "gunicorn with a configuration file that sets certfile and keyfile is withheld" |
+| revert-3 | OnlyRunsItsArguments accepts any script | 48666775100 | TestOnlyRunsItsArguments, TestHaproxyEntrypointOfTheUserWithTheSameName, cmd case "entrypoint script of the user that has the same name and does more" |
+| revert-4 | replaceableEntrypoint allows every entrypoint of the list | 48666782600 | TestHaproxyEntrypointOfTheUserWithTheSameName, cmd cases "does more", "has arguments", "not in the copy of the image" |
+| revert-5 | no check that an option is named once, or that a rename target is not dropped or set | 48666788696 | TestRewriteOptionInTwoListsIsRefused, TestRewriteRowIsChecked |
+| revert-6 | start_entrypoints and start_rewrite accepted on a start_args row | 48666793444 | TestEntrypointsOnStartArgsRowIsRefused, TestRewriteRowIsChecked |
+| revert-7 | sysrootReader reads a file up to the limit and uses the part | 48666799890 | TestGunicornConfLargerThanTheLimit, TestSysrootReaderLimit |
+| revert-8 | no plain-word check of prefix and set_values, no "replaced and kept" check | 48666806840 | TestRewriteRowIsChecked |
+| revert-9 | ByOption never set (the old stderr sentence) | 48666812102 | TestStartModeReportsTheOptionNotItsValue |
+| revert-10 | the withheld text does not name the option | 48666819093 | TestApplyUnknownNamesTheOptionNotItsValue, TestGunicornConfUnknownSettingNamed, TestStartModeReportsTheOptionNotItsValue, cmd cases "certfile" and "haproxy with an option the row does not know" |
+| revert-11 | apache2 environment not read from the image | 48666826443 | TestPrefixFrom, cmd case "apache2 with the environment read from the image" |
+| revert-12 | the call site in observe.go (head -c 256 and the rebuilt line) removed | 48666834431 | TestObserveScriptWithItsOwnProcessTitle |
+| revert-13 | an explicit -c file that cannot be read is not said | 48666839822 | TestGunicornConfUnreadableIsSaid |
+
+Guard-only tests of the start modes (they pass with the change reverted; they check that nothing else changed, not a change): haproxy without -W is left alone, gunicorn with a configuration file that has a sync worker, uvicorn with one worker is left alone, the "no reader" half of TestGunicornConfigFileSettings, and the rows "ok" and "a rename to a kept option is fine" of TestRewriteRowIsChecked. The call site of observe.go has a unit test now (TestObserveScriptWithItsOwnProcessTitle).
