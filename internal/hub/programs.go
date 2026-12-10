@@ -69,6 +69,11 @@ type SingleProcess struct {
 	// for a row with start_command. An entrypoint with another name is never replaced.
 	StartEntrypoints []string `yaml:"start_entrypoints"`
 
+	// StartEntrypointsStay are file names of entrypoints that STAY: the entrypoint of the image
+	// receives the whole new command as its arguments (docker-php-entrypoint of the php images
+	// runs "$@"). Only for a row with start_command.
+	StartEntrypointsStay []string `yaml:"start_entrypoints_stay"`
+
 	// StartEvidence says which runs the row comes from and how far they were measured. A row
 	// with start_args or start_command and no evidence is refused.
 	StartEvidence string `yaml:"start_evidence"`
@@ -162,6 +167,8 @@ type StartMode struct {
 	Rewrite *Rewrite
 	// Entrypoints are StartEntrypoints of the row.
 	Entrypoints []string
+	// EntrypointsStay are StartEntrypointsStay of the row.
+	EntrypointsStay []string
 }
 
 // StartCommandSingleProcess is the one value of start_command: the command is built by
@@ -179,7 +186,7 @@ func StartModeFor(program string) (StartMode, bool) {
 	if !ok || len(sp.StartArgs) == 0 && sp.StartCommand == "" {
 		return StartMode{}, false
 	}
-	return StartMode{Program: name, Args: sp.StartArgs, When: sp.StartWhen, Evidence: sp.StartEvidence, SuggestOnly: sp.StartSuggestOnly, Command: sp.StartCommand, Rewrite: sp.StartRewrite, Entrypoints: sp.StartEntrypoints}, true
+	return StartMode{Program: name, Args: sp.StartArgs, When: sp.StartWhen, Evidence: sp.StartEvidence, SuggestOnly: sp.StartSuggestOnly, Command: sp.StartCommand, Rewrite: sp.StartRewrite, Entrypoints: sp.StartEntrypoints, EntrypointsStay: sp.StartEntrypointsStay}, true
 }
 
 // plainWord tells whether s is one word that can be written into a
@@ -201,12 +208,17 @@ func checkSingleProcess(name string, sp SingleProcess) error {
 		if (sp.StartCommand == StartCommandRewrite) != (sp.StartRewrite != nil) {
 			return fmt.Errorf("%s: start_rewrite is given when, and only when, start_command is %q", name, StartCommandRewrite)
 		}
+		for _, e := range sp.StartEntrypoints {
+			if slices.Contains(sp.StartEntrypointsStay, e) {
+				return fmt.Errorf("%s: the entrypoint %q is both replaced and kept", name, e)
+			}
+		}
 		if sp.StartRewrite != nil {
 			if err := sp.StartRewrite.check(name); err != nil {
 				return err
 			}
 		}
-		for _, e := range sp.StartEntrypoints {
+		for _, e := range append(slices.Clone(sp.StartEntrypoints), sp.StartEntrypointsStay...) {
 			if !plainWord(e) || strings.Contains(e, "/") {
 				return fmt.Errorf("%s: the entrypoint %q of start_entrypoints must be a plain file name", name, e)
 			}
@@ -235,7 +247,7 @@ func checkSingleProcess(name string, sp SingleProcess) error {
 		if len(sp.ConfigPaths) == 0 && len(sp.Settings) == 0 && sp.ConfigFlag == "" {
 			return nil
 		}
-	} else if sp.StartEvidence != "" || len(sp.StartWhen) > 0 || sp.StartSuggestOnly || sp.StartRewrite != nil || len(sp.StartEntrypoints) > 0 {
+	} else if sp.StartEvidence != "" || len(sp.StartWhen) > 0 || sp.StartSuggestOnly || sp.StartRewrite != nil || len(sp.StartEntrypoints) > 0 || len(sp.StartEntrypointsStay) > 0 {
 		return fmt.Errorf("%s: start_when, start_evidence, start_suggest_only, start_rewrite and start_entrypoints need start_args or start_command", name)
 	}
 	if len(sp.ConfigPaths) == 0 || len(sp.Settings) == 0 || sp.ConfigFlag == "" {

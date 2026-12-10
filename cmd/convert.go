@@ -1857,11 +1857,14 @@ func (a *App) startModeStep(o *options, s *compose.Service, img *docker.ImageCon
 		switch {
 		case len(words) > len(imgEntry) && path.Base(words[0]) == path.Base(imgEntry[0]) && slices.Equal(words[1:len(imgEntry)], imgEntry[1:]):
 			words, entryOK = words[len(imgEntry):], true
+		case slices.Contains(row.EntrypointsStay, path.Base(imgEntry[0])):
+			// the entrypoint of the image runs "$@": it stays and receives the whole command
+			entryOK = true
 		case slices.Contains(row.Entrypoints, path.Base(imgEntry[0])):
 			replaceEntry = true
 			sm.EntrypointWas = slices.Clone(imgEntry)
 		default:
-			sm.Skipped = "the service has an entrypoint in its image (" + strings.Join(imgEntry, " ") + ") and the observed command line does not start with it, so the command that follows it cannot be told, and the entrypoint is not one that the row replaces (" + strings.Join(row.Entrypoints, ", ") + ")"
+			sm.Skipped = "the service has an entrypoint in its image (" + strings.Join(imgEntry, " ") + ") and the observed command line does not start with it, so the command that follows it cannot be told, and the entrypoint is not one that the row replaces (" + strings.Join(row.Entrypoints, ", ") + ") or keeps (" + strings.Join(row.EntrypointsStay, ", ") + ")"
 		}
 	}
 	quoted, quotable := trace.QuoteWords(words)
@@ -1935,14 +1938,13 @@ func rewrittenStartMode(res *observe.Result) (*gen.StartMode, []string, hub.Star
 		return nil, nil, hub.StartMode{}, false
 	}
 	args := res.Argv[1:]
-	out, applies := m.Rewrite.Apply(args)
+	words, applies := m.Rewrite.Words(res.Argv)
 	byOption := m.Rewrite.Shows(args)
 	sm := &gen.StartMode{Program: m.Program, Evidence: m.Evidence, Reason: "its command line has options that start several processes or a helper process; the row of the table rewrites the options (" + m.Rewrite.Describe() + ")"}
 	if !applies {
 		sm.Skipped = trace.WithheldText
 		return sm, nil, m, byOption
 	}
-	words := append([]string{res.Argv[0]}, out...)
 	if slices.Equal(words, res.Argv) {
 		return nil, nil, hub.StartMode{}, false
 	}

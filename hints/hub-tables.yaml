@@ -41,10 +41,14 @@ single_process:
     start_when: [-DFOREGROUND]
     start_evidence: "ci runs of the fork on the row httpd-alpine (httpd:2.4-alpine, replaced by httpd:2.4 glibc by the libc twin; one image, one row): run 48316697525 without the argument, port 80 never answered in 3 of 3 trials (the console ended after AH00558); run 48319330608 with --command 'web=httpd -DONE_PROCESS', 200 and It works! in 3 of 3 trials; run 48347603892 with this table and no --command, the command being httpd -DONE_PROCESS -DFOREGROUND, 200 and It works! in 3 of 3 trials, stop and start again passed"
   apache2:
-    start_args: [-DONE_PROCESS]
-    start_when: [-DFOREGROUND]
-    start_suggest_only: true
-    start_evidence: "ci runs 45405287188 (php:7.2-apache, answers 200 with the environment of apache2-foreground written out in the command) and 45402837918 (the same command without the environment fails with AH00111); not applied by the tool, only suggested, because the environment of /etc/apache2/envvars has to be written out; one image family"
+    start_command: rewrite
+    start_entrypoints_stay: [docker-php-entrypoint]
+    start_rewrite:
+      prefix: [env, APACHE_RUN_USER=www-data, APACHE_RUN_GROUP=www-data, APACHE_PID_FILE=/var/run/apache2/apache2.pid, APACHE_RUN_DIR=/var/run/apache2, APACHE_LOCK_DIR=/var/lock/apache2, APACHE_LOG_DIR=/var/log/apache2]
+      set: [-DONE_PROCESS]
+      keep: [-DFOREGROUND]
+      keep_values: [-f]
+    start_evidence: "provisional, to be replaced by the run ids of the acceptance rows on check/starts4-*; earlier, with a command of the user: ci runs 45405287188 (php:7.2-apache, answers 200 with the environment of apache2-foreground written out in the command) and 45402837918 (the same command without the environment fails with AH00111)"
   django:
     start_command: single_process
     start_evidence: "ci runs of the fork on the awesome-compose django row (one project): runs 45078461680 and 45079420874 with --command 'web=manage.py runserver 0.0.0.0:8000 --noreload' and a probe with Host localhost, 200 in 3 of 3 jobs each; acceptance run 47304623700, row django, 200 in 5 of 5 trials with the same command override; with this table and no command override: run 48371288530 (check/start-modes-1, head e9b9e4f) 0 of 3, the row was not applied because the image has the entrypoint python3 and the first version of the rule refused any entrypoint (nanos_start_function failed, console OSError 38 at the reloader), and run 48385832820 (head a781c61, the entrypoint stays and receives the command) 3 of 3, 200 with Django administration, stop and start again passed, console GET /admin/login/ 200. The command is built from the observed command line (the same words plus --noreload). The row used the image of awesome-compose django (entrypoint python3, python:3.14 glibc by the libc twin). The command is built from the observed command line (the same words plus --noreload). The probe Host is not set by this row: the guest needs --exercise-host web=localhost:8000 or a request that sends an allowed Host (run 45234242043 answered 400 without it). More projects (check/starts-2, head b4b7076, run 48600419824, no flag, no command, 5 trials each, start, stop and start again passed): fixtures django-cmd (python:3.11-slim, CMD python manage.py runserver 0.0.0.0:8000) 5 of 5 and django-entrypoint (python:3.13-slim, ENTRYPOINT python manage.py, CMD runserver 0.0.0.0:8000) 5 of 5. Not this row: Django under gunicorn with a sync worker, 0 of 5 (os.fork OSError 38)"

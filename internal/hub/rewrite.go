@@ -13,6 +13,9 @@ import (
 // command line must be named by the rule; one that is not makes the result withheld, so that no
 // option that may hold a secret, or whose meaning is not known, is carried by guess.
 type Rewrite struct {
+	// Prefix are words written before the program ("env", "NAME=value" words that the start script
+	// of the image would have set: apache2-foreground sets the APACHE_* variables). Plain words.
+	Prefix []string `yaml:"prefix"`
 	// WhenAny are options which, when observed, show that the program starts several processes
 	// even if the observation saw no child process (haproxy -W: the worker is exec'd).
 	WhenAny []string `yaml:"when_any"`
@@ -35,8 +38,13 @@ type Rewrite struct {
 }
 
 func (r *Rewrite) check(name string) error {
-	if len(r.Drop)+len(r.DropValues)+len(r.Rename)+len(r.Set)+len(r.SetValues) == 0 {
+	if len(r.Drop)+len(r.DropValues)+len(r.Rename)+len(r.Set)+len(r.SetValues)+len(r.Prefix) == 0 {
 		return fmt.Errorf("%s: start_rewrite changes nothing", name)
+	}
+	for _, w := range r.Prefix {
+		if !plainWord(w) {
+			return fmt.Errorf("%s: the prefix word %q of start_rewrite must be a plain word", name, w)
+		}
 	}
 	var words []string
 	words = append(words, r.WhenAny...)
@@ -139,6 +147,9 @@ func (r *Rewrite) Apply(args []string) (out []string, ok bool) {
 // Describe says in words what the rule changes, for the report.
 func (r *Rewrite) Describe() string {
 	var parts []string
+	if len(r.Prefix) > 0 {
+		parts = append(parts, "written before the program: "+strings.Join(r.Prefix, " "))
+	}
 	if len(r.Drop)+len(r.DropValues) > 0 {
 		parts = append(parts, "dropped: "+strings.Join(append(slices.Clone(r.Drop), r.DropValues...), " "))
 	}
@@ -157,4 +168,18 @@ func (r *Rewrite) Describe() string {
 		parts = append(parts, "set: "+sv.Name+" "+sv.Value)
 	}
 	return strings.Join(parts, "; ")
+}
+
+// Words is the new command for an observed command line (the program as it was started first):
+// the prefix, the program and the rewritten arguments. ok is false as for Apply.
+func (r *Rewrite) Words(argv []string) (words []string, ok bool) {
+	if len(argv) == 0 {
+		return nil, false
+	}
+	out, ok := r.Apply(argv[1:])
+	if !ok {
+		return nil, false
+	}
+	words = append(slices.Clone(r.Prefix), argv[0])
+	return append(words, out...), true
 }
