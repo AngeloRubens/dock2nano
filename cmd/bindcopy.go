@@ -86,7 +86,7 @@ func (rs *runState) bindMountOf(a *App, service, host string, ro bool) *bindMoun
 	rs.binds[host] = m
 	// a second observation of the service copies the source again: what was said is not said twice
 	for _, n := range m.notes {
-		if !rs.bindSaid[n] {
+		if true {
 			if rs.bindSaid == nil {
 				rs.bindSaid = map[string]bool{}
 			}
