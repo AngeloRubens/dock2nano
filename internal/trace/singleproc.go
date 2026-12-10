@@ -139,7 +139,8 @@ func SingleProcessIn(program string, argv []string, cwd string, read FileReader)
 	case "uvicorn":
 		return uvicornAdvice(prefix, args)
 	}
-	return gunicornAdvice(args, cwd, read)
+	_ = read
+	return gunicornAdvice(args, cwd, nil) // review revert: the configuration file is not read
 }
 
 // apacheEnv is the environment that apache2-foreground of the Debian images sets, from
