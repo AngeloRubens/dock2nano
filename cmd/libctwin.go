@@ -147,7 +147,7 @@ func (a *App) libcDockerfile(ctx context.Context, s *compose.Service, bo docker.
 		}
 	}
 	resolve, tl := a.twinResolver(ctx)
-	ds, err := twin.PlanWithArgs(f, last, resolve, bo.Args)
+	ds, err := twin.PlanWithArgs(f, last, resolve, nil)
 	if err != nil {
 		if interrupted(ctx, err) {
 			return "", nil, fmt.Errorf("interrupted while looking up the glibc twins of the Dockerfile: %w", err)
