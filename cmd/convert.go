@@ -1912,7 +1912,7 @@ func replacedStartMode(res *observe.Result) (*gen.StartMode, []string, hub.Start
 	if sm, words, m, byOption := rewrittenStartMode(res); sm != nil {
 		return sm, words, m, byOption
 	}
-	adv, ok := trace.SingleProcessIn(res.Program, res.Argv, res.WorkingDir, sysrootReader(res.Sysroot))
+	adv, ok := trace.SingleProcess(res.Program, res.Argv)
 	if !ok {
 		return nil, nil, hub.StartMode{}, false
 	}
