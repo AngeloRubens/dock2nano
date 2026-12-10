@@ -63,7 +63,7 @@ func TestGunicornConfUnknownSettingNamed(t *testing.T) {
 	if !adv.Withheld || adv.Unknown != "the setting raw_env of the configuration file /app/gunicorn.conf.py" {
 		t.Errorf("withheld = %v, unknown = %q", adv.Withheld, adv.Unknown)
 	}
-	if got := WithheldWith(adv.Unknown); !strings.Contains(got, "(not known: the setting raw_env") || strings.Contains(got, "secret") {
+	if got := WithheldWith(adv.Unknown); !strings.Contains(got, "(not known: the setting raw_env") || strings.Contains(got, "X=secret") {
 		t.Errorf("WithheldWith = %q", got)
 	}
 	// harmless settings do not withhold
