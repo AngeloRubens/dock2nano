@@ -38,6 +38,13 @@ func TestRewriteApply(t *testing.T) {
 			t.Errorf("%s: Apply(%q) = %q, %v; want %q, %v", tt.name, tt.args, got, ok, tt.want, tt.ok)
 		}
 	}
+	pos := &Rewrite{KeepPositional: true, DropValues: []string{"-w"}}
+	if got, ok := pos.Apply([]string{"-w", "2", "config.ru"}); !ok || !slices.Equal(got, []string{"config.ru"}) {
+		t.Errorf("positional: %q, %v", got, ok)
+	}
+	if got, ok := r.Apply([]string{"config.ru"}); ok {
+		t.Errorf("a positional word without keep_positional: %q", got)
+	}
 	if !r.Shows([]string{"-db", "-W"}) || r.Shows([]string{"-db"}) {
 		t.Errorf("Shows is wrong")
 	}

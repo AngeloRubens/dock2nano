@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -1932,25 +1933,35 @@ func replacedStartMode(res *observe.Result) (*gen.StartMode, []string, hub.Start
 // rewrittenStartMode applies the rule of a row with start_command: rewrite to the observed command
 // line. It is nil when the program has no such row or the rule changes nothing.
 func rewrittenStartMode(res *observe.Result) (*gen.StartMode, []string, hub.StartMode, bool) {
+	// the program, or for a script run by an interpreter (ruby /usr/local/bundle/bin/puma ...) the script
+	argv, lead := res.Argv, []string(nil)
 	name := path.Base(res.Program)
+	if interpreterName.MatchString(name) && len(argv) > 1 && !strings.HasPrefix(argv[1], "-") {
+		lead, argv, name = argv[:1], argv[1:], path.Base(argv[1])
+	}
 	m, ok := hub.StartModeFor(name)
 	if !ok || m.Command != hub.StartCommandRewrite || m.Rewrite == nil {
 		return nil, nil, hub.StartMode{}, false
 	}
-	args := res.Argv[1:]
-	words, applies := m.Rewrite.Words(res.Argv)
+	args := argv[1:]
+	rest, applies := m.Rewrite.Words(argv)
 	byOption := m.Rewrite.Shows(args)
 	sm := &gen.StartMode{Program: m.Program, Evidence: m.Evidence, Reason: "its command line has options that start several processes or a helper process; the row of the table rewrites the options (" + m.Rewrite.Describe() + ")"}
 	if !applies {
 		sm.Skipped = trace.WithheldText
 		return sm, nil, m, byOption
 	}
+	words := append(slices.Clone(lead), rest...)
 	if slices.Equal(words, res.Argv) {
 		return nil, nil, hub.StartMode{}, false
 	}
 	sm.Replace = words
 	return sm, words, m, byOption
 }
+
+// interpreterName matches the interpreters whose first argument can be a script that has a row of
+// its own (puma is run by ruby).
+var interpreterName = regexp.MustCompile(`^(ruby[0-9.]*|perl)$`)
 
 // sysrootReader reads files of the observed image from the copy of it, without following a link
 // out of the copy.

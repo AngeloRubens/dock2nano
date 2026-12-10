@@ -79,3 +79,14 @@ single_process:
         - {name: --processes, value: "1"}
         - {name: --threads, value: "2"}
     start_evidence: "provisional, to be replaced by the run ids of the acceptance rows on check/starts4-*"
+  puma:
+    start_command: rewrite
+    start_rewrite:
+      drop_values: [--workers]
+      drop: [--preload, --prune-bundler]
+      keep: [-q, -v, --quiet, --verbose]
+      keep_values: [-t, --threads, -b, --bind, -p, --port, -e, --environment]
+      keep_positional: true
+      set_values:
+        - {name: -w, value: "0"}
+    start_evidence: "provisional, to be replaced by the run ids of the acceptance rows on check/starts4-*"

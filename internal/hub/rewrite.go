@@ -29,6 +29,9 @@ type Rewrite struct {
 	Keep []string `yaml:"keep"`
 	// KeepValues are options with a value that are carried as they are.
 	KeepValues []string `yaml:"keep_values"`
+	// KeepPositional carries the words that do not start with - (the application, the rackup file)
+	// as they are. Without it such a word withholds the command.
+	KeepPositional bool `yaml:"keep_positional"`
 	// Set are options without a value that the command always has (written after the program
 	// name, once).
 	Set []string `yaml:"set"`
@@ -130,6 +133,8 @@ func (r *Rewrite) Apply(args []string) (out []string, ok bool) {
 			}
 			kept = append(kept, a, v)
 		case slices.Contains(r.Set, name) && !hasValue:
+		case r.KeepPositional && !strings.HasPrefix(a, "-"):
+			kept = append(kept, a)
 		default:
 			return nil, false
 		}
