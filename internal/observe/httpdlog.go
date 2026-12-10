@@ -425,7 +425,6 @@ func (r *run) rewriteHttpdLogs(sysroot, program string, argv []string) []ApacheL
 		if seenDir[key] {
 			return
 		}
-		dir = key // a link to the directory is followed inside the package
 		entries, err := fs.ReadDir(root.FS(), strings.TrimPrefix(dir, "/"))
 		if err != nil {
 			cause("unreadable", "a configuration directory (first: "+dir+") could not be read ("+errReason(err)+"); the log directives in it were not read")
