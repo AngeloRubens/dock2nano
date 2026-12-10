@@ -86,7 +86,7 @@ type logicalLine struct {
 // only then: a line that ends with two backslashes is not continued).
 func continued(s string) bool {
 	t := strings.TrimRight(s, "\r")
-	return strings.HasSuffix(t, "\\") && !strings.HasSuffix(t, "\\\\")
+	return strings.HasSuffix(t, "\\")
 }
 
 // logicalLines cuts a configuration text into its logical lines. The work is linear in the size of
