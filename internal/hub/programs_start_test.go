@@ -17,8 +17,17 @@ func TestStartModeRowsOfTheShippedTable(t *testing.T) {
 		}
 	}
 	a, ok := StartModeFor("apache2")
-	if !ok || !a.SuggestOnly {
-		t.Errorf("apache2 = %+v, %v", a, ok)
+	if !ok || a.SuggestOnly || a.Command != StartCommandRewrite || a.Rewrite == nil || !slices.Contains(a.EntrypointsStay, "docker-php-entrypoint") {
+		t.Fatalf("apache2 = %+v, %v", a, ok)
+	}
+	for _, id := range []string{"45405287188", "45402837918"} {
+		if !strings.Contains(a.Evidence, id) {
+			t.Errorf("the evidence of apache2 lacks %q: %q", id, a.Evidence)
+		}
+	}
+	words, ok := a.Rewrite.Words([]string{"apache2", "-DFOREGROUND"})
+	if !ok || !slices.Contains(words, "APACHE_RUN_DIR=/var/run/apache2") || words[len(words)-2] != "-DONE_PROCESS" || words[len(words)-1] != "-DFOREGROUND" {
+		t.Errorf("apache2 words = %q, %v", words, ok)
 	}
 	if _, ok := StartModeFor("nginx"); ok {
 		t.Errorf("nginx has no start mode")
