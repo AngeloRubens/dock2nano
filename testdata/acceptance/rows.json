@@ -44,6 +44,8 @@
     {"name": "haproxy-v1", "source": "fixture", "directory": "testdata/acceptance/starts/haproxy-root", "dockerfile": "Dockerfile", "port": 8080, "path": "/", "status": 200, "body": "hello haproxy", "flags": ["--command", "acceptance-app=haproxy -db -V -f /usr/local/etc/haproxy/haproxy.cfg"]},
     {"name": "haproxy-mini", "source": "fixture", "directory": "testdata/acceptance/starts/haproxy-mini", "dockerfile": "Dockerfile", "port": 8080, "path": "/", "status": 200, "body": "hello haproxy", "flags": ["--command", "acceptance-app=haproxy -db -f /usr/local/etc/haproxy/haproxy.cfg"]},
     {"name": "haproxy-3", "source": "fixture", "directory": "testdata/acceptance/starts/haproxy-v3", "dockerfile": "Dockerfile", "port": 8080, "path": "/", "status": 200, "body": "hello haproxy", "flags": ["--command", "acceptance-app=haproxy -db -f /usr/local/etc/haproxy/haproxy.cfg"]},
-    {"name": "haproxy-24", "source": "fixture", "directory": "testdata/acceptance/starts/haproxy-v24", "dockerfile": "Dockerfile", "port": 8080, "path": "/", "status": 200, "body": "hello haproxy", "flags": ["--command", "acceptance-app=haproxy -db -f /usr/local/etc/haproxy/haproxy.cfg"]}
+    {"name": "haproxy-24", "source": "fixture", "directory": "testdata/acceptance/starts/haproxy-v24", "dockerfile": "Dockerfile", "port": 8080, "path": "/", "status": 200, "body": "hello haproxy", "flags": ["--command", "acceptance-app=haproxy -db -f /usr/local/etc/haproxy/haproxy.cfg"]},
+    {"name": "haproxy-ep29", "source": "fixture", "directory": "testdata/acceptance/starts/haproxy-ep29", "service": "web", "port": 8080, "path": "/", "status": 200, "body": "hello haproxy"},
+    {"name": "haproxy-ep24", "source": "fixture", "directory": "testdata/acceptance/starts/haproxy-ep24", "service": "web", "port": 8080, "path": "/", "status": 200, "body": "hello haproxy"}
   ]
 }
