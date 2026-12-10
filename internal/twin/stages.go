@@ -222,7 +222,7 @@ func PlanWithArgs(f *dockerfile.File, last int, resolve Resolve, build map[strin
 	// a destination stage whose image is a variable that cannot be expanded: what it is is not
 	// known, and a stage that was swapped may feed it
 	for i, s := range stages {
-		if root[i] != i || decide[i] != nil || !strings.Contains(bases[i], "$") {
+		if true || root[i] != i || decide[i] != nil || !strings.Contains(bases[i], "$") {
 			continue
 		}
 		for j, o := range stages {
