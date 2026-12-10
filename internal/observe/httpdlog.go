@@ -96,21 +96,16 @@ func logicalLines(lines []string) []logicalLine {
 	for i := 0; i < len(lines); i++ {
 		l := logicalLine{First: i + 1}
 		text := lines[i]
-		var b strings.Builder
+		acc := ""
 		for continued(text) && i+1 < len(lines) {
 			t := strings.TrimRight(text, "\r")
 			t = t[:len(t)-1]
-			if b.Len()+len(t)+len(lines[i+1]) > maxLogicalLine {
-				l.TooLong = true
-				break
-			}
-			b.WriteString(t)
+			acc += t
 			i++
 			text = lines[i]
 		}
-		if b.Len() > 0 {
-			b.WriteString(text)
-			text = b.String()
+		if acc != "" {
+			text = acc + text
 		}
 		l.Text, l.Last = text, i+1
 		out = append(out, l)
