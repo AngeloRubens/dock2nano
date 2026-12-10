@@ -135,3 +135,20 @@ func TestRewriteHttpdLogsDoesNotFollowALinkOutOfTheSysroot(t *testing.T) {
 		t.Errorf("the link to the host file was not said: %q", r.warn)
 	}
 }
+
+// A wildcard in the directory part of an Include that matches a directory which is an absolute
+// link of the image: the directory is resolved inside the package and its files are read.
+func TestWildcardDirectoryThatIsAnAbsoluteLinkIsResolved(t *testing.T) {
+	dir := apacheSysroot(t, map[string]string{
+		"usr/local/apache2/conf/httpd.conf": "Include conf/*/x.conf\n",
+		"usr/local/apache2/real/x.conf":     "ErrorLog /dev/stderr\n",
+	})
+	if err := os.Symlink("/usr/local/apache2/real", filepath.Join(dir, "usr/local/apache2/conf/link")); err != nil {
+		t.Fatal(err)
+	}
+	r := &run{once: map[string]bool{}}
+	got := r.rewriteHttpdLogs(dir, "/usr/local/apache2/bin/httpd", nil)
+	if len(got) != 1 || !strings.Contains(readFile(t, dir, "usr/local/apache2/real/x.conf"), "logs/error_log") {
+		t.Errorf("changes %+v warnings %q", got, r.warn)
+	}
+}
