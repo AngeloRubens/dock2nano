@@ -115,6 +115,17 @@ func serverInvocation(program string, argv []string) (server string, prefix, arg
 // For gunicorn with the worker class of uvicorn the command runs uvicorn; with another worker class
 // there is no command: gunicorn forks its workers, and the server has to be chosen by the user.
 func SingleProcess(program string, argv []string) (SingleProcessAdvice, bool) {
+	return SingleProcessIn(program, argv, "", nil)
+}
+
+// FileReader reads a file of the observed image by its path in the image (absolute); ok is false
+// when there is none. A nil FileReader reads nothing.
+type FileReader func(path string) (data []byte, ok bool)
+
+// SingleProcessIn is SingleProcess with the working directory of the program and a reader for the
+// files of the image: gunicorn reads its settings (bind, worker_class, wsgi_app) from the
+// configuration file it was given with -c, or gunicorn.conf.py of the working directory.
+func SingleProcessIn(program string, argv []string, cwd string, read FileReader) (SingleProcessAdvice, bool) {
 	if adv, ok := apacheAdvice(program, argv); ok {
 		return adv, true
 	}
@@ -128,7 +139,7 @@ func SingleProcess(program string, argv []string) (SingleProcessAdvice, bool) {
 	case "uvicorn":
 		return uvicornAdvice(prefix, args)
 	}
-	return gunicornAdvice(args)
+	return gunicornAdvice(args, cwd, read)
 }
 
 // apacheEnv is the environment that apache2-foreground of the Debian images sets, from
@@ -405,8 +416,8 @@ var uvicornWorkers = map[string]bool{
 	"uvicorn_worker.UvicornH11Worker":  true,
 }
 
-func gunicornAdvice(args []string) (SingleProcessAdvice, bool) {
-	var class, app, bind, chdir string
+func gunicornAdvice(args []string, cwd string, read FileReader) (SingleProcessAdvice, bool) {
+	var class, app, bind, chdir, confArg string
 	parsed := true
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -436,6 +447,8 @@ func gunicornAdvice(args []string) (SingleProcessAdvice, bool) {
 				}
 			case "--chdir":
 				chdir = value
+			case "-c", "--config":
+				confArg = value
 			}
 		case gunicornFlags[name] && !hasValue:
 		case strings.HasPrefix(a, "-"):
@@ -450,6 +463,37 @@ func gunicornAdvice(args []string) (SingleProcessAdvice, bool) {
 	generic := SingleProcessAdvice{
 		Server: "gunicorn",
 		Reason: "gunicorn forks its workers, so it always starts more than one process; a server that runs in one process (waitress, uvicorn, hypercorn) has to be chosen by you",
+	}
+	conf := ""
+	if read != nil && parsed {
+		conf = confArg
+		if conf == "" && cwd != "" {
+			conf = "gunicorn.conf.py"
+		}
+		if conf != "" && !strings.Contains(conf, ":") && !strings.Contains(conf, "$") {
+			if !path.IsAbs(conf) {
+				conf = path.Join(cwd, conf)
+			}
+			if data, ok := read(conf); ok {
+				settings := ParseGunicornConf(string(data))
+				if class == "" {
+					class = settings["worker_class"]
+				}
+				if app == "" {
+					app = settings["wsgi_app"]
+				}
+				if bind == "" {
+					bind = settings["bind"]
+				}
+				if chdir == "" {
+					chdir = settings["chdir"]
+				}
+			} else {
+				conf = ""
+			}
+		} else {
+			conf = ""
+		}
 	}
 	if !uvicornWorkers[class] {
 		return generic, true
@@ -486,7 +530,37 @@ func gunicornAdvice(args []string) (SingleProcessAdvice, bool) {
 	if assumed {
 		adv.Assumed = "host and port"
 	}
+	if conf != "" {
+		adv.Reason += "; the configuration file " + conf + " was read for bind, worker_class, wsgi_app and chdir, and only for values written as text in it: workers and the other settings are not carried"
+	}
 	return adv, true
+}
+
+var gunicornConfLine = regexp.MustCompile(`^(bind|worker_class|wsgi_app|chdir)[ \t]*=[ \t]*(.*?)[ \t]*(#.*)?$`)
+var gunicornConfString = regexp.MustCompile(`^(?:"([^"\\]*)"|'([^'\\]*)')$`)
+var gunicornConfList = regexp.MustCompile(`^\[[ \t]*(?:"([^"\\]*)"|'([^'\\]*)')[ \t]*(?:,.*)?\]$`)
+
+// ParseGunicornConf reads the settings bind, worker_class, wsgi_app and chdir of a gunicorn
+// configuration file (Python) when they are written at the top level as a text, and for bind also
+// as a list of texts (the first is taken). Any other form (a variable, a call, an environment
+// lookup) is not read, and the setting is absent from the result. The last assignment counts.
+func ParseGunicornConf(src string) map[string]string {
+	out := map[string]string{}
+	for _, line := range strings.Split(src, "\n") {
+		m := gunicornConfLine.FindStringSubmatch(strings.TrimRight(line, "\r"))
+		if m == nil {
+			continue
+		}
+		value := m[2]
+		if v := gunicornConfString.FindStringSubmatch(value); v != nil {
+			out[m[1]] = v[1] + v[2]
+		} else if l := gunicornConfList.FindStringSubmatch(value); l != nil && m[1] == "bind" {
+			out[m[1]] = l[1] + l[2]
+		} else {
+			delete(out, m[1])
+		}
+	}
+	return out
 }
 
 // splitBind reads the value of --bind of gunicorn as a host and a port: HOST:PORT, :PORT, HOST

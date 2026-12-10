@@ -123,21 +123,120 @@ func TestStartModeNeedsNoEntrypointAndTheExactArguments(t *testing.T) {
 // (and any after it) runs the command it is given as the program, with no children.
 func replacedHarness(t *testing.T, image *docker.ImageConfig, program string, argv []string) *hubHarness {
 	t.Helper()
+	return replacedHarnessWith(t, image, program, argv, 2, "", nil)
+}
+
+// replacedHarnessWith is replacedHarness with the number of children of the first observation, the
+// working directory of the program and files of the image (by path in the image).
+func replacedHarnessWith(t *testing.T, image *docker.ImageConfig, program string, argv []string, children int, cwd string, files map[string]string) *hubHarness {
+	t.Helper()
 	h := newHubHarness(t, "app:1", nginxObserved(0))
 	h.dock.images["app:1"] = image
 	h.app.Observe = func(ctx context.Context, o observe.Options) (*observe.Result, error) {
 		h.observed = append(h.observed, o)
 		sysroot := t.TempDir()
+		for name, text := range files {
+			full := filepath.Join(sysroot, filepath.FromSlash(name))
+			if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(full, []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
 		if len(h.observed) == 1 {
-			return &observe.Result{Sysroot: sysroot, Program: program, Argv: slices.Clone(argv), Children: 2, UID: -1, GID: -1}, nil
+			return &observe.Result{Sysroot: sysroot, Program: program, Argv: slices.Clone(argv), Children: children, WorkingDir: cwd, UID: -1, GID: -1}, nil
 		}
 		argv := slices.Clone(o.Cmd)
 		if o.Entrypoint != nil {
 			argv = append(slices.Clone(*o.Entrypoint), o.Cmd...)
 		}
-		return &observe.Result{Sysroot: sysroot, Program: "/usr/local/bin/" + argv[0], Argv: argv, UID: -1, GID: -1}, nil
+		return &observe.Result{Sysroot: sysroot, Program: "/usr/local/bin/" + argv[0], Argv: argv, WorkingDir: cwd, UID: -1, GID: -1}, nil
 	}
 	return h
+}
+
+// The start mode replaces the ENTRYPOINT of the image when the row lists its name
+// (start_entrypoints), reads gunicorn.conf.py, and rewrites the options of haproxy and uwsgi.
+func TestStartModeReplacesEntrypointsAndRewritesOptions(t *testing.T) {
+	python := "/usr/local/bin/python3.12"
+	uv := []string{"uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"}
+	tests := []struct {
+		name     string
+		img      *docker.ImageConfig
+		program  string
+		argv     []string
+		children int
+		cwd      string
+		files    map[string]string
+		args     []string
+		// wantEntry and wantCmd are the entrypoint and the command of the second observation; nil
+		// wantEntry with nil wantCmd: no second observation
+		wantEntry, wantCmd []string
+		report             []string
+	}{
+		{"gunicorn as the entrypoint", &docker.ImageConfig{Architecture: "amd64", Entrypoint: []string{"gunicorn", "-k", "uvicorn.workers.UvicornWorker", "-b", "0.0.0.0:8000", "app:app"}},
+			python, []string{"python3.12", "/usr/local/bin/gunicorn", "-k", "uvicorn.workers.UvicornWorker", "-b", "0.0.0.0:8000", "app:app"}, 2, "", nil, nil,
+			uv, nil, []string{"start mode", "REPLACES the entrypoint of the image (gunicorn -k", "clears the command", "an entrypoint: of the compose file keeps your entrypoint"}},
+		{"gunicorn with a configuration file", &docker.ImageConfig{Architecture: "amd64", Cmd: []string{"gunicorn", "-c", "gunicorn.conf.py", "app:app"}},
+			python, []string{"python3.12", "/usr/local/bin/gunicorn", "-c", "gunicorn.conf.py", "app:app"}, 2, "/app",
+			map[string]string{"app/gunicorn.conf.py": "bind = \"0.0.0.0:8000\"\nworkers = 3\nworker_class = \"uvicorn.workers.UvicornWorker\"\n"}, nil,
+			nil, uv, []string{"start mode", "REPLACES", "gunicorn.conf.py was read for bind, worker_class"}},
+		{"gunicorn with a configuration file that has a sync worker", &docker.ImageConfig{Architecture: "amd64", Cmd: []string{"gunicorn", "-c", "gunicorn.conf.py", "app:app"}},
+			python, []string{"python3.12", "/usr/local/bin/gunicorn", "-c", "gunicorn.conf.py", "app:app"}, 2, "/app",
+			map[string]string{"app/gunicorn.conf.py": "workers = 3\n"}, nil,
+			nil, nil, []string{"start mode", "it was not applied: no command that runs it in one process can be built"}},
+		{"haproxy with the entrypoint script of the official image", &docker.ImageConfig{Architecture: "amd64", Entrypoint: []string{"docker-entrypoint.sh"}, Cmd: []string{"haproxy", "-f", "/usr/local/etc/haproxy/haproxy.cfg"}},
+			"/usr/local/sbin/haproxy", []string{"haproxy", "-W", "-db", "-f", "/usr/local/etc/haproxy/haproxy.cfg"}, 0, "", nil, nil,
+			[]string{"haproxy", "-db", "-f", "/usr/local/etc/haproxy/haproxy.cfg"}, nil, []string{"start mode", "REPLACES the entrypoint of the image (docker-entrypoint.sh)", "dropped: -W -Ws -D"}},
+		{"haproxy with an entrypoint script of the user is not replaced", &docker.ImageConfig{Architecture: "amd64", Entrypoint: []string{"/my-entry.sh"}, Cmd: []string{"haproxy", "-f", "/c.cfg"}},
+			"/usr/local/sbin/haproxy", []string{"haproxy", "-W", "-db", "-f", "/c.cfg"}, 0, "", nil, nil,
+			nil, nil, []string{"start mode", "it was not applied: the service has an entrypoint in its image (/my-entry.sh)", "the entrypoint is not one that the row replaces"}},
+		{"haproxy with an option the row does not know", &docker.ImageConfig{Architecture: "amd64", Entrypoint: []string{"docker-entrypoint.sh"}, Cmd: []string{"haproxy", "-f", "/c.cfg"}},
+			"/usr/local/sbin/haproxy", []string{"haproxy", "-W", "-db", "-f", "/c.cfg", "-S", "/run/m.sock"}, 0, "", nil, nil,
+			nil, nil, []string{"start mode", "it was not applied: no command is suggested"}},
+		{"haproxy without -W is left alone", &docker.ImageConfig{Architecture: "amd64", Cmd: []string{"haproxy", "-db", "-f", "/c.cfg"}},
+			"/usr/local/sbin/haproxy", []string{"haproxy", "-db", "-f", "/c.cfg"}, 0, "", nil, nil, nil, nil, nil},
+		{"uwsgi in the command", &docker.ImageConfig{Architecture: "amd64", Cmd: []string{"uwsgi", "--http", "0.0.0.0:8080", "--master", "--processes", "2", "--wsgi-file", "app.py"}},
+			"/usr/local/bin/uwsgi", []string{"uwsgi", "--http", "0.0.0.0:8080", "--master", "--processes", "2", "--wsgi-file", "app.py"}, 3, "", nil, nil,
+			nil, []string{"uwsgi", "--http-socket", "0.0.0.0:8080", "--wsgi-file", "app.py", "--processes", "1", "--threads", "2"},
+			[]string{"start mode", "REPLACES the command", "--http becomes --http-socket"}},
+		{"uwsgi with a configuration file is not rewritten", &docker.ImageConfig{Architecture: "amd64", Cmd: []string{"uwsgi", "--ini", "app.ini"}},
+			"/usr/local/bin/uwsgi", []string{"uwsgi", "--ini", "app.ini"}, 3, "", nil, nil,
+			nil, nil, []string{"start mode", "it was not applied: no command is suggested"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := replacedHarnessWith(t, tt.img, tt.program, tt.argv, tt.children, tt.cwd, tt.files)
+			h.mustRun(0, append([]string{"convert"}, tt.args...)...)
+			out := h.stdout.String()
+			if tt.wantEntry == nil && tt.wantCmd == nil {
+				if len(h.observed) != 1 {
+					t.Fatalf("observations: %d, want 1\n%s", len(h.observed), out)
+				}
+			} else {
+				if len(h.observed) != 2 {
+					t.Fatalf("observations: %d, want 2\n%s", len(h.observed), out)
+				}
+				o := h.observed[1]
+				var entry []string
+				if o.Entrypoint != nil {
+					entry = *o.Entrypoint
+				}
+				if tt.wantEntry != nil && !slices.Equal(entry, tt.wantEntry) || tt.wantEntry == nil && len(entry) != 0 {
+					t.Errorf("the second observation ran the entrypoint %q, want %q", entry, tt.wantEntry)
+				}
+				if !slices.Equal(o.Cmd, tt.wantCmd) {
+					t.Errorf("the second observation ran the command %q, want %q", o.Cmd, tt.wantCmd)
+				}
+			}
+			for _, want := range tt.report {
+				if !strings.Contains(out, want) {
+					t.Errorf("the report lacks %q:\n%s", want, out)
+				}
+			}
+		})
+	}
 }
 
 func TestStartModeReplacedCommandRows(t *testing.T) {

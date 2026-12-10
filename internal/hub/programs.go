@@ -58,6 +58,17 @@ type SingleProcess struct {
 	// is accepted.
 	StartCommand string `yaml:"start_command"`
 
+	// StartRewrite is the rule of a row with start_command: rewrite: how the observed command
+	// line is rewritten so that the program runs in one process.
+	StartRewrite *Rewrite `yaml:"start_rewrite"`
+
+	// StartEntrypoints are the file names (base names) of the entrypoints of an image that the
+	// start mode may replace: when the image has an entrypoint whose first word has one of these
+	// names and the observed command line is not one that starts with the entrypoint, the
+	// entrypoint of the service is REPLACED by the new command and the command is cleared. Only
+	// for a row with start_command. An entrypoint with another name is never replaced.
+	StartEntrypoints []string `yaml:"start_entrypoints"`
+
 	// StartEvidence says which runs the row comes from and how far they were measured. A row
 	// with start_args or start_command and no evidence is refused.
 	StartEvidence string `yaml:"start_evidence"`
@@ -147,11 +158,19 @@ type StartMode struct {
 	SuggestOnly bool
 	// Command is StartCommand of the row, "" for a row of added arguments.
 	Command string
+	// Rewrite is the rule of a row with Command "rewrite".
+	Rewrite *Rewrite
+	// Entrypoints are StartEntrypoints of the row.
+	Entrypoints []string
 }
 
 // StartCommandSingleProcess is the one value of start_command: the command is built by
 // trace.SingleProcess.
 const StartCommandSingleProcess = "single_process"
+
+// StartCommandRewrite is the other value of start_command: the command is the observed command
+// line rewritten by the rule start_rewrite of the row (options dropped, renamed or set).
+const StartCommandRewrite = "rewrite"
 
 // StartModeFor returns the start mode of a program, by the name of its executable.
 func StartModeFor(program string) (StartMode, bool) {
@@ -160,7 +179,7 @@ func StartModeFor(program string) (StartMode, bool) {
 	if !ok || len(sp.StartArgs) == 0 && sp.StartCommand == "" {
 		return StartMode{}, false
 	}
-	return StartMode{Program: name, Args: sp.StartArgs, When: sp.StartWhen, Evidence: sp.StartEvidence, SuggestOnly: sp.StartSuggestOnly, Command: sp.StartCommand}, true
+	return StartMode{Program: name, Args: sp.StartArgs, When: sp.StartWhen, Evidence: sp.StartEvidence, SuggestOnly: sp.StartSuggestOnly, Command: sp.StartCommand, Rewrite: sp.StartRewrite, Entrypoints: sp.StartEntrypoints}, true
 }
 
 // plainWord tells whether s is one word that can be written into a
@@ -176,8 +195,21 @@ func checkSingleProcess(name string, sp SingleProcess) error {
 		return fmt.Errorf("%s: the name must be lower case", name)
 	}
 	if sp.StartCommand != "" {
-		if sp.StartCommand != StartCommandSingleProcess {
-			return fmt.Errorf("%s: start_command %q is not known (only %q)", name, sp.StartCommand, StartCommandSingleProcess)
+		if sp.StartCommand != StartCommandSingleProcess && sp.StartCommand != StartCommandRewrite {
+			return fmt.Errorf("%s: start_command %q is not known (only %q and %q)", name, sp.StartCommand, StartCommandSingleProcess, StartCommandRewrite)
+		}
+		if (sp.StartCommand == StartCommandRewrite) != (sp.StartRewrite != nil) {
+			return fmt.Errorf("%s: start_rewrite is given when, and only when, start_command is %q", name, StartCommandRewrite)
+		}
+		if sp.StartRewrite != nil {
+			if err := sp.StartRewrite.check(name); err != nil {
+				return err
+			}
+		}
+		for _, e := range sp.StartEntrypoints {
+			if !plainWord(e) || strings.Contains(e, "/") {
+				return fmt.Errorf("%s: the entrypoint %q of start_entrypoints must be a plain file name", name, e)
+			}
 		}
 		if len(sp.StartArgs) > 0 || len(sp.StartWhen) > 0 || sp.StartSuggestOnly {
 			return fmt.Errorf("%s: start_command replaces the command, it cannot be given with start_args, start_when or start_suggest_only", name)
@@ -203,8 +235,8 @@ func checkSingleProcess(name string, sp SingleProcess) error {
 		if len(sp.ConfigPaths) == 0 && len(sp.Settings) == 0 && sp.ConfigFlag == "" {
 			return nil
 		}
-	} else if sp.StartEvidence != "" || len(sp.StartWhen) > 0 || sp.StartSuggestOnly {
-		return fmt.Errorf("%s: start_when, start_evidence and start_suggest_only need start_args or start_command", name)
+	} else if sp.StartEvidence != "" || len(sp.StartWhen) > 0 || sp.StartSuggestOnly || sp.StartRewrite != nil || len(sp.StartEntrypoints) > 0 {
+		return fmt.Errorf("%s: start_when, start_evidence, start_suggest_only, start_rewrite and start_entrypoints need start_args or start_command", name)
 	}
 	if len(sp.ConfigPaths) == 0 || len(sp.Settings) == 0 || sp.ConfigFlag == "" {
 		return fmt.Errorf("%s needs config_paths, config_flag and settings", name)
