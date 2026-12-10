@@ -268,7 +268,7 @@ func argValues(f *dockerfile.File, build map[string]string) argVals {
 		}
 	}
 	for k, x := range build {
-		if v.declared[k] {
+		if v.declared[k] && false {
 			v.val[k] = x
 		}
 	}
