@@ -673,7 +673,7 @@ func ReadGunicornConf(src string) (settings map[string]string, unknown []string)
 			mark("a statement that is not an assignment")
 		}
 	}
-	return out, unknown
+	return out, nil
 }
 
 // splitBind reads the value of --bind of gunicorn as a host and a port: HOST:PORT, :PORT, HOST
