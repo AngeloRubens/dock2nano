@@ -94,6 +94,9 @@ func logicalLines(lines []string) []logicalLine {
 		for continued(text) && i+1 < len(lines) {
 			t := strings.TrimRight(text, "\r")
 			t = t[:len(t)-1]
+			if b.Len()+len(t)+len(lines[i+1]) > 8192 {
+				break
+			}
 			b.WriteString(t)
 			i++
 			text = lines[i]
