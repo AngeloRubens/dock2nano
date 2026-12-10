@@ -935,6 +935,16 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 						shebangWarning = r.redact(fmt.Sprintf("the program was started through a shebang: the command line of /proc %q is used, not the one execve was given %q", parts, cmdline))
 						cmdline = parts
 					case !slices.Equal(parts, asked):
+						// a script that sets its own process title (puma, unicorn) leaves /proc with a
+						// title in place of the command line: the shebang expansion of the kernel is
+						// rebuilt from the first line of the script
+						if head, ok := r.procRead(ctx, id, "script", []string{"head", "-c", "256", program}, warn); ok {
+							if words, ok := shebangCommandLine(string(head), program, asked); ok {
+								warn(r.redact(fmt.Sprintf("the program was started through a shebang and sets its own process title (/proc has %q): the command line is the interpreter of the first line of the script, the script and the arguments execve was given, %q", parts, words)))
+								cmdline = words
+								break
+							}
+						}
 						warn(r.redact(fmt.Sprintf(NoteProcCmdline+" %q differs from the one execve was given %q: the one execve was given is used", parts, cmdline)))
 					}
 				}
@@ -2853,4 +2863,28 @@ func startedThroughShebang(proc, execve []string, path string) bool {
 	}
 	script := proc[lead-1]
 	return script == path || filepath.Base(script) == filepath.Base(path)
+}
+
+// shebangCommandLine is the command line that the kernel gives a script that execve started: the
+// interpreter and its one optional argument from the first line of the script (head is its start),
+// the file name given to execve, then the arguments after argv[0]. It is false when the file is not
+// a script, or when its interpreter is env, which starts the interpreter itself and leaves an exec
+// of its own to read.
+func shebangCommandLine(head, program string, execve []string) ([]string, bool) {
+	line, _, _ := strings.Cut(head, "\n")
+	rest, ok := strings.CutPrefix(strings.TrimRight(line, "\r"), "#!")
+	if !ok || len(execve) == 0 || program == "" {
+		return nil, false
+	}
+	fields := strings.Fields(rest)
+	if len(fields) == 0 || !strings.HasPrefix(fields[0], "/") || filepath.Base(fields[0]) == "env" {
+		return nil, false
+	}
+	words := []string{fields[0]}
+	if len(fields) > 1 {
+		// the kernel passes everything after the interpreter as one argument
+		words = append(words, strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(rest), fields[0])))
+	}
+	words = append(words, program)
+	return append(words, execve[1:]...), true
 }
