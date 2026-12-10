@@ -3045,7 +3045,7 @@ func TestStartModeReplacedSaysWhatWasMeasured(t *testing.T) {
 	si.StartMode = &StartMode{Program: "django", Replace: []string{"python", "manage.py", "runserver", "--noreload"}, Reason: "runserver starts a reloader", Evidence: "run 1"}
 	in.Services["web"] = si
 	p := mustGen(t, in)
-	want1(t, p, "web", plan.Approximated, "start mode", "the evidence of the row names the projects and fixtures it was measured on, and the behaviour is not known for other images")
+	want1(t, p, "web", plan.Approximated, "start mode", "The evidence of the row names the projects and fixtures it was measured on, and the behaviour is not known for other images")
 	for _, it := range itemsOf(p, "web", plan.Approximated, "start mode") {
 		if strings.Contains(it.Message, "a few images") {
 			t.Errorf("the vague text is back: %s", it.Message)
