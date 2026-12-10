@@ -27,6 +27,13 @@
     {"name": "gunicorn-sync-flask", "source": "fixture", "directory": "testdata/acceptance/starts/gunicorn-sync-flask", "dockerfile": "Dockerfile", "port": 8000, "path": "/", "status": 200, "body": "hello flask gunicorn sync"},
     {"name": "haproxy", "source": "fixture", "directory": "testdata/acceptance/starts/haproxy", "dockerfile": "Dockerfile", "port": 8080, "path": "/", "status": 200, "body": "hello haproxy"},
     {"name": "uwsgi", "source": "fixture", "directory": "testdata/acceptance/starts/uwsgi", "dockerfile": "Dockerfile", "port": 8080, "path": "/", "status": 200, "body": "hello uwsgi"},
-    {"name": "fastapi-gunicorn", "source": "fixture", "directory": "testdata/acceptance/libc/fastapi-gunicorn", "dockerfile": "Dockerfile", "port": 8000, "path": "/", "status": 200, "body": "hello fastapi gunicorn"}
+    {"name": "fastapi-gunicorn", "source": "fixture", "directory": "testdata/acceptance/libc/fastapi-gunicorn", "dockerfile": "Dockerfile", "port": 8000, "path": "/", "status": 200, "body": "hello fastapi gunicorn"},
+    {"name": "puma-w2", "source": "fixture", "directory": "testdata/acceptance/starts/puma-w2", "port": 9292, "path": "/", "status": 200, "body": "hello puma", "dockerfile": "Dockerfile"},
+    {"name": "puma-single", "source": "fixture", "directory": "testdata/acceptance/starts/puma-single", "port": 9292, "path": "/", "status": 200, "body": "hello puma", "dockerfile": "Dockerfile"},
+    {"name": "apache-php", "source": "fixture", "directory": "testdata/acceptance/starts/apache-php", "port": 80, "path": "/", "status": 200, "body": "hello apache php", "dockerfile": "Dockerfile"},
+    {"name": "node-cluster", "source": "fixture", "directory": "testdata/acceptance/starts/node-cluster", "port": 8080, "path": "/", "status": 200, "body": "hello node cluster", "dockerfile": "Dockerfile"},
+    {"name": "node-npm", "source": "fixture", "directory": "testdata/acceptance/starts/node-npm", "port": 8080, "path": "/", "status": 200, "body": "hello node npm", "dockerfile": "Dockerfile"},
+    {"name": "supervisord-http", "source": "fixture", "directory": "testdata/acceptance/starts/supervisord-http", "port": 8080, "path": "/", "status": 200, "body": "hello supervisord", "dockerfile": "Dockerfile"},
+    {"name": "fpm-nginx", "source": "fixture", "directory": "testdata/acceptance/starts/fpm-nginx", "port": 80, "path": "/", "status": 200, "body": "hello php fpm", "service": "web"}
   ]
 }
