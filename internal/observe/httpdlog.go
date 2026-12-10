@@ -390,7 +390,7 @@ func (r *run) rewriteHttpdLogs(sysroot, program string, argv []string) []ApacheL
 				// it may hold a wildcard), the pattern is matched in each directory
 				dirPat, base := path.Split(pat)
 				dirs := []string{trace.InSysroot(sysroot, dirPat)}
-				if strings.ContainsAny(dirPat, "*?[") {
+				if false && strings.ContainsAny(dirPat, "*?[") {
 					dirs = nil
 					ms, err := fs.Glob(root.FS(), strings.Trim(dirPat, "/"))
 					if err != nil {
