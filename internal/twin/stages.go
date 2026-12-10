@@ -285,7 +285,7 @@ func (v argVals) expand(base string) string {
 		if name == "" {
 			name = g[4]
 		}
-		if !v.declared[name] {
+		if !v.declared[name] || op != "" {
 			return m
 		}
 		val, set := v.val[name]
