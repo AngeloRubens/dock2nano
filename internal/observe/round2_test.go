@@ -61,7 +61,7 @@ func TestDoubleBackslashIsNotAContinuation(t *testing.T) {
 }
 
 func TestLongContinuedLineIsNotJoinedPastTheCapAndIsSaidOnce(t *testing.T) {
-	text := strings.Repeat("a\\\n", 6000) + "ErrorLog /dev/stderr\n"
+	text := strings.Repeat("a\\\n", 9000) + "ErrorLog /dev/stderr\n"
 	_, _, warns := rewriteApacheLogs("f", text)
 	n := 0
 	for _, w := range warns {
@@ -111,19 +111,25 @@ func TestRewriteHttpdLogsDoesNotFollowALinkOutOfTheSysroot(t *testing.T) {
 	if err := os.WriteFile(secret, []byte("ErrorLog /dev/stderr\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	secret2 := filepath.Join(outside, "outside2.conf")
+	if err := os.WriteFile(secret2, []byte("ErrorLog /dev/stderr\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	dir := apacheSysroot(t, map[string]string{"usr/local/apache2/conf/httpd.conf": "Include " + secret + "\nInclude conf/extra/*.conf\n"})
 	if err := os.MkdirAll(filepath.Join(dir, "usr/local/apache2/conf/extra"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(secret, filepath.Join(dir, "usr/local/apache2/conf/extra/link.conf")); err != nil {
+	if err := os.Symlink(secret2, filepath.Join(dir, "usr/local/apache2/conf/extra/link.conf")); err != nil {
 		t.Fatal(err)
 	}
 	r := &run{once: map[string]bool{}}
 	if got := r.rewriteHttpdLogs(dir, "/usr/local/apache2/bin/httpd", nil); got != nil {
 		t.Errorf("changes = %+v", got)
 	}
-	if b, _ := os.ReadFile(secret); string(b) != "ErrorLog /dev/stderr\n" {
-		t.Errorf("a file outside the sysroot was changed: %q", b)
+	for _, f := range []string{secret, secret2} {
+		if b, _ := os.ReadFile(f); string(b) != "ErrorLog /dev/stderr\n" {
+			t.Errorf("a file outside the sysroot was changed: %q", b)
+		}
 	}
 	if !hasWarn(r, "not in the package") {
 		t.Errorf("the link to the host file was not said: %q", r.warn)

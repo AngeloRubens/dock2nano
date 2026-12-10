@@ -149,7 +149,7 @@ func TestPlan(t *testing.T) {
 		{"apk in a stage built on the swapped one", "FROM node:20-alpine AS base\nFROM base AS final\nRUN apk add curl\n", all,
 			[]want{{"node:20-alpine", "", "alpine stage kept: RUN uses apk"}}},
 		{"variable base", "ARG B=python:3.12-alpine\nFROM ${B}\n", all,
-			[]want{{"${B}", "", "alpine stage kept: the base image ${B} is a variable"}}},
+			[]want{{"${B}", "", "alpine stage kept: the base image ${B} is a variable, and its ARG B has Alpine in its default"}}},
 		{"variable base without alpine in the ARG", "ARG B=python:3.12\nFROM $B\n", all, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
