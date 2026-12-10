@@ -404,7 +404,6 @@ func (r *run) rewriteHttpdLogs(sysroot, program string, argv []string) []ApacheL
 				for _, d := range dirs {
 					matches, err := fs.Glob(root.FS(), strings.TrimPrefix(path.Join(d, base), "/"))
 					if err != nil {
-						cause("pattern", "an Include pattern (first: "+pat+") is not valid ("+err.Error()+"); the files it names were not read")
 						continue
 					}
 					for _, m := range matches {
