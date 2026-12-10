@@ -16,6 +16,11 @@ type Rewrite struct {
 	// Prefix are words written before the program ("env", "NAME=value" words that the start script
 	// of the image would have set: apache2-foreground sets the APACHE_* variables). Plain words.
 	Prefix []string `yaml:"prefix"`
+	// PrefixFile is a shell file of the image (/etc/apache2/envvars) that sets the variables of the
+	// prefix words NAME=value (export NAME=value, or : ${NAME:=value}). A variable found there as a
+	// plain value takes it; the value of the table is used for the others and when the file cannot
+	// be read, and the report says which.
+	PrefixFile string `yaml:"prefix_file"`
 	// WhenAny are options which, when observed, show that the program starts several processes
 	// even if the observation saw no child process (haproxy -W: the worker is exec'd).
 	WhenAny []string `yaml:"when_any"`
@@ -49,6 +54,9 @@ func (r *Rewrite) check(name string) error {
 			return fmt.Errorf("%s: the prefix word %q of start_rewrite must be a plain word", name, w)
 		}
 	}
+	if r.PrefixFile != "" && (!strings.HasPrefix(r.PrefixFile, "/") || strings.Contains(r.PrefixFile, "..") || !plainWord(r.PrefixFile) || len(r.Prefix) == 0) {
+		return fmt.Errorf("%s: prefix_file %q must be an absolute path without .. and needs prefix", name, r.PrefixFile)
+	}
 	var words []string
 	words = append(words, r.WhenAny...)
 	words = append(words, r.Drop...)
@@ -70,6 +78,27 @@ func (r *Rewrite) check(name string) error {
 			return fmt.Errorf("%s: the option %q of start_rewrite must be a plain word that starts with - and has no =", name, w)
 		}
 	}
+	// an option is named by one list only: Apply takes the first list that has it, so a second
+	// mention would be ignored without a word
+	count := map[string]int{}
+	handled := slices.Concat(r.Drop, r.DropValues, r.Keep, r.KeepValues, r.Set)
+	for k := range r.Rename {
+		handled = append(handled, k)
+	}
+	for _, sv := range r.SetValues {
+		handled = append(handled, sv.Name)
+	}
+	for _, w := range handled {
+		count[w]++
+		if count[w] == 2 {
+			return fmt.Errorf("%s: the option %q is named twice in start_rewrite (drop, drop_values, rename, keep, keep_values, set and set_values name an option once)", name, w)
+		}
+	}
+	for k, v := range r.Rename {
+		if slices.Contains(r.Drop, v) || slices.Contains(r.DropValues, v) || slices.Contains(r.Set, v) || slices.ContainsFunc(r.SetValues, func(sv Setting) bool { return sv.Name == v }) {
+			return fmt.Errorf("%s: %q is renamed to %q, which the rule drops or sets", name, k, v)
+		}
+	}
 	return nil
 }
 
@@ -87,6 +116,13 @@ func (r *Rewrite) Shows(args []string) bool {
 // Apply rewrites the arguments of the observed command line (without the program). ok is false when
 // an option is not named by the rule: nothing is then carried.
 func (r *Rewrite) Apply(args []string) (out []string, ok bool) {
+	out, _, ok = r.ApplyUnknown(args)
+	return out, ok
+}
+
+// ApplyUnknown is Apply that also names the first option the rule does not know (its name, never
+// its value), "" when the cause is another one (an option at the end without its value).
+func (r *Rewrite) ApplyUnknown(args []string) (out []string, unknown string, ok bool) {
 	set := map[string]bool{}
 	for _, sv := range r.SetValues {
 		set[sv.Name] = true
@@ -112,12 +148,12 @@ func (r *Rewrite) Apply(args []string) (out []string, ok bool) {
 		case slices.Contains(r.Drop, name) && !hasValue:
 		case slices.Contains(r.DropValues, name) || set[name]:
 			if _, found := takeValue(); !found {
-				return nil, false
+				return nil, name, false
 			}
 		case r.Rename[name] != "":
 			v, found := takeValue()
 			if !found {
-				return nil, false
+				return nil, name, false
 			}
 			kept = append(kept, r.Rename[name], v)
 		case slices.Contains(r.Keep, name) && !hasValue:
@@ -129,14 +165,21 @@ func (r *Rewrite) Apply(args []string) (out []string, ok bool) {
 			}
 			v, found := takeValue()
 			if !found {
-				return nil, false
+				return nil, name, false
 			}
 			kept = append(kept, a, v)
 		case slices.Contains(r.Set, name) && !hasValue:
 		case r.KeepPositional && !strings.HasPrefix(a, "-"):
 			kept = append(kept, a)
 		default:
-			return nil, false
+			switch {
+			case !strings.HasPrefix(a, "-"):
+				name = "an argument that is not an option"
+			case len(a) > 4 && !strings.HasPrefix(a, "--"):
+				// -pVALUE: the value may be a secret
+				name = a[:2]
+			}
+			return nil, name, false
 		}
 	}
 	for _, f := range r.Set {
@@ -146,7 +189,7 @@ func (r *Rewrite) Apply(args []string) (out []string, ok bool) {
 	for _, sv := range r.SetValues {
 		out = append(out, sv.Name, sv.Value)
 	}
-	return out, true
+	return out, "", true
 }
 
 // Describe says in words what the rule changes, for the report.
@@ -178,13 +221,82 @@ func (r *Rewrite) Describe() string {
 // Words is the new command for an observed command line (the program as it was started first):
 // the prefix, the program and the rewritten arguments. ok is false as for Apply.
 func (r *Rewrite) Words(argv []string) (words []string, ok bool) {
+	words, _, ok = r.WordsUnknown(argv)
+	return words, ok
+}
+
+// WordsUnknown is Words that also names the first option the rule does not know, as ApplyUnknown.
+func (r *Rewrite) WordsUnknown(argv []string) (words []string, unknown string, ok bool) {
 	if len(argv) == 0 {
-		return nil, false
+		return nil, "", false
 	}
-	out, ok := r.Apply(argv[1:])
+	out, unknown, ok := r.ApplyUnknown(argv[1:])
 	if !ok {
-		return nil, false
+		return nil, unknown, false
 	}
 	words = append(slices.Clone(r.Prefix), argv[0])
-	return append(words, out...), true
+	return append(words, out...), "", true
+}
+
+// PrefixFrom is the prefix of the rule with the values of the variables read from PrefixFile of the
+// image through read (nil: no image), and a sentence for the report that says where the values
+// came from: "" when the rule has no PrefixFile.
+func (r *Rewrite) PrefixFrom(read func(path string) ([]byte, bool)) (prefix []string, from string) {
+	if r.PrefixFile == "" {
+		return r.Prefix, ""
+	}
+	var data []byte
+	ok := false
+	if read != nil {
+		data, ok = read(r.PrefixFile)
+	}
+	if !ok {
+		return r.Prefix, "the values of the environment are those of the table (the Debian images), assumed: " + r.PrefixFile + " could not be read from the copy of the image"
+	}
+	prefix = slices.Clone(r.Prefix)
+	vars, total := 0, 0
+	for i, w := range prefix {
+		n, _, found := strings.Cut(w, "=")
+		if !found {
+			continue
+		}
+		total++
+		if v, ok := shellVariable(string(data), n); ok {
+			prefix[i] = n + "=" + v
+			vars++
+		}
+	}
+	if vars == total {
+		return prefix, fmt.Sprintf("the %d values of the environment were read from %s of the image", total, r.PrefixFile)
+	}
+	return prefix, fmt.Sprintf("%d of %d values of the environment were read from %s of the image; the others are those of the table (the Debian images), assumed", vars, total, r.PrefixFile)
+}
+
+// shellVariable finds the plain value of NAME in a shell file written as export NAME=value or
+// : ${NAME:=value}; $SUFFIX (empty for the default instance of apache2) is left out. Any value
+// with another $, a quote inside, or a space is not read.
+func shellVariable(src, name string) (string, bool) {
+	value, found := "", false
+	for _, line := range strings.Split(src, "\n") {
+		line = strings.TrimSpace(strings.TrimRight(line, "\r"))
+		var v string
+		switch {
+		case strings.HasPrefix(line, "export "+name+"="):
+			v = strings.TrimPrefix(line, "export "+name+"=")
+		case strings.HasPrefix(line, ": ${"+name+":="):
+			v, _, _ = strings.Cut(strings.TrimPrefix(line, ": ${"+name+":="), "}")
+		case strings.HasPrefix(line, ": \"${"+name+":="):
+			v, _, _ = strings.Cut(strings.TrimPrefix(line, ": \"${"+name+":="), "}")
+		default:
+			continue
+		}
+		v = strings.ReplaceAll(strings.ReplaceAll(v, "${SUFFIX}", ""), "$SUFFIX", "")
+		v = strings.Trim(v, "\"'")
+		if !plainWord(v) || strings.ContainsAny(v, "$`=") {
+			value, found = "", false
+			continue
+		}
+		value, found = v, true
+	}
+	return value, found
 }

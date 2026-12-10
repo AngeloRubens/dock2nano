@@ -109,6 +109,9 @@ type StartMode struct {
 	// EntrypointWas is the entrypoint of the image when the start mode REPLACED it (the command
 	// is then the new entrypoint and the command of the image is cleared); nil otherwise.
 	EntrypointWas []string
+	// ByOption is true when the program showed several processes by an option of its command line
+	// (haproxy -W) and no child process was observed.
+	ByOption bool
 }
 
 // Input is everything Generate needs.
@@ -1046,7 +1049,7 @@ func (g *generator) singleProcessNote(s *compose.Service, obs *observe.Result) s
 		return ""
 	}
 	if adv.Withheld {
-		return adv.Reason + "; " + trace.WithheldText
+		return adv.Reason + "; " + trace.WithheldWith(adv.Unknown)
 	}
 	if len(adv.Command) == 0 {
 		return adv.Reason + "; no command is suggested"

@@ -922,7 +922,12 @@ func (a *App) prepare(ctx context.Context, o *options, p *compose.Project, dir s
 			if len(sm.EntrypointWas) > 0 {
 				what = "the entrypoint " + s.Entrypoint.Shell + " in place of the entrypoint of the image"
 			}
-			fmt.Fprintf(a.Stderr, "%s: %s was observed and started several processes; observing it again with %s (the table of start modes of this tool; --command keeps your command, an entrypoint: of the file keeps your entrypoint, --no-hub turns it off); this adds one more observation of %d seconds\n", s.Name, sm.Program, what, o.seconds)
+			seen := "was observed and started several processes"
+			if sm.ByOption {
+				// no child process was seen: an option of the command line starts them
+				seen = "has an option that starts several processes (" + strings.Join(res.Argv[1:], " ") + ")"
+			}
+			fmt.Fprintf(a.Stderr, "%s: %s %s; observing it again with %s (the table of start modes of this tool; --command keeps your command, an entrypoint: of the file keeps your entrypoint, --no-hub turns it off); this adds one more observation of %d seconds\n", s.Name, sm.Program, seen, what, o.seconds)
 		} else {
 			fmt.Fprintf(a.Stderr, "%s: %s was observed with %s and started several processes; observing it again with %s added (the table of start modes of this tool; --command keeps your command, --no-hub turns it off); this adds one more observation of %d seconds\n", s.Name, path.Base(res.Program), strings.Join(res.Argv[1:], " "), strings.Join(sm.Args, " "), o.seconds)
 		}
@@ -1862,6 +1867,10 @@ func (a *App) startModeStep(o *options, s *compose.Service, img *docker.ImageCon
 			// the entrypoint of the image runs "$@": it stays and receives the whole command
 			entryOK = true
 		case slices.Contains(row.Entrypoints, path.Base(imgEntry[0])):
+			if why := replaceableEntrypoint(res.Sysroot, imgEntry, row.Program); why != "" {
+				sm.Skipped = why
+				break
+			}
 			replaceEntry = true
 			sm.EntrypointWas = slices.Clone(imgEntry)
 		default:
@@ -1878,6 +1887,7 @@ func (a *App) startModeStep(o *options, s *compose.Service, img *docker.ImageCon
 	case !quotable:
 		sm.Skipped = "the command cannot be written safely"
 	}
+	sm.ByOption = byOption && res.Children == 0
 	rs.startMode[s.Name] = sm
 	if sm.Skipped != "" {
 		return false, nil
@@ -1923,7 +1933,7 @@ func replacedStartMode(res *observe.Result) (*gen.StartMode, []string, hub.Start
 	sm := &gen.StartMode{Program: m.Program, Evidence: m.Evidence, Reason: adv.Reason, Replace: adv.Command}
 	switch {
 	case adv.Withheld:
-		sm.Skipped = trace.WithheldText
+		sm.Skipped = trace.WithheldWith(adv.Unknown)
 	case adv.Requires != "" || len(adv.Command) == 0:
 		sm.Skipped = "no command that runs it in one process can be built from the observed command line"
 	}
@@ -1944,11 +1954,18 @@ func rewrittenStartMode(res *observe.Result) (*gen.StartMode, []string, hub.Star
 		return nil, nil, hub.StartMode{}, false
 	}
 	args := argv[1:]
-	rest, applies := m.Rewrite.Words(argv)
-	byOption := m.Rewrite.Shows(args)
-	sm := &gen.StartMode{Program: m.Program, Evidence: m.Evidence, Reason: "its command line has options that start several processes or a helper process; the row of the table rewrites the options (" + m.Rewrite.Describe() + ")"}
+	read := sysrootReader(res.Sysroot)
+	rule := *m.Rewrite
+	prefix, from := rule.PrefixFrom(read)
+	rule.Prefix = prefix
+	rest, unknown, applies := rule.WordsUnknown(argv)
+	byOption := rule.Shows(args)
+	sm := &gen.StartMode{Program: m.Program, Evidence: m.Evidence, Reason: "its command line has options that start several processes or a helper process; the row of the table rewrites the options (" + rule.Describe() + ")"}
+	if from != "" {
+		sm.Reason += "; " + from
+	}
 	if !applies {
-		sm.Skipped = trace.WithheldText
+		sm.Skipped = trace.WithheldWith(unknown)
 		return sm, nil, m, byOption
 	}
 	words := append(slices.Clone(lead), rest...)
@@ -1980,7 +1997,51 @@ func sysrootReader(sysroot string) trace.FileReader {
 			return nil, false
 		}
 		defer f.Close()
-		data, err := io.ReadAll(io.LimitReader(f, 1<<20))
-		return data, err == nil
+		// one byte more than the limit: a file that is larger is not read at all, because the part
+		// that was read would be taken for the whole file
+		data, err := io.ReadAll(io.LimitReader(f, maxReadFile+1))
+		return data, err == nil && len(data) <= maxReadFile
 	}
+}
+
+// maxReadFile is the size above which sysrootReader does not read a file.
+const maxReadFile = 1 << 20
+
+// entrypointDirs are where an entrypoint given without a directory is looked for in the copy of the
+// image, in the order of the usual PATH.
+var entrypointDirs = []string{"/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin", "/"}
+
+// replaceableEntrypoint says why the entrypoint of the image, whose name the row lists, may not be
+// replaced, or "" when it may: it is the program of the row itself (ENTRYPOINT gunicorn), or a
+// shell script that does no more than run its arguments (hub.OnlyRunsItsArguments), read from the
+// copy of the image; a script of the user that has the same name and does more is not replaced.
+func replaceableEntrypoint(sysroot string, entry []string, program string) string {
+	if path.Base(entry[0]) == program {
+		return ""
+	}
+	read := sysrootReader(sysroot)
+	if len(entry) > 1 {
+		return "the entrypoint of the image (" + strings.Join(entry, " ") + ") has arguments of its own, and the row replaces only a script that is run with no argument"
+	}
+	if read == nil {
+		return "the entrypoint of the image (" + entry[0] + ") is a script that was not read, so it cannot be told that it only starts the program"
+	}
+	dirs := entrypointDirs
+	if path.IsAbs(entry[0]) {
+		dirs = []string{path.Dir(entry[0])}
+	}
+	for _, d := range dirs {
+		data, ok := read(path.Join(d, path.Base(entry[0])))
+		if !ok {
+			continue
+		}
+		if only, line := hub.OnlyRunsItsArguments(data); !only {
+			if line == 0 {
+				return "the entrypoint script " + entry[0] + " of the image does not end in exec \"$@\", so it is not one that only starts the program; it is kept"
+			}
+			return fmt.Sprintf("the entrypoint script %s of the image does more than start the program (line %d is not one the row recognises), so it is not replaced", entry[0], line)
+		}
+		return ""
+	}
+	return "the entrypoint script " + entry[0] + " of the image was not found in the copy of the image (or is larger than 1 MiB), so it cannot be told that it only starts the program; it is not replaced"
 }

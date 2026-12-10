@@ -156,6 +156,28 @@ func replacedHarnessWith(t *testing.T, image *docker.ImageConfig, program string
 	return h
 }
 
+// haproxyFiles is the image of haproxy: the entrypoint script of the official image.
+var haproxyFiles = map[string]string{"usr/local/bin/docker-entrypoint.sh": officialHaproxyEntrypoint}
+
+const officialHaproxyEntrypoint = `#!/bin/sh
+set -e
+
+# first arg is ` + "`-f`" + ` or ` + "`--some-option`" + `
+if [ "${1#-}" != "$1" ]; then
+	set -- haproxy "$@"
+fi
+
+if [ "$1" = 'haproxy' ]; then
+	shift # "haproxy"
+	# if the user wants "haproxy", let's add a couple useful flags
+	#   -W  -- "master-worker mode" (similar to the old "haproxy-systemd-wrapper"; allows for reload via "SIGUSR2")
+	#   -db -- disables background mode
+	set -- haproxy -W -db "$@"
+fi
+
+exec "$@"
+`
+
 // The start mode replaces the ENTRYPOINT of the image when the row lists its name
 // (start_entrypoints), reads gunicorn.conf.py, and rewrites the options of haproxy and uwsgi.
 func TestStartModeReplacesEntrypointsAndRewritesOptions(t *testing.T) {
@@ -187,20 +209,33 @@ func TestStartModeReplacesEntrypointsAndRewritesOptions(t *testing.T) {
 			map[string]string{"app/gunicorn.conf.py": "workers = 3\n"}, nil,
 			nil, nil, []string{"start mode", "it was not applied: no command that runs it in one process can be built"}},
 		{"haproxy with the entrypoint script of the official image", &docker.ImageConfig{Architecture: "amd64", Entrypoint: []string{"docker-entrypoint.sh"}, Cmd: []string{"haproxy", "-f", "/usr/local/etc/haproxy/haproxy.cfg"}},
-			"/usr/local/sbin/haproxy", []string{"haproxy", "-W", "-db", "-f", "/usr/local/etc/haproxy/haproxy.cfg"}, 0, "", nil, nil,
+			"/usr/local/sbin/haproxy", []string{"haproxy", "-W", "-db", "-f", "/usr/local/etc/haproxy/haproxy.cfg"}, 0, "", haproxyFiles, nil,
 			[]string{"haproxy", "-db", "-f", "/usr/local/etc/haproxy/haproxy.cfg"}, nil, []string{"start mode", "REPLACES the entrypoint of the image (docker-entrypoint.sh)", "dropped: -W -Ws -D"}},
-		{"haproxy with an entrypoint script of the user is not replaced", &docker.ImageConfig{Architecture: "amd64", Entrypoint: []string{"/my-entry.sh"}, Cmd: []string{"haproxy", "-f", "/c.cfg"}},
+		{"haproxy with the entrypoint script of the official image given by its path", &docker.ImageConfig{Architecture: "amd64", Entrypoint: []string{"/usr/local/bin/docker-entrypoint.sh"}, Cmd: []string{"haproxy", "-f", "/c.cfg"}},
+			"/usr/local/sbin/haproxy", []string{"haproxy", "-W", "-db", "-f", "/c.cfg"}, 0, "", haproxyFiles, nil,
+			[]string{"haproxy", "-db", "-f", "/c.cfg"}, nil, []string{"start mode", "REPLACES the entrypoint of the image (/usr/local/bin/docker-entrypoint.sh)"}},
+		{"haproxy with an entrypoint script that is not in the copy of the image is not replaced", &docker.ImageConfig{Architecture: "amd64", Entrypoint: []string{"docker-entrypoint.sh"}, Cmd: []string{"haproxy", "-f", "/c.cfg"}},
 			"/usr/local/sbin/haproxy", []string{"haproxy", "-W", "-db", "-f", "/c.cfg"}, 0, "", nil, nil,
+			nil, nil, []string{"start mode", "it was not applied: the entrypoint script docker-entrypoint.sh of the image was not found in the copy of the image"}},
+		{"haproxy with an entrypoint script that has arguments is not replaced", &docker.ImageConfig{Architecture: "amd64", Entrypoint: []string{"docker-entrypoint.sh", "--extra"}, Cmd: []string{"haproxy", "-f", "/c.cfg"}},
+			"/usr/local/sbin/haproxy", []string{"haproxy", "-W", "-db", "-f", "/c.cfg"}, 0, "", haproxyFiles, nil,
+			nil, nil, []string{"start mode", "it was not applied: the entrypoint of the image (docker-entrypoint.sh --extra) has arguments of its own"}},
+		{"haproxy with an entrypoint script of the user that has the same name and does more", &docker.ImageConfig{Architecture: "amd64", Entrypoint: []string{"docker-entrypoint.sh"}, Cmd: []string{"haproxy", "-f", "/c.cfg"}},
+			"/usr/local/sbin/haproxy", []string{"haproxy", "-W", "-db", "-f", "/c.cfg"}, 0, "",
+			map[string]string{"usr/local/bin/docker-entrypoint.sh": "#!/bin/sh\nset -e\nchown haproxy /data\nexec \"$@\"\n"}, nil,
+			nil, nil, []string{"start mode", "it was not applied: the entrypoint script docker-entrypoint.sh of the image does more than start the program (line 3"}},
+		{"haproxy with an entrypoint script of the user is not replaced", &docker.ImageConfig{Architecture: "amd64", Entrypoint: []string{"/my-entry.sh"}, Cmd: []string{"haproxy", "-f", "/c.cfg"}},
+			"/usr/local/sbin/haproxy", []string{"haproxy", "-W", "-db", "-f", "/c.cfg"}, 0, "", haproxyFiles, nil,
 			nil, nil, []string{"start mode", "it was not applied: the service has an entrypoint in its image (/my-entry.sh)", "the entrypoint is not one that the row replaces"}},
 		{"haproxy with an option the row does not know", &docker.ImageConfig{Architecture: "amd64", Entrypoint: []string{"docker-entrypoint.sh"}, Cmd: []string{"haproxy", "-f", "/c.cfg"}},
-			"/usr/local/sbin/haproxy", []string{"haproxy", "-W", "-db", "-f", "/c.cfg", "-S", "/run/m.sock"}, 0, "", nil, nil,
-			nil, nil, []string{"start mode", "it was not applied: no command is suggested"}},
+			"/usr/local/sbin/haproxy", []string{"haproxy", "-W", "-db", "-f", "/c.cfg", "-S", "/run/m.sock"}, 0, "", haproxyFiles, nil,
+			nil, nil, []string{"start mode", "it was not applied: no command is suggested", "(not known: -S)"}},
 		{"haproxy without -W is left alone", &docker.ImageConfig{Architecture: "amd64", Cmd: []string{"haproxy", "-db", "-f", "/c.cfg"}},
 			"/usr/local/sbin/haproxy", []string{"haproxy", "-db", "-f", "/c.cfg"}, 0, "", nil, nil, nil, nil, nil},
 		{"apache2 of the php image: the entrypoint stays and receives the command", &docker.ImageConfig{Architecture: "amd64", Entrypoint: []string{"docker-php-entrypoint"}, Cmd: []string{"apache2-foreground"}},
 			"/usr/sbin/apache2", []string{"apache2", "-DFOREGROUND"}, 5, "", nil, nil,
 			[]string{"docker-php-entrypoint"}, []string{"env", "APACHE_RUN_USER=www-data", "APACHE_RUN_GROUP=www-data", "APACHE_PID_FILE=/var/run/apache2/apache2.pid", "APACHE_RUN_DIR=/var/run/apache2", "APACHE_LOCK_DIR=/var/lock/apache2", "APACHE_LOG_DIR=/var/log/apache2", "apache2", "-DONE_PROCESS", "-DFOREGROUND"},
-			[]string{"start mode", "REPLACES the command", "written before the program: env APACHE_RUN_USER=www-data"}},
+			[]string{"start mode", "REPLACES the command", "written before the program: env APACHE_RUN_USER=www-data", "assumed: /etc/apache2/envvars could not be read from the copy of the image"}},
 		{"puma run by ruby: the script has the row", &docker.ImageConfig{Architecture: "amd64", Cmd: []string{"puma", "-w", "2", "-t", "2:4", "-b", "tcp://0.0.0.0:9292", "config.ru"}},
 			"/usr/local/bin/ruby", []string{"ruby", "/usr/local/bundle/bin/puma", "-w", "2", "-t", "2:4", "-b", "tcp://0.0.0.0:9292", "config.ru"}, 2, "", nil, nil,
 			nil, []string{"ruby", "/usr/local/bundle/bin/puma", "-t", "2:4", "-b", "tcp://0.0.0.0:9292", "config.ru", "-w", "0"},
@@ -212,6 +247,15 @@ func TestStartModeReplacesEntrypointsAndRewritesOptions(t *testing.T) {
 			"/usr/local/bin/uwsgi", []string{"uwsgi", "--http", "0.0.0.0:8080", "--master", "--processes", "2", "--wsgi-file", "app.py"}, 3, "", nil, nil,
 			nil, []string{"uwsgi", "--http-socket", "0.0.0.0:8080", "--wsgi-file", "app.py", "--processes", "1", "--threads", "2"},
 			[]string{"start mode", "REPLACES the command", "--http becomes --http-socket"}},
+		{"gunicorn with a configuration file that sets certfile and keyfile is withheld", &docker.ImageConfig{Architecture: "amd64", Cmd: []string{"gunicorn", "-c", "gunicorn.conf.py", "app:app"}},
+			python, []string{"python3.12", "/usr/local/bin/gunicorn", "-c", "gunicorn.conf.py", "app:app"}, 2, "/app",
+			map[string]string{"app/gunicorn.conf.py": "bind = \"0.0.0.0:8443\"\nworker_class = \"uvicorn.workers.UvicornWorker\"\ncertfile = \"/certs/cert.pem\"\n"}, nil,
+			nil, nil, []string{"start mode", "it was not applied: no command is suggested", "(not known: the setting certfile of the configuration file /app/gunicorn.conf.py)"}},
+		{"apache2 with the environment read from the image", &docker.ImageConfig{Architecture: "amd64", Entrypoint: []string{"docker-php-entrypoint"}, Cmd: []string{"apache2-foreground"}},
+			"/usr/sbin/apache2", []string{"apache2", "-DFOREGROUND"}, 5, "",
+			map[string]string{"etc/apache2/envvars": ": ${APACHE_RUN_USER:=daemon}\nexport APACHE_RUN_USER\nexport APACHE_RUN_GROUP=daemon\nexport APACHE_PID_FILE=/var/run/apache2$SUFFIX/apache2.pid\nexport APACHE_RUN_DIR=/var/run/apache2$SUFFIX\nexport APACHE_LOCK_DIR=/var/lock/apache2$SUFFIX\nexport APACHE_LOG_DIR=/var/log/apache2$SUFFIX\n"}, nil,
+			[]string{"docker-php-entrypoint"}, []string{"env", "APACHE_RUN_USER=daemon", "APACHE_RUN_GROUP=daemon", "APACHE_PID_FILE=/var/run/apache2/apache2.pid", "APACHE_RUN_DIR=/var/run/apache2", "APACHE_LOCK_DIR=/var/lock/apache2", "APACHE_LOG_DIR=/var/log/apache2", "apache2", "-DONE_PROCESS", "-DFOREGROUND"},
+			[]string{"start mode", "the 6 values of the environment were read from /etc/apache2/envvars of the image"}},
 		{"uwsgi with a configuration file is not rewritten", &docker.ImageConfig{Architecture: "amd64", Cmd: []string{"uwsgi", "--ini", "app.ini"}},
 			"/usr/local/bin/uwsgi", []string{"uwsgi", "--ini", "app.ini"}, 3, "", nil, nil,
 			nil, nil, []string{"start mode", "it was not applied: no command is suggested"}},
@@ -362,5 +406,58 @@ func TestStartModeSecondObservationGetsFreshBindCopies(t *testing.T) {
 	}
 	if !strings.Contains(h.stderr.String(), "this adds one more observation of") {
 		t.Errorf("stderr lacks the extra time:\n%s", h.stderr)
+	}
+}
+
+// The report names the option that withheld the command, never its value, and says that the
+// program has an option that starts several processes when no child process was seen.
+func TestStartModeReportsTheOptionNotItsValue(t *testing.T) {
+	img := &docker.ImageConfig{Architecture: "amd64", Entrypoint: []string{"docker-entrypoint.sh"}, Cmd: []string{"haproxy", "-f", "/c.cfg"}}
+	h := replacedHarnessWith(t, img, "/usr/local/sbin/haproxy", []string{"haproxy", "-W", "-db", "-f", "/c.cfg", "--secret-opt=hunter2"}, 0, "", haproxyFiles)
+	h.mustRun(0, "convert")
+	out := h.stdout.String()
+	if !strings.Contains(out, "(not known: --secret-opt)") || strings.Contains(out, "not known: --secret-opt=") {
+		t.Errorf("the item does not name the option alone:\n%s", out)
+	}
+	h = replacedHarnessWith(t, img, "/usr/local/sbin/haproxy", []string{"haproxy", "-W", "-db", "-f", "/c.cfg"}, 0, "", haproxyFiles)
+	h.mustRun(0, "convert")
+	se := h.stderr.String()
+	if !strings.Contains(se, "has an option that starts several processes (-W -db -f /c.cfg)") || strings.Contains(se, "was observed and started several processes") {
+		t.Errorf("stderr for an option that starts processes:\n%s", se)
+	}
+	// with children seen, it is the observation that says so
+	img = &docker.ImageConfig{Architecture: "amd64", Cmd: []string{"uwsgi", "--http", ":8080", "--master", "--wsgi-file", "app.py"}}
+	h = replacedHarnessWith(t, img, "/usr/local/bin/uwsgi", []string{"uwsgi", "--http", ":8080", "--master", "--wsgi-file", "app.py"}, 3, "", nil)
+	h.mustRun(0, "convert")
+	if se := h.stderr.String(); !strings.Contains(se, "uwsgi was observed and started several processes") {
+		t.Errorf("stderr with children:\n%s", se)
+	}
+}
+
+// sysrootReader does not read a file larger than the limit: the part that was read would be taken
+// for the whole file
+func TestSysrootReaderLimit(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "small"), []byte("abc"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "exact"), make([]byte, maxReadFile), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "big"), make([]byte, maxReadFile+1), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	read := sysrootReader(dir)
+	if d, ok := read("/small"); !ok || string(d) != "abc" {
+		t.Errorf("small: %q, %v", d, ok)
+	}
+	if d, ok := read("/exact"); !ok || len(d) != maxReadFile {
+		t.Errorf("exactly the limit: %d, %v", len(d), ok)
+	}
+	if d, ok := read("/big"); ok {
+		t.Errorf("a file above the limit was read: %d bytes", len(d))
+	}
+	if _, ok := read("/missing"); ok {
+		t.Errorf("a missing file was read")
 	}
 }

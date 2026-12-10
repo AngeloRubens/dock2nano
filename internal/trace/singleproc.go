@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -41,10 +42,36 @@ type SingleProcessAdvice struct {
 	// one the suggestion carries (an option that may hold a secret or is not known): nothing of the
 	// command line is repeated then.
 	Withheld bool
+
+	// Unknown names the first option (its name, never its value) or setting that made the command
+	// withheld, or is "" when it is not one that can be named.
+	Unknown string
 }
 
 // WithheldText is what the report says when Withheld is true.
 const WithheldText = "no command is suggested: an option of the command line may hold a secret or is not known"
+
+// WithheldWith is WithheldText that names the option or setting that is not known (the name only,
+// never a value, which may be a secret).
+func WithheldWith(unknown string) string {
+	if unknown == "" {
+		return WithheldText
+	}
+	return WithheldText + " (not known: " + unknown + ")"
+}
+
+// optionName is the name of an option word without its value: --name=value gives --name, and
+// -pVALUE gives -p. A word that is not an option gives "an argument that is not an option".
+func optionName(a string) string {
+	switch {
+	case strings.HasPrefix(a, "--"):
+		n, _, _ := strings.Cut(a, "=")
+		return n
+	case strings.HasPrefix(a, "-") && len(a) > 1:
+		return a[:2]
+	}
+	return "an argument that is not an option"
+}
 
 var (
 	pythonName = regexp.MustCompile(`^python(\d+(\.\d+)*)?$`)
@@ -189,6 +216,7 @@ func apacheAdvice(program string, argv []string) (SingleProcessAdvice, bool) {
 			}
 			adv.Reason += "; httpd was started " + count + " that are not the ones of httpd-foreground"
 			adv.Withheld = true
+			adv.Unknown = "arguments other than -DFOREGROUND"
 			return adv, true
 		}
 		adv.Requires = "httpd-foreground"
@@ -206,6 +234,7 @@ func apacheAdvice(program string, argv []string) (SingleProcessAdvice, bool) {
 		}
 		adv.Reason += "; apache2 was started " + count + " that are not the ones of apache2-foreground"
 		adv.Withheld = true
+		adv.Unknown = "arguments other than -DFOREGROUND"
 		return adv, true
 	}
 	adv.Requires = "apache2-foreground"
@@ -254,6 +283,7 @@ func djangoAdvice(prefix, args []string) (SingleProcessAdvice, bool) {
 			addrport = true
 		default:
 			adv.Withheld = true
+			adv.Unknown = optionName(a)
 			return adv, true
 		}
 	}
@@ -293,7 +323,13 @@ var uvicornReloadValues = map[string]bool{
 
 func uvicornAdvice(prefix, args []string) (SingleProcessAdvice, bool) {
 	var kept []string
-	changed, unknown, hasApp := false, false, false
+	changed, hasApp := false, false
+	unknown := ""
+	mark := func(a string) {
+		if unknown == "" {
+			unknown = optionName(a)
+		}
+	}
 	workersAt, lastWorkers := -1, 0
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -331,7 +367,7 @@ func uvicornAdvice(prefix, args []string) (SingleProcessAdvice, bool) {
 			word := a
 			if !hasValue {
 				if i+1 >= len(args) {
-					unknown = true
+					mark(a)
 					break
 				}
 				i++
@@ -339,7 +375,7 @@ func uvicornAdvice(prefix, args []string) (SingleProcessAdvice, bool) {
 				word = args[i]
 			}
 			if !digits.MatchString(value) {
-				unknown = true
+				mark(a)
 				break
 			}
 			if hasValue {
@@ -353,7 +389,7 @@ func uvicornAdvice(prefix, args []string) (SingleProcessAdvice, bool) {
 				break
 			}
 			if i+1 >= len(args) {
-				unknown = true
+				mark(a)
 				break
 			}
 			i++
@@ -362,7 +398,7 @@ func uvicornAdvice(prefix, args []string) (SingleProcessAdvice, bool) {
 			hasApp = true
 			kept = append(kept, a)
 		default:
-			unknown = true
+			mark(a)
 		}
 	}
 	if lastWorkers > 1 {
@@ -375,8 +411,9 @@ func uvicornAdvice(prefix, args []string) (SingleProcessAdvice, bool) {
 		Server: "uvicorn",
 		Reason: "uvicorn starts one process per worker, and a reloader process with --reload; --workers (above 1) and --reload are left out, and --workers 1 is written because WEB_CONCURRENCY or UVICORN_WORKERS in the environment would start workers again; UVICORN_RELOAD in the environment is not covered by --workers 1, and uvicorn has no --no-reload",
 	}
-	if unknown {
+	if unknown != "" {
 		adv.Withheld = true
+		adv.Unknown = unknown
 		return adv, true
 	}
 	// --workers 1 stands in place of the first --workers given, else at the end
@@ -417,7 +454,7 @@ var uvicornWorkers = map[string]bool{
 }
 
 func gunicornAdvice(args []string, cwd string, read FileReader) (SingleProcessAdvice, bool) {
-	var class, app, bind, chdir, confArg string
+	var class, app, bind, chdir, confArg, unknown string
 	parsed := true
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -433,6 +470,7 @@ func gunicornAdvice(args []string, cwd string, read FileReader) (SingleProcessAd
 			if !hasValue {
 				if i+1 >= len(args) {
 					parsed = false
+					unknown = name
 					break
 				}
 				i++
@@ -453,6 +491,7 @@ func gunicornAdvice(args []string, cwd string, read FileReader) (SingleProcessAd
 		case gunicornFlags[name] && !hasValue:
 		case strings.HasPrefix(a, "-"):
 			parsed = false
+			unknown = optionName(a)
 		case app == "":
 			app = a
 		}
@@ -464,7 +503,7 @@ func gunicornAdvice(args []string, cwd string, read FileReader) (SingleProcessAd
 		Server: "gunicorn",
 		Reason: "gunicorn forks its workers, so it always starts more than one process; a server that runs in one process (waitress, uvicorn, hypercorn) has to be chosen by you",
 	}
-	conf := ""
+	conf, confNote := "", ""
 	if read != nil && parsed {
 		conf = confArg
 		if conf == "" && cwd != "" {
@@ -475,7 +514,13 @@ func gunicornAdvice(args []string, cwd string, read FileReader) (SingleProcessAd
 				conf = path.Join(cwd, conf)
 			}
 			if data, ok := read(conf); ok {
-				settings := ParseGunicornConf(string(data))
+				settings, unknownSettings := ReadGunicornConf(string(data))
+				if len(unknownSettings) > 0 && parsed {
+					// a setting the code does not know may change what the server is (certfile:
+					// HTTPS, raw_env, pythonpath, hooks): as on the command line, nothing is carried
+					parsed = false
+					unknown = unknownSettings[0] + " of the configuration file " + conf
+				}
 				if class == "" {
 					class = settings["worker_class"]
 				}
@@ -489,17 +534,24 @@ func gunicornAdvice(args []string, cwd string, read FileReader) (SingleProcessAd
 					chdir = settings["chdir"]
 				}
 			} else {
+				if confArg != "" {
+					confNote = "the configuration file " + conf + " could not be read from the copy of the image (it is missing, not a plain file, or larger than 1 MiB), so its settings are not known"
+				}
 				conf = ""
 			}
 		} else {
 			conf = ""
 		}
 	}
+	if confNote != "" {
+		generic.Reason += "; " + confNote
+	}
 	if !uvicornWorkers[class] {
 		return generic, true
 	}
 	if !parsed {
 		generic.Withheld = true
+		generic.Unknown = unknown
 		return generic, true
 	}
 	if !appSpec.MatchString(app) {
@@ -530,6 +582,9 @@ func gunicornAdvice(args []string, cwd string, read FileReader) (SingleProcessAd
 	if assumed {
 		adv.Assumed = "host and port"
 	}
+	if confNote != "" {
+		adv.Reason += "; " + confNote
+	}
 	if conf != "" {
 		adv.Reason += "; the configuration file " + conf + " was read for bind, worker_class, wsgi_app and chdir, and only for values written as text in it: workers and the other settings are not carried"
 	}
@@ -539,28 +594,86 @@ func gunicornAdvice(args []string, cwd string, read FileReader) (SingleProcessAd
 var gunicornConfLine = regexp.MustCompile(`^(bind|worker_class|wsgi_app|chdir)[ \t]*=[ \t]*(.*?)[ \t]*(#.*)?$`)
 var gunicornConfString = regexp.MustCompile(`^(?:"([^"\\]*)"|'([^'\\]*)')$`)
 var gunicornConfList = regexp.MustCompile(`^\[[ \t]*(?:"([^"\\]*)"|'([^'\\]*)')[ \t]*(?:,.*)?\]$`)
+var gunicornConfAssign = regexp.MustCompile(`^([A-Za-z_][A-Za-z0-9_]*)[ \t]*=([^=].*)?$`)
+var gunicornConfWord = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.]*`)
+
+// gunicornConfHarmless are the settings of a gunicorn configuration file that are known and not
+// carried because they do not change what the server is (how many workers, timeouts, logs): the
+// command that is built says that only the bind, the application, the worker class and chdir are
+// carried. Every other setting withholds the command.
+var gunicornConfHarmless = map[string]bool{
+	"workers": true, "threads": true, "timeout": true, "graceful_timeout": true, "keepalive": true,
+	"loglevel": true, "accesslog": true, "errorlog": true, "access_log_format": true,
+	"capture_output": true, "worker_connections": true, "max_requests": true,
+	"max_requests_jitter": true, "backlog": true, "proc_name": true, "preload_app": true,
+	"worker_tmp_dir": true, "pidfile": true,
+}
 
 // ParseGunicornConf reads the settings bind, worker_class, wsgi_app and chdir of a gunicorn
 // configuration file (Python) when they are written at the top level as a text, and for bind also
 // as a list of texts (the first is taken). Any other form (a variable, a call, an environment
 // lookup) is not read, and the setting is absent from the result. The last assignment counts.
 func ParseGunicornConf(src string) map[string]string {
+	out, _ := ReadGunicornConf(src)
+	return out
+}
+
+// ReadGunicornConf is ParseGunicornConf that also names the top-level statements it does not know:
+// an assignment of a setting that is not one of the read ones or of gunicornConfHarmless
+// (certfile, raw_env, pythonpath, forwarded_allow_ips, ...; given as "the setting NAME"), and any statement that is not an
+// import, a comment or an assignment (a def, an if, a call). Indented lines belong to the
+// statement before them. The names are given once, in the order of the file.
+func ReadGunicornConf(src string) (settings map[string]string, unknown []string) {
 	out := map[string]string{}
-	for _, line := range strings.Split(src, "\n") {
-		m := gunicornConfLine.FindStringSubmatch(strings.TrimRight(line, "\r"))
-		if m == nil {
-			continue
-		}
-		value := m[2]
-		if v := gunicornConfString.FindStringSubmatch(value); v != nil {
-			out[m[1]] = v[1] + v[2]
-		} else if l := gunicornConfList.FindStringSubmatch(value); l != nil && m[1] == "bind" {
-			out[m[1]] = l[1] + l[2]
-		} else {
-			delete(out, m[1])
+	mark := func(name string) {
+		if !slices.Contains(unknown, name) {
+			unknown = append(unknown, name)
 		}
 	}
-	return out
+	for _, line := range strings.Split(src, "\n") {
+		line = strings.TrimRight(line, "\r")
+		trimmed := strings.TrimSpace(line)
+		switch {
+		case trimmed == "" || strings.HasPrefix(trimmed, "#"):
+			continue
+		case line[0] == ' ' || line[0] == '\t' || line[0] == ']' || line[0] == ')' || line[0] == '}':
+			// the rest of the statement before
+			continue
+		case strings.HasPrefix(line, "import ") || strings.HasPrefix(line, "from "):
+			continue
+		}
+		code, _, _ := strings.Cut(line, "#")
+		m := gunicornConfLine.FindStringSubmatch(line)
+		if m != nil {
+			value := m[2]
+			if v := gunicornConfString.FindStringSubmatch(value); v != nil {
+				out[m[1]] = v[1] + v[2]
+			} else if l := gunicornConfList.FindStringSubmatch(value); l != nil && m[1] == "bind" {
+				out[m[1]] = l[1] + l[2]
+			} else {
+				delete(out, m[1])
+			}
+			if strings.Contains(code, ";") && !gunicornConfString.MatchString(m[2]) {
+				mark("a line with ; after " + m[1])
+			}
+			continue
+		}
+		if a := gunicornConfAssign.FindStringSubmatch(line); a != nil && gunicornConfHarmless[a[1]] {
+			if strings.Contains(code, ";") {
+				mark("a line with ; after " + a[1])
+			}
+			continue
+		} else if a != nil {
+			mark("the setting " + a[1])
+			continue
+		}
+		if w := gunicornConfWord.FindString(line); w != "" {
+			mark("the statement " + w)
+		} else {
+			mark("a statement that is not an assignment")
+		}
+	}
+	return out, unknown
 }
 
 // splitBind reads the value of --bind of gunicorn as a host and a port: HOST:PORT, :PORT, HOST

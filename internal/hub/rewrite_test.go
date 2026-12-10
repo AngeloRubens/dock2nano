@@ -64,7 +64,19 @@ func TestRewriteRowIsChecked(t *testing.T) {
 		{"an option with =", head + "    start_command: rewrite\n    start_rewrite: {drop: [--a=b]}\n", "no ="},
 		{"no evidence", "single_process:\n  haproxy:\n    start_command: rewrite\n    start_rewrite: {drop: [-W]}\n", "needs start_evidence"},
 		{"entrypoint with a path", head + "    start_command: rewrite\n    start_rewrite: {drop: [-W]}\n    start_entrypoints: [/bin/x]\n", "plain file name"},
-		{"entrypoints without a command", "single_process:\n  httpd:\n    start_args: [-DONE_PROCESS]\n    start_when: [-DFOREGROUND]\n    start_evidence: a run\n    start_entrypoints: [x]\n", ""},
+		{"entrypoints without a command", "single_process:\n  httpd:\n    start_args: [-DONE_PROCESS]\n    start_when: [-DFOREGROUND]\n    start_evidence: a run\n    start_entrypoints: [x]\n", "start_entrypoints"},
+		{"entrypoints kept without a command", "single_process:\n  httpd:\n    start_args: [-DONE_PROCESS]\n    start_when: [-DFOREGROUND]\n    start_evidence: a run\n    start_entrypoints_stay: [x]\n", "start_entrypoints"},
+		{"entrypoint both replaced and kept", head + "    start_command: rewrite\n    start_rewrite: {drop: [-W]}\n    start_entrypoints: [x]\n    start_entrypoints_stay: [x]\n", "both replaced and kept"},
+		{"prefix word that is not plain", head + "    start_command: rewrite\n    start_rewrite: {prefix: [env, \"A=b c\"]}\n", "prefix word"},
+		{"set value that is not plain", head + "    start_command: rewrite\n    start_rewrite: {set_values: [{name: -w, value: \"1; rm\"}]}\n", "must be a plain word"},
+		{"an option in drop and keep", head + "    start_command: rewrite\n    start_rewrite: {drop: [-W], keep: [-W]}\n", "named twice"},
+		{"an option twice in one list", head + "    start_command: rewrite\n    start_rewrite: {drop: [-W, -W]}\n", "named twice"},
+		{"an option in keep_values and set_values", head + "    start_command: rewrite\n    start_rewrite: {keep_values: [-w], set_values: [{name: -w, value: \"0\"}]}\n", "named twice"},
+		{"a rename to a dropped option", head + "    start_command: rewrite\n    start_rewrite: {drop: [--b], rename: {--a: --b}}\n", "drops or sets"},
+		{"a rename to a set option", head + "    start_command: rewrite\n    start_rewrite: {set_values: [{name: --b, value: \"1\"}], rename: {--a: --b}}\n", "drops or sets"},
+		{"a rename to a kept option is fine", head + "    start_command: rewrite\n    start_rewrite: {keep_values: [--b], rename: {--a: --b}}\n", ""},
+		{"prefix_file without a prefix", head + "    start_command: rewrite\n    start_rewrite: {drop: [-W], prefix_file: /etc/x}\n", "prefix_file"},
+		{"prefix_file that is not absolute", head + "    start_command: rewrite\n    start_rewrite: {prefix: [env], prefix_file: etc/x}\n", "prefix_file"},
 		{"entrypoints alone", "single_process:\n  httpd:\n    config_paths: [/a]\n    config_flag: -c\n    settings: [{name: a, value: b}]\n    start_entrypoints: [x]\n", "need start_args or start_command"},
 	}
 	for _, tt := range tests {
@@ -97,5 +109,84 @@ func TestRewriteRowsOfTheShippedTable(t *testing.T) {
 	}
 	if g, _ := StartModeFor("gunicorn"); !slices.Contains(g.Entrypoints, "gunicorn") {
 		t.Errorf("gunicorn entrypoints %q", g.Entrypoints)
+	}
+}
+
+// the uwsgi row: no option listed as taking a value is a flag of uwsgi, and none listed as a flag
+// takes a value; a flag that is in keep_values swallows the option after it
+func TestUwsgiRowFlagsAndValues(t *testing.T) {
+	u, ok := StartModeFor("uwsgi")
+	if !ok || u.Rewrite == nil {
+		t.Fatal("no uwsgi row")
+	}
+	flags := []string{"--enable-threads", "--lazy-apps", "--single-interpreter", "--die-on-term", "--need-app", "--vacuum", "--manage-script-name", "--py-autoreload"}
+	for _, f := range flags {
+		if slices.Contains(u.Rewrite.KeepValues, f) {
+			t.Errorf("%s is a flag of uwsgi and is listed in keep_values", f)
+		}
+		if f == "--py-autoreload" {
+			continue
+		}
+		if !slices.Contains(u.Rewrite.Keep, f) {
+			t.Errorf("%s is not in keep", f)
+		}
+		got, ok := u.Rewrite.Apply([]string{f, "--master", "--wsgi-file", "app.py"})
+		if !ok || slices.Contains(got, "--master") || !slices.Contains(got, "--wsgi-file") {
+			t.Errorf("%s swallows the next option: %q, %v", f, got, ok)
+		}
+	}
+	for _, v := range []string{"--wsgi-file", "--module", "--callable", "--chdir", "--pythonpath", "--virtualenv", "--http-socket", "--socket", "--buffer-size", "--harakiri", "--mount"} {
+		if !slices.Contains(u.Rewrite.KeepValues, v) {
+			t.Errorf("%s takes a value and is not in keep_values", v)
+		}
+	}
+}
+
+func TestPrefixFrom(t *testing.T) {
+	r := &Rewrite{PrefixFile: "/etc/apache2/envvars", Prefix: []string{"env", "APACHE_RUN_USER=www-data", "APACHE_RUN_DIR=/var/run/apache2", "APACHE_LOG_DIR=/var/log/apache2"}}
+	file := "# comment\n: ${APACHE_RUN_USER:=daemon}\nexport APACHE_RUN_USER\nexport APACHE_RUN_DIR=/run/apache2$SUFFIX\nexport APACHE_LOG_DIR=\"$HOME/log\"\n"
+	read := func(p string) ([]byte, bool) { return []byte(file), p == "/etc/apache2/envvars" }
+	got, from := r.PrefixFrom(read)
+	want := []string{"env", "APACHE_RUN_USER=daemon", "APACHE_RUN_DIR=/run/apache2", "APACHE_LOG_DIR=/var/log/apache2"}
+	if !slices.Equal(got, want) || !strings.Contains(from, "2 of 3 values") || !strings.Contains(from, "assumed") {
+		t.Errorf("got %q, %q; want %q", got, from, want)
+	}
+	// not readable: the table, and it is said
+	got, from = r.PrefixFrom(func(string) ([]byte, bool) { return nil, false })
+	if !slices.Equal(got, r.Prefix) || !strings.Contains(from, "could not be read") {
+		t.Errorf("unreadable: %q, %q", got, from)
+	}
+	got, from = r.PrefixFrom(nil)
+	if !slices.Equal(got, r.Prefix) || from == "" {
+		t.Errorf("no reader: %q, %q", got, from)
+	}
+	// all read
+	full := "export APACHE_RUN_USER=u\nexport APACHE_RUN_DIR=/d\nexport APACHE_LOG_DIR=/l\n"
+	got, from = r.PrefixFrom(func(string) ([]byte, bool) { return []byte(full), true })
+	if !slices.Equal(got, []string{"env", "APACHE_RUN_USER=u", "APACHE_RUN_DIR=/d", "APACHE_LOG_DIR=/l"}) || !strings.Contains(from, "the 3 values") {
+		t.Errorf("full: %q, %q", got, from)
+	}
+	// a rule without a file is the prefix, with no sentence
+	if got, from := (&Rewrite{Prefix: []string{"env"}}).PrefixFrom(read); !slices.Equal(got, []string{"env"}) || from != "" {
+		t.Errorf("no file: %q, %q", got, from)
+	}
+}
+
+func TestApplyUnknownNamesTheOptionNotItsValue(t *testing.T) {
+	r := &Rewrite{Drop: []string{"-W"}, KeepValues: []string{"-f"}}
+	_, unknown, ok := r.ApplyUnknown([]string{"-W", "--password=hunter2", "-f", "c"})
+	if ok || unknown != "--password" {
+		t.Errorf("unknown = %q, %v", unknown, ok)
+	}
+	_, unknown, ok = r.ApplyUnknown([]string{"-Shunter2-secret"})
+	if ok || unknown != "-S" {
+		t.Errorf("attached value: %q, %v", unknown, ok)
+	}
+	_, unknown, _ = r.ApplyUnknown([]string{"word"})
+	if unknown != "an argument that is not an option" {
+		t.Errorf("positional: %q", unknown)
+	}
+	if _, unknown, ok = r.WordsUnknown([]string{"haproxy", "-x", "1"}); ok || unknown != "-x" {
+		t.Errorf("WordsUnknown: %q, %v", unknown, ok)
 	}
 }
