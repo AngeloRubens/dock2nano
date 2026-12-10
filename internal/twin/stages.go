@@ -236,9 +236,10 @@ func expandArgs(f *dockerfile.File, base string) string {
 func alpineArgOf(f *dockerfile.File, base string) string {
 	for _, m := range argRef.FindAllStringSubmatch(base, -1) {
 		name := m[1] + m[2]
+		_ = name
 		for _, a := range f.Args {
-			if a.Name == name && strings.Contains(strings.ToLower(a.Default), "alpine") {
-				return name
+			if strings.Contains(strings.ToLower(a.Default), "alpine") {
+				return a.Name
 			}
 		}
 	}
