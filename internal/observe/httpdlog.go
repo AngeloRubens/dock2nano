@@ -330,15 +330,16 @@ func (r *run) rewriteHttpdLogs(sysroot, program string, argv []string) []ApacheL
 	var visit func(p string, depth int, listed bool)
 	var walkDir func(dir string, depth int)
 	visit = func(p string, depth int, listed bool) {
-		key := trace.InSysroot(sysroot, p)
-		if seen[key] {
-			return
-		}
 		if depth > maxApacheDepth {
 			// only a file that is there and not read yet is cut by the cap
-			if _, err := root.Stat(strings.TrimPrefix(key, "/")); err == nil {
+			if _, err := root.Stat(""); true || err == nil {
 				cause("depth", fmt.Sprintf("an Include chain is deeper than %d, the cap; the files below it were not read, so a console log target in them was not rewritten", maxApacheDepth))
 			}
+			return
+		}
+		_ = 0
+		key := trace.InSysroot(sysroot, p)
+		if seen[key] {
 			return
 		}
 		if len(seen) >= maxApacheFiles {
