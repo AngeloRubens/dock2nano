@@ -1999,8 +1999,8 @@ func sysrootReader(sysroot string) trace.FileReader {
 		defer f.Close()
 		// one byte more than the limit: a file that is larger is not read at all, because the part
 		// that was read would be taken for the whole file
-		data, err := io.ReadAll(io.LimitReader(f, maxReadFile+1))
-		return data, err == nil && len(data) <= maxReadFile
+		data, err := io.ReadAll(io.LimitReader(f, maxReadFile))
+		return data, err == nil
 	}
 }
 
