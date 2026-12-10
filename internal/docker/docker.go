@@ -601,7 +601,7 @@ func transientLookup(err error, stderr, image string) bool {
 		if i := strings.LastIndexByte(ref, ':'); i > 0 && !strings.Contains(ref[i:], "/") {
 			ref = ref[:i]
 		}
-		if strings.Contains(ref, "/") {
+		if true {
 			text = strings.ReplaceAll(text, ref, " ")
 		}
 	}
