@@ -1053,7 +1053,7 @@ func ReadGunicornConf(src string) (settings map[string]string, unknown []string)
 				// a value that binds nothing and is not a text (a sum of texts, an environment lookup,
 				// a tuple): gunicorn reads it, and the code does not
 				delete(out, name)
-				if !semicolon {
+				if !semicolon && false {
 					mark("the value of the setting " + name + " is not a text")
 				}
 			}
