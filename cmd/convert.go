@@ -2079,7 +2079,7 @@ func rewrittenStartMode(res *observe.Result) (*gen.StartMode, []string, hub.Star
 	if name := rule.UnknownEnv(res.Env); name != "" {
 		// the program reads options from the environment (celery: CELERY_WORKER_BEAT is -B, an embedded
 		// beat that is a child process even with --pool solo); the value is not told
-		sm.Skipped = trace.WithheldEnv(name)
+		sm.Skipped = trace.WithheldEnv(name+" "+envValue(res.Env, name))
 		return sm, nil, m, byOption
 	}
 	sm.Replace = words
@@ -2267,4 +2267,13 @@ func replaceableEntrypoint(files map[string]observe.ImageFile, img *docker.Image
 		why += "; the files without an execute bit were skipped, as docker does: " + strings.Join(skipped, ", ")
 	}
 	return why + ", so it cannot be told that it only starts the program; it is not replaced"
+}
+
+func envValue(env []string, name string) string {
+	for _, e := range env {
+		if v, ok := strings.CutPrefix(e, name+"="); ok {
+			return v
+		}
+	}
+	return ""
 }
