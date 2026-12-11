@@ -19,7 +19,7 @@ import (
 func TestGunicornPortInTheEnvironment(t *testing.T) {
 	img := &docker.ImageConfig{Architecture: "amd64", Env: []string{"PORT=5000"}, Cmd: []string{"gunicorn", "-k", "uvicorn.workers.UvicornWorker", "app:app"}}
 	argv := []string{"gunicorn", "-k", "uvicorn.workers.UvicornWorker", "app:app"}
-	h := replacedHarnessWith(t, img, "/usr/local/bin/python3.12", argv, 2, cwd, nil)
+	h := replacedHarness(t, img, "/usr/local/bin/python3.12", argv)
 	inner := h.app.Observe
 	h.app.Observe = func(ctx context.Context, o observe.Options) (*observe.Result, error) {
 		res, err := inner(ctx, o)
@@ -50,7 +50,7 @@ func gunicornRunIn(t *testing.T, cwd string, env []string, args ...string) ([]st
 	t.Helper()
 	argv := append([]string{"gunicorn", "-k", "uvicorn.workers.UvicornWorker"}, args...)
 	img := &docker.ImageConfig{Architecture: "amd64", Env: env, Cmd: argv}
-	h := replacedHarness(t, img, "/usr/local/bin/python3.12", argv)
+	h := replacedHarnessWith(t, img, "/usr/local/bin/python3.12", argv, 2, cwd, nil)
 	inner := h.app.Observe
 	h.app.Observe = func(ctx context.Context, o observe.Options) (*observe.Result, error) {
 		res, err := inner(ctx, o)
