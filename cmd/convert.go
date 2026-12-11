@@ -877,7 +877,7 @@ func (a *App) prepare(ctx context.Context, o *options, p *compose.Project, dir s
 	}
 	// docker looks the entrypoint up with the working_dir and the environment (PATH) of the service
 	rs.effImg[s.Name] = effectiveImage(img, oo.WorkingDir, oo.Env)
-	oo.ReadFiles = readFilesOf(rs.effImg[s.Name])
+	oo.ReadFiles = readFilesOf(img)
 	oo.Exercise = exerciseFor(s.Name, o.exercise, p)
 	oo.ExerciseHost = exerciseHostFor(s.Name, o.exerciseHosts)
 	oo.ServiceName = s.Name
