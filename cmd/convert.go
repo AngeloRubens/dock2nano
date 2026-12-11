@@ -2176,7 +2176,7 @@ func imageReader(files map[string]observe.ImageFile) trace.FileReader {
 		f, ok := files[p]
 		if ok && f.Why != "" {
 			// there is a file, and it was not read
-			return []byte{}, false
+			return nil, false
 		}
 		return f.Data, ok
 	}
