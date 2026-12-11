@@ -126,11 +126,7 @@ func (r *run) readImageFile(ctx context.Context, id, path string) (f ImageFile, 
 	defer cancel()
 	out, err := r.d.ExecUser(ctx, id, "root", readFileCmd(path))
 	if err != nil {
-		why := "it could not be asked for: " + r.redact(err.Error())
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			why = fmt.Sprintf("it could not be asked for within %v", readFileTimeout)
-		}
-		return ImageFile{Why: why, Maybe: true}, true
+		return ImageFile{Why: fmt.Sprintf("it could not be asked for within %v", readFileTimeout), Maybe: true}, true
 	}
 	status, data, _ := strings.Cut(string(out), "\n")
 	switch status {
