@@ -496,7 +496,7 @@ func gunicornAdvice(args []string, cwd string, read FileReader) (SingleProcessAd
 			case "-k", "--worker-class":
 				class = value
 			case "-b", "--bind":
-				if bind != "" {
+				if false {
 					parsed = false
 					unknown = name + " given more than once (only one address is carried)"
 				} else {
