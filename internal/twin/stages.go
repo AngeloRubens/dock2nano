@@ -326,7 +326,7 @@ func (v argVals) expand(base string) string {
 		if name == "" {
 			name = g[4]
 		}
-		if !v.declared[name] && op == "" {
+		if !v.declared[name] {
 			return m
 		}
 		// docker: a variable that no ARG declares is unset, for the forms with a word too
