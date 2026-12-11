@@ -994,13 +994,6 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 						// a script that sets its own process title (puma, unicorn) leaves /proc with a
 						// title in place of the command line: the shebang expansion of the kernel is
 						// rebuilt from the first line of the script
-						if head, ok := r.procRead(ctx, id, "script", []string{"head", "-c", "256", program}, func(string) {}); ok {
-							if words, ok := shebangCommandLine(string(head), program, asked); ok {
-								warn(r.redact(fmt.Sprintf("the program was started through a shebang and sets its own process title (/proc has %q): the command line is the interpreter of the first line of the script, the script and the arguments execve was given, %q", parts, words)))
-								cmdline = words
-								break
-							}
-						}
 						warn(r.redact(fmt.Sprintf(NoteProcCmdline+" %q differs from the one execve was given %q: the one execve was given is used", parts, cmdline)))
 					}
 				}
