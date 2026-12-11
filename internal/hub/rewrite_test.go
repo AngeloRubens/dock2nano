@@ -179,8 +179,14 @@ func TestApplyUnknownNamesTheOptionNotItsValue(t *testing.T) {
 		t.Errorf("unknown = %q, %v", unknown, ok)
 	}
 	_, unknown, ok = r.ApplyUnknown([]string{"-Shunter2-secret"})
-	if ok || unknown != "-S" {
+	if ok || unknown != "-S..." {
 		t.Errorf("attached value: %q, %v", unknown, ok)
+	}
+	if _, unknown, ok = r.ApplyUnknown([]string{"-pXY"}); ok || unknown != "-p..." {
+		t.Errorf("attached value of 3 characters: %q, %v", unknown, ok)
+	}
+	if _, unknown, ok = r.ApplyUnknown([]string{"-S", "x"}); ok || unknown != "-S" {
+		t.Errorf("a short option alone: %q, %v", unknown, ok)
 	}
 	_, unknown, _ = r.ApplyUnknown([]string{"word"})
 	if unknown != "an argument that is not an option" {
@@ -188,5 +194,25 @@ func TestApplyUnknownNamesTheOptionNotItsValue(t *testing.T) {
 	}
 	if _, unknown, ok = r.WordsUnknown([]string{"haproxy", "-x", "1"}); ok || unknown != "-x" {
 		t.Errorf("WordsUnknown: %q, %v", unknown, ok)
+	}
+}
+
+func TestShellVariableQuotes(t *testing.T) {
+	for _, tt := range []struct {
+		line, want string
+		ok         bool
+	}{
+		{`export A="x"`, "x", true},
+		{`export A='x'`, "x", true},
+		{`export A=x`, "x", true},
+		{`export A="x`, "", false},
+		{`export A=x"`, "", false},
+		{`export A="x'`, "", false},
+		{`: ${A:=daemon}`, "daemon", true},
+	} {
+		got, ok := shellVariable(tt.line+"\n", "A")
+		if got != tt.want || ok != tt.ok {
+			t.Errorf("%s: %q, %v; want %q, %v", tt.line, got, ok, tt.want, tt.ok)
+		}
 	}
 }

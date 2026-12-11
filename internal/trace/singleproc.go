@@ -61,14 +61,17 @@ func WithheldWith(unknown string) string {
 }
 
 // optionName is the name of an option word without its value: --name=value gives --name, and
-// -pVALUE gives -p. A word that is not an option gives "an argument that is not an option".
+// -pVALUE gives -p... . A word that is not an option gives "an argument that is not an option".
 func optionName(a string) string {
 	switch {
 	case strings.HasPrefix(a, "--"):
 		n, _, _ := strings.Cut(a, "=")
 		return n
+	case strings.HasPrefix(a, "-") && len(a) > 2:
+		// -kVALUE: the value may be a secret
+		return a[:2] + "..."
 	case strings.HasPrefix(a, "-") && len(a) > 1:
-		return a[:2]
+		return a
 	}
 	return "an argument that is not an option"
 }
@@ -434,6 +437,14 @@ var gunicornFlags = map[string]bool{
 	"--reuse-port": true, "--no-sendfile": true, "--sendfile": true,
 }
 
+// gunicornWithhold are the options of gunicorn with a value that change what runs (the environment,
+// the user and group, the proxies that are trusted): a command that left them out would not be the
+// one of the service, so the command is withheld, as for the same settings of a configuration file.
+var gunicornWithhold = map[string]bool{
+	"-e": true, "--env": true, "-u": true, "--user": true, "-g": true, "--group": true,
+	"--forwarded-allow-ips": true,
+}
+
 var gunicornValues = map[string]bool{
 	"-b": true, "--bind": true, "-w": true, "--workers": true, "-k": true, "--worker-class": true,
 	"-c": true, "--config": true, "-t": true, "--timeout": true, "--threads": true, "-n": true,
@@ -466,6 +477,9 @@ func gunicornAdvice(args []string, cwd string, read FileReader) (SingleProcessAd
 			name, value, hasValue = a[:2], a[2:], true
 		}
 		switch {
+		case gunicornWithhold[name]:
+			parsed = false
+			unknown = name
 		case gunicornValues[name]:
 			if !hasValue {
 				if i+1 >= len(args) {
@@ -595,6 +609,7 @@ var gunicornConfLine = regexp.MustCompile(`^(bind|worker_class|wsgi_app|chdir)[ 
 var gunicornConfString = regexp.MustCompile(`^(?:"([^"\\]*)"|'([^'\\]*)')$`)
 var gunicornConfList = regexp.MustCompile(`^\[[ \t]*(?:"([^"\\]*)"|'([^'\\]*)')[ \t]*(?:,.*)?\]$`)
 var gunicornConfAssign = regexp.MustCompile(`^([A-Za-z_][A-Za-z0-9_]*)[ \t]*=([^=].*)?$`)
+var gunicornConfDocstring = regexp.MustCompile(`^(?s)(?:""".*"""|'''.*''')$`)
 var gunicornConfWord = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.]*`)
 
 // gunicornConfHarmless are the settings of a gunicorn configuration file that are known and not
@@ -620,9 +635,14 @@ func ParseGunicornConf(src string) map[string]string {
 
 // ReadGunicornConf is ParseGunicornConf that also names the top-level statements it does not know:
 // an assignment of a setting that is not one of the read ones or of gunicornConfHarmless
-// (certfile, raw_env, pythonpath, forwarded_allow_ips, ...; given as "the setting NAME"), and any statement that is not an
-// import, a comment or an assignment (a def, an if, a call). Indented lines belong to the
-// statement before them. The names are given once, in the order of the file.
+// (certfile, raw_env, pythonpath, forwarded_allow_ips, ...; given as "the setting NAME"), and any
+// statement that is not an import, a comment or an assignment (a def, an if, a call). The file is
+// read as Python reads it as far as the forms that matter go: a string (with its quotes, also
+// triple-quoted) and a bracket keep a statement going over lines, a comment ends at the end of the
+// line, a backslash at the end of a line joins it with the next, and a ; outside a string anywhere
+// in the file is reported (a second statement could set anything), import lines included.
+// Indented lines belong to the statement before them. The names are given once, in the order of the
+// file.
 func ReadGunicornConf(src string) (settings map[string]string, unknown []string) {
 	out := map[string]string{}
 	mark := func(name string) {
@@ -630,19 +650,86 @@ func ReadGunicornConf(src string) (settings map[string]string, unknown []string)
 			unknown = append(unknown, name)
 		}
 	}
-	for _, line := range strings.Split(src, "\n") {
-		line = strings.TrimRight(line, "\r")
-		trimmed := strings.TrimSpace(line)
-		switch {
-		case trimmed == "" || strings.HasPrefix(trimmed, "#"):
+	var logical []string
+	var cur strings.Builder
+	depth, quote := 0, ""
+	for i := 0; i < len(src); {
+		c := src[i]
+		if quote != "" {
+			cur.WriteByte(c)
+			switch {
+			case c == '\\' && i+1 < len(src):
+				cur.WriteByte(src[i+1])
+				i += 2
+			case strings.HasPrefix(src[i:], quote):
+				cur.WriteString(quote[1:])
+				i += len(quote)
+				quote = ""
+			case c == '\n' && len(quote) == 1:
+				// a string that is not closed on its line: Python stops reading there
+				quote = ""
+				i++
+			default:
+				i++
+			}
 			continue
-		case line[0] == ' ' || line[0] == '\t' || line[0] == ']' || line[0] == ')' || line[0] == '}':
-			// the rest of the statement before
+		}
+		switch {
+		case c == '#':
+			for i < len(src) && src[i] != '\n' {
+				i++
+			}
+		case c == '"' || c == '\'':
+			quote = string(c)
+			if strings.HasPrefix(src[i:], strings.Repeat(string(c), 3)) {
+				quote = strings.Repeat(string(c), 3)
+			}
+			cur.WriteString(quote)
+			i += len(quote)
+		case c == '\\' && strings.HasPrefix(src[i+1:], "\n"):
+			cur.WriteByte(' ')
+			i += 2
+		case c == '\\' && strings.HasPrefix(src[i+1:], "\r\n"):
+			cur.WriteByte(' ')
+			i += 3
+		case c == '\n':
+			if depth == 0 {
+				logical = append(logical, cur.String())
+				cur.Reset()
+			} else {
+				cur.WriteByte(' ')
+			}
+			i++
+		default:
+			switch c {
+			case ';':
+				mark("a statement with ; (a second statement on a line)")
+			case '(', '[', '{':
+				depth++
+			case ')', ']', '}':
+				if depth > 0 {
+					depth--
+				}
+			}
+			cur.WriteByte(c)
+			i++
+		}
+	}
+	logical = append(logical, cur.String())
+	for _, line := range logical {
+		line = strings.TrimRight(line, " \t\r")
+		switch {
+		case strings.TrimSpace(line) == "":
+			continue
+		case line[0] == ' ' || line[0] == '\t':
+			// the body of a statement before it
 			continue
 		case strings.HasPrefix(line, "import ") || strings.HasPrefix(line, "from "):
 			continue
+		case gunicornConfDocstring.MatchString(line):
+			// a docstring: a string that is the whole statement sets nothing
+			continue
 		}
-		code, _, _ := strings.Cut(line, "#")
 		m := gunicornConfLine.FindStringSubmatch(line)
 		if m != nil {
 			value := m[2]
@@ -653,15 +740,9 @@ func ReadGunicornConf(src string) (settings map[string]string, unknown []string)
 			} else {
 				delete(out, m[1])
 			}
-			if strings.Contains(code, ";") && !gunicornConfString.MatchString(m[2]) {
-				mark("a line with ; after " + m[1])
-			}
 			continue
 		}
 		if a := gunicornConfAssign.FindStringSubmatch(line); a != nil && gunicornConfHarmless[a[1]] {
-			if strings.Contains(code, ";") {
-				mark("a line with ; after " + a[1])
-			}
 			continue
 		} else if a != nil {
 			mark("the setting " + a[1])

@@ -201,6 +201,19 @@ func ReplacesEntrypoint(name string) bool {
 	return false
 }
 
+// PrefixFiles are the files that the rules of the table read for the values of their prefix
+// (prefix_file), sorted.
+func PrefixFiles() []string {
+	var out []string
+	for _, sp := range loadedTables().SingleProcess {
+		if sp.StartRewrite != nil && sp.StartRewrite.PrefixFile != "" && !slices.Contains(out, sp.StartRewrite.PrefixFile) {
+			out = append(out, sp.StartRewrite.PrefixFile)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
 // plainWord tells whether s is one word that can be written into a
 // configuration file as it is.
 func plainWord(s string) bool {

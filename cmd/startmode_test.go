@@ -135,7 +135,25 @@ func replacedHarnessWith(t *testing.T, image *docker.ImageConfig, program string
 	h.app.Observe = func(ctx context.Context, o observe.Options) (*observe.Result, error) {
 		h.observed = append(h.observed, o)
 		sysroot := t.TempDir()
+		// a name with the prefix image: is a file of the container that the sysroot has not got
+		// (the entrypoint script, /etc/apache2/envvars); unreadable: is one that exists and could not
+		// be read
+		inImage := map[string]observe.ImageFile{}
 		for name, text := range files {
+			if rest, ok := strings.CutPrefix(name, "image:"); ok {
+				inImage["/"+rest] = observe.ImageFile{Data: []byte(text)}
+				continue
+			}
+			if rest, ok := strings.CutPrefix(name, "unreadable:"); ok {
+				inImage["/"+rest] = observe.ImageFile{Why: "it is not a regular file"}
+				continue
+			}
+			if rest, ok := strings.CutPrefix(name, "sysroot:"); ok {
+				// in the copy of the image only: what observe was not asked to read
+				name = rest
+			} else {
+				inImage["/"+name] = observe.ImageFile{Data: []byte(text)}
+			}
 			full := filepath.Join(sysroot, filepath.FromSlash(name))
 			if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
 				t.Fatal(err)
@@ -146,10 +164,10 @@ func replacedHarnessWith(t *testing.T, image *docker.ImageConfig, program string
 		}
 		if len(h.observed) == 1 {
 			// what observe reads from the running container: the files it was asked for
-			imageFiles := map[string][]byte{}
+			imageFiles := map[string]observe.ImageFile{}
 			for _, f := range o.ReadFiles {
-				if text, ok := files[strings.TrimPrefix(f, "/")]; ok {
-					imageFiles[f] = []byte(text)
+				if got, ok := inImage[f]; ok {
+					imageFiles[f] = got
 				}
 			}
 			return &observe.Result{Sysroot: sysroot, ImageFiles: imageFiles, Program: program, Argv: slices.Clone(argv), Children: children, WorkingDir: cwd, UID: -1, GID: -1}, nil
@@ -242,7 +260,7 @@ func TestStartModeReplacesEntrypointsAndRewritesOptions(t *testing.T) {
 		{"apache2 of the php image: the entrypoint stays and receives the command", &docker.ImageConfig{Architecture: "amd64", Entrypoint: []string{"docker-php-entrypoint"}, Cmd: []string{"apache2-foreground"}},
 			"/usr/sbin/apache2", []string{"apache2", "-DFOREGROUND"}, 5, "", nil, nil,
 			[]string{"docker-php-entrypoint"}, []string{"env", "APACHE_RUN_USER=www-data", "APACHE_RUN_GROUP=www-data", "APACHE_PID_FILE=/var/run/apache2/apache2.pid", "APACHE_RUN_DIR=/var/run/apache2", "APACHE_LOCK_DIR=/var/lock/apache2", "APACHE_LOG_DIR=/var/log/apache2", "apache2", "-DONE_PROCESS", "-DFOREGROUND"},
-			[]string{"start mode", "REPLACES the command", "written before the program: env APACHE_RUN_USER=www-data", "assumed: /etc/apache2/envvars could not be read from the copy of the image"}},
+			[]string{"start mode", "REPLACES the command", "written before the program: env APACHE_RUN_USER=www-data", "assumed: /etc/apache2/envvars could not be read from the observed container"}},
 		{"puma run by ruby: the script has the row", &docker.ImageConfig{Architecture: "amd64", Cmd: []string{"puma", "-w", "2", "-t", "2:4", "-b", "tcp://0.0.0.0:9292", "config.ru"}},
 			"/usr/local/bin/ruby", []string{"ruby", "/usr/local/bundle/bin/puma", "-w", "2", "-t", "2:4", "-b", "tcp://0.0.0.0:9292", "config.ru"}, 2, "", nil, nil,
 			nil, []string{"ruby", "/usr/local/bundle/bin/puma", "-t", "2:4", "-b", "tcp://0.0.0.0:9292", "config.ru", "-w", "0"},
@@ -260,9 +278,19 @@ func TestStartModeReplacesEntrypointsAndRewritesOptions(t *testing.T) {
 			nil, nil, []string{"start mode", "it was not applied: no command is suggested", "(not known: the setting certfile of the configuration file /app/gunicorn.conf.py)"}},
 		{"apache2 with the environment read from the image", &docker.ImageConfig{Architecture: "amd64", Entrypoint: []string{"docker-php-entrypoint"}, Cmd: []string{"apache2-foreground"}},
 			"/usr/sbin/apache2", []string{"apache2", "-DFOREGROUND"}, 5, "",
-			map[string]string{"etc/apache2/envvars": ": ${APACHE_RUN_USER:=daemon}\nexport APACHE_RUN_USER\nexport APACHE_RUN_GROUP=daemon\nexport APACHE_PID_FILE=/var/run/apache2$SUFFIX/apache2.pid\nexport APACHE_RUN_DIR=/var/run/apache2$SUFFIX\nexport APACHE_LOCK_DIR=/var/lock/apache2$SUFFIX\nexport APACHE_LOG_DIR=/var/log/apache2$SUFFIX\n"}, nil,
+			map[string]string{"image:etc/apache2/envvars": ": ${APACHE_RUN_USER:=daemon}\nexport APACHE_RUN_USER\nexport APACHE_RUN_GROUP=daemon\nexport APACHE_PID_FILE=/var/run/apache2$SUFFIX/apache2.pid\nexport APACHE_RUN_DIR=/var/run/apache2$SUFFIX\nexport APACHE_LOCK_DIR=/var/lock/apache2$SUFFIX\nexport APACHE_LOG_DIR=/var/log/apache2$SUFFIX\n"}, nil,
 			[]string{"docker-php-entrypoint"}, []string{"env", "APACHE_RUN_USER=daemon", "APACHE_RUN_GROUP=daemon", "APACHE_PID_FILE=/var/run/apache2/apache2.pid", "APACHE_RUN_DIR=/var/run/apache2", "APACHE_LOCK_DIR=/var/lock/apache2", "APACHE_LOG_DIR=/var/log/apache2", "apache2", "-DONE_PROCESS", "-DFOREGROUND"},
 			[]string{"start mode", "the 6 values of the environment were read from /etc/apache2/envvars of the image"}},
+		{"apache2 with envvars only in the sysroot is not read from there", &docker.ImageConfig{Architecture: "amd64", Entrypoint: []string{"docker-php-entrypoint"}, Cmd: []string{"apache2-foreground"}},
+			"/usr/sbin/apache2", []string{"apache2", "-DFOREGROUND"}, 5, "",
+			map[string]string{"sysroot:etc/apache2/envvars": "export APACHE_RUN_USER=daemon\n"}, nil,
+			[]string{"docker-php-entrypoint"}, []string{"env", "APACHE_RUN_USER=www-data", "APACHE_RUN_GROUP=www-data", "APACHE_PID_FILE=/var/run/apache2/apache2.pid", "APACHE_RUN_DIR=/var/run/apache2", "APACHE_LOCK_DIR=/var/lock/apache2", "APACHE_LOG_DIR=/var/log/apache2", "apache2", "-DONE_PROCESS", "-DFOREGROUND"},
+			[]string{"start mode", "assumed: /etc/apache2/envvars could not be read from the observed container"}},
+		{"apache2 with envvars that exist and were not read", &docker.ImageConfig{Architecture: "amd64", Entrypoint: []string{"docker-php-entrypoint"}, Cmd: []string{"apache2-foreground"}},
+			"/usr/sbin/apache2", []string{"apache2", "-DFOREGROUND"}, 5, "",
+			map[string]string{"unreadable:etc/apache2/envvars": ""}, nil,
+			[]string{"docker-php-entrypoint"}, []string{"env", "APACHE_RUN_USER=www-data", "APACHE_RUN_GROUP=www-data", "APACHE_PID_FILE=/var/run/apache2/apache2.pid", "APACHE_RUN_DIR=/var/run/apache2", "APACHE_LOCK_DIR=/var/lock/apache2", "APACHE_LOG_DIR=/var/log/apache2", "apache2", "-DONE_PROCESS", "-DFOREGROUND"},
+			[]string{"start mode", "assumed: /etc/apache2/envvars could not be read from the observed container"}},
 		{"uwsgi with a configuration file is not rewritten", &docker.ImageConfig{Architecture: "amd64", Cmd: []string{"uwsgi", "--ini", "app.ini"}},
 			"/usr/local/bin/uwsgi", []string{"uwsgi", "--ini", "app.ini"}, 3, "", nil, nil,
 			nil, nil, []string{"start mode", "it was not applied: no command is suggested"}},
@@ -469,21 +497,69 @@ func TestSysrootReaderLimit(t *testing.T) {
 	}
 }
 
-// only an entrypoint that a row replaces by name, and that is not the program of the row, is read
+// only an entrypoint that a row replaces by name, and that is not the program of the row, is read;
+// the places are those docker looks in: the file itself, relative to the working directory, or the
+// PATH of the image in order
 func TestEntrypointCandidates(t *testing.T) {
-	cfg := func(e ...string) *docker.ImageConfig { return &docker.ImageConfig{Entrypoint: e} }
-	if got := entrypointCandidates(cfg("docker-entrypoint.sh")); !slices.Contains(got, "/usr/local/bin/docker-entrypoint.sh") || !slices.Contains(got, "/usr/local/sbin/docker-entrypoint.sh") {
-		t.Errorf("relative name: %q", got)
+	cfg := func(wd string, env []string, e ...string) *docker.ImageConfig {
+		return &docker.ImageConfig{WorkingDir: wd, Env: env, Entrypoint: e}
 	}
-	if got := entrypointCandidates(cfg("/opt/docker-entrypoint.sh")); !slices.Equal(got, []string{"/opt/docker-entrypoint.sh"}) {
+	got := entrypointCandidates(cfg("", nil, "docker-entrypoint.sh"))
+	want := []string{"/usr/local/sbin/docker-entrypoint.sh", "/usr/local/bin/docker-entrypoint.sh", "/usr/sbin/docker-entrypoint.sh", "/usr/bin/docker-entrypoint.sh", "/sbin/docker-entrypoint.sh", "/bin/docker-entrypoint.sh"}
+	if !slices.Equal(got, want) {
+		t.Errorf("default PATH: %q", got)
+	}
+	if got := entrypointCandidates(cfg("", []string{"A=1", "PATH=/opt/bin:/usr/bin", "B=2"}, "docker-entrypoint.sh")); !slices.Equal(got, []string{"/opt/bin/docker-entrypoint.sh", "/usr/bin/docker-entrypoint.sh"}) {
+		t.Errorf("PATH of the image: %q", got)
+	}
+	if got := entrypointCandidates(cfg("/app", []string{"PATH=:/usr/bin"}, "docker-entrypoint.sh")); !slices.Equal(got, []string{"/app/docker-entrypoint.sh", "/usr/bin/docker-entrypoint.sh"}) {
+		t.Errorf("an empty PATH entry is the working directory: %q", got)
+	}
+	if got := entrypointCandidates(cfg("", nil, "/opt/docker-entrypoint.sh")); !slices.Equal(got, []string{"/opt/docker-entrypoint.sh"}) {
 		t.Errorf("absolute path: %q", got)
 	}
+	if got := entrypointCandidates(cfg("/app", nil, "./docker-entrypoint.sh")); !slices.Equal(got, []string{"/app/docker-entrypoint.sh"}) {
+		t.Errorf("relative path with a directory: %q", got)
+	}
+	if got := entrypointCandidates(cfg("", nil, "bin/docker-entrypoint.sh")); !slices.Equal(got, []string{"/bin/docker-entrypoint.sh"}) {
+		t.Errorf("relative path, no working directory: %q", got)
+	}
+	// gunicorn is the program of its row: never read; a name no row replaces; arguments
 	for _, e := range [][]string{nil, {"gunicorn"}, {"/my-entry.sh"}, {"docker-entrypoint.sh", "x"}} {
-		if got := entrypointCandidates(cfg(e...)); len(got) != 0 {
+		if got := entrypointCandidates(cfg("", nil, e...)); len(got) != 0 {
 			t.Errorf("%q: read %q", e, got)
 		}
 	}
 	if got := entrypointCandidates(nil); got != nil {
 		t.Errorf("no image: %q", got)
+	}
+	// the shell files of the rules are asked for as well
+	if got := readFilesOf(cfg("", nil, "gunicorn")); !slices.Equal(got, []string{"/etc/apache2/envvars"}) {
+		t.Errorf("readFilesOf: %q", got)
+	}
+}
+
+// the script judged is the one docker runs: the first that exists; one that exists and could not
+// be read is not replaced, and a later official script is not used in its place
+func TestReplaceableEntrypointJudgesTheFirstExisting(t *testing.T) {
+	img := &docker.ImageConfig{Env: []string{"PATH=/usr/bin:/usr/local/bin"}, Entrypoint: []string{"docker-entrypoint.sh"}}
+	official := observe.ImageFile{Data: []byte(officialHaproxyEntrypoint)}
+	user := observe.ImageFile{Data: []byte(userEntrypoint)}
+	tests := []struct {
+		name  string
+		files map[string]observe.ImageFile
+		want  string
+	}{
+		{"the first is the official one", map[string]observe.ImageFile{"/usr/bin/docker-entrypoint.sh": official, "/usr/local/bin/docker-entrypoint.sh": user}, ""},
+		{"the first is a script of the user", map[string]observe.ImageFile{"/usr/bin/docker-entrypoint.sh": user, "/usr/local/bin/docker-entrypoint.sh": official}, "does more than start the program"},
+		{"the first exists and was not read", map[string]observe.ImageFile{"/usr/bin/docker-entrypoint.sh": {Why: "it is not a regular file"}, "/usr/local/bin/docker-entrypoint.sh": official}, "exists and could not be read"},
+		{"only the second exists", map[string]observe.ImageFile{"/usr/local/bin/docker-entrypoint.sh": official}, ""},
+		{"none", nil, "was not found in the observed container (looked for in /usr/bin/docker-entrypoint.sh, /usr/local/bin/docker-entrypoint.sh)"},
+	}
+	for _, tt := range tests {
+		got := replaceableEntrypoint(tt.files, img, "haproxy")
+		if tt.want == "" && got != "" || tt.want != "" && !strings.Contains(got, tt.want) {
+			t.Errorf("%s: %q, want %q", tt.name, got, tt.want)
+		}
 	}
 }

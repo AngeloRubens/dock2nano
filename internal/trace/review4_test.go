@@ -35,7 +35,7 @@ func TestReadGunicornConfNamesWhatItDoesNotKnow(t *testing.T) {
 		{"a hook", "def on_starting(server):\n    print('x')\n\nbind = \"0.0.0.0:80\"\n", []string{"the statement def"}},
 		{"a condition", "import os\nif os.environ.get('X'):\n    bind = \"0.0.0.0:81\"\n", []string{"the statement if"}},
 		{"a call", "print('x')\n", []string{"the statement print"}},
-		{"a second statement after a semicolon", "bind = \"0.0.0.0:80\"; certfile = \"/c\"\nworkers = 2; daemon = True\n", []string{"a line with ; after bind", "a line with ; after workers"}},
+		{"a second statement after a semicolon", "bind = \"0.0.0.0:80\"; certfile = \"/c\"\nworkers = 2; daemon = True\n", []string{"a statement with ; (a second statement on a line)"}},
 		{"a variable of the user", "cores = 4\n", []string{"the setting cores"}},
 		{"indented lines belong to the statement before", "bind = [\n    \"0.0.0.0:80\",\n]\nworkers = 2\n", nil},
 		{"a comment and blank lines", "# certfile = \"x\"\n\n   # indented comment\n", nil},

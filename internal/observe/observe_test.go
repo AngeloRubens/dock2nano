@@ -81,6 +81,9 @@ type fakeDocker struct {
 
 	exec map[string]string
 
+	// blockExec: a command that contains it blocks until its context is done
+	blockExec string
+
 	ip string
 
 	logs string
@@ -233,6 +236,11 @@ func (f *fakeDocker) Wait(ctx context.Context, id string) (int, error) {
 
 func (f *fakeDocker) ExecUser(ctx context.Context, id, user string, cmd []string) ([]byte, error) {
 	f.users = append(f.users, user)
+	if f.blockExec != "" && strings.Contains(strings.Join(cmd, " "), f.blockExec) {
+		// a command that never ends (head on a FIFO): only the context stops it
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
 	if f.onExec != nil {
 		defer f.onExec(strings.Join(cmd, " "))
 	}

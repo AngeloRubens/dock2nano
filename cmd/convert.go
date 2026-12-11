@@ -872,7 +872,7 @@ func (a *App) prepare(ctx context.Context, o *options, p *compose.Project, dir s
 	if traceDir, ok := a.LookupEnv("DOCK2NANO_KEEP_TRACE"); ok && traceDir != "" {
 		oo.KeepTrace = filepath.Join(traceDir, tagComponent(s.Name)+".strace")
 	}
-	oo.ReadFiles = entrypointCandidates(img)
+	oo.ReadFiles = readFilesOf(img)
 	oo.Exercise = exerciseFor(s.Name, o.exercise, p)
 	oo.ExerciseHost = exerciseHostFor(s.Name, o.exerciseHosts)
 	oo.ServiceName = s.Name
@@ -1868,7 +1868,7 @@ func (a *App) startModeStep(o *options, s *compose.Service, img *docker.ImageCon
 			// the entrypoint of the image runs "$@": it stays and receives the whole command
 			entryOK = true
 		case slices.Contains(row.Entrypoints, path.Base(imgEntry[0])):
-			if why := replaceableEntrypoint(res.ImageFiles, imgEntry, row.Program); why != "" {
+			if why := replaceableEntrypoint(res.ImageFiles, img, row.Program); why != "" {
 				sm.Skipped = why
 				break
 			}
@@ -1955,9 +1955,8 @@ func rewrittenStartMode(res *observe.Result) (*gen.StartMode, []string, hub.Star
 		return nil, nil, hub.StartMode{}, false
 	}
 	args := argv[1:]
-	read := sysrootReader(res.Sysroot)
 	rule := *m.Rewrite
-	prefix, from := rule.PrefixFrom(read)
+	prefix, from := rule.PrefixFrom(imageReader(res.ImageFiles))
 	rule.Prefix = prefix
 	rest, unknown, applies := rule.WordsUnknown(argv)
 	byOption := rule.Shows(args)
@@ -2008,52 +2007,104 @@ func sysrootReader(sysroot string) trace.FileReader {
 // maxReadFile is the size above which sysrootReader does not read a file.
 const maxReadFile = 1 << 20
 
-// entrypointDirs are where an entrypoint given without a directory is looked for in the copy of the
-// image, in the order of the usual PATH.
-var entrypointDirs = []string{"/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin", "/"}
+// defaultPath is the PATH docker gives a container whose image sets none.
+const defaultPath = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
-// entrypointCandidates are the paths of the entrypoint of the image that observe reads from the
-// running container, when the entrypoint is a script that a row of the table replaces: the
-// sysroot has only the files the program reached, and the script that started it is not one.
+// entrypointCandidates are the paths where docker looks for the entrypoint of the image, in
+// order, when the entrypoint is one script that a row of the table replaces by name: a path with
+// a directory is the file itself (a relative one is relative to the working directory of the
+// image), and a bare name is looked for in the PATH of the image (default PATH when it sets none),
+// the first directory that has it winning. The sysroot has only the files the program reached, and
+// the script that started it is not one, so observe reads them from the running container
+// (Options.ReadFiles). It is nil for any other entrypoint.
 func entrypointCandidates(img *docker.ImageConfig) []string {
 	if img == nil || len(img.Entrypoint) != 1 || !hub.ReplacesEntrypoint(path.Base(img.Entrypoint[0])) {
 		return nil
 	}
 	e := img.Entrypoint[0]
-	if path.IsAbs(e) {
-		return []string{e}
+	wd := img.WorkingDir
+	if wd == "" {
+		wd = "/"
+	}
+	switch {
+	case path.IsAbs(e):
+		return []string{path.Clean(e)}
+	case strings.Contains(e, "/"):
+		return []string{path.Join(wd, e)}
+	}
+	pathVar := defaultPath
+	for _, kv := range img.Env {
+		if v, ok := strings.CutPrefix(kv, "PATH="); ok {
+			pathVar = v
+		}
 	}
 	var out []string
-	for _, d := range entrypointDirs {
-		out = append(out, path.Join(d, path.Base(e)))
+	for _, d := range strings.Split(pathVar, ":") {
+		switch {
+		case d == "":
+			d = wd
+		case !path.IsAbs(d):
+			d = path.Join(wd, d)
+		}
+		if c := path.Join(d, e); !slices.Contains(out, c) {
+			out = append(out, c)
+		}
 	}
 	return out
 }
 
+// readFilesOf are the files observe is asked to read from the running container: the entrypoint
+// script of the image that a row replaces, and the shell files that the rules of the table read
+// (prefix_file).
+func readFilesOf(img *docker.ImageConfig) []string {
+	out := entrypointCandidates(img)
+	for _, f := range hub.PrefixFiles() {
+		if !slices.Contains(out, f) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// imageReader reads the files observe got from the running container; a file that exists and was
+// not read is absent.
+func imageReader(files map[string]observe.ImageFile) trace.FileReader {
+	return func(p string) ([]byte, bool) {
+		f, ok := files[p]
+		return f.Data, ok && f.Why == ""
+	}
+}
+
 // replaceableEntrypoint says why the entrypoint of the image, whose name the row lists, may not be
 // replaced, or "" when it may: it is the program of the row itself (ENTRYPOINT gunicorn), or a
-// shell script that does no more than run its arguments (hub.OnlyRunsItsArguments), read from the
-// running container by the observation (files); a script of the user that has the same name and
-// does more is not replaced.
-func replaceableEntrypoint(files map[string][]byte, entry []string, program string) string {
+// shell script that does no more than run its arguments (hub.OnlyRunsItsArguments). The script
+// judged is the one docker runs: the first candidate that exists, in the order of
+// entrypointCandidates, as observe read it from the running container (files). A script of the user
+// that has the same name and does more is not replaced, and one that exists and could not be read
+// is not replaced either.
+func replaceableEntrypoint(files map[string]observe.ImageFile, img *docker.ImageConfig, program string) string {
+	entry := img.Entrypoint
 	if path.Base(entry[0]) == program {
 		return ""
 	}
 	if len(entry) > 1 {
 		return "the entrypoint of the image (" + strings.Join(entry, " ") + ") has arguments of its own, and the row replaces only a script that is run with no argument"
 	}
-	for _, d := range entrypointCandidates(&docker.ImageConfig{Entrypoint: entry}) {
-		data, ok := files[d]
+	for _, c := range entrypointCandidates(img) {
+		f, ok := files[c]
 		if !ok {
 			continue
 		}
-		if only, line := hub.OnlyRunsItsArguments(data); !only {
+		if f.Why != "" {
+			return "the entrypoint script " + c + " of the image exists and could not be read (" + f.Why + "), so it cannot be told that it only starts the program; it is not replaced"
+		}
+		if only, line := hub.OnlyRunsItsArguments(f.Data); !only {
 			if line == 0 {
-				return "the entrypoint script " + entry[0] + " of the image does not end in exec \"$@\", so it is not one that only starts the program; it is kept"
+				return "the entrypoint script " + c + " of the image does not end in exec \"$@\", so it is not one that only starts the program; it is kept"
 			}
-			return fmt.Sprintf("the entrypoint script %s of the image does more than start the program (line %d is not one the row recognises), so it is not replaced", entry[0], line)
+			return fmt.Sprintf("the entrypoint script %s of the image does more than start the program (line %d is not one the row recognises), so it is not replaced", c, line)
 		}
 		return ""
 	}
-	return "the entrypoint script " + entry[0] + " of the image could not be read from the observed container (it is missing or larger than 64 KiB), so it cannot be told that it only starts the program; it is not replaced"
+	return "the entrypoint script " + entry[0] + " of the image was not found in the observed container (looked for in " + strings.Join(entrypointCandidates(img), ", ") + "), so it cannot be told that it only starts the program; it is not replaced"
 }

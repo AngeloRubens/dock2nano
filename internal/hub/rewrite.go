@@ -120,8 +120,9 @@ func (r *Rewrite) Apply(args []string) (out []string, ok bool) {
 	return out, ok
 }
 
-// ApplyUnknown is Apply that also names the first option the rule does not know (its name, never
-// its value), "" when the cause is another one (an option at the end without its value).
+// ApplyUnknown is Apply that also names the first option that made it fail (its name, never its
+// value): one the rule does not know, or one of the rule that is the last word and has no value;
+// a word that is not an option is named as such.
 func (r *Rewrite) ApplyUnknown(args []string) (out []string, unknown string, ok bool) {
 	set := map[string]bool{}
 	for _, sv := range r.SetValues {
@@ -175,9 +176,9 @@ func (r *Rewrite) ApplyUnknown(args []string) (out []string, unknown string, ok 
 			switch {
 			case !strings.HasPrefix(a, "-"):
 				name = "an argument that is not an option"
-			case len(a) > 4 && !strings.HasPrefix(a, "--"):
+			case len(a) > 2 && !strings.HasPrefix(a, "--"):
 				// -pVALUE: the value may be a secret
-				name = a[:2]
+				name = a[:2] + "..."
 			}
 			return nil, name, false
 		}
@@ -251,7 +252,7 @@ func (r *Rewrite) PrefixFrom(read func(path string) ([]byte, bool)) (prefix []st
 		data, ok = read(r.PrefixFile)
 	}
 	if !ok {
-		return r.Prefix, "the values of the environment are those of the table (the Debian images), assumed: " + r.PrefixFile + " could not be read from the copy of the image"
+		return r.Prefix, "the values of the environment are those of the table (the Debian images), assumed: " + r.PrefixFile + " could not be read from the observed container"
 	}
 	prefix = slices.Clone(r.Prefix)
 	vars, total := 0, 0
@@ -291,7 +292,9 @@ func shellVariable(src, name string) (string, bool) {
 			continue
 		}
 		v = strings.ReplaceAll(strings.ReplaceAll(v, "${SUFFIX}", ""), "$SUFFIX", "")
-		v = strings.Trim(v, "\"'")
+		if n := len(v); n >= 2 && (v[0] == '"' || v[0] == '\'') && v[n-1] == v[0] {
+			v = v[1 : n-1]
+		}
 		if !plainWord(v) || strings.ContainsAny(v, "$`=") {
 			value, found = "", false
 			continue

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestShebangCommandLine(t *testing.T) {
@@ -71,20 +72,52 @@ func TestObserveScriptWithItsOwnProcessTitleUnreadable(t *testing.T) {
 }
 
 // The files of Options.ReadFiles are read from the running container: the entrypoint script of the
-// image is not one the program reached, so the sysroot has not got it.
+// image is not one the program reached, so the sysroot has not got it. A file that is missing is
+// not in the result; one that exists and cannot be read says why.
 func TestObserveReadFiles(t *testing.T) {
 	s := newScene(t)
-	s.o.ReadFiles = []string{"/usr/local/sbin/docker-entrypoint.sh", "/usr/local/bin/docker-entrypoint.sh", "/usr/bin/big.sh"}
-	s.d.exec["head -c 65537 /usr/local/bin/docker-entrypoint.sh"] = "#!/bin/sh\nexec \"$@\"\n"
-	s.d.exec["head -c 65537 /usr/bin/big.sh"] = strings.Repeat("x", 65537)
+	script := "#!/bin/sh\nexec \"$@\"\n"
+	s.o.ReadFiles = []string{"/usr/local/sbin/docker-entrypoint.sh", "/usr/local/bin/docker-entrypoint.sh", "/usr/bin/big.sh", "/usr/bin/fifo.sh"}
+	s.d.exec[strings.Join(readFileCmd("/usr/local/sbin/docker-entrypoint.sh"), " ")] = "M\n"
+	s.d.exec[strings.Join(readFileCmd("/usr/local/bin/docker-entrypoint.sh"), " ")] = "F\n" + script
+	s.d.exec[strings.Join(readFileCmd("/usr/bin/big.sh"), " ")] = "F\n" + strings.Repeat("x", MaxReadFile+1)
+	s.d.exec[strings.Join(readFileCmd("/usr/bin/fifo.sh"), " ")] = "N\n"
 	res, err := s.observe(t, context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.ImageFiles) != 1 || string(res.ImageFiles["/usr/local/bin/docker-entrypoint.sh"]) != "#!/bin/sh\nexec \"$@\"\n" {
-		t.Errorf("ImageFiles = %q", res.ImageFiles)
+	if len(res.ImageFiles) != 3 || string(res.ImageFiles["/usr/local/bin/docker-entrypoint.sh"].Data) != script {
+		t.Errorf("ImageFiles = %v", res.ImageFiles)
+	}
+	if _, found := res.ImageFiles["/usr/local/sbin/docker-entrypoint.sh"]; found {
+		t.Errorf("a missing file is in the result")
+	}
+	if w := res.ImageFiles["/usr/bin/big.sh"].Why; !strings.Contains(w, "larger") {
+		t.Errorf("big: %q", w)
+	}
+	if w := res.ImageFiles["/usr/bin/fifo.sh"].Why; !strings.Contains(w, "not a regular file") {
+		t.Errorf("fifo: %q", w)
 	}
 	if len(res.Warnings) != 0 {
-		t.Errorf("a file that is missing or too large is silent: %q", res.Warnings)
+		t.Errorf("reading files is silent: %q", res.Warnings)
+	}
+}
+
+// A read that never ends (a FIFO that was not caught, a stuck mount) stops at the timeout, and the
+// file is given as existing and unread: the caller fails closed.
+func TestObserveReadFilesTimeout(t *testing.T) {
+	old := readFileTimeout
+	readFileTimeout = 50 * time.Millisecond
+	defer func() { readFileTimeout = old }()
+	s := newScene(t)
+	s.o.ReadFiles = []string{"/usr/bin/hang.sh"}
+	s.d.blockExec = "hang.sh"
+	res, err := s.observe(t, context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, found := res.ImageFiles["/usr/bin/hang.sh"]
+	if !found || got.Data != nil || !strings.Contains(got.Why, "could not be asked") {
+		t.Errorf("ImageFiles = %v", res.ImageFiles)
 	}
 }

@@ -94,6 +94,48 @@ type Prober interface {
 // MaxReadFile is the size above which a file of Options.ReadFiles is not given.
 const MaxReadFile = 1 << 16
 
+// ImageFile is a file of Options.ReadFiles that exists in the container: its content, or why it
+// was not read.
+type ImageFile struct {
+	Data []byte
+	Why  string
+}
+
+// readFileTimeout is the time one file of Options.ReadFiles may take: a FIFO or a file on a stuck
+// mount would hold the observation for ever.
+var readFileTimeout = 5 * time.Second
+
+// readFileCmd is the command that asks the container for a file: the first line of its output is
+// M (missing), N (exists and is not a regular file: nothing is opened, a FIFO would block) or F
+// (a regular file) followed by its first MaxReadFile+1 bytes.
+func readFileCmd(path string) []string {
+	return []string{"sh", "-c", `if [ ! -e "$1" ]; then echo M; elif [ ! -f "$1" ]; then echo N; else echo F; head -c ` + strconv.Itoa(MaxReadFile+1) + ` "$1"; fi`, "sh", path}
+}
+
+// readImageFile reads one file of the running container; found is false when it is missing.
+func (r *run) readImageFile(ctx context.Context, id, path string) (f ImageFile, found bool) {
+	ctx, cancel := context.WithTimeout(ctx, readFileTimeout)
+	defer cancel()
+	out, ok := r.procRead(ctx, id, "file", readFileCmd(path), func(string) {})
+	if !ok {
+		// no answer: the file may be there, and it is not told
+		return ImageFile{Why: fmt.Sprintf("it could not be asked for within %v", readFileTimeout)}, true
+	}
+	status, data, _ := strings.Cut(string(out), "\n")
+	switch status {
+	case "M":
+		return ImageFile{}, false
+	case "F":
+		if len(data) > MaxReadFile {
+			return ImageFile{Why: "it is larger than 64 KiB"}, true
+		}
+		return ImageFile{Data: []byte(data)}, true
+	case "N":
+		return ImageFile{Why: "it is not a regular file"}, true
+	}
+	return ImageFile{Why: "the answer was not understood"}, true
+}
+
 type Options struct {
 	// Image is the image to observe. It is required.
 	Image string
@@ -283,9 +325,10 @@ type Result struct {
 	// CLONE_THREAD) the program started while it was observed. Threads are not counted. Nanos runs
 	// one process, so the caller reports a program that has any.
 	Children int
-	// ImageFiles holds the files of Options.ReadFiles that could be read, by path. A file that
-	// is missing or larger than MaxReadFile is not in it.
-	ImageFiles map[string][]byte
+	// ImageFiles holds the files of Options.ReadFiles that exist in the container, by path. A file
+	// that does not exist is not in it; one that exists and could not be read (not a regular file,
+	// larger than MaxReadFile, no answer within readFileTimeout) has Why set.
+	ImageFiles map[string]ImageFile
 
 	// ChildCalls are the distinct calls that started those processes, in the order they were first
 	// seen.
@@ -894,7 +937,7 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 		cmdline      []string
 		cwd, exe     string
 		uid, gid     int
-		imageFiles   map[string][]byte
+		imageFiles   map[string]ImageFile
 	)
 	// A program that is a shell script started through its shebang stopped in a fault of the kernel
 	// on nanos (run 46150843303, the cause is not known): the process it ran is taken as the
@@ -980,11 +1023,11 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 				}
 			}
 			for _, f := range r.o.ReadFiles {
-				if out, ok := r.procRead(ctx, id, "file", []string{"head", "-c", strconv.Itoa(MaxReadFile + 1), f}, func(string) {}); ok && len(out) > 0 && len(out) <= MaxReadFile {
+				if got, found := r.readImageFile(ctx, id, f); found {
 					if imageFiles == nil {
-						imageFiles = map[string][]byte{}
+						imageFiles = map[string]ImageFile{}
 					}
-					imageFiles[f] = out
+					imageFiles[f] = got
 				}
 			}
 			if err := ctx.Err(); err != nil {
