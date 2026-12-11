@@ -186,6 +186,8 @@ jobs:
             running=$(grep -c ' Running' "$R/instances.txt" || true); addressed=0
             while read -r n st ip; do
               [ -n "$n" ] || continue
+              # the list shows no address when ops gave up waiting (ip timeout); the console may still print one
+              case "$ip" in 192.168.33.*) ;; *) ip=$(sudo env OPS_HOME="$OPS_HOME" ops instance logs "$n" 2>/dev/null </dev/null | grep -ao 'assigned 192\.168\.33\.[0-9]*' | tail -1 | awk '{print $2}');; esac
               case "$ip" in 192.168.33.*) addressed=$((addressed+1));; *) continue;; esac
               if [ "$KIND" = http ]; then
                 code=$(curl -s -m 5 -o /dev/null -w '%{http_code}' "http://$ip:$PORT/" || true)
@@ -194,7 +196,7 @@ jobs:
               else
                 if timeout 5 bash -c "exec 3<>/dev/tcp/$ip/$PORT" 2>/dev/null; then hit="$n:open"; echo "$n $ip:$PORT open" >> "$R/probe-detail.txt"; fi
               fi
-            done < <(sed -n 's/^\([^ ]*\) \([^ ]*\) \([^ ]*\)$/\1 \2 \3/p' "$R/instances.txt" | awk '{print $1, $2, $3}')
+            done < "$R/instances.txt"
             [ "$hit" != none ] && break
             [ "$SECONDS" -ge "$deadline" ] && break
             sleep 5
