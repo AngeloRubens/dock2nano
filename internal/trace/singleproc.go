@@ -703,7 +703,6 @@ func ReadGunicornConf(src string) (settings map[string]string, unknown []string)
 		default:
 			switch c {
 			case ';':
-				mark("a statement with ; (a second statement on a line)")
 			case '(', '[', '{':
 				depth++
 			case ')', ']', '}':
