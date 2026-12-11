@@ -136,7 +136,7 @@ func (r *run) readImageFile(ctx context.Context, id, path string) (f ImageFile, 
 	switch status {
 	case "M":
 		return ImageFile{}, false
-	case "F", "P":
+	case "F":
 		if len(data) > MaxReadFile {
 			return ImageFile{Why: "it is larger than 64 KiB", NotExecutable: status == "P"}, true
 		}
