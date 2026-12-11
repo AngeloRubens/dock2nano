@@ -1933,7 +1933,7 @@ func replacedStartMode(res *observe.Result) (*gen.StartMode, []string, hub.Start
 	if !ok || m.Command != hub.StartCommandSingleProcess {
 		return nil, nil, hub.StartMode{}, false
 	}
-	if adv.Server == "gunicorn" && len(adv.Command) > 0 && !adv.Withheld && hasEnvValue(res.Env, "GUNICORN_CMD_ARGS") {
+	if adv.Server == "gunicorn" && len(adv.Command) > 0 && !adv.Withheld && hasEnvValue(res.Env, "GUNICORN_CMD_ARGS_") {
 		// gunicorn reads options from this variable as if they were on its command line
 		// (--certfile, -e, ...) and uvicorn does not: they are not carried, and the value is not told
 		adv.Command = nil
