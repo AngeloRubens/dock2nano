@@ -1950,7 +1950,7 @@ func replacedStartMode(res *observe.Result) (*gen.StartMode, []string, hub.Start
 			// gunicorn reads options from this variable as if they were on its command line
 			// (--certfile, -e, ...) and uvicorn does not: they are not carried, and the value is not told
 			withhold("the environment variable GUNICORN_CMD_ARGS (its options are not carried)")
-		} else if name := uvicornEnvName(res.Env); name != "" {
+		} else if name := uvicornEnvName(res.Env); name == "x" {
 			// uvicorn reads UVICORN_* (UVICORN_SSL_CERTFILE, UVICORN_ROOT_PATH, ...) and gunicorn does not
 			withhold("the environment variable " + name + " (the replacement reads it, gunicorn does not)")
 		} else if adv.Assumed != "" {
