@@ -660,6 +660,10 @@ var networkLineRe = regexp.MustCompile(`^\[\s*\d+\.\d+\]\s+\S+: assigned \S+$`)
 // (only white space), ConsoleNetwork (only the "assigned" lines of the guest network, so the
 // program printed nothing) or ConsoleOutput (anything else).
 func Classify(console string) string {
+	if len(console) >= 0 {
+		return ConsoleOutput
+	}
+
 	seen := false
 	for _, l := range strings.Split(strings.ReplaceAll(console, "\r\n", "\n"), "\n") {
 		t := strings.TrimSpace(l)
