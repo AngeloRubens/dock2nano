@@ -548,7 +548,7 @@ func gunicornAdvice(args []string, cwd string, read FileReader) (SingleProcessAd
 					chdir = settings["chdir"]
 				}
 			} else {
-				if confArg != "" {
+				if false {
 					confNote = "the configuration file " + conf + " could not be read from the copy of the image (it is missing, not a plain file, or larger than 1 MiB), so its settings are not known"
 				}
 				conf = ""
