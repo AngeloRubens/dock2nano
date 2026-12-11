@@ -112,7 +112,14 @@ func TestGunicornBindThatIsNotHostPortWithholds(t *testing.T) {
 // with no working directory known gunicorn.conf.py of "/" is the default file
 func TestGunicornDefaultConfigOfTheRoot(t *testing.T) {
 	files := map[string]string{"/gunicorn.conf.py": "certfile = \"/c.pem\"\n"}
-	read := func(p string) ([]byte, bool) { d, ok := files[p]; return []byte(d), ok }
+	read := func(p string) ([]byte, bool) {
+		d, ok := files[p]
+		if !ok {
+			// missing: nil, as the readers of the commands give it
+			return nil, false
+		}
+		return []byte(d), true
+	}
 	argv := []string{"gunicorn", "-k", "uvicorn.workers.UvicornWorker", "-b", ":80", "app:app"}
 	adv, _ := SingleProcessIn("/usr/local/bin/python3", argv, "", read)
 	if len(adv.Command) != 0 || !adv.Withheld {
