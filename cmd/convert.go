@@ -1956,7 +1956,7 @@ func rewrittenStartMode(res *observe.Result) (*gen.StartMode, []string, hub.Star
 	}
 	args := argv[1:]
 	rule := *m.Rewrite
-	prefix, from := rule.PrefixFrom(imageReader(res.ImageFiles))
+	prefix, from := rule.PrefixFrom(sysrootReader(res.Sysroot))
 	rule.Prefix = prefix
 	rest, unknown, applies := rule.WordsUnknown(argv)
 	byOption := rule.Shows(args)
