@@ -79,14 +79,6 @@ var rules = []rule{
 	{"gofork", findGoFork},
 	{"configmissing", findConfigMissing},
 	{"envinvalid", findEnvInvalid},
-	{"pagefill", findPageFill},
-	{"coreclr", findCoreCLR},
-	{"jvmerror", findJVMError},
-	{"erlchild", findErlChild},
-	{"usermissing", findUserMissing},
-	{"openfailed", findOpenFailed},
-	{"nofeatures", findNoFeatures},
-	{"kernelassert", findKernelAssert},
 }
 
 // Analyze returns the known failures in the text of a console, in the order of their lines. A
