@@ -4,8 +4,10 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -1931,6 +1933,13 @@ func replacedStartMode(res *observe.Result) (*gen.StartMode, []string, hub.Start
 	if !ok || m.Command != hub.StartCommandSingleProcess {
 		return nil, nil, hub.StartMode{}, false
 	}
+	if adv.Server == "gunicorn" && len(adv.Command) > 0 && !adv.Withheld && hasEnvValue(res.Env, "GUNICORN_CMD_ARGS") {
+		// gunicorn reads options from this variable as if they were on its command line
+		// (--certfile, -e, ...) and uvicorn does not: they are not carried, and the value is not told
+		adv.Command = nil
+		adv.Withheld = true
+		adv.Unknown = "the environment variable GUNICORN_CMD_ARGS (its options are not carried)"
+	}
 	sm := &gen.StartMode{Program: m.Program, Evidence: m.Evidence, Reason: adv.Reason, Replace: adv.Command}
 	switch {
 	case adv.Withheld:
@@ -1939,6 +1948,16 @@ func replacedStartMode(res *observe.Result) (*gen.StartMode, []string, hub.Start
 		sm.Skipped = "no command that runs it in one process can be built from the observed command line"
 	}
 	return sm, adv.Command, m, false
+}
+
+// hasEnvValue says whether env (NAME=VALUE entries) sets name to a value that is not empty.
+func hasEnvValue(env []string, name string) bool {
+	for _, kv := range env {
+		if v, ok := strings.CutPrefix(kv, name+"="); ok && v != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // rewrittenStartMode applies the rule of a row with start_command: rewrite to the observed command
@@ -1994,7 +2013,11 @@ func sysrootReader(sysroot string) trace.FileReader {
 		defer root.Close()
 		f, err := root.Open(strings.TrimPrefix(path.Clean(p), "/"))
 		if err != nil {
-			return nil, false
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil, false
+			}
+			// there is something, and it cannot be read (a link out of the copy, no permission)
+			return []byte{}, false
 		}
 		defer f.Close()
 		// one byte more than the limit: a file that is larger is not read at all, because the part

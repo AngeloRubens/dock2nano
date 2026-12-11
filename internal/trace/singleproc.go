@@ -149,7 +149,9 @@ func SingleProcess(program string, argv []string) (SingleProcessAdvice, bool) {
 }
 
 // FileReader reads a file of the observed image by its path in the image (absolute); ok is false
-// when there is none. A nil FileReader reads nothing.
+// when there is none. A nil FileReader reads nothing. A file that exists and could not be read (too
+// large, a link out of the copy, an error) is told from a missing one by data: ok is false and
+// data is not nil.
 type FileReader func(path string) (data []byte, ok bool)
 
 // SingleProcessIn is SingleProcess with the working directory of the program and a reader for the
@@ -518,6 +520,12 @@ func gunicornAdvice(args []string, cwd string, read FileReader) (SingleProcessAd
 		Reason: "gunicorn forks its workers, so it always starts more than one process; a server that runs in one process (waitress, uvicorn, hypercorn) has to be chosen by you",
 	}
 	conf, confNote := "", ""
+	// -c python:MODULE is a module and -c file:PATH is a path (gunicorn load_config_from_module_name_or_filename)
+	if strings.HasPrefix(confArg, "python:") && parsed {
+		parsed = false
+		unknown = "-c python: (a configuration module is not read)"
+	}
+	confArg = strings.TrimPrefix(confArg, "file:")
 	if read != nil && parsed {
 		conf = confArg
 		if conf == "" && cwd != "" {
@@ -548,12 +556,22 @@ func gunicornAdvice(args []string, cwd string, read FileReader) (SingleProcessAd
 					chdir = settings["chdir"]
 				}
 			} else {
-				if confArg != "" {
+				switch {
+				case confArg != "":
 					confNote = "the configuration file " + conf + " could not be read from the copy of the image (it is missing, not a plain file, or larger than 1 MiB), so its settings are not known"
+					parsed, unknown = false, "the configuration file "+conf+" (not read)"
+				case data != nil:
+					// the default file exists and gunicorn loads it
+					confNote = "the configuration file " + conf + " exists and could not be read from the copy of the image (not a plain file, or larger than 1 MiB), so its settings are not known"
+					parsed, unknown = false, "the configuration file "+conf+" (not read)"
 				}
 				conf = ""
 			}
 		} else {
+			if confArg != "" {
+				// a path with a : or a $ is not looked for
+				parsed, unknown = false, "the configuration file "+confArg+" (not read)"
+			}
 			conf = ""
 		}
 	}
@@ -603,6 +621,24 @@ func gunicornAdvice(args []string, cwd string, read FileReader) (SingleProcessAd
 		adv.Reason += "; the configuration file " + conf + " was read for bind, worker_class, wsgi_app and chdir, and only for values written as text in it: workers and the other settings are not carried"
 	}
 	return adv, true
+}
+
+var gunicornConfCoding = regexp.MustCompile(`^[ \t\f]*#.*?coding[:=][ \t]*([-\w.]+)`)
+
+// gunicornConfStdlib are the modules a configuration file may import: importing a module runs its
+// code, which can set names of the file, so any other module is named and withholds.
+var gunicornConfStdlib = map[string]bool{
+	"os": true, "sys": true, "multiprocessing": true, "math": true, "platform": true,
+	"socket": true, "logging": true, "json": true, "re": true, "pathlib": true, "time": true,
+}
+
+// gunicornConfCalled are the names a value calls (the first part of each of gunicornConfCallees).
+var gunicornConfCalled = map[string]bool{}
+
+func init() {
+	for c := range gunicornConfCallees {
+		gunicornConfCalled[strings.SplitN(c, ".", 2)[0]] = true
+	}
 }
 
 var gunicornConfRead = map[string]bool{"bind": true, "worker_class": true, "wsgi_app": true, "chdir": true}
@@ -795,13 +831,35 @@ func ReadGunicornConf(src string) (settings map[string]string, unknown []string)
 		}
 	}
 	// bindName is a name that an import binds at the top level: a setting that is not read and
-	// not harmless changes what the server is, a read one is no longer the text that was seen
-	bindName := func(n string) {
+	// not harmless changes what the server is, a read one is no longer the text that was seen, and
+	// a name that a value calls (int, os, getenv, ...) is trusted by its name, so binding it to
+	// anything else (from builtins import exec as int) lets a value run any statement. genuine is
+	// set when the name is bound to what it names (import os, from os import environ).
+	bindName := func(n string, genuine bool) {
 		switch {
 		case gunicornConfRead[n]:
 			delete(out, n)
 		case gunicornConfSettings[n] && !gunicornConfHarmless[n]:
 			mark("the setting " + n)
+		case gunicornConfCalled[n] && !genuine:
+			mark("the name " + n + " (a function the file calls) bound by an import")
+		}
+	}
+	// the text is read as Python reads it: a carriage return alone ends a line as \n does, and
+	// a NUL byte or an encoding other than utf-8 (PEP 263: utf-7 can spell a newline in ASCII) is
+	// a file that is not read here
+	src = strings.ReplaceAll(strings.ReplaceAll(src, "\r\n", "\n"), "\r", "\n")
+	if strings.IndexByte(src, 0) >= 0 {
+		mark("a NUL byte in the file")
+	}
+	head := strings.SplitN(src, "\n", 3)
+	for _, l := range head[:min(2, len(head))] {
+		if m := gunicornConfCoding.FindStringSubmatch(l); m != nil {
+			switch strings.ToLower(m[1]) {
+			case "utf-8", "utf8", "ascii":
+			default:
+				mark("a coding declaration (" + m[1] + ") that is not utf-8")
+			}
 		}
 	}
 	var logical []string
@@ -893,19 +951,30 @@ func ReadGunicornConf(src string) (settings map[string]string, unknown []string)
 					mark("the statement import")
 					continue
 				}
-				bound := mm[1]
-				if bound == "" {
-					bound = gunicornConfWord.FindString(part)
-					bound = strings.SplitN(bound, ".", 2)[0]
+				module, _, _ := strings.Cut(part, " ")
+				module = strings.TrimSpace(module)
+				if !gunicornConfStdlib[strings.SplitN(module, ".", 2)[0]] {
+					mark("the import of the module " + module)
+					continue
 				}
-				bindName(bound)
+				root := strings.SplitN(module, ".", 2)[0]
+				if mm[1] != "" {
+					bindName(mm[1], false)
+				} else {
+					bindName(root, true)
+				}
 			}
 			continue
 		}
 		if m := gunicornConfFrom.FindStringSubmatch(line); m != nil {
+			module := m[1]
+			if !gunicornConfStdlib[strings.SplitN(module, ".", 2)[0]] {
+				mark("the import of the module " + module)
+				continue
+			}
 			names := strings.TrimSpace(m[2])
 			if names == "*" {
-				mark("the statement from " + m[1] + " import *")
+				mark("the statement from " + module + " import *")
 				continue
 			}
 			if strings.HasPrefix(names, "(") && strings.HasSuffix(names, ")") {
@@ -915,13 +984,13 @@ func ReadGunicornConf(src string) (settings map[string]string, unknown []string)
 			for _, part := range strings.Split(names, ",") {
 				nm := gunicornConfName.FindStringSubmatch(strings.TrimSpace(part))
 				if nm == nil {
-					mark("the statement from " + m[1] + " import")
+					mark("the statement from " + module + " import")
 					continue
 				}
 				if nm[2] != "" {
-					bindName(nm[2])
+					bindName(nm[2], false)
 				} else {
-					bindName(nm[1])
+					bindName(nm[1], module == "os" && (nm[1] == "environ" || nm[1] == "getenv"))
 				}
 			}
 			continue

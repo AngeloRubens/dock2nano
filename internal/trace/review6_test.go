@@ -61,14 +61,14 @@ func TestGunicornConfWhitelist(t *testing.T) {
 		name, src string
 		want      []string
 	}{
-		{"plain imports", "import os, multiprocessing as mp\nimport os.path\nfrom os import environ as env, getenv\nfrom . import helpers\n", nil},
+		{"plain imports", "import os, multiprocessing as mp\nimport os.path\nfrom os import environ as env, getenv\n", nil},
 		{"a docstring", "'''doc'''\nr\"\"\"raw doc\"\"\"\n", nil},
 		{"values of expressions without a binding", "workers = multiprocessing.cpu_count() * 2 + 1\nthreads = int(os.getenv('T', '2'))\ntimeout = 30 if True else 60\nloglevel = os.environ['L']\n", nil},
-		{"an import that binds a setting", "import tls as certfile\n", []string{"the setting certfile"}},
-		{"from import of a setting with an alias", "from tls import CERT as keyfile\n", []string{"the setting keyfile"}},
-		{"from import of a name that is a setting", "from tls import raw_env\n", []string{"the setting raw_env"}},
-		{"star import", "from tls import *\n", []string{"the statement from tls import *"}},
-		{"a relative star import", "from .tls import *\n", []string{"the statement from .tls import *"}},
+		{"an import that binds a setting", "import os as certfile\n", []string{"the setting certfile"}},
+		{"from import of a setting with an alias", "from os import environ as keyfile\n", []string{"the setting keyfile"}},
+		{"from import of a name that is a setting", "from os import raw_env\n", []string{"the setting raw_env"}},
+		{"star import of a module that is not known", "from tls import *\n", []string{"the import of the module tls"}},
+		{"a relative star import", "from .tls import *\n", []string{"the import of the module .tls"}},
 		{"an import that is not understood", "import a b\n", []string{"the statement import"}},
 		{"a chained assignment", "workers = certfile = 'x'\n", []string{"the value of the setting workers"}},
 		{"an assignment expression", "workers = (certfile := 'x') and 2\n", []string{"the value of the setting workers"}},
@@ -87,7 +87,7 @@ func TestGunicornConfWhitelist(t *testing.T) {
 		}
 	}
 	// a read setting that an import rebinds is no longer the text that was seen
-	if set, _ := ReadGunicornConf("bind = \"0.0.0.0:80\"\nfrom x import bind\n"); len(set) != 0 {
+	if set, _ := ReadGunicornConf("bind = \"0.0.0.0:80\"\nfrom os import bind\n"); len(set) != 0 {
 		t.Errorf("bind rebound by an import: %v", set)
 	}
 }

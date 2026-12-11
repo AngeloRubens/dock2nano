@@ -52,3 +52,31 @@ func TestObserveReadFilesWhenTheExecFails(t *testing.T) {
 		}
 	}
 }
+
+// docker looks the entrypoint up as the user of the image: a file that root may execute is asked
+// about again as that user, and an answer that cannot be had says that the file may exist
+func TestReadImageFileAsksTheUserOfTheImage(t *testing.T) {
+	s := newScene(t)
+	path := "/usr/bin/x.sh"
+	rootCmd := strings.Join(readFileCmd(path), " ")
+	userCmd := strings.Join([]string{"sh", "-c", `if [ -x "$1" ]; then echo X; else echo N; fi`, "sh", path}, " ")
+	s.d.exec[rootCmd] = "F\n#!/bin/sh\n"
+	r := &run{d: s.d}
+	// no user: one question
+	if f, _ := r.readImageFile(context.Background(), "id", path, ""); f.NotExecutable || f.Maybe {
+		t.Errorf("root: %+v", f)
+	}
+	// the user may not execute it
+	s.d.exec[userCmd] = "N\n"
+	if f, _ := r.readImageFile(context.Background(), "id", path, "app"); !f.NotExecutable || f.Maybe {
+		t.Errorf("the user may not: %+v", f)
+	}
+	s.d.exec[userCmd] = "X\n"
+	if f, _ := r.readImageFile(context.Background(), "id", path, "app"); f.NotExecutable || f.Maybe {
+		t.Errorf("the user may: %+v", f)
+	}
+	delete(s.d.exec, userCmd)
+	if f, found := r.readImageFile(context.Background(), "id", path, "app"); !found || !f.Maybe || f.Data != nil {
+		t.Errorf("no answer as the user: %+v", f)
+	}
+}

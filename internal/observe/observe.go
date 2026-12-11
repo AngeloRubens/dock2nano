@@ -121,7 +121,11 @@ func readFileCmd(path string) []string {
 
 // readImageFile reads one file of the running container; found is false when it is missing. A
 // file that could not be asked for is found, with Maybe set: nothing says it is not there.
-func (r *run) readImageFile(ctx context.Context, id, path string) (f ImageFile, found bool) {
+//
+// docker runs the image as its user and looks a bare entrypoint up as that user: when the program
+// runs as asUser (not root), a file that root can execute is asked about again as asUser, and when
+// that cannot be asked the file is given as one that may exist.
+func (r *run) readImageFile(ctx context.Context, id, path, asUser string) (f ImageFile, found bool) {
 	ctx, cancel := context.WithTimeout(ctx, readFileTimeout)
 	defer cancel()
 	out, err := r.d.ExecUser(ctx, id, "root", readFileCmd(path))
@@ -137,10 +141,20 @@ func (r *run) readImageFile(ctx context.Context, id, path string) (f ImageFile, 
 	case "M":
 		return ImageFile{}, false
 	case "F", "P":
-		if len(data) > MaxReadFile {
-			return ImageFile{Why: "it is larger than 64 KiB", NotExecutable: status == "P"}, true
+		notExec := status == "P"
+		if status == "F" && asUser != "" {
+			ans, err := r.d.ExecUser(ctx, id, asUser, []string{"sh", "-c", `if [ -x "$1" ]; then echo X; else echo N; fi`, "sh", path})
+			switch {
+			case err != nil || strings.TrimSpace(string(ans)) != "X" && strings.TrimSpace(string(ans)) != "N":
+				return ImageFile{Why: "it exists, and whether " + asUser + " may execute it could not be asked for", Maybe: true}, true
+			default:
+				notExec = strings.TrimSpace(string(ans)) == "N"
+			}
 		}
-		return ImageFile{Data: []byte(data), NotExecutable: status == "P"}, true
+		if len(data) > MaxReadFile {
+			return ImageFile{Why: "it is larger than 64 KiB", NotExecutable: notExec}, true
+		}
+		return ImageFile{Data: []byte(data), NotExecutable: notExec}, true
 	case "N":
 		return ImageFile{Why: "it is not a regular file"}, true
 	}
@@ -1041,7 +1055,7 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 					// an earlier read had no answer: the others are not waited for one by one
 					got, found = ImageFile{Why: "it was not asked for: an earlier file had no answer", Maybe: true}, true
 				} else {
-					got, found = r.readImageFile(ctx, id, f)
+					got, found = r.readImageFile(ctx, id, f, asUser)
 					stuck = found && got.Maybe
 				}
 				if found {
