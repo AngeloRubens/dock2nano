@@ -176,9 +176,9 @@ func (r *Rewrite) ApplyUnknown(args []string) (out []string, unknown string, ok 
 			switch {
 			case !strings.HasPrefix(a, "-"):
 				name = "an argument that is not an option"
-			case len(a) > 2 && !strings.HasPrefix(a, "--"):
+			case len(a) > 4 && !strings.HasPrefix(a, "--"):
 				// -pVALUE: the value may be a secret
-				name = a[:2] + "..."
+				name = a[:2]
 			}
 			return nil, name, false
 		}
