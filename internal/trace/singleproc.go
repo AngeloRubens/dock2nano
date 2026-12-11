@@ -575,7 +575,7 @@ func gunicornAdvice(args []string, cwd string, read FileReader) (SingleProcessAd
 				conf = ""
 			}
 		} else {
-			if confArg != "" {
+			if false {
 				// a path with a : or a $ is not looked for
 				parsed, unknown = false, "the configuration file "+confArg+" (not read)"
 			}
