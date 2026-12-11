@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the acceptance planner and aggregator in GitHub Actions."""
 
+import ast
 import inspect
 import json
 import re
@@ -10,6 +11,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import textwrap
 import time
 import unittest
 
@@ -368,13 +370,19 @@ class GateTest(unittest.TestCase):
         self.assertEqual(docker_wait({"name": "x", "docker_wait": 400}), 400)
 
     def test_run_row_gives_the_docker_control_the_wait_of_the_row(self):
-        # run_row is one large function with closures, so this reads its source: every
-        # functional_check of the docker phase must pass wait=docker_wait(row), never a number
-        source = inspect.getsource(run_row)
-        calls = [c for c in re.findall(r"functional_check\(([^\n]*)\)", source) if '"docker"' in c]
+        # run_row is one large function with closures, so this reads its source with ast: every
+        # functional_check of the docker phase (a call of any layout, on several lines too) must
+        # pass wait=docker_wait(row), never a number or nothing
+        tree = ast.parse(textwrap.dedent(inspect.getsource(run_row)))
+        calls = [node for node in ast.walk(tree)
+                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "functional_check"
+                 and any(isinstance(arg, ast.Constant) and arg.value == "docker"
+                         for arg in list(node.args) + [kw.value for kw in node.keywords])]
         self.assertTrue(calls, "run_row has no functional_check of the docker phase")
         for call in calls:
-            self.assertIn("wait=docker_wait(row)", call)
+            waits = [kw.value for kw in call.keywords if kw.arg == "wait"]
+            self.assertEqual(len(waits), 1, "functional_check at line %d has no wait" % call.lineno)
+            self.assertEqual(ast.unparse(waits[0]), "docker_wait(row)", "functional_check at line %d" % call.lineno)
 
     def test_a_passing_stage_is_recorded_as_passed(self):
         result = {"stages": {"convert": {"status": "not-run"}}}

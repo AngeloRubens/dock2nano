@@ -222,7 +222,7 @@ func TestRewriteSubcommandEnvAndNotes(t *testing.T) {
 	if got, _, ok := r.ApplyUnknown([]string{"-A", "t", "worker"}); !ok || !slices.Equal(got, []string{"-A", "t", "worker"}) {
 		t.Errorf("worker: %q %v", got, ok)
 	}
-	if _, un, ok := r.ApplyUnknown([]string{"multi", "start", "w1"}); ok || un != "the subcommand multi" {
+	if _, un, ok := r.ApplyUnknown([]string{"multi", "start", "w1"}); ok || un != "a subcommand other than worker" {
 		t.Errorf("multi: %q %v", un, ok)
 	}
 	if _, un, ok := r.ApplyUnknown([]string{"-A", "t"}); ok || un == "" {

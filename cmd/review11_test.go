@@ -71,7 +71,8 @@ func TestCeleryEnvironmentVariablesOfTheRowAreNamedWithoutTheirValue(t *testing.
 		h.mustRun(0, "convert")
 		out := h.stdout.String()
 		name, _, _ := strings.Cut(tt.env, "=")
-		if tt.named && (len(h.observed) != 1 || !strings.Contains(out, name) || strings.Contains(out, tt.env)) {
+		_, value, _ := strings.Cut(tt.env, "=")
+		if tt.named && (len(h.observed) != 1 || !strings.Contains(out, name) || strings.Contains(out, tt.env) || (len(value) > 1 && strings.Contains(out, value)) || strings.Contains(out, "(not known: the environment") || strings.Contains(out, "an option of the command line may hold")) {
 			t.Errorf("%s: must be withheld by name, observations %d:\n%s", tt.env, len(h.observed), out)
 		}
 		if !tt.named && len(h.observed) != 2 {
@@ -99,5 +100,20 @@ func TestPumaConfigurationFileIsSaidNotToBeRead(t *testing.T) {
 	h.mustRun(0, "convert")
 	if strings.Contains(h.stdout.String(), "was carried and not read") {
 		t.Errorf("puma without -C talks about the file:\n%s", h.stdout.String())
+	}
+}
+
+// the first positional word that is not the subcommand of the row is never told: it may be a secret
+func TestSubcommandWordIsNotTold(t *testing.T) {
+	img := &docker.ImageConfig{Architecture: "amd64", Cmd: []string{"celery", "-A", "tasks", "tok-S3CRET-4711"}}
+	argv := []string{"python3.12", "/usr/local/bin/celery", "-A", "tasks", "tok-S3CRET-4711"}
+	h := replacedHarnessWith(t, img, "/usr/local/bin/python3.12", argv, 2, "", nil)
+	h.mustRun(0, "convert")
+	out := h.stdout.String()
+	if strings.Contains(out, "tok-S3CRET-4711") {
+		t.Errorf("the positional word is told in the report:\n%s", out)
+	}
+	if !strings.Contains(out, "a subcommand other than worker") || strings.Contains(out, "(not known: a subcommand") {
+		t.Errorf("the report does not say a subcommand other than worker, without nested brackets:\n%s", out)
 	}
 }

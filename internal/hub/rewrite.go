@@ -207,7 +207,8 @@ func (r *Rewrite) ApplyUnknown(args []string) (out []string, unknown string, ok 
 		case slices.Contains(r.Set, name) && !hasValue:
 		case r.KeepPositional && !strings.HasPrefix(a, "-"):
 			if r.Subcommand != "" && !positional && a != r.Subcommand {
-				return nil, "the subcommand " + a, false
+				// the word may be a secret (celery -A tasks tok-...): never told
+				return nil, "a subcommand other than " + r.Subcommand, false
 			}
 			positional = true
 			kept = append(kept, a)
@@ -223,7 +224,7 @@ func (r *Rewrite) ApplyUnknown(args []string) (out []string, unknown string, ok 
 		}
 	}
 	if r.Subcommand != "" && !positional {
-		return nil, "no subcommand (the row is for " + r.Subcommand + ")", false
+		return nil, "no subcommand, and the row is for " + r.Subcommand, false
 	}
 	for _, f := range r.Set {
 		out = append(out, f)

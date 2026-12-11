@@ -64,6 +64,18 @@ func WithheldWith(unknown string) string {
 	return WithheldText + " (not known: " + unknown + ")"
 }
 
+// WithheldEnv is what the report says when the environment variable name (never its value) is read
+// by the program as an option that the row does not know.
+func WithheldEnv(name string) string {
+	return "no command is suggested: the environment variable " + name + " is read by the program as an option that the row does not know"
+}
+
+// WithheldSubcommand is what the report says when the command line has a subcommand other than the
+// one the row was measured for (cause comes from the row and never holds a word of the command line).
+func WithheldSubcommand(cause string) string {
+	return "no command is suggested: " + cause + "; the row rewrites one subcommand only"
+}
+
 // optionName is the name of an option word without its value: --name=value gives --name, and
 // -pVALUE gives -p... . A word that is not an option gives "an argument that is not an option".
 func optionName(a string) string {
