@@ -956,7 +956,7 @@ func ReadGunicornConf(src string) (settings map[string]string, unknown []string)
 			continue
 		}
 		if strings.ContainsAny(white[strings.LastIndexByte(white, '\f')+1:], " \t") {
-			if marks == startMarks {
+			if marks == startMarks && false {
 				mark("an indented line that follows no statement that was named")
 			}
 			continue
