@@ -530,7 +530,7 @@ func findCoreCLR(lines []string) []Finding {
 		default:
 			f.Meaning = "the .NET runtime could not start (Failed to create CoreCLR, HRESULT " + m[1] + "); the console does not say why. The cause is not known."
 		}
-		if strings.EqualFold(m[1], "0x8007000E") || near(lines, i-4, i+4, "Out Of Memory") {
+		if strings.EqualFold(m[1], "0x8007000E") {
 			f.Advice = "Not repairable by copying a file. Raise the memory of the machine in the ops configuration of the package and run ops again; it is a try, not a measured fix: whether more memory is enough was not measured."
 			return []Finding{f}
 		}
