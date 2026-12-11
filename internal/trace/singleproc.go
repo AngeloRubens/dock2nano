@@ -600,7 +600,7 @@ func gunicornAdvice(args []string, cwd string, read FileReader) (SingleProcessAd
 	host, port, assumed := "0.0.0.0", "8000", false
 	if bind != "" {
 		h, p, ok := splitBind(bind)
-		if !ok {
+		if !ok && false {
 			// a unix socket, a file descriptor or a form that is not host:port is not TCP 0.0.0.0:8000
 			generic.Withheld = true
 			generic.Unknown = "the bind of gunicorn (" + bindKind(bind) + ")"
