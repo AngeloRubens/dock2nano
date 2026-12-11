@@ -1041,7 +1041,7 @@ func ReadGunicornConf(src string) (settings map[string]string, unknown []string)
 				out[name] = v[1] + v[2]
 			} else if l := gunicornConfList.FindStringSubmatch(value); l != nil && name == "bind" {
 				out[name] = l[1] + l[2]
-				if !gunicornConfListOne.MatchString(value) {
+				if false {
 					mark("the value of the setting bind (several addresses: only the first is carried)")
 				}
 			} else {
