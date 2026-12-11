@@ -274,3 +274,19 @@ Round 13 (review of feat/review-fixes11 11437e9, fixes in feat/review-fixes12). 
 | 4 | n3: run_row is read with ast and every docker functional_check needs wait (scripts/acceptance.py line 359 without wait) | check/review-fixes12-revert-4 | 48795074521 | test_run_row_gives_the_docker_control_the_wait_of_the_row |
 
 The test of revert 3 is a mutation of the code, because n2 changes only the test. The wiring of wait is not run, only read from the source.
+
+Corpus fixes (branch feat/corpus-fixes, code head 82220fd, from the findings of docs/corpus-results-v3.md). Each revert branch is cut from 82220fd with one change taken out and the tests kept (each compiles and passes vet; the ci job fails in go test); the red tests are read in the ci log. The head 82220fd has ci run 48851771822 and integration run 48851771718, both success.
+
+| # | change under test | check branch | ci run | red tests |
+|---|---|---|---|---|
+| 1 | twin rule: a FROM ${ARG} or FROM alias that names an earlier stage inherits its decision (internal/twin/stages.go, root through baseIndex with the ARG values put in) | check/corpus-fixes-revert-1 | 48851793473 | TestApkInStageThatInheritsThroughAnArg, TestInheritanceThroughABuildArgument, TestInheritanceThroughAnArgAndAnAlias |
+| 2 | twin rule: a FROM whose variable cannot be expanded keeps the alias stages that no COPY --from uses, and says why | check/corpus-fixes-revert-2 | 48851839211 | TestUnresolvedFromKeepsAliasStage |
+| 3 | convert: the hint after a failed build of a swapped Dockerfile names the swap as a possible cause (cmd/convert.go, cmd/libctwin.go) | check/corpus-fixes-revert-3 | 48851806266 | TestLibcTwinBuildFailureHint |
+| 4 | diagnose: eight new kinds in the catalog (pagefill, coreclr, jvmerror, erlchild, usermissing, openfailed, nofeatures, kernelassert) | check/corpus-fixes-revert-4 | 48851871035 | TestRulesOnCorpusV3Consoles (nine subtests), TestJVMErrorAdviceByClass, TestNginxLogAndUserAreTwoFindings, TestDotnetMemoryNeedsTheMessage |
+| 5 | diagnose: configmissing reads msg="open /path: no such file or directory" (quay-web) | check/corpus-fixes-revert-5 | 48851877036 | TestRulesOnCorpusV3Consoles/configmissing/configmissing_quay.txt |
+| 6 | diagnose: coreclr does not fire when "Out Of Memory" is near (dotnetmemory keeps it) | check/corpus-fixes-revert-6 | 48851884760 | TestCoreCLRDoesNotRepeatDotnetMemory, TestRulesOnRealConsoles/dotnetmemory/dotnetmemory_n9.txt, TestDotnetMemoryNeedsTheMessage |
+| 7 | diagnose: the last line says console empty, only network lines, or output with no known pattern (cmd/diagnose.go) | check/corpus-fixes-revert-7 | 48851890554 | TestDiagnoseHealthyConsole, TestDiagnoseSaysWhatTheConsoleHeld |
+| 8 | diagnose.Classify tells the three kinds of console apart (a version that answers output for every console) | check/corpus-fixes-revert-8 | 48851930192 | TestClassify, TestDiagnoseSaysWhatTheConsoleHeld |
+| 9 | build hints for a FROM image that was not found, denied, or a placeholder (cmd/buildhint.go) | check/corpus-fixes-revert-9 | 48851905978 | TestBuildHintFromErrorsOfTheCorpus |
+
+Controls that pass on the reverts by design: TestInheritanceThroughAnArgWithoutApkSwaps and TestUnresolvedFromLeavesBuilderSwapped (the swap stays), TestCorpusV3ConsolesWithoutFailure (a console of a program that started gives no finding). The first push (584a98c) had TestDotnetMemoryNeedsTheMessage failing in ci run 48851306865 because the old test expected no finding for a CoreCLR failure without the memory message; the test was changed to expect the coreclr finding (dc2c8a7). Revert 8 first used an unreachable return that failed go vet (run 48851897940); it was redone (66c62f5).

@@ -43,6 +43,18 @@ It does not decide which copy a program reads, does not run the program, and doe
 | gofork | Go: "fork/exec PROGRAM: function not implemented" (syncthing starting itself, a RoadRunner plugin of shlink starting php) | no | limits.md, "No fork" |
 | configmissing | Go: "...: open /abs/path: no such file or directory", wrapped by the caller (a bare "open /path: no such file or directory" line is not read) | yes, when the image has the path; if it has not, the file is probably a bind mount or a volume of the compose file | limits.md, "Volumes", "Programs that need a config file, variables or another service" |
 | envinvalid | "Invalid environment variables: [" followed by the list with path: [ 'NAME' ] | no | limits.md, "Programs that need a config file, variables or another service" |
+| pagefill | "page fill failed with (result:out of memory)" (the kernel of the guest) | no | corpus-results-v3.md, cassandra-5 |
+| coreclr | "Failed to create CoreCLR, HRESULT: 0x..." without "Out Of Memory" near it (with it the finding is dotnetmemory); the cause is not known | no | limits.md, ".NET program stops with signal 11" |
+| jvmerror | the first line "Exception in thread "T" CLASS: MESSAGE"; for NoClassDefFoundError and ClassNotFoundException the advice is a jar missing from the package | no | corpus-results-v3.md, ofbiz and tomcat-9-jre8 |
+| erlchild | "Failed to write to erl_child_setup: N" (Erlang; the missing fork is a reading, not said by the console) | no | limits.md, "No fork" |
+| usermissing | httpd "AH00543: httpd: bad user name X", nginx 'getpwnam("X") failed' | no | corpus-results-v3.md, sclorg-httpd-c9s and spring-petclinic-angular |
+| openfailed | nginx 'open() "/abs/path" failed (2: No such file or directory)' (the log file of the image); not repaired by copying | no | corpus-results-v3.md, nginx-unprivileged-* rows |
+| nofeatures | Liberty "installed the following features: []." | no | corpus-results-v3.md, openliberty-kernel-ubi17 and wlp-ga-kernel-ubi21 |
+| kernelassert | a line "assertion EXPR failed at FILE:LINE" of the kernel | no | corpus-results-v3.md, influxdb3-core |
+
+The wording msg="open /path: no such file or directory" (logrus, quay-web) is read by configmissing too.
+
+The last line when no failure is known says what the console held: "console empty" (only white space), "console has only the network lines of the guest" (the "assigned" lines and nothing from the program) or "console has output but no known pattern: no known failure found in the console". The rules above come from the consoles of the runs 48811542412, 48811556533, 48811572399 and 48811587334 of corpus.yml (fixtures in internal/diagnose/testdata, each copied as it is; the cassandra one is cut to six lines). Silent rows with no pattern added because the console has no cause: devfile-springboot (the application started on 8081, the probe asked 8080; diagnose does not know the probe port), mosquitto-alpine, nifi-dockerhub, ghost and haproxy-alpine (only the network lines), pinot (the guest line "open /tmp/pinot.log: no such file or directory", which configmissing does not read on purpose), redis-noble and couchdb-335 (empty console).
 
 The wordings come from real consoles of CI runs; the fixtures of the tests (internal/diagnose/testdata) are copies, trimmed to at most 40 lines. The line "OSError: [Errno 38] Function not implemented" of noprocess now has a real console too: noprocess_httpbin.txt, gunicorn with the gevent worker (httpbin, run 46183985211). For that console the advice of noprocess adds what the console shows of gunicorn (the banner and the worker class) and that the report prints a --command only for the worker classes of uvicorn.
 
