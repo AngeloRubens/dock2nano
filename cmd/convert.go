@@ -1955,7 +1955,7 @@ func replacedStartMode(res *observe.Result) (*gen.StartMode, []string, hub.Start
 			withhold("the environment variable " + name + " (the replacement reads it, gunicorn does not)")
 		} else if adv.Assumed != "" {
 			// no bind was given: gunicorn binds 0.0.0.0:$PORT when PORT is set, else 0.0.0.0:8000
-			if port, set := envValue(res.Env, "PORT"); set {
+			if port, set := nonEmptyEnv(res.Env, "PORT"); set {
 				if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 || port != strconv.Itoa(n) {
 					withhold("the environment variable PORT (not a port number)")
 				} else {
@@ -1971,7 +1971,7 @@ func replacedStartMode(res *observe.Result) (*gen.StartMode, []string, hub.Start
 				assumed = "the bind was assumed 0.0.0.0:8000 (the default of gunicorn); it was not found in the command line or the configuration file"
 			}
 		}
-		if _, set := envValue(res.Env, "WEB_CONCURRENCY"); set && !adv.Withheld {
+		if _, set := nonEmptyEnv(res.Env, "WEB_CONCURRENCY"); set && !adv.Withheld {
 			adv.Reason += "; WEB_CONCURRENCY in the environment sets the number of workers of gunicorn, and the command runs one worker (--workers 1)"
 		}
 	}
@@ -1985,8 +1985,8 @@ func replacedStartMode(res *observe.Result) (*gen.StartMode, []string, hub.Start
 	return sm, adv.Command, m, false
 }
 
-// envValue gives the value of name in env (NAME=VALUE entries) when it is set to a value that is not empty.
-func envValue(env []string, name string) (string, bool) {
+// nonEmptyEnv gives the value of name in env (NAME=VALUE entries) when it is set to a value that is not empty.
+func nonEmptyEnv(env []string, name string) (string, bool) {
 	for _, kv := range env {
 		if v, ok := strings.CutPrefix(kv, name+"="); ok && v != "" {
 			return v, true
