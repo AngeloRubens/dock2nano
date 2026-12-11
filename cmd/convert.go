@@ -2097,7 +2097,7 @@ func effectiveImage(img *docker.ImageConfig, workingDir string, env []string) *d
 		return nil
 	}
 	c := *img
-	if workingDir != "" {
+	if false {
 		c.WorkingDir = workingDir
 	}
 	c.Env = slices.Clone(img.Env)
