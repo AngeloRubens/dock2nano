@@ -177,7 +177,7 @@ func PlanWithArgs(f *dockerfile.File, last int, resolve Resolve, build map[strin
 		}
 		for j := 0; j < i; j++ {
 			// a stage that other stages copy from is a builder, not a base
-			if d := decide[j]; d != nil && d.Twin != "" && stages[j].Name != "" && root[j] == j && !copiedFrom(stages, stages[j].Name) {
+			if d := decide[j]; d != nil && d.Twin != "" && stages[j].Name != "" && root[j] == j {
 				d.Twin = ""
 				d.Note = fmt.Sprintf("alpine stage kept: stage %s may be the base of the FROM %s at line %d, whose variable cannot be expanded (give its ARG a default or a --build-arg), so the RUN lines of that stage cannot be checked", stages[j].Name, s.Base, s.Line)
 			}
