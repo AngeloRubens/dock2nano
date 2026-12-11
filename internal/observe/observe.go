@@ -116,7 +116,7 @@ var readFileTimeout = 5 * time.Second
 // regular file that has an execute bit) or P (a regular file that has none), the last two followed
 // by its first MaxReadFile+1 bytes.
 func readFileCmd(path string) []string {
-	return []string{"sh", "-c", `if [ ! -e "$1" ]; then echo M; elif [ ! -f "$1" ]; then echo N; else if [ -x "$1" ]; then echo F; else echo P; fi; head -c ` + strconv.Itoa(MaxReadFile+1) + ` "$1"; fi`, "sh", path}
+	return []string{"sh", "-c", `if [ ! -e "$1" ]; then echo M; elif [ ! -f "$1" ]; then echo N; else echo F; head -c ` + strconv.Itoa(MaxReadFile+1) + ` "$1"; fi`, "sh", path}
 }
 
 // readImageFile reads one file of the running container; found is false when it is missing. A
