@@ -1876,7 +1876,7 @@ func (a *App) startModeStep(o *options, s *compose.Service, img *docker.ImageCon
 			// the entrypoint of the image runs "$@": it stays and receives the whole command
 			entryOK = true
 		case slices.Contains(row.Entrypoints, path.Base(imgEntry[0])):
-			if why := replaceableEntrypoint(res.ImageFiles, img, row.Program); why != "" {
+			if why := replaceableEntrypoint(res.ImageFiles, cmp.Or(img, img), row.Program); why != "" {
 				sm.Skipped = why
 				break
 			}
