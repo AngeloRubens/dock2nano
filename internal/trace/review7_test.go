@@ -148,3 +148,14 @@ func TestGunicornConfigThatExistsAndIsNotReadWithholds(t *testing.T) {
 		t.Errorf("a -c path with a $: %+v", adv)
 	}
 }
+
+// -c file:PATH is the file PATH: it is read, and a clean file leaves the command
+func TestGunicornConfFilePrefixIsStripped(t *testing.T) {
+	files := map[string]string{"/app/g.py": "workers = 3\nbind = \"0.0.0.0:9000\"\n"}
+	read := func(p string) ([]byte, bool) { d, ok := files[p]; return []byte(d), ok }
+	argv := []string{"gunicorn", "-c", "file:g.py", "-k", "uvicorn.workers.UvicornWorker", "app:app"}
+	adv, _ := SingleProcessIn("/usr/local/bin/python3", argv, "/app", read)
+	if adv.Withheld || len(adv.Command) == 0 || !slices.Contains(adv.Command, "9000") {
+		t.Errorf("-c file:g.py: %+v", adv)
+	}
+}
