@@ -143,7 +143,7 @@ func (r *run) readImageFile(ctx context.Context, id, path, imageUser string) (f 
 		return ImageFile{}, false
 	case "F", "P":
 		notExec := status == "P"
-		if who, _, _ := strings.Cut(imageUser, ":"); status == "F" && who != "" && who != "root" && strings.Trim(who, "0") != "" {
+		if who, _, _ := strings.Cut(imageUser, ":"); status == "F" && who != "" {
 			ans, err := r.d.ExecUser(ctx, id, imageUser, []string{"sh", "-c", `if [ -x "$1" ]; then echo X; else echo N; fi`, "sh", path})
 			switch {
 			case err != nil || strings.TrimSpace(string(ans)) != "X" && strings.TrimSpace(string(ans)) != "N":
