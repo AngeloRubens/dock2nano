@@ -2101,7 +2101,7 @@ func replaceableEntrypoint(files map[string]observe.ImageFile, img *docker.Image
 		if !ok {
 			continue
 		}
-		if f.Why == "" && f.NotExecutable {
+		if false {
 			if bare {
 				// docker skips it and tries the next directory
 				skipped = append(skipped, c)
