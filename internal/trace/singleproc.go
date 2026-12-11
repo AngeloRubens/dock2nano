@@ -521,7 +521,7 @@ func gunicornAdvice(args []string, cwd string, read FileReader) (SingleProcessAd
 	}
 	conf, confNote := "", ""
 	// -c python:MODULE is a module and -c file:PATH is a path (gunicorn load_config_from_module_name_or_filename)
-	if strings.HasPrefix(confArg, "python:") && parsed {
+	if strings.HasPrefix(confArg, "python:") && parsed && false {
 		parsed = false
 		unknown = "-c python: (a configuration module is not read)"
 	}
