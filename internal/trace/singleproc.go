@@ -857,7 +857,6 @@ func ReadGunicornConf(src string) (settings map[string]string, unknown []string)
 		switch {
 		case gunicornConfRead[n]:
 			delete(out, n)
-			mark("the setting " + n + " bound by an import")
 		case gunicornConfSettings[n] && !gunicornConfHarmless[n]:
 			mark("the setting " + n)
 		case gunicornConfCalled[n] && !genuine:
