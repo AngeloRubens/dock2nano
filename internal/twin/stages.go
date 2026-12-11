@@ -127,7 +127,7 @@ func PlanWithArgs(f *dockerfile.File, last int, resolve Resolve, build map[strin
 	root := make([]int, n)
 	for i, s := range stages {
 		root[i] = i
-		if j := baseIndex(f.Stages, i, vals.expand(s.Base)); j >= 0 {
+		if j := baseIndex(f.Stages, i, s.Base); j >= 0 {
 			root[i] = root[j]
 		}
 	}
