@@ -2002,25 +2002,25 @@ func sameDir(dir, cwd string) bool {
 }
 
 // lastEnv gives the value of name in env (NAME=VALUE entries) and whether it is set, even to an
-// empty value. A name that is given twice has its last value, as Python and the kernel read it.
+// empty value. A name that is given twice has its FIRST value: CPython builds os.environ with
+// PyDict_SetDefault and glibc getenv returns the first match. (The name is kept for its callers.)
 func lastEnv(env []string, name string) (string, bool) {
-	v, set := "", false
 	for _, kv := range env {
 		if x, ok := strings.CutPrefix(kv, name+"="); ok {
-			v, set = x, true
+			return x, true
 		}
 	}
-	return v, set
+	return "", false
 }
 
-// nonEmptyEnv gives the value of name in env when it is set to a value that is not empty (the last
+// nonEmptyEnv gives the value of name in env when it is set to a value that is not empty (the first
 // one when it is given twice).
 func nonEmptyEnv(env []string, name string) (string, bool) {
 	v, set := lastEnv(env, name)
 	return v, set && v != ""
 }
 
-// uvicornEnvName is the first UVICORN_ variable of env whose last value is not empty, or "".
+// uvicornEnvName is the first UVICORN_ variable of env whose first value is not empty, or "".
 func uvicornEnvName(env []string) string {
 	for _, kv := range env {
 		if k, _, ok := strings.Cut(kv, "="); ok && strings.HasPrefix(k, "UVICORN_") {

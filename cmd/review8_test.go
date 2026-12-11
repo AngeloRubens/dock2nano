@@ -84,14 +84,14 @@ func TestGunicornAssumedBindIsReported(t *testing.T) {
 			t.Errorf("PORT=%s: %q\n%s", port, cmd, out)
 		}
 	}
-	// a name that is given twice has its last value, as in Python
+	// a name that is given twice has its first value, as in Python
 	cmd, _ = gunicornRun(t, []string{"PORT=abc", "PORT=5000"}, "app:app")
-	if !slices.Contains(cmd, "5000") {
-		t.Errorf("PORT twice, the last is valid: %q", cmd)
+	if cmd != nil {
+		t.Errorf("PORT twice, the first is not a port: %q", cmd)
 	}
 	cmd, _ = gunicornRun(t, []string{"PORT=5000", "PORT="}, "app:app")
-	if cmd != nil {
-		t.Errorf("PORT twice, the last is empty: %q", cmd)
+	if !slices.Contains(cmd, "5000") {
+		t.Errorf("PORT twice, the first is valid: %q", cmd)
 	}
 	// a bind on the command line wins over PORT
 	cmd, _ = gunicornRun(t, []string{"PORT=5000"}, "-b", "0.0.0.0:9000", "app:app")

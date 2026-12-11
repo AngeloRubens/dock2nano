@@ -229,4 +229,4 @@ Round 9 (review of feat/review-fixes8 2b5d45b). Each revert branch is cut from t
 | 6 | m1: observe reads the files of the image with the working_dir and PATH of the service | check/review-fixes9-revert-6 | 48755975415 | TestEntrypointLookupUsesTheServicePathInTheWholeConversion |
 | 7 | m1: the script that is judged is looked up with the PATH of the service | check/review-fixes9-revert-7 (first cut 48755981532 failed vet, an unused import; re-cut 6a95bc7) | 48757812731 | TestEntrypointLookupUsesTheServicePathInTheWholeConversion |
 
-The reviewer's own check branches check/review9-1, -2 and -3 (runs 48754124054, 48753693629, 48753699030) were red on the base for the same tests.
+The reviewer's own check branches check/review9-1, -2 and -3 (runs 48754124054, 48753693569, 48753699030) were red on the base for the same tests.
