@@ -513,12 +513,9 @@ var coreCLRRe = regexp.MustCompile(`Failed to create CoreCLR, HRESULT: (0x[0-9A-
 // findCoreCLR reads the failure of the .NET runtime to start, except when dotnetmemory fired for
 // the same console (two meanings of one failure would contradict each other).
 func findCoreCLR(lines []string) []Finding {
-	if len(findDotnetMemory(lines)) > 0 {
-		return nil
-	}
 	for i, l := range lines {
 		m := coreCLRRe.FindStringSubmatch(l)
-		if m == nil {
+		if m == nil || near(lines, i-4, i+4, "Out Of Memory") {
 			continue
 		}
 		f := Finding{Kind: KindCoreCLR, Line: i + 1, Evidence: l, Path: m[1]}
