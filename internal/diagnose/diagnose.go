@@ -437,7 +437,7 @@ func findGoFork(lines []string) []Finding {
 // wrapped by the caller ("reading P: open P: ..."). A line that is only "open P: no such file or
 // directory" is not read: the guest itself prints such lines for its own log file.
 // The wording of logrus (msg="open P: no such file or directory", quay-web) is read too.
-var configMissingRe = regexp.MustCompile(`(?:: |msg=")open (/\S+): no such file or directory`)
+var configMissingRe = regexp.MustCompile(`: open (/\S+): no such file or directory`)
 
 func findConfigMissing(lines []string) []Finding {
 	var out []Finding
