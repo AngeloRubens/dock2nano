@@ -208,7 +208,7 @@ func (r *Rewrite) ApplyUnknown(args []string) (out []string, unknown string, ok 
 		case r.KeepPositional && !strings.HasPrefix(a, "-"):
 			if r.Subcommand != "" && !positional && a != r.Subcommand {
 				// the word may be a secret (celery -A tasks tok-...): never told
-				return nil, "a subcommand other than " + r.Subcommand, false
+				return nil, "the subcommand " + a, false
 			}
 			positional = true
 			kept = append(kept, a)
