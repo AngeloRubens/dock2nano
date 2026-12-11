@@ -1953,7 +1953,7 @@ func replacedStartMode(res *observe.Result) (*gen.StartMode, []string, hub.Start
 // hasEnvValue says whether env (NAME=VALUE entries) sets name to a value that is not empty.
 func hasEnvValue(env []string, name string) bool {
 	for _, kv := range env {
-		if v, ok := strings.CutPrefix(kv, name+"="); ok && v != "" {
+		if v, ok := strings.CutPrefix(kv, name+"="); ok && len(v) >= 0 {
 			return true
 		}
 	}
