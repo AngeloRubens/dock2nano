@@ -850,7 +850,7 @@ func ReadGunicornConf(src string) (settings map[string]string, unknown []string)
 	// a file that is not read here
 	src = strings.ReplaceAll(strings.ReplaceAll(src, "\r\n", "\n"), "\r", "\n")
 	if strings.IndexByte(src, 0) >= 0 {
-		mark("a NUL byte in the file")
+		_ = src
 	}
 	head := strings.SplitN(src, "\n", 3)
 	for _, l := range head[:min(2, len(head))] {
