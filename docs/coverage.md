@@ -252,7 +252,14 @@ Round 11 (candidates of the start modes, feat/start-modes-5). Each revert branch
 
 The change of the existing test "puma with a configuration file is not rewritten" into "puma with a configuration file keeps it and gets -w 0" is the test of revert 2. The measurement rows of the run are in docs/acceptance.md (section Start modes, candidates of round 11). Not covered by a test that runs the program: the fixtures themselves (they are measured by the acceptance runs).
 
-Round 12 (review of feat/start-modes-5 d54fa57, fixes in feat/review-fixes11). Each revert branch is cut from the code head with one change taken out and the tests kept; the red tests are read in the ci log (the filled table is below, written after the runs).
+Round 12 (review of feat/start-modes-5 d54fa57, fixes in feat/review-fixes11). Each revert branch is cut from the code head with one change taken out and the tests kept; the red tests are read in the ci log (the head of the code is 0cb6088).
 
 | # | change under test | check branch | ci run | red tests |
 |---|---|---|---|---|
+| 1 | M1: CELERY_WORKER_* of the environment withholds the celery row (cmd/convert.go) | check/review-fixes11-revert-1 | 48790547537 | TestCeleryBeatFromTheEnvironmentIsNamed, TestCeleryEnvironmentVariablesOfTheRowAreNamedWithoutTheirValue |
+| 2 | m1: the celery row rewrites only the subcommand worker (subcommand: worker in hints/hub-tables.yaml) | check/review-fixes11-revert-2 | 48790553759 | TestCeleryMultiIsNotRewritten, TestCeleryAndPumaRowsCarrySubcommandEnvAndNotes |
+| 3 | n2: the advice of gofork says what was tried for syncthing (internal/diagnose) | check/review-fixes11-revert-3 | 48790559506 | TestGoForkAdviceSaysWhatWasTriedForSyncthing |
+| 4 | n3: run_row passes wait=docker_wait(row) (scripts/acceptance.py) | check/review-fixes11-revert-4 | 48790565448 | test_run_row_gives_the_docker_control_the_wait_of_the_row (reads the source of run_row; the wiring is not run) |
+| 5 | n5: puma -C and --config notes in the report (hints/hub-tables.yaml) | check/review-fixes11-revert-5 | 48790572266 | TestPumaConfigurationFileIsSaidNotToBeRead, TestCeleryAndPumaRowsCarrySubcommandEnvAndNotes |
+
+The hub unit test TestRewriteSubcommandEnvAndNotes tests the mechanism and stays green in reverts 1, 2 and 5 (they take out table rows or the call, not the mechanism). n1 (job count) and n4 (the push trigger of acceptance.yml, a branch check/start-modes5-revert-zz at 0cb6088 started ci, integration and top30 but no acceptance run) are not covered by a test.
