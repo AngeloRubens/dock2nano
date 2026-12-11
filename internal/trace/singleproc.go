@@ -476,7 +476,7 @@ func gunicornAdvice(args []string, cwd string, read FileReader) (SingleProcessAd
 			name, value, hasValue = strings.Cut(a, "=")
 		} else if len(a) > 2 && a[0] == '-' && gunicornValues[a[:2]] {
 			// -kuvicorn.workers.UvicornWorker; argparse also reads -b=VALUE as -b VALUE
-			name, value, hasValue = a[:2], strings.TrimPrefix(a[2:], "="), true
+			name, value, hasValue = a[:2], a[2:], true
 		}
 		switch {
 		case gunicornWithhold[name]:
