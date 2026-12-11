@@ -263,3 +263,14 @@ Round 12 (review of feat/start-modes-5 d54fa57, fixes in feat/review-fixes11). E
 | 5 | n5: puma -C and --config notes in the report (hints/hub-tables.yaml) | check/review-fixes11-revert-5 | 48790572266 | TestPumaConfigurationFileIsSaidNotToBeRead, TestCeleryAndPumaRowsCarrySubcommandEnvAndNotes |
 
 The hub unit test TestRewriteSubcommandEnvAndNotes tests the mechanism and stays green in reverts 1, 2 and 5 (they take out table rows or the call, not the mechanism). n1 (job count) and n4 (the push trigger of acceptance.yml, a branch check/start-modes5-revert-zz at 0cb6088 started ci, integration and top30 but no acceptance run) are not covered by a test.
+
+Round 13 (review of feat/review-fixes11 11437e9, fixes in feat/review-fixes12). Each revert branch is cut from the code head 31dfbd8 with one change taken out and the tests kept; the red tests are read in the ci log.
+
+| # | change under test | check branch | ci run | red tests |
+|---|---|---|---|---|
+| 1 | m1: the word of a command line that is not the subcommand is not told (internal/hub/rewrite.go) | check/review-fixes12-revert-1 | 48795054225 | TestSubcommandWordIsNotTold, TestRewriteSubcommandEnvAndNotes |
+| 2 | n1: own withheld texts for environment and subcommand (trace.WithheldEnv, trace.WithheldSubcommand, cmd/convert.go) | check/review-fixes12-revert-2 | 48795060341 | TestCeleryEnvironmentVariablesOfTheRowAreNamedWithoutTheirValue, TestSubcommandWordIsNotTold |
+| 3 | n2: the named cases check that the value alone is absent (code changed to tell the value after the name, NAME=VALUE not present) | check/review-fixes12-revert-3 | 48798349263 | TestCeleryEnvironmentVariablesOfTheRowAreNamedWithoutTheirValue |
+| 4 | n3: run_row is read with ast and every docker functional_check needs wait (scripts/acceptance.py line 359 without wait) | check/review-fixes12-revert-4 | 48795074521 | test_run_row_gives_the_docker_control_the_wait_of_the_row |
+
+The test of revert 3 is a mutation of the code, because n2 changes only the test. The wiring of wait is not run, only read from the source.
