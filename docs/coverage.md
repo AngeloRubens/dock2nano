@@ -308,8 +308,8 @@ Round 14 of the corpus fixes (review of feat/corpus-fixes2 38339e4, fixes in fea
 
 | # | change under test | check branch | ci run | red tests |
 |---|---|---|---|---|
-| 1 | m1: BuildKit platform arguments (TARGETARCH, BUILDPLATFORM and the others) without an ARG are kept as written for every form, and the note does not ask for an ARG default (internal/twin/stages.go) | check/cfix3-revert-1 | pending | TestBuiltinPlatformArg, TestBuiltinPlatformNote |
-| 2 | m2: coreclr 0x8007000E gets the memory advice and the meaning does not state the cause (internal/diagnose) | check/cfix3-revert-2 | pending | TestCoreCLRMemoryAdvice |
-| 3 | m3: coreclr with Out Of Memory near gets the memory advice (the near branch) | check/cfix3-revert-3 | pending | TestCoreCLRMemoryAdvice (second case) |
-| 4 | n4: the word of a default is expanded, with matched braces (internal/twin/stages.go) | check/cfix3-revert-4 | pending | TestNestedWord |
-| 5 | n5: the client:/request: guard of openFailedAtStart | check/cfix3-revert-5 | pending | TestOpenFailedEmergInURI (and TestOpenFailedIgnoresRequestErrors) |
+| 1 | m1: BuildKit platform arguments (TARGETARCH, BUILDPLATFORM and the others) without an ARG are kept as written for every form, and the note does not ask for an ARG default (internal/twin/stages.go) | check/cfix3-revert-1 | 48863488325 | TestBuiltinPlatformArg, TestBuiltinPlatformNote |
+| 2 | m2: coreclr 0x8007000E gets the memory advice and the meaning does not state the cause (internal/diagnose) | check/cfix3-revert-2 | 48863493615 | TestCoreCLRMemoryAdvice |
+| 3 | m3: coreclr with Out Of Memory near gets the memory advice (the near branch) | check/cfix3-revert-3 | 48863499929 | TestCoreCLRMemoryAdvice (second case) |
+| 4 | n4: the word of a default is expanded, with matched braces (internal/twin/stages.go) | check/cfix3-revert-4 | 48863505996 | TestNestedWord |
+| 5 | n5: the client:/request: guard of openFailedAtStart | check/cfix3-revert-5 | 48863512343 | TestOpenFailedEmergInURI |
