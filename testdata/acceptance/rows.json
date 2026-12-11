@@ -33,6 +33,10 @@
     {"name": "haproxy-v24", "source": "fixture", "directory": "testdata/acceptance/start5/haproxy-v24", "port": 8080, "path": "/", "status": 200, "body": "hello haproxy", "dockerfile": "Dockerfile"},
     {"name": "haproxy-threads", "source": "fixture", "directory": "testdata/acceptance/start5/haproxy-threads", "port": 8080, "path": "/", "status": 200, "body": "hello haproxy threads", "dockerfile": "Dockerfile"},
     {"name": "gunicorn-gthread", "source": "fixture", "directory": "testdata/acceptance/start5/gunicorn-gthread", "port": 8000, "path": "/", "status": 200, "body": "hello gunicorn gthread", "dockerfile": "Dockerfile"},
-    {"name": "gunicorn-gevent", "source": "fixture", "directory": "testdata/acceptance/start5/gunicorn-gevent", "port": 8000, "path": "/", "status": 200, "body": "hello gunicorn gevent", "dockerfile": "Dockerfile"}
+    {"name": "gunicorn-gevent", "source": "fixture", "directory": "testdata/acceptance/start5/gunicorn-gevent", "port": 8000, "path": "/", "status": 200, "body": "hello gunicorn gevent", "dockerfile": "Dockerfile"},
+    {"name": "celery-prefork", "source": "fixture", "directory": "testdata/acceptance/start5/celery-prefork", "port": 8080, "path": "/", "status": 200, "body": "celery add 5", "dockerfile": "Dockerfile"},
+    {"name": "syncthing-env", "source": "fixture", "directory": "testdata/acceptance/start5/syncthing-env", "port": 8384, "path": "/rest/noauth/health", "status": 200, "body": "OK", "dockerfile": "Dockerfile"},
+    {"name": "uwsgi-ini-c1", "source": "fixture", "directory": "testdata/acceptance/start5/uwsgi-ini", "port": 8080, "path": "/", "status": 200, "body": "hello uwsgi ini", "dockerfile": "Dockerfile", "flags": ["--command", "acceptance-app=uwsgi --ini uwsgi.ini --processes 1 --threads 2"]},
+    {"name": "uwsgi-ini-nomaster-c1", "source": "fixture", "directory": "testdata/acceptance/start5/uwsgi-ini-nomaster", "port": 8080, "path": "/", "status": 200, "body": "hello uwsgi ini", "dockerfile": "Dockerfile", "flags": ["--command", "acceptance-app=uwsgi --ini uwsgi.ini --processes 1 --threads 2"]}
   ]
 }

@@ -85,7 +85,7 @@ single_process:
       drop_values: [--workers]
       drop: [--preload, --prune-bundler]
       keep: [-q, -v, --quiet, --verbose]
-      keep_values: [-t, --threads, -b, --bind, -p, --port, -e, --environment]
+      keep_values: [-t, --threads, -b, --bind, -p, --port, -e, --environment, -C, --config]
       keep_positional: true
       set_values:
         - {name: -w, value: "0"}
@@ -93,3 +93,18 @@ single_process:
   uvicorn:
     start_command: single_process
     start_evidence: "ci runs of the fork, workflow acceptance, rows uvicorn-w2 (python:3.12-slim, CMD uvicorn app:app --host 0.0.0.0 --port 8000 --workers 2) and uvicorn-reload (--reload), through this row, no flag: 5 of 5 each (run 48647314709, check/starts4-5 head 507ae04, start, stop and start again passed; the command was uvicorn app:app --host 0.0.0.0 --port 8000 --workers 1). The command is built by internal/trace (the same code as the suggestion of the item processes); the options of uvicorn that it does not know withhold it. Earlier evidence for uvicorn written as the command of a gunicorn row: runs 45003684361 and 45234242043. Not measured: UVICORN_WORKERS and WEB_CONCURRENCY in the environment, --uds, --factory with workers"
+  celery:
+    start_command: rewrite
+    start_rewrite:
+      drop_values: [--concurrency, -c, --pool, -P]
+      keep_values: [-A, --app, -l, --loglevel, -n, --hostname, -Q, --queues]
+      keep_positional: true
+      set_values:
+        - {name: --pool, value: solo}
+    start_evidence: "PENDING"
+  syncthing:
+    start_command: rewrite
+    start_entrypoints_stay: [entrypoint.sh]
+    start_rewrite:
+      prefix: [env, STNORESTART=1]
+    start_evidence: "PENDING"
