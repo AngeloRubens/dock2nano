@@ -193,8 +193,8 @@ func StartModeFor(program string) (StartMode, bool) {
 // (start_entrypoints), other than the program of the row itself: the entrypoints that are scripts
 // whose content has to be read before they are replaced.
 func ReplacesEntrypoint(name string) bool {
-	for program, sp := range loadedTables().SingleProcess {
-		if program != name && slices.Contains(sp.StartEntrypoints, name) {
+	for _, sp := range loadedTables().SingleProcess {
+		if slices.Contains(sp.StartEntrypoints, name) {
 			return true
 		}
 	}
