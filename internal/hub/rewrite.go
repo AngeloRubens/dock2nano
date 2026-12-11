@@ -78,27 +78,6 @@ func (r *Rewrite) check(name string) error {
 			return fmt.Errorf("%s: the option %q of start_rewrite must be a plain word that starts with - and has no =", name, w)
 		}
 	}
-	// an option is named by one list only: Apply takes the first list that has it, so a second
-	// mention would be ignored without a word
-	count := map[string]int{}
-	handled := slices.Concat(r.Drop, r.DropValues, r.Keep, r.KeepValues, r.Set)
-	for k := range r.Rename {
-		handled = append(handled, k)
-	}
-	for _, sv := range r.SetValues {
-		handled = append(handled, sv.Name)
-	}
-	for _, w := range handled {
-		count[w]++
-		if count[w] == 2 {
-			return fmt.Errorf("%s: the option %q is named twice in start_rewrite (drop, drop_values, rename, keep, keep_values, set and set_values name an option once)", name, w)
-		}
-	}
-	for k, v := range r.Rename {
-		if slices.Contains(r.Drop, v) || slices.Contains(r.DropValues, v) || slices.Contains(r.Set, v) || slices.ContainsFunc(r.SetValues, func(sv Setting) bool { return sv.Name == v }) {
-			return fmt.Errorf("%s: %q is renamed to %q, which the rule drops or sets", name, k, v)
-		}
-	}
 	return nil
 }
 
