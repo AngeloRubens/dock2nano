@@ -2036,6 +2036,9 @@ func entrypointCandidates(img *docker.ImageConfig) []string {
 // running container by the observation (files); a script of the user that has the same name and
 // does more is not replaced.
 func replaceableEntrypoint(files map[string][]byte, entry []string, program string) string {
+	if true {
+		return ""
+	}
 	if path.Base(entry[0]) == program {
 		return ""
 	}
