@@ -109,7 +109,7 @@ var readFileTimeout = 5 * time.Second
 // M (missing), N (exists and is not a regular file: nothing is opened, a FIFO would block) or F
 // (a regular file) followed by its first MaxReadFile+1 bytes.
 func readFileCmd(path string) []string {
-	return []string{"sh", "-c", `if [ ! -e "$1" ]; then echo M; elif [ ! -f "$1" ]; then echo N; else echo F; head -c ` + strconv.Itoa(MaxReadFile+1) + ` "$1"; fi`, "sh", path}
+	return []string{"sh", "-c", `if [ ! -e "$1" ]; then echo M; else echo F; head -c ` + strconv.Itoa(MaxReadFile+1) + ` "$1"; fi`, "sh", path}
 }
 
 // readImageFile reads one file of the running container; found is false when it is missing.
