@@ -142,7 +142,7 @@ Revert checks of the review fixes, round 5 (2026-12-11, branches check/review-fi
 | 21 | m1: the prefix_file is not asked for (readFilesOf) | 48692188100 | TestEntrypointCandidates, TestObserveOptions, cmd apache case |
 | 22 | m5: the exclusion "program != name" of hub.ReplacesEntrypoint | 48692193123 | TestEntrypointCandidates |
 | 23 | m6: no timeout on the read of a file | 48692197772 | TestObserveReadFilesTimeout (it ends at its own 20 s net) |
-| 24 | m6: the shell command opens a FIFO | 48692203643 | red by timeout: the test hung (go test panic after 10 minutes in TestReadFileCmdOnRealFiles); the test has a WaitDelay now, see 28 |
+| 24 | m6: the shell command opens a FIFO | 48692203643 (red only by a 10 minute timeout of go test: the test hung) and, re-cut from ac286f4 with the test fixed (WaitDelay), 48708226322 | TestReadFileCmdOnRealFiles (fifo: killed after 5 s, directory: exit status 1) |
 | 25 | nit: a short option of 3 or 4 characters prints its value | 48692208323 | TestApplyUnknownNamesTheOptionNotItsValue |
 | 26 | nit: unbalanced quotes accepted in a shell value | 48692213317 | TestShellVariableQuotes |
 | 27 | a docstring is an unknown statement | 48692219387 | TestGunicornConfStringsAndContinuations |
