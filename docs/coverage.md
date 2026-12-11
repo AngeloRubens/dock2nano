@@ -239,3 +239,15 @@ Round 10 (review of feat/review-fixes9 cf478e4). Each revert branch is cut from 
 | 2 | m2: a read setting bound by an import is named (singleproc.go) | check/review-fixes10-revert-2 | 48766022090 | TestGunicornConfReadSettingBoundByImportIsNamed |
 
 Not run: the 127.0.0.1 to 0.0.0.0 widening of the gunicorn command is covered by unit tests only, and the row gunicorn-noport is an expected reference failure (the plain docker baseline cannot be reached on a loopback-only default); the widening is a choice the user must confirm.
+
+Round 11 (candidates of the start modes, feat/start-modes-5). Each revert branch is cut from the code head with one change taken out and the tests kept; the red tests were read in the ci log. Heads: the branches 1 to 4 were cut from fe66692, branch 5 from 8169ef8.
+
+| # | change under test | check branch | ci run | red tests |
+|---|---|---|---|---|
+| 1 | python is an interpreter whose script can have a row (cmd/convert.go interpreterName) | check/start-modes5-revert-1 | 48774960893 | TestStartModeReplacesEntrypointsAndRewritesOptions: celery_worker_run_by_python_gets_the_solo_pool, celery_worker_with_a_pool_of_its_own_is_rewritten_to_solo, celery_worker_with_an_option_the_row_does_not_know_is_withheld |
+| 2 | puma carries -C and --config (hints/hub-tables.yaml) | check/start-modes5-revert-2 | 48774965865 | TestStartModeReplacesEntrypointsAndRewritesOptions: puma_with_a_configuration_file_keeps_it_and_gets_-w_0, puma_with_the_long_form_of_the_configuration_file |
+| 3 | the row celery | check/start-modes5-revert-3 | 48774970704 (first cut; the later commit of the branch only changes the plan of the acceptance run, 48775078861, which is the measurement of celery-prefork without the row, 0 of 5) | the same three celery subtests |
+| 4 | the row syncthing (the row and its two tests were removed later, because the row did not start syncthing: docs/limits.md) | check/start-modes5-revert-4 | 48774977101 | TestStartModeReplacesEntrypointsAndRewritesOptions: syncthing_the_entrypoint_script_stays_and_the_command_gets_STNORESTART, syncthing_with_an_option_the_row_does_not_know_is_withheld |
+| 5 | docker_wait of scripts/acceptance.py (the row field for a slow application) | check/start-modes5-revert-5 | 48783604419 | scripts/acceptance-test.py: ImportError cannot import name docker_wait (the test test_the_docker_control_waits_120_seconds_unless_the_row_says_more cannot run without the function) |
+
+The change of the existing test "puma with a configuration file is not rewritten" into "puma with a configuration file keeps it and gets -w 0" is the test of revert 2. The measurement rows of the run are in docs/acceptance.md (section Start modes, candidates of round 11). Not covered by a test that runs the program: the fixtures themselves (they are measured by the acceptance runs).
