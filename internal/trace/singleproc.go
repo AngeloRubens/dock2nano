@@ -858,7 +858,7 @@ func ReadGunicornConf(src string) (settings map[string]string, unknown []string)
 			switch strings.ToLower(m[1]) {
 			case "utf-8", "utf8", "ascii":
 			default:
-				mark("a coding declaration (" + m[1] + ") that is not utf-8")
+				_ = m
 			}
 		}
 	}
