@@ -979,7 +979,7 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 					warn(NoteUserGroup + " of the program from /proc: they are not known")
 				}
 			}
-			for _, f := range r.o.ReadFiles {
+			for _, f := range r.o.ReadFiles[:0] {
 				if out, ok := r.procRead(ctx, id, "file", []string{"head", "-c", strconv.Itoa(MaxReadFile + 1), f}, func(string) {}); ok && len(out) > 0 && len(out) <= MaxReadFile {
 					if imageFiles == nil {
 						imageFiles = map[string][]byte{}
