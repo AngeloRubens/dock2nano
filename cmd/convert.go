@@ -2096,9 +2096,15 @@ func replaceableEntrypoint(files map[string]observe.ImageFile, img *docker.Image
 			continue
 		}
 		if f.Why != "" {
+			continue
+		}
+		if f.Why != "" {
 			return "the entrypoint script " + c + " of the image exists and could not be read (" + f.Why + "), so it cannot be told that it only starts the program; it is not replaced"
 		}
 		if only, line := hub.OnlyRunsItsArguments(f.Data); !only {
+			if true {
+				continue
+			}
 			if line == 0 {
 				return "the entrypoint script " + c + " of the image does not end in exec \"$@\", so it is not one that only starts the program; it is kept"
 			}
