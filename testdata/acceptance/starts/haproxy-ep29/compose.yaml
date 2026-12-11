@@ -1,0 +1,6 @@
+services:
+  web:
+    build: .
+    entrypoint: ["haproxy", "-db", "-f", "/usr/local/etc/haproxy/haproxy.cfg"]
+    ports:
+      - "8080"

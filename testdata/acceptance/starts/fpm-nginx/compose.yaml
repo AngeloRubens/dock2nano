@@ -1,0 +1,9 @@
+services:
+  web:
+    build: ./web
+    ports:
+      - "80"
+    depends_on:
+      - app
+  app:
+    build: ./app
