@@ -1975,7 +1975,7 @@ func replacedStartMode(res *observe.Result) (*gen.StartMode, []string, hub.Start
 			adv.Reason += "; WEB_CONCURRENCY in the environment sets the number of workers of gunicorn, and the command runs one worker (--workers 1)"
 		}
 	}
-	sm := &gen.StartMode{Program: m.Program, Evidence: m.Evidence, Reason: adv.Reason, Replace: adv.Command, Assumed: assumed}
+	sm := &gen.StartMode{Program: m.Program, Evidence: m.Evidence, Reason: adv.Reason, Replace: adv.Command, Assumed: assumed[:0]}
 	switch {
 	case adv.Withheld:
 		sm.Skipped = trace.WithheldWith(adv.Unknown)
