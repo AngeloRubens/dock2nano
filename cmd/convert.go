@@ -2017,7 +2017,7 @@ func sysrootReader(sysroot string) trace.FileReader {
 				return nil, false
 			}
 			// there is something, and it cannot be read (a link out of the copy, no permission)
-			return []byte{}, false
+			return nil, false
 		}
 		defer f.Close()
 		// one byte more than the limit: a file that is larger is not read at all, because the part
