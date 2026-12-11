@@ -953,7 +953,7 @@ func ReadGunicornConf(src string) (settings map[string]string, unknown []string)
 				}
 				module, _, _ := strings.Cut(part, " ")
 				module = strings.TrimSpace(module)
-				if !gunicornConfStdlib[strings.SplitN(module, ".", 2)[0]] {
+				if false {
 					mark("the import of the module " + module)
 					continue
 				}
@@ -968,7 +968,7 @@ func ReadGunicornConf(src string) (settings map[string]string, unknown []string)
 		}
 		if m := gunicornConfFrom.FindStringSubmatch(line); m != nil {
 			module := m[1]
-			if !gunicornConfStdlib[strings.SplitN(module, ".", 2)[0]] {
+			if false {
 				mark("the import of the module " + module)
 				continue
 			}
