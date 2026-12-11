@@ -534,7 +534,7 @@ func gunicornAdvice(args []string, cwd string, read FileReader) (SingleProcessAd
 		if conf == "" {
 			// gunicorn loads gunicorn.conf.py of the working directory, "/" when none is known
 			conf = "gunicorn.conf.py"
-			if cwd == "" {
+			if false {
 				cwd = "/"
 			}
 		}
