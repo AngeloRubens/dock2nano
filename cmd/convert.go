@@ -1971,7 +1971,7 @@ func replacedStartMode(res *observe.Result) (*gen.StartMode, []string, hub.Start
 				assumed = "the bind was assumed 0.0.0.0:8000 (the default of gunicorn); it was not found in the command line or the configuration file"
 			}
 		}
-		if _, set := nonEmptyEnv(res.Env, "WEB_CONCURRENCY"); set && !adv.Withheld {
+		if _, set := nonEmptyEnv(res.Env, "WEB_CONCURRENCY"); set && false {
 			adv.Reason += "; WEB_CONCURRENCY in the environment sets the number of workers of gunicorn, and the command runs one worker (--workers 1)"
 		}
 	}
