@@ -290,3 +290,16 @@ Corpus fixes (branch feat/corpus-fixes, code head 82220fd, from the findings of 
 | 9 | build hints for a FROM image that was not found, denied, or a placeholder (cmd/buildhint.go) | check/corpus-fixes-revert-9 | 48851905978 | TestBuildHintFromErrorsOfTheCorpus |
 
 Controls that pass on the reverts by design: TestInheritanceThroughAnArgWithoutApkSwaps and TestUnresolvedFromLeavesBuilderSwapped (the swap stays), TestCorpusV3ConsolesWithoutFailure (a console of a program that started gives no finding). The first push (584a98c) had TestDotnetMemoryNeedsTheMessage failing in ci run 48851306865 because the old test expected no finding for a CoreCLR failure without the memory message; the test was changed to expect the coreclr finding (dc2c8a7). Revert 8 first used an unreachable return that failed go vet (run 48851897940); it was redone (66c62f5).
+
+Round 13 of the corpus fixes (review of feat/corpus-fixes 9f82f84, fixes in feat/corpus-fixes2, code head 29fd3bd, ci run 48858890419 success). Each revert branch is cut from 29fd3bd with one change taken out and the tests kept; the red tests are read in the ci log.
+
+| # | change under test | check branch | ci run | red tests |
+|---|---|---|---|---|
+| 1 | M1: openfailed only for [emerg] and the alert about the error log, never for a line with client: or request: (internal/diagnose) | check/cfix2-revert-1 | 48858916386 | TestOpenFailedIgnoresRequestErrors |
+| 2 | m2: the Maven hint only for a name with @placeholder@; other bad names get the ARG and lower case hint (cmd/buildhint.go) | check/cfix2-revert-2 | 48858920908 | TestBadReferenceIsNotAlwaysMaven |
+| 3 | m3: HRESULT 0x8007000E is read as out of memory (coreclr) | check/cfix2-revert-3 | 48858927791 | TestCoreCLROutOfMemoryHResult |
+| 4 | m4: an undeclared variable is unset for :-, -, :+ and + (internal/twin/stages.go); TestArgForms changed to expect it | check/cfix2-revert-4 | 48858933757 | TestUndeclaredDefaultNamesAStage, TestArgForms |
+| 5 | n5, n6: usermissing is a reading; jvmerror does not blame the image | check/cfix2-revert-5 | 48858939864 | TestUserMissingMeaningIsAReading, TestJVMErrorMeaningDoesNotBlameTheImage |
+| 6 | n7: coreclr is skipped when dotnetmemory fired, at any distance | check/cfix2-revert-6 | 48858946061 | TestCoreCLRSkippedWhenDotnetMemoryFired (the gap of 5 lines) |
+
+TestBadReferenceWithPlaceholderIsMaven is a control that passes on revert 2 by design. The case of the CoreLib line with the memory line 4 lines later and CoreCLR 5 lines after passes on the old code too (the old window of 4 lines before covers it); the test has a second case with CoreCLR further away, which is the red one.
