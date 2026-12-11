@@ -2014,7 +2014,8 @@ const defaultPath = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bi
 // order, when the entrypoint is one script that a row of the table replaces by name: a path with
 // a directory is the file itself (a relative one is relative to the working directory of the
 // image), and a bare name is looked for in the PATH of the image (default PATH when it sets none),
-// the first directory that has it winning. The sysroot has only the files the program reached, and
+// the first directory that has an executable file of that name winning (as exec.LookPath does, a
+// file without an execute bit is skipped). The sysroot has only the files the program reached, and
 // the script that started it is not one, so observe reads them from the running container
 // (Options.ReadFiles). It is nil for any other entrypoint.
 func entrypointCandidates(img *docker.ImageConfig) []string {
@@ -2026,11 +2027,14 @@ func entrypointCandidates(img *docker.ImageConfig) []string {
 	if wd == "" {
 		wd = "/"
 	}
+	// the paths are not cleaned: the kernel resolves a symbolic link before a ".." and path.Clean
+	// does it by the text, and the container reads the path as it is given
+	under := func(dir, name string) string { return strings.TrimSuffix(dir, "/") + "/" + name }
 	switch {
 	case path.IsAbs(e):
-		return []string{path.Clean(e)}
+		return []string{e}
 	case strings.Contains(e, "/"):
-		return []string{path.Join(wd, e)}
+		return []string{under(wd, e)}
 	}
 	pathVar := defaultPath
 	for _, kv := range img.Env {
@@ -2044,9 +2048,9 @@ func entrypointCandidates(img *docker.ImageConfig) []string {
 		case d == "":
 			d = wd
 		case !path.IsAbs(d):
-			d = path.Join(wd, d)
+			d = under(wd, d)
 		}
-		if c := path.Join(d, e); !slices.Contains(out, c) {
+		if c := under(d, e); !slices.Contains(out, c) {
 			out = append(out, c)
 		}
 	}
@@ -2090,12 +2094,25 @@ func replaceableEntrypoint(files map[string]observe.ImageFile, img *docker.Image
 	if len(entry) > 1 {
 		return "the entrypoint of the image (" + strings.Join(entry, " ") + ") has arguments of its own, and the row replaces only a script that is run with no argument"
 	}
+	bare := !strings.Contains(entry[0], "/")
+	var skipped []string
 	for _, c := range entrypointCandidates(img) {
 		f, ok := files[c]
 		if !ok {
 			continue
 		}
+		if f.Why == "" && f.NotExecutable {
+			if bare {
+				// docker skips it and tries the next directory
+				skipped = append(skipped, c)
+				continue
+			}
+			return "the entrypoint script " + c + " of the image has no execute bit, so docker would not run it; it is not replaced"
+		}
 		if f.Why != "" {
+			if f.Maybe {
+				return "the entrypoint script " + c + " of the image may exist and could not be asked for (" + f.Why + "), so it cannot be told that it only starts the program; it is not replaced"
+			}
 			return "the entrypoint script " + c + " of the image exists and could not be read (" + f.Why + "), so it cannot be told that it only starts the program; it is not replaced"
 		}
 		if only, line := hub.OnlyRunsItsArguments(f.Data); !only {
@@ -2106,5 +2123,9 @@ func replaceableEntrypoint(files map[string]observe.ImageFile, img *docker.Image
 		}
 		return ""
 	}
-	return "the entrypoint script " + entry[0] + " of the image was not found in the observed container (looked for in " + strings.Join(entrypointCandidates(img), ", ") + "), so it cannot be told that it only starts the program; it is not replaced"
+	why := "the entrypoint script " + entry[0] + " of the image was not found in the observed container (looked for in " + strings.Join(entrypointCandidates(img), ", ") + ")"
+	if len(skipped) > 0 {
+		why += "; the files without an execute bit were skipped, as docker does: " + strings.Join(skipped, ", ")
+	}
+	return why + ", so it cannot be told that it only starts the program; it is not replaced"
 }

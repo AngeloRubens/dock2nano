@@ -94,11 +94,17 @@ type Prober interface {
 // MaxReadFile is the size above which a file of Options.ReadFiles is not given.
 const MaxReadFile = 1 << 16
 
-// ImageFile is a file of Options.ReadFiles that exists in the container: its content, or why it
-// was not read.
+// ImageFile is a file of Options.ReadFiles that exists in the container (or may exist): its
+// content, or why it was not read.
 type ImageFile struct {
 	Data []byte
 	Why  string
+	// NotExecutable is set when the file is a regular file that has no execute bit: docker (runc)
+	// looks a bare entrypoint up in the PATH as exec.LookPath does and skips such a file.
+	NotExecutable bool
+	// Maybe is set when there was no answer at all (a timeout, no shell, a failed exec): the file
+	// may or may not exist.
+	Maybe bool
 }
 
 // readFileTimeout is the time one file of Options.ReadFiles may take: a FIFO or a file on a stuck
@@ -106,34 +112,39 @@ type ImageFile struct {
 var readFileTimeout = 5 * time.Second
 
 // readFileCmd is the command that asks the container for a file: the first line of its output is
-// M (missing), N (exists and is not a regular file: nothing is opened, a FIFO would block) or F
-// (a regular file) followed by its first MaxReadFile+1 bytes.
+// M (missing), N (exists and is not a regular file: nothing is opened, a FIFO would block), F (a
+// regular file that has an execute bit) or P (a regular file that has none), the last two followed
+// by its first MaxReadFile+1 bytes.
 func readFileCmd(path string) []string {
-	return []string{"sh", "-c", `if [ ! -e "$1" ]; then echo M; elif [ ! -f "$1" ]; then echo N; else echo F; head -c ` + strconv.Itoa(MaxReadFile+1) + ` "$1"; fi`, "sh", path}
+	return []string{"sh", "-c", `if [ ! -e "$1" ]; then echo M; elif [ ! -f "$1" ]; then echo N; else if [ -x "$1" ]; then echo F; else echo P; fi; head -c ` + strconv.Itoa(MaxReadFile+1) + ` "$1"; fi`, "sh", path}
 }
 
-// readImageFile reads one file of the running container; found is false when it is missing.
+// readImageFile reads one file of the running container; found is false when it is missing. A
+// file that could not be asked for is found, with Maybe set: nothing says it is not there.
 func (r *run) readImageFile(ctx context.Context, id, path string) (f ImageFile, found bool) {
 	ctx, cancel := context.WithTimeout(ctx, readFileTimeout)
 	defer cancel()
-	out, ok := r.procRead(ctx, id, "file", readFileCmd(path), func(string) {})
-	if !ok {
-		// no answer: the file may be there, and it is not told
-		return ImageFile{Why: fmt.Sprintf("it could not be asked for within %v", readFileTimeout)}, true
+	out, err := r.d.ExecUser(ctx, id, "root", readFileCmd(path))
+	if err != nil {
+		why := "it could not be asked for: " + r.redact(err.Error())
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			why = fmt.Sprintf("it could not be asked for within %v", readFileTimeout)
+		}
+		return ImageFile{Why: why, Maybe: true}, true
 	}
 	status, data, _ := strings.Cut(string(out), "\n")
 	switch status {
 	case "M":
 		return ImageFile{}, false
-	case "F":
+	case "F", "P":
 		if len(data) > MaxReadFile {
-			return ImageFile{Why: "it is larger than 64 KiB"}, true
+			return ImageFile{Why: "it is larger than 64 KiB", NotExecutable: status == "P"}, true
 		}
-		return ImageFile{Data: []byte(data)}, true
+		return ImageFile{Data: []byte(data), NotExecutable: status == "P"}, true
 	case "N":
 		return ImageFile{Why: "it is not a regular file"}, true
 	}
-	return ImageFile{Why: "the answer was not understood"}, true
+	return ImageFile{Why: "the answer was not understood", Maybe: true}, true
 }
 
 type Options struct {
@@ -1022,8 +1033,18 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 					warn(NoteUserGroup + " of the program from /proc: they are not known")
 				}
 			}
+			stuck := false
 			for _, f := range r.o.ReadFiles {
-				if got, found := r.readImageFile(ctx, id, f); found {
+				var got ImageFile
+				var found bool
+				if stuck {
+					// an earlier read had no answer: the others are not waited for one by one
+					got, found = ImageFile{Why: "it was not asked for: an earlier file had no answer", Maybe: true}, true
+				} else {
+					got, found = r.readImageFile(ctx, id, f)
+					stuck = found && got.Maybe
+				}
+				if found {
 					if imageFiles == nil {
 						imageFiles = map[string]ImageFile{}
 					}

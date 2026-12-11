@@ -20,7 +20,7 @@ func TestReadFileCmdOnRealFiles(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "script"), []byte("#!/bin/sh\nexec \"$@\"\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "big"), []byte(strings.Repeat("x", MaxReadFile+10)), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "big"), []byte(strings.Repeat("x", MaxReadFile+10)), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := syscall.Mkfifo(filepath.Join(dir, "fifo"), 0o644); err != nil {

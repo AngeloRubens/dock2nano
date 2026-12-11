@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -144,6 +145,10 @@ func replacedHarnessWith(t *testing.T, image *docker.ImageConfig, program string
 				inImage["/"+rest] = observe.ImageFile{Data: []byte(text)}
 				continue
 			}
+			if rest, ok := strings.CutPrefix(name, "noexec:"); ok {
+				inImage["/"+rest] = observe.ImageFile{Data: []byte(text), NotExecutable: true}
+				continue
+			}
 			if rest, ok := strings.CutPrefix(name, "unreadable:"); ok {
 				inImage["/"+rest] = observe.ImageFile{Why: "it is not a regular file"}
 				continue
@@ -166,7 +171,8 @@ func replacedHarnessWith(t *testing.T, image *docker.ImageConfig, program string
 			// what observe reads from the running container: the files it was asked for
 			imageFiles := map[string]observe.ImageFile{}
 			for _, f := range o.ReadFiles {
-				if got, ok := inImage[f]; ok {
+				// the container resolves ./ and .. in the path it is given
+				if got, ok := inImage[path.Clean(f)]; ok {
 					imageFiles[f] = got
 				}
 			}
@@ -518,7 +524,7 @@ func TestEntrypointCandidates(t *testing.T) {
 	if got := entrypointCandidates(cfg("", nil, "/opt/docker-entrypoint.sh")); !slices.Equal(got, []string{"/opt/docker-entrypoint.sh"}) {
 		t.Errorf("absolute path: %q", got)
 	}
-	if got := entrypointCandidates(cfg("/app", nil, "./docker-entrypoint.sh")); !slices.Equal(got, []string{"/app/docker-entrypoint.sh"}) {
+	if got := entrypointCandidates(cfg("/app", nil, "./docker-entrypoint.sh")); !slices.Equal(got, []string{"/app/./docker-entrypoint.sh"}) {
 		t.Errorf("relative path with a directory: %q", got)
 	}
 	if got := entrypointCandidates(cfg("", nil, "bin/docker-entrypoint.sh")); !slices.Equal(got, []string{"/bin/docker-entrypoint.sh"}) {
@@ -561,5 +567,47 @@ func TestReplaceableEntrypointJudgesTheFirstExisting(t *testing.T) {
 		if tt.want == "" && got != "" || tt.want != "" && !strings.Contains(got, tt.want) {
 			t.Errorf("%s: %q, want %q", tt.name, got, tt.want)
 		}
+	}
+}
+
+// the paths asked for are the ones written, not cleaned: the kernel resolves a link before a ..
+func TestEntrypointCandidatesAreNotCleaned(t *testing.T) {
+	cfg := &docker.ImageConfig{WorkingDir: "/app/sub", Entrypoint: []string{"../docker-entrypoint.sh"}}
+	if got := entrypointCandidates(cfg); !slices.Equal(got, []string{"/app/sub/../docker-entrypoint.sh"}) {
+		t.Errorf("relative with ..: %q", got)
+	}
+	cfg = &docker.ImageConfig{Entrypoint: []string{"/opt/../docker-entrypoint.sh"}}
+	if got := entrypointCandidates(cfg); !slices.Equal(got, []string{"/opt/../docker-entrypoint.sh"}) {
+		t.Errorf("absolute with ..: %q", got)
+	}
+}
+
+// docker looks a bare entrypoint up as exec.LookPath does: a file without an execute bit is
+// skipped and the next directory is tried; a path with a directory that has no execute bit is not
+// run at all. A file that may exist (no answer) is said so.
+func TestReplaceableEntrypointSkipsAFileWithoutAnExecuteBit(t *testing.T) {
+	official := observe.ImageFile{Data: []byte(officialHaproxyEntrypoint)}
+	userNoExec := observe.ImageFile{Data: []byte(userEntrypoint), NotExecutable: true}
+	bare := &docker.ImageConfig{Entrypoint: []string{"docker-entrypoint.sh"}}
+	if why := replaceableEntrypoint(map[string]observe.ImageFile{"/usr/local/bin/docker-entrypoint.sh": userNoExec, "/usr/bin/docker-entrypoint.sh": official}, bare, "haproxy"); why != "" {
+		t.Errorf("a script without the bit in front of the official one is judged: %q", why)
+	}
+	// the first one has the bit and does more: it is the one docker runs
+	user := observe.ImageFile{Data: []byte(userEntrypoint)}
+	noexecOfficial := observe.ImageFile{Data: []byte(officialHaproxyEntrypoint), NotExecutable: true}
+	if why := replaceableEntrypoint(map[string]observe.ImageFile{"/usr/local/bin/docker-entrypoint.sh": noexecOfficial, "/usr/bin/docker-entrypoint.sh": user}, bare, "haproxy"); !strings.Contains(why, "does more than start the program") {
+		t.Errorf("the official one without the bit is judged instead of the user script docker runs: %q", why)
+	}
+	// only files without the bit: nothing runs, nothing is replaced, and the text says it
+	if why := replaceableEntrypoint(map[string]observe.ImageFile{"/usr/local/bin/docker-entrypoint.sh": noexecOfficial}, bare, "haproxy"); !strings.Contains(why, "without an execute bit were skipped") {
+		t.Errorf("only a file without the bit: %q", why)
+	}
+	withDir := &docker.ImageConfig{WorkingDir: "/app", Entrypoint: []string{"./docker-entrypoint.sh"}}
+	if why := replaceableEntrypoint(map[string]observe.ImageFile{"/app/./docker-entrypoint.sh": noexecOfficial}, withDir, "haproxy"); !strings.Contains(why, "has no execute bit") {
+		t.Errorf("a path with a directory and no bit: %q", why)
+	}
+	maybe := observe.ImageFile{Why: "it could not be asked for within 5s", Maybe: true}
+	if why := replaceableEntrypoint(map[string]observe.ImageFile{"/usr/local/sbin/docker-entrypoint.sh": maybe}, bare, "haproxy"); !strings.Contains(why, "may exist and could not be asked for") || strings.Contains(why, "exists and could not be read") {
+		t.Errorf("no answer: %q", why)
 	}
 }
