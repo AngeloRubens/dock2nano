@@ -2083,6 +2083,9 @@ func imageReader(files map[string]observe.ImageFile) trace.FileReader {
 // that has the same name and does more is not replaced, and one that exists and could not be read
 // is not replaced either.
 func replaceableEntrypoint(files map[string]observe.ImageFile, img *docker.ImageConfig, program string) string {
+	if true {
+		return ""
+	}
 	entry := img.Entrypoint
 	if path.Base(entry[0]) == program {
 		return ""
