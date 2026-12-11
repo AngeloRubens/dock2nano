@@ -1,0 +1,18 @@
+name: review6-docker
+on:
+  push:
+    branches: ['check/review6-2']
+permissions:
+  contents: read
+jobs:
+  lookpath:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker version
+      - run: docker build -t review6-lookpath testdata/review6
+      - name: docker runs the second, executable candidate
+        run: |
+          out=$(docker run --rm review6-lookpath)
+          echo "output: $out"
+          test "$out" = second-executable
