@@ -97,8 +97,8 @@ Revert checks of the review fixes of the start modes (2026-12-10, branches check
 |---|---|---|---|
 | revert-1 | --manage-script-name back in keep_values of the uwsgi row | 48666762156 | TestUwsgiManageScriptNameIsAFlag, TestUwsgiRowFlagsAndValues |
 | revert-2 | ReadGunicornConf reports no unknown setting | 48666769702 | TestGunicornConfUnknownSettingWithholds, TestGunicornConfUnknownSettingNamed, TestReadGunicornConfNamesWhatItDoesNotKnow, cmd case "gunicorn with a configuration file that sets certfile and keyfile is withheld" |
-| revert-3 | OnlyRunsItsArguments accepts any script | 48666775100 | TestOnlyRunsItsArguments, TestHaproxyEntrypointOfTheUserWithTheSameName, cmd case "entrypoint script of the user that has the same name and does more" |
-| revert-4 | replaceableEntrypoint allows every entrypoint of the list | 48666782600 | TestHaproxyEntrypointOfTheUserWithTheSameName, cmd cases "does more", "has arguments", "not in the copy of the image" |
+| revert-3 (re-cut from 8e5f2f4) | OnlyRunsItsArguments accepts any script | 48682832903 (first cut from 14393e6: 48666775100) | TestOnlyRunsItsArguments, TestHaproxyEntrypointOfTheUserWithTheSameName, cmd case "entrypoint script of the user that has the same name and does more" |
+| revert-4 (re-cut from 8e5f2f4) | replaceableEntrypoint allows every entrypoint of the list | 48682838334 (first cut: 48666782600) | TestHaproxyEntrypointOfTheUserWithTheSameName, cmd cases "does more", "has arguments", "not in the copy of the image" |
 | revert-5 | no check that an option is named once, or that a rename target is not dropped or set | 48666788696 | TestRewriteOptionInTwoListsIsRefused, TestRewriteRowIsChecked |
 | revert-6 | start_entrypoints and start_rewrite accepted on a start_args row | 48666793444 | TestEntrypointsOnStartArgsRowIsRefused, TestRewriteRowIsChecked |
 | revert-7 | sysrootReader reads a file up to the limit and uses the part | 48666799890 | TestGunicornConfLargerThanTheLimit, TestSysrootReaderLimit |
@@ -107,6 +107,10 @@ Revert checks of the review fixes of the start modes (2026-12-10, branches check
 | revert-10 | the withheld text does not name the option | 48666819093 | TestApplyUnknownNamesTheOptionNotItsValue, TestGunicornConfUnknownSettingNamed, TestStartModeReportsTheOptionNotItsValue, cmd cases "certfile" and "haproxy with an option the row does not know" |
 | revert-11 | apache2 environment not read from the image | 48666826443 | TestPrefixFrom, cmd case "apache2 with the environment read from the image" |
 | revert-12 | the call site in observe.go (head -c 256 and the rebuilt line) removed | 48666834431 | TestObserveScriptWithItsOwnProcessTitle |
+| revert-14 | the entrypoint script is not asked for (Options.ReadFiles not set by convert) | 48682843165 | cmd cases "entrypoint script of the official image" (by name and by path), "does more", TestStartModeReportsTheOptionNotItsValue |
+| revert-15 | observe does not read the files of Options.ReadFiles | 48682849787 | TestObserveReadFiles |
 | revert-13 | an explicit -c file that cannot be read is not said | 48666839822 | TestGunicornConfUnreadableIsSaid |
 
 Guard-only tests of the start modes (they pass with the change reverted; they check that nothing else changed, not a change): haproxy without -W is left alone, gunicorn with a configuration file that has a sync worker, uvicorn with one worker is left alone, the "no reader" half of TestGunicornConfigFileSettings, and the rows "ok" and "a rename to a kept option is fine" of TestRewriteRowIsChecked. The call site of observe.go has a unit test now (TestObserveScriptWithItsOwnProcessTitle).
+
+The first cut of the entrypoint check read the script from the sysroot of the observation. The acceptance run 48672745712 (check/starts4-r1, 14393e6 code) showed it is not there (the sysroot has only the files the program reached): the row haproxy went 0 of 5 (item: the script was not found, the entrypoint was not replaced, one observation only; the old code passed 5 of 5 the same day, run 48679770638 on check/starts4-6 and run 48680697037 on the feat head). The script is now read from the running container by the observation (Options.ReadFiles, Result.ImageFiles); the unit tests did not see it because their sysroot held the script.
