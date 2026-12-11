@@ -233,11 +233,6 @@ func checkSingleProcess(name string, sp SingleProcess) error {
 		if (sp.StartCommand == StartCommandRewrite) != (sp.StartRewrite != nil) {
 			return fmt.Errorf("%s: start_rewrite is given when, and only when, start_command is %q", name, StartCommandRewrite)
 		}
-		for _, e := range sp.StartEntrypoints {
-			if slices.Contains(sp.StartEntrypointsStay, e) {
-				return fmt.Errorf("%s: the entrypoint %q is both replaced and kept", name, e)
-			}
-		}
 		if sp.StartRewrite != nil {
 			if err := sp.StartRewrite.check(name); err != nil {
 				return err
