@@ -61,7 +61,8 @@ func TestGunicornConfIndentedLineThatFollowsNoNamedStatement(t *testing.T) {
 		{"after a docstring", "\"\"\"doc\"\"\"\n    x = 1\n", true},
 		{"the body of a def", "def on_starting(server):\n    print(1)\n    print(2)\n", true},
 		{"the body of an if", "if True:\n    workers = 2\n", true},
-		{"indentation that a form feed resets", "workers = 2\n\f  workers = 3\n", false},
+		{"indentation that a form feed resets", "workers = 2\n  \fworkers = 3\n", false},
+		{"spaces after a form feed are indentation", "workers = 2\n\f  workers = 3\n", true},
 		{"a form feed alone", "workers = 2\n\fworkers = 3\n", false},
 	} {
 		got := func() []string { _, u := ReadGunicornConf(c.src); return u }()
