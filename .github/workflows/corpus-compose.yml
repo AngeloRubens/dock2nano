@@ -172,37 +172,36 @@ jobs:
           PORT: ${{ matrix.port }}
           KIND: ${{ matrix.probe }}
         run: |
-          sudo env OPS_HOME="$OPS_HOME" ops instance list > "$R/instances.txt" 2>&1 || true
-          cat "$R/instances.txt" | cut -c1-200
-          # the instance names: the first column of the table, header and borders left out
-          names=$(awk -F'|' 'NF>3 {gsub(/ /,"",$2); if ($2!="" && $2!="NAME" && $2!="PID" && $2 !~ /^-+$/) print $2}' "$R/instances.txt" | sort -u)
-          [ -n "$names" ] || names=$(grep -o '^ *- pkg: .*' "$R/compose/compose.yaml" | sed 's/^ *- pkg: *//')
-          echo "$names" > "$R/names.txt"; : > "$R/probe-detail.txt"
-          for n in $names; do sudo env OPS_HOME="$OPS_HOME" ops instance logs "$n" > "$R/console-$n.txt" 2>&1 || true; done
-          deadline=$((SECONDS+150)); hit=none; started=0; addressed=0
+          # "ops instance list" is a table: | PID | NAME | IMAGE | STATUS | CREATED | PRIVATE IPS | PORTS |, with colour codes
+          listing() { sudo env OPS_HOME="$OPS_HOME" ops instance list 2>&1 | sed 's/\x1b\[[0-9;]*m//g' \
+            | awk -F'|' 'NF>6 && $2 ~ /[0-9]/ {gsub(/ /,"",$3); gsub(/ /,"",$5); gsub(/ /,"",$7); print $3, $5, $7}' | grep -v '^dns ' || true; }
+          sleep 20
+          listing > "$R/instances.txt"; sudo env OPS_HOME="$OPS_HOME" ops instance list 2>&1 | sed 's/\x1b\[[0-9;]*m//g' > "$R/instances-table.txt"
+          cat "$R/instances-table.txt" | cut -c1-200
+          awk '{print $1}' "$R/instances.txt" | sort -u > "$R/names.txt"
+          : > "$R/probe-detail.txt"
+          deadline=$((SECONDS+150)); hit=none; last=none; running=0; addressed=0
           while :; do
-            started=0; addressed=0
-            for n in $names; do
-              sudo env OPS_HOME="$OPS_HOME" ops instance logs "$n" > "$R/console-$n.txt" 2>&1 || true
-              ip=$(grep -ao 'assigned 192\.168\.33\.[0-9]*' "$R/console-$n.txt" | tail -1 | awk '{print $2}')
-              [ -s "$R/console-$n.txt" ] && started=$((started+1))
-              [ -n "$ip" ] || continue
-              addressed=$((addressed+1))
+            listing > "$R/instances.txt"
+            running=$(grep -c ' Running' "$R/instances.txt" || true); addressed=0
+            while read -r n st ip; do
+              [ -n "$n" ] || continue
+              case "$ip" in 192.168.33.*) addressed=$((addressed+1));; *) continue;; esac
               if [ "$KIND" = http ]; then
                 code=$(curl -s -m 5 -o /dev/null -w '%{http_code}' "http://$ip:$PORT/" || true)
-                case "$code" in 2*|3*) hit="$n:$code"; echo "$n $ip:$PORT http $code" >> "$R/probe-detail.txt";; 4*|5*) [ "$hit" = none ] && echo "$n $ip:$PORT http $code" >> "$R/probe-detail.txt";; esac
-                case "$code" in 4*|5*) [ "$hit" = none ] && last="$n:$code";; esac
+                case "$code" in 2*|3*) hit="$n:$code"; echo "$n $ip:$PORT http $code" >> "$R/probe-detail.txt";;
+                                4*|5*) [ "$hit" = none ] && last="$n:$code"; echo "$n $ip:$PORT http $code" >> "$R/probe-detail.txt";; esac
               else
                 if timeout 5 bash -c "exec 3<>/dev/tcp/$ip/$PORT" 2>/dev/null; then hit="$n:open"; echo "$n $ip:$PORT open" >> "$R/probe-detail.txt"; fi
               fi
-            done
+            done < <(sed -n 's/^\([^ ]*\) \([^ ]*\) \([^ ]*\)$/\1 \2 \3/p' "$R/instances.txt" | awk '{print $1, $2, $3}')
             [ "$hit" != none ] && break
             [ "$SECONDS" -ge "$deadline" ] && break
             sleep 5
           done
-          echo "probe hit=$hit instances-with-console=$started addressed=$addressed last-status=${last:-none}"
-          echo "$hit" > "$R/probe.hit"; echo "$started" > "$R/started.n"; echo "$addressed" > "$R/addressed.n"; echo "${last:-none}" > "$R/probe.last"
-          for n in $names; do echo "=== console $n (last 12)"; tail -12 "$R/console-$n.txt" | cut -c1-220; done
+          echo "probe hit=$hit running=$running addressed=$addressed last-status=$last"
+          echo "$hit" > "$R/probe.hit"; echo "$running" > "$R/started.n"; echo "$addressed" > "$R/addressed.n"; echo "$last" > "$R/probe.last"
+          for n in $(cat "$R/names.txt"); do sudo env OPS_HOME="$OPS_HOME" ops instance logs "$n" 2>&1 | sed 's/\x1b\[[0-9;]*m//g' > "$R/console-$n.txt" || true; echo "=== console $n (last 12)"; tail -12 "$R/console-$n.txt" | cut -c1-220; done
       - name: diagnose of every console
         if: always()
         run: |
@@ -220,7 +219,7 @@ jobs:
           st=$(cat "$R/started.n" 2>/dev/null || echo 0); ad=$(cat "$R/addressed.n" 2>/dev/null || echo 0)
           hit=$(cat "$R/probe.hit" 2>/dev/null || echo not-run); last=$(cat "$R/probe.last" 2>/dev/null || echo none)
           n=$(grep -c . "$R/names.txt" 2>/dev/null || echo 0)
-          line="COMPOSE name=$NAME source=$src convert=$c warnings=$w up=$u instances=$n consoles=$st addressed=$ad probe=$hit last=$last"
+          line="COMPOSE name=$NAME source=$src convert=$c warnings=$w up=$u instances=$n running=$st addressed=$ad probe=$hit last=$last"
           echo "$line"; echo "$line" > "$R/compose-line.txt"
           mkdir -p /tmp/line && echo "$line" > "/tmp/line/$SLUG.txt"
       - name: down
