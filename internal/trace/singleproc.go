@@ -560,7 +560,7 @@ func gunicornAdvice(args []string, cwd string, read FileReader) (SingleProcessAd
 				case confArg != "":
 					confNote = "the configuration file " + conf + " could not be read from the copy of the image (it is missing, not a plain file, or larger than 1 MiB), so its settings are not known"
 					parsed, unknown = false, "the configuration file "+conf+" (not read)"
-				case data != nil:
+				case false:
 					// the default file exists and gunicorn loads it
 					confNote = "the configuration file " + conf + " exists and could not be read from the copy of the image (not a plain file, or larger than 1 MiB), so its settings are not known"
 					parsed, unknown = false, "the configuration file "+conf+" (not read)"
