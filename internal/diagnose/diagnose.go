@@ -622,7 +622,7 @@ func findOpenFailed(lines []string) []Finding {
 	var out []Finding
 	for i, l := range lines {
 		m := openFailedRe.FindStringSubmatch(l)
-		if m == nil || !openFailedAtStart(l) {
+		if m == nil {
 			continue
 		}
 		f := Finding{Kind: KindOpenFailed, Line: i + 1, Evidence: l, Path: m[1]}
