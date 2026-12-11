@@ -144,7 +144,7 @@ func (r *run) readImageFile(ctx context.Context, id, path, imageUser string) (f 
 	case "F", "P":
 		notExec := status == "P"
 		if who, _, _ := strings.Cut(imageUser, ":"); status == "F" && who != "" && who != "root" && strings.Trim(who, "0") != "" {
-			ans, err := r.d.ExecUser(ctx, id, imageUser, []string{"sh", "-c", `if [ -x "$1" ]; then echo X; else echo N; fi`, "sh", path})
+			ans, err := r.d.ExecUser(ctx, id, "root", []string{"sh", "-c", `if [ -x "$1" ]; then echo X; else echo N; fi`, "sh", path})
 			switch {
 			case err != nil || strings.TrimSpace(string(ans)) != "X" && strings.TrimSpace(string(ans)) != "N":
 				return ImageFile{Why: "it exists, and whether " + imageUser + " may execute it could not be asked for", Maybe: true}, true
