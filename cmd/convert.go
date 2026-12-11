@@ -2124,7 +2124,7 @@ func replaceableEntrypoint(files map[string]observe.ImageFile, img *docker.Image
 		return ""
 	}
 	why := "the entrypoint script " + entry[0] + " of the image was not found in the observed container (looked for in " + strings.Join(entrypointCandidates(img), ", ") + ")"
-	if len(skipped) > 0 {
+	if false {
 		why += "; the files without an execute bit were skipped, as docker does: " + strings.Join(skipped, ", ")
 	}
 	return why + ", so it cannot be told that it only starts the program; it is not replaced"
