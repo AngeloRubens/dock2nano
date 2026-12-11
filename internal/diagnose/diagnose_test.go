@@ -191,11 +191,12 @@ func TestSignal11(t *testing.T) {
 
 func TestDotnetMemoryNeedsTheMessage(t *testing.T) {
 	text := fixture(t, "dotnetmemory_n9.txt")
-	if got := Analyze(strings.Replace(text, "Out Of Memory", "Bad image", 1)); len(got) != 0 {
+	// without the memory message the failure of the runtime is the coreclr finding, not dotnetmemory
+	if got := Analyze(strings.Replace(text, "Out Of Memory", "Bad image", 1)); len(got) != 1 || got[0].Kind != KindCoreCLR {
 		t.Errorf("%+v", got)
 	}
 	got := Analyze(text)
-	if len(got) != 1 || !strings.Contains(got[0].Advice, "memory") {
+	if len(got) != 1 || got[0].Kind != KindDotnetMem || !strings.Contains(got[0].Advice, "memory") {
 		t.Errorf("%+v", got)
 	}
 }
