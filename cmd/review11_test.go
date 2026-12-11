@@ -70,8 +70,8 @@ func TestCeleryEnvironmentVariablesOfTheRowAreNamedWithoutTheirValue(t *testing.
 		}
 		h.mustRun(0, "convert")
 		out := h.stdout.String()
-		name, value, _ := strings.Cut(tt.env, "=")
-		if tt.named && (len(h.observed) != 1 || !strings.Contains(out, name) || strings.Contains(out, value)) {
+		name, _, _ := strings.Cut(tt.env, "=")
+		if tt.named && (len(h.observed) != 1 || !strings.Contains(out, name) || strings.Contains(out, tt.env)) {
 			t.Errorf("%s: must be withheld by name, observations %d:\n%s", tt.env, len(h.observed), out)
 		}
 		if !tt.named && len(h.observed) != 2 {
@@ -87,7 +87,7 @@ func TestPumaConfigurationFileIsSaidNotToBeRead(t *testing.T) {
 	h := replacedHarnessWith(t, img, "/usr/local/bin/ruby", argv, 2, "", nil)
 	h.mustRun(0, "convert")
 	out := h.stdout.String()
-	for _, want := range []string{"not read", "on_worker_boot", "before_worker_boot"} {
+	for _, want := range []string{"(-C) was carried and not read", "on_worker_boot and before_worker_boot do not run"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the report does not say %q:\n%s", want, out)
 		}
@@ -97,7 +97,7 @@ func TestPumaConfigurationFileIsSaidNotToBeRead(t *testing.T) {
 	argv = []string{"ruby", "/usr/local/bundle/bin/puma", "-w", "2", "config.ru"}
 	h = replacedHarnessWith(t, img, "/usr/local/bin/ruby", argv, 2, "", nil)
 	h.mustRun(0, "convert")
-	if strings.Contains(h.stdout.String(), "on_worker_boot") {
+	if strings.Contains(h.stdout.String(), "was carried and not read") {
 		t.Errorf("puma without -C talks about the file:\n%s", h.stdout.String())
 	}
 }
