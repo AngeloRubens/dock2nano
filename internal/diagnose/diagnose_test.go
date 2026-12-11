@@ -303,6 +303,19 @@ func TestGoFork(t *testing.T) {
 	}
 }
 
+// the advice does not say that no single-process setting of syncthing was tried: STNORESTART=1 and
+// --no-restart were, and did not work (docs/limits.md)
+func TestGoForkAdviceSaysWhatWasTriedForSyncthing(t *testing.T) {
+	got := Analyze(fixture(t, "gofork_syncthing.txt"))
+	if len(got) != 1 {
+		t.Fatalf("%+v", got)
+	}
+	a := got[0].Advice
+	if !strings.Contains(a, "STNORESTART=1") || !strings.Contains(a, "--no-restart") || strings.Contains(a, "of syncthing or of the RoadRunner of shlink was tried") {
+		t.Errorf("%s", a)
+	}
+}
+
 func TestConfigMissing(t *testing.T) {
 	text := fixture(t, "configmissing_glance.txt")
 	got := Analyze(text)
