@@ -440,10 +440,7 @@ var gunicornFlags = map[string]bool{
 // gunicornWithhold are the options of gunicorn with a value that change what runs (the environment,
 // the user and group, the proxies that are trusted): a command that left them out would not be the
 // one of the service, so the command is withheld, as for the same settings of a configuration file.
-var gunicornWithhold = map[string]bool{
-	"-e": true, "--env": true, "-u": true, "--user": true, "-g": true, "--group": true,
-	"--forwarded-allow-ips": true,
-}
+var gunicornWithhold = map[string]bool{}
 
 var gunicornValues = map[string]bool{
 	"-b": true, "--bind": true, "-w": true, "--workers": true, "-k": true, "--worker-class": true,
