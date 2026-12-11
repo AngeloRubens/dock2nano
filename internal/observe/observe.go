@@ -1042,7 +1042,7 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 					got, found = ImageFile{Why: "it was not asked for: an earlier file had no answer", Maybe: true}, true
 				} else {
 					got, found = r.readImageFile(ctx, id, f)
-					stuck = found && got.Maybe
+					stuck = false
 				}
 				if found {
 					if imageFiles == nil {
