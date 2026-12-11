@@ -2029,10 +2029,10 @@ func entrypointCandidates(img *docker.ImageConfig) []string {
 	}
 	// the paths are not cleaned: the kernel resolves a symbolic link before a ".." and path.Clean
 	// does it by the text, and the container reads the path as it is given
-	under := func(dir, name string) string { return strings.TrimSuffix(dir, "/") + "/" + name }
+	under := func(dir, name string) string { return path.Join(dir, name) }
 	switch {
 	case path.IsAbs(e):
-		return []string{e}
+		return []string{path.Clean(e)}
 	case strings.Contains(e, "/"):
 		return []string{under(wd, e)}
 	}
