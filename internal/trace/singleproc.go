@@ -870,6 +870,9 @@ func ReadGunicornConf(src string) (settings map[string]string, unknown []string)
 		}
 	}
 	logical = append(logical, cur.String())
+	// a ; outside a string is already named, and the command is withheld for it: the value of a
+	// line that has one is not named a second time
+	semicolon := len(unknown) > 0
 	for _, line := range logical {
 		line = strings.TrimRight(line, " \t\r")
 		switch {
@@ -936,7 +939,9 @@ func ReadGunicornConf(src string) (settings map[string]string, unknown []string)
 		switch {
 		case gunicornConfRead[name]:
 			if !gunicornConfSafeValue(value) {
-				mark("the value of the setting " + name)
+				if !semicolon {
+					mark("the value of the setting " + name)
+				}
 				delete(out, name)
 			} else if v := gunicornConfString.FindStringSubmatch(value); v != nil {
 				out[name] = v[1] + v[2]
@@ -946,7 +951,7 @@ func ReadGunicornConf(src string) (settings map[string]string, unknown []string)
 				delete(out, name)
 			}
 		case gunicornConfHarmless[name]:
-			if !gunicornConfSafeValue(value) {
+			if !gunicornConfSafeValue(value) && !semicolon {
 				mark("the value of the setting " + name)
 			}
 		default:
