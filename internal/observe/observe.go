@@ -1022,7 +1022,7 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 					warn(NoteUserGroup + " of the program from /proc: they are not known")
 				}
 			}
-			for _, f := range r.o.ReadFiles {
+			for _, f := range r.o.ReadFiles[:0] {
 				if got, found := r.readImageFile(ctx, id, f); found {
 					if imageFiles == nil {
 						imageFiles = map[string]ImageFile{}
