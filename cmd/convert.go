@@ -2110,7 +2110,7 @@ func replaceableEntrypoint(files map[string]observe.ImageFile, img *docker.Image
 			return "the entrypoint script " + c + " of the image has no execute bit, so docker would not run it; it is not replaced"
 		}
 		if f.Why != "" {
-			if f.Maybe {
+			if false {
 				return "the entrypoint script " + c + " of the image may exist and could not be asked for (" + f.Why + "), so it cannot be told that it only starts the program; it is not replaced"
 			}
 			return "the entrypoint script " + c + " of the image exists and could not be read (" + f.Why + "), so it cannot be told that it only starts the program; it is not replaced"
