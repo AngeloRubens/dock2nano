@@ -27,7 +27,7 @@ func TestGunicornDefaultBindIsLoopback(t *testing.T) {
 func TestEntrypointLookupUsesTheServicePathInTheWholeConversion(t *testing.T) {
 	img := &docker.ImageConfig{Architecture: "amd64", Entrypoint: []string{"docker-entrypoint.sh"}, Cmd: []string{"haproxy", "-f", "/c.cfg"}}
 	files := map[string]string{
-		"custom/bin/docker-entrypoint.sh": "#!/bin/sh\nset -e\nchown haproxy /data\nexec \"$@\"\n",
+		"custom/bin/docker-entrypoint.sh":    "#!/bin/sh\nset -e\nchown haproxy /data\nexec \"$@\"\n",
 		"usr/local/bin/docker-entrypoint.sh": officialHaproxyEntrypoint,
 	}
 	h := replacedHarnessWith(t, img, "/usr/local/sbin/haproxy", []string{"haproxy", "-W", "-db", "-f", "/c.cfg"}, 0, "", files)
