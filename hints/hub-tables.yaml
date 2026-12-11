@@ -102,9 +102,3 @@ single_process:
       set_values:
         - {name: --pool, value: solo}
     start_evidence: "PENDING"
-  syncthing:
-    start_command: rewrite
-    start_entrypoints_stay: [entrypoint.sh]
-    start_rewrite:
-      prefix: [env, STNORESTART=1]
-    start_evidence: "PENDING"
