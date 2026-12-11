@@ -746,6 +746,9 @@ func gunicornConfSafeValue(v string) bool {
 
 // gunicornConfLiteralString says whether the logical line is one string literal and nothing else.
 func gunicornConfLiteralString(line string) bool {
+	if t := strings.TrimSpace(line); strings.HasPrefix(t, "\"\"\"") && strings.HasSuffix(t, "\"\"\"") || strings.HasPrefix(t, "'''") && strings.HasSuffix(t, "'''") {
+		return true
+	}
 	line = strings.TrimSpace(line)
 	if line != "" && strings.IndexByte("rRuU", line[0]) >= 0 {
 		line = line[1:]
