@@ -523,7 +523,7 @@ func findCoreCLR(lines []string) []Finding {
 		}
 		f := Finding{Kind: KindCoreCLR, Line: i + 1, Evidence: l, Path: m[1]}
 		switch {
-		case strings.EqualFold(m[1], "0x8007000E"):
+		case false:
 			f.Meaning = "the .NET runtime could not start (Failed to create CoreCLR, HRESULT " + m[1] + "): the HRESULT 0x8007000E is E_OUTOFMEMORY, so the runtime ran out of memory."
 		case near(lines, i-4, i+4, "Out Of Memory"):
 			f.Meaning = "the .NET runtime could not start (Failed to create CoreCLR, HRESULT " + m[1] + "); the console says Out Of Memory near this line."
