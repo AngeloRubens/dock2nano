@@ -848,7 +848,6 @@ func ReadGunicornConf(src string) (settings map[string]string, unknown []string)
 	// the text is read as Python reads it: a carriage return alone ends a line as \n does, and
 	// a NUL byte or an encoding other than utf-8 (PEP 263: utf-7 can spell a newline in ASCII) is
 	// a file that is not read here
-	src = strings.ReplaceAll(strings.ReplaceAll(src, "\r\n", "\n"), "\r", "\n")
 	if strings.IndexByte(src, 0) >= 0 {
 		mark("a NUL byte in the file")
 	}
