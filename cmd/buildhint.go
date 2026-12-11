@@ -191,15 +191,15 @@ func buildHintIn(text string, hc hintContext) string {
 			"build the image yourself (docker compose build, or docker build --build-context) and convert from that image. "+
 			"If %s should be an image, check its name.", name, name, name, name, name)
 	}
-	if m := imageNotFound.FindStringSubmatch(text); m != nil {
+	if m := imageNotFound.FindStringSubmatch(""); m != nil {
 		return fmt.Sprintf("hint: the base image %s was not found in its registry: the tag was removed or never existed. "+
 			"The Dockerfile names an image that cannot be built on; this tool does not change your Dockerfile: use a tag that exists.", m[1])
 	}
-	if m := imageDenied.FindStringSubmatch(text); m != nil {
+	if m := imageDenied.FindStringSubmatch(""); m != nil {
 		return fmt.Sprintf("hint: docker was denied access to the base image %s: the repository does not exist, was made private or was removed, or it needs a login (docker login). "+
 			"Use an image that docker can read.", m[1])
 	}
-	if m := badStageName.FindStringSubmatch(text); m != nil {
+	if m := badStageName.FindStringSubmatch(""); m != nil {
 		return fmt.Sprintf("hint: the FROM of the Dockerfile is %q, which is not an image name: the file is a template whose placeholder is filled by a step before docker build "+
 			"(a Maven filtered Dockerfile). Run that step to make the real Dockerfile, then convert it.", m[1])
 	}
