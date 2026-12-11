@@ -119,7 +119,7 @@ func TestArgForms(t *testing.T) {
 	for in, want := range map[string]string{
 		"${A:-d}": "x", "${U:-d}": "d", "${E:-d}": "d", "${E-d}": "", "${U-d}": "d",
 		"${A:+w}": "w", "${U:+w}": "", "${E:+w}": "", "${E+w}": "w", "${U+w}": "", "${A}": "x", "$A": "x",
-		"${U}": "${U}", "${N:-d}": "${N:-d}",
+		"${U}": "${U}", "${N:-d}": "d", "${N-d}": "d", "${N:+w}": "", "${N+w}": "", "${N}": "${N}",
 	} {
 		if got := v.expand(in); got != want {
 			t.Errorf("expand(%q) = %q, want %q", in, got, want)

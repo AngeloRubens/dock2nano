@@ -96,6 +96,8 @@ var imageDenied = regexp.MustCompile(`failed to resolve source metadata for (\S+
 
 // badStageName matches the error for a FROM whose image is not a valid reference, such as the
 // placeholder of a Maven filtered Dockerfile (@docker.java.image@).
+var mavenPlaceholder = regexp.MustCompile(`@[\w.-]+@`)
+
 var badStageName = regexp.MustCompile(`failed to parse stage name "([^"\n]+)": invalid reference format`)
 
 // Only the text of the error is read. docker.ExitError shows the last 1 KiB of
@@ -200,8 +202,12 @@ func buildHintIn(text string, hc hintContext) string {
 			"Use an image that docker can read.", m[1])
 	}
 	if m := badStageName.FindStringSubmatch(text); m != nil {
-		return fmt.Sprintf("hint: the FROM of the Dockerfile is %q, which is not an image name: the file is a template whose placeholder is filled by a step before docker build "+
-			"(a Maven filtered Dockerfile). Run that step to make the real Dockerfile, then convert it.", m[1])
+		if mavenPlaceholder.MatchString(m[1]) {
+			return fmt.Sprintf("hint: the FROM of the Dockerfile is %q, which is not an image name: the file is a template whose placeholder is filled by a step before docker build "+
+				"(a Maven filtered Dockerfile). Run that step to make the real Dockerfile, then convert it.", m[1])
+		}
+		return fmt.Sprintf("hint: the FROM of the Dockerfile is %q, which is not a valid image name. Check the values of the ARG lines that the FROM uses (an empty value before a / gives this) "+
+			"and that the name is in lower case.", m[1])
 	}
 	if failedRun.MatchString(text) {
 		if commandNotFound.MatchString(text) {

@@ -317,7 +317,8 @@ func argValues(f *dockerfile.File, build map[string]string) argVals {
 
 // expand puts the values of the ARG variables in an image name, with the forms
 // of docker for a default (:-, -) and for an alternative (:+, +). A variable
-// that has no ARG, or a plain reference to an ARG with no value, stays as written.
+// that has no ARG is unset for those forms (docker semantics); a plain reference to a variable
+// with no ARG, or to an ARG with no value, stays as written.
 func (v argVals) expand(base string) string {
 	return argRef.ReplaceAllStringFunc(base, func(m string) string {
 		g := argRef.FindStringSubmatch(m)
@@ -325,10 +326,14 @@ func (v argVals) expand(base string) string {
 		if name == "" {
 			name = g[4]
 		}
-		if !v.declared[name] {
+		if !v.declared[name] && op == "" {
 			return m
 		}
+		// docker: a variable that no ARG declares is unset, for the forms with a word too
 		val, set := v.val[name]
+		if !v.declared[name] {
+			val, set = "", false
+		}
 		switch op {
 		case "":
 			if !set {

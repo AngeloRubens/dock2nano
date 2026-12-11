@@ -510,16 +510,26 @@ func findPageFill(lines []string) []Finding {
 
 var coreCLRRe = regexp.MustCompile(`Failed to create CoreCLR, HRESULT: (0x[0-9A-Fa-f]+)`)
 
-// findCoreCLR reads the failure of the .NET runtime to start, except when the console says that
-// the cause is memory (that is dotnetmemory).
+// findCoreCLR reads the failure of the .NET runtime to start, except when dotnetmemory fired for
+// the same console (two meanings of one failure would contradict each other).
 func findCoreCLR(lines []string) []Finding {
+	if len(findDotnetMemory(lines)) > 0 {
+		return nil
+	}
 	for i, l := range lines {
 		m := coreCLRRe.FindStringSubmatch(l)
-		if m == nil || near(lines, i-4, i+4, "Out Of Memory") {
+		if m == nil {
 			continue
 		}
 		f := Finding{Kind: KindCoreCLR, Line: i + 1, Evidence: l, Path: m[1]}
-		f.Meaning = "the .NET runtime could not start (Failed to create CoreCLR, HRESULT " + m[1] + "); the console does not say why. The cause is not known."
+		switch {
+		case strings.EqualFold(m[1], "0x8007000E"):
+			f.Meaning = "the .NET runtime could not start (Failed to create CoreCLR, HRESULT " + m[1] + "): the HRESULT 0x8007000E is E_OUTOFMEMORY, so the runtime ran out of memory."
+		case near(lines, i-4, i+4, "Out Of Memory"):
+			f.Meaning = "the .NET runtime could not start (Failed to create CoreCLR, HRESULT " + m[1] + "); the console says Out Of Memory near this line."
+		default:
+			f.Meaning = "the .NET runtime could not start (Failed to create CoreCLR, HRESULT " + m[1] + "); the console does not say why. The cause is not known."
+		}
 		f.Advice = "Not repairable by copying a file. HRESULT 0x80004005 is the generic failure code. Seen in the devfile-dotnet60 row of the corpus (no cause found there). " +
 			"See docs/limits.md, sections on .NET; the differences between the .NET rows that start and those that do not were not isolated."
 		return []Finding{f}
@@ -541,7 +551,7 @@ func findJVMError(lines []string) []Finding {
 			what += ": " + m[3]
 		}
 		f := Finding{Kind: KindJVMError, Line: i + 1, Evidence: l, Path: what}
-		f.Meaning = "the JVM stopped the thread " + m[1] + " with " + what + ". It is an error of the program or of its image, not a message of nanos."
+		f.Meaning = "the JVM stopped the thread " + m[1] + " with " + what + ". It is not a message of nanos; the cause is in the lines that follow."
 		switch {
 		case strings.HasPrefix(m[2], "java.lang.NoClassDefFoundError"), strings.HasPrefix(m[2], "java.lang.ClassNotFoundException"):
 			f.Advice = "A class is not in the package: a jar that the observation did not load (docs/limits.md, section \"Code never run during the observation\"). Run the conversion again with --exercise, or copy the jar that has the class from the image. " +
@@ -588,7 +598,7 @@ func findUserMissing(lines []string) []Finding {
 			continue
 		}
 		f := Finding{Kind: KindUserMissing, Line: i + 1, Evidence: l, Path: m[1]}
-		f.Meaning = "the program looked up the user " + m[1] + " and the guest does not have it: the package has no /etc/passwd entry for it."
+		f.Meaning = "the program looked up the user " + m[1] + " and failed. That the package has no /etc/passwd entry for it is a reading of the message, not something the line shows."
 		f.Advice = "Not repaired by this tool. The configuration of the program names the user (User of httpd, user of nginx.conf); the package needs an /etc/passwd with that entry, or the configuration has to name a user that exists. " +
 			"Seen in the sclorg-httpd-c9s row (bad user name default) and in spring-petclinic-angular (getpwnam(\"nginx\")) of the corpus; whether a passwd entry is enough was not tried."
 		out = append(out, f)
@@ -598,11 +608,21 @@ func findUserMissing(lines []string) []Finding {
 
 var openFailedRe = regexp.MustCompile(`open\(\) "(/[^"]+)" failed \(2: No such file or directory\)`)
 
+// openFailedAtStart says that the line is a failure of the start of nginx: level [emerg] or the
+// alert about the error log. A running nginx logs a request for a missing file with the same
+// open() wording at level [error], with the client and the request: that is not a failure of the start.
+func openFailedAtStart(l string) bool {
+	if strings.Contains(l, "client:") || strings.Contains(l, "request:") {
+		return false
+	}
+	return strings.Contains(l, "[emerg]") || strings.Contains(l, "nginx: [alert] could not open error log file")
+}
+
 func findOpenFailed(lines []string) []Finding {
 	var out []Finding
 	for i, l := range lines {
 		m := openFailedRe.FindStringSubmatch(l)
-		if m == nil {
+		if m == nil || !openFailedAtStart(l) {
 			continue
 		}
 		f := Finding{Kind: KindOpenFailed, Line: i + 1, Evidence: l, Path: m[1]}
