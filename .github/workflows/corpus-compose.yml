@@ -1,4 +1,6 @@
 name: corpus-compose
+# Starts by hand, or by a push to a branch check/corpus4-compose-** (the workflow is not on the default
+# branch of the fork, so a dispatch by API is refused; a push is how it starts).
 # The 12 compose-only rows of testdata/official/rows.tsv (dockerfile "-"), run by hand only. Each row: the
 # repository at its pinned sha, dock2nano convert -f COMPOSE (unmodified file), ONE "ops compose up", then every
 # instance that printed an address is asked the port of the row (http: status 2xx or 3xx, tcp: open port).
@@ -6,6 +8,8 @@ name: corpus-compose
 # application works, and it does not run docker compose itself. One try per row is an outcome, not a rate.
 # Every job prints ONE line "COMPOSE name=...".
 on:
+  push:
+    branches: ['check/corpus4-compose-**']
   workflow_dispatch:
     inputs:
       rows:
@@ -27,7 +31,7 @@ jobs:
       - uses: actions/checkout@v4
       - id: m
         env:
-          ROWS: ${{ inputs.rows }}
+          ROWS: ${{ inputs.rows || '.' }}
         run: |
           python3 - <<'PY'
           import json, os, re, sys
