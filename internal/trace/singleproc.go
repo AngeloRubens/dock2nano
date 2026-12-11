@@ -475,8 +475,8 @@ func gunicornAdvice(args []string, cwd string, read FileReader) (SingleProcessAd
 		if strings.HasPrefix(a, "--") {
 			name, value, hasValue = strings.Cut(a, "=")
 		} else if len(a) > 2 && a[0] == '-' && gunicornValues[a[:2]] {
-			// -kuvicorn.workers.UvicornWorker
-			name, value, hasValue = a[:2], a[2:], true
+			// -kuvicorn.workers.UvicornWorker; argparse also reads -b=VALUE as -b VALUE
+			name, value, hasValue = a[:2], strings.TrimPrefix(a[2:], "="), true
 		}
 		switch {
 		case gunicornWithhold[name]:
@@ -496,7 +496,10 @@ func gunicornAdvice(args []string, cwd string, read FileReader) (SingleProcessAd
 			case "-k", "--worker-class":
 				class = value
 			case "-b", "--bind":
-				if bind == "" {
+				if bind != "" {
+					parsed = false
+					unknown = name + " given more than once (only one address is carried)"
+				} else {
 					bind = value
 				}
 			case "--chdir":
@@ -528,8 +531,12 @@ func gunicornAdvice(args []string, cwd string, read FileReader) (SingleProcessAd
 	confArg = strings.TrimPrefix(confArg, "file:")
 	if read != nil && parsed {
 		conf = confArg
-		if conf == "" && cwd != "" {
+		if conf == "" {
+			// gunicorn loads gunicorn.conf.py of the working directory, "/" when none is known
 			conf = "gunicorn.conf.py"
+			if cwd == "" {
+				cwd = "/"
+			}
 		}
 		if conf != "" && !strings.Contains(conf, ":") && !strings.Contains(conf, "$") {
 			if !path.IsAbs(conf) {
@@ -592,11 +599,14 @@ func gunicornAdvice(args []string, cwd string, read FileReader) (SingleProcessAd
 	}
 	host, port, assumed := "0.0.0.0", "8000", false
 	if bind != "" {
-		if h, p, ok := splitBind(bind); ok {
-			host, port = h, p
-		} else {
-			assumed = true
+		h, p, ok := splitBind(bind)
+		if !ok {
+			// a unix socket, a file descriptor or a form that is not host:port is not TCP 0.0.0.0:8000
+			generic.Withheld = true
+			generic.Unknown = "the bind of gunicorn (" + bindKind(bind) + ")"
+			return generic, true
 		}
+		host, port = h, p
 	} else {
 		assumed = true
 	}
@@ -644,6 +654,7 @@ func init() {
 var gunicornConfRead = map[string]bool{"bind": true, "worker_class": true, "wsgi_app": true, "chdir": true}
 var gunicornConfString = regexp.MustCompile(`^(?:"([^"\\]*)"|'([^'\\]*)')$`)
 var gunicornConfList = regexp.MustCompile(`^\[[ \t]*(?:"([^"\\]*)"|'([^'\\]*)')[ \t]*(?:,.*)?\]$`)
+var gunicornConfListOne = regexp.MustCompile(`^\[[ \t]*(?:"[^"\\]*"|'[^'\\]*')[ \t]*,?[ \t]*\]$`)
 var gunicornConfAssign = regexp.MustCompile(`^([A-Za-z_][A-Za-z0-9_]*)[ \t]*=([^=].*)?$`)
 var gunicornConfWord = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.]*`)
 var gunicornConfImport = regexp.MustCompile(`^import[ \t]+(.+)$`)
@@ -825,7 +836,9 @@ func ParseGunicornConf(src string) map[string]string {
 // file.
 func ReadGunicornConf(src string) (settings map[string]string, unknown []string) {
 	out := map[string]string{}
+	marks := 0
 	mark := func(name string) {
+		marks++
 		if !slices.Contains(unknown, name) {
 			unknown = append(unknown, name)
 		}
@@ -931,14 +944,26 @@ func ReadGunicornConf(src string) (settings map[string]string, unknown []string)
 	// a ; outside a string is already named, and the command is withheld for it: the value of a
 	// line that has one is not named a second time
 	semicolon := len(unknown) > 0
+	// an indented line is the body of the statement before it only when that one was named (an if,
+	// a def, ...): Python rejects an indented line after any other statement, so naming it costs
+	// nothing. The indentation is what follows the last form feed of the white space at the start
+	// of the line, as the tokenizer of Python counts it.
+	startMarks := marks
 	for _, line := range logical {
-		line = strings.TrimRight(line, " \t\r")
+		line = strings.TrimRight(line, " \t\r\f")
+		white := line[:len(line)-len(strings.TrimLeft(line, " \t\f"))]
+		if len(white) == len(line) {
+			continue
+		}
+		if strings.ContainsAny(white[strings.LastIndexByte(white, '\f')+1:], " \t") {
+			if marks == startMarks {
+				mark("an indented line that follows no statement that was named")
+			}
+			continue
+		}
+		line = line[len(white):]
+		startMarks = marks
 		switch {
-		case strings.TrimSpace(line) == "":
-			continue
-		case line[0] == ' ' || line[0] == '\t':
-			// the body of a statement before it
-			continue
 		case gunicornConfLiteralString(line):
 			// a docstring: one string that is the whole statement sets nothing
 			continue
@@ -1016,6 +1041,9 @@ func ReadGunicornConf(src string) (settings map[string]string, unknown []string)
 				out[name] = v[1] + v[2]
 			} else if l := gunicornConfList.FindStringSubmatch(value); l != nil && name == "bind" {
 				out[name] = l[1] + l[2]
+				if !gunicornConfListOne.MatchString(value) {
+					mark("the value of the setting bind (several addresses: only the first is carried)")
+				}
 			} else {
 				delete(out, name)
 			}
@@ -1032,6 +1060,19 @@ func ReadGunicornConf(src string) (settings map[string]string, unknown []string)
 
 // splitBind reads the value of --bind of gunicorn as a host and a port: HOST:PORT, :PORT, HOST
 // (port 8000) and [IPV6]:PORT. A socket, a file descriptor or anything else gives false.
+// bindKind says what kind of bind a text that is not host:port is, without the text.
+func bindKind(b string) string {
+	switch {
+	case strings.HasPrefix(b, "unix:"):
+		return "a unix socket"
+	case strings.HasPrefix(b, "fd://"):
+		return "a file descriptor"
+	case strings.Contains(b, "/"):
+		return "a path"
+	}
+	return "a form that is not host:port"
+}
+
 func splitBind(b string) (host, port string, ok bool) {
 	if strings.Contains(b, "/") {
 		return "", "", false

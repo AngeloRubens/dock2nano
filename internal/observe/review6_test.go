@@ -80,3 +80,40 @@ func TestReadImageFileAsksTheUserOfTheImage(t *testing.T) {
 		t.Errorf("no answer as the user: %+v", f)
 	}
 }
+
+// the user of the image is asked as it is written, group included, and a uid with no name too; root is not asked twice
+func TestReadImageFileAsksTheImageUserAsWritten(t *testing.T) {
+	path := "/usr/bin/y.sh"
+	for _, c := range []struct {
+		user   string
+		asked  string
+		second bool
+	}{
+		{"app:staff", "app:staff", true},
+		{"1000", "1000", true},
+		{"1000:1000", "1000:1000", true},
+		{"", "", false},
+		{"root", "", false},
+		{"0", "", false},
+		{"0:0", "", false},
+	} {
+		s := newScene(t)
+		s.d.exec[strings.Join(readFileCmd(path), " ")] = "F\n#!/bin/sh\n"
+		userCmd := strings.Join([]string{"sh", "-c", `if [ -x "$1" ]; then echo X; else echo N; fi`, "sh", path}, " ")
+		s.d.exec[userCmd] = "X\n"
+		var users []string
+		s.d.onExec = func(cmd string) {
+			if cmd == userCmd {
+				users = append(users, "asked")
+			}
+		}
+		r := &run{d: s.d}
+		before := len(s.d.users)
+		r.readImageFile(context.Background(), "id", path, c.user)
+		got := s.d.users[before:]
+		if c.second && (len(got) != 2 || got[1] != c.asked) || !c.second && len(got) != 1 {
+			t.Errorf("user %q: exec users %q", c.user, got)
+		}
+		_ = users
+	}
+}

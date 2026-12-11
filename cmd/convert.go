@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -117,7 +118,7 @@ func (a *App) convert(ctx context.Context, o *options) (int, error) {
 	// One network for the whole run: the service under observation and the
 	// services it depends on reach each other by the names of the file, as they
 	// do with docker compose. It is removed however the run ends.
-	rs := &runState{startMode: map[string]*gen.StartMode{}, twinNotes: map[string][]string{}, dir: dir, noWith: o.noWith, cmdNotes: cmdNotes, hostNotes: hostNotesByService, retried: map[string]bool{}, hubArgs: map[string]hubArgs{}, extra: map[string][]string{}, firstUp: map[string][]string{}, crashed: map[string]bool{}, firstImg: map[string]builtImage{}, stopped: map[string]bool{}, ordered: ordered, skipped: skipped, starts: map[string]observe.StartOptions{}, running: map[string]Stopper{}, noted: map[string][]string{}, served: map[string][]string{}, failed: map[string]string{}, late: map[string]string{}}
+	rs := &runState{effImg: map[string]*docker.ImageConfig{}, startMode: map[string]*gen.StartMode{}, twinNotes: map[string][]string{}, dir: dir, noWith: o.noWith, cmdNotes: cmdNotes, hostNotes: hostNotesByService, retried: map[string]bool{}, hubArgs: map[string]hubArgs{}, extra: map[string][]string{}, firstUp: map[string][]string{}, crashed: map[string]bool{}, firstImg: map[string]builtImage{}, stopped: map[string]bool{}, ordered: ordered, skipped: skipped, starts: map[string]observe.StartOptions{}, running: map[string]Stopper{}, noted: map[string][]string{}, served: map[string][]string{}, failed: map[string]string{}, late: map[string]string{}}
 	rs.taken = taken
 	rs.pkgOf = pkgOf
 	// The copies of the binds are removed however the run ends, after the
@@ -874,7 +875,9 @@ func (a *App) prepare(ctx context.Context, o *options, p *compose.Project, dir s
 	if traceDir, ok := a.LookupEnv("DOCK2NANO_KEEP_TRACE"); ok && traceDir != "" {
 		oo.KeepTrace = filepath.Join(traceDir, tagComponent(s.Name)+".strace")
 	}
-	oo.ReadFiles = readFilesOf(img)
+	// docker looks the entrypoint up with the working_dir and the environment (PATH) of the service
+	rs.effImg[s.Name] = effectiveImage(img, oo.WorkingDir, oo.Env)
+	oo.ReadFiles = readFilesOf(rs.effImg[s.Name])
 	oo.Exercise = exerciseFor(s.Name, o.exercise, p)
 	oo.ExerciseHost = exerciseHostFor(s.Name, o.exerciseHosts)
 	oo.ServiceName = s.Name
@@ -1279,6 +1282,8 @@ func networkName() (string, error) {
 // each prepared service and the ones that are running for the observation of
 // others.
 type runState struct {
+	// effImg is the image of each service with the working directory and environment of the service
+	effImg map[string]*docker.ImageConfig
 	network string
 	// taken holds the names that the services of the file use for themselves and for each other
 	// (service name and package name of every service, converted or not, lower case): the machine
@@ -1870,7 +1875,7 @@ func (a *App) startModeStep(o *options, s *compose.Service, img *docker.ImageCon
 			// the entrypoint of the image runs "$@": it stays and receives the whole command
 			entryOK = true
 		case slices.Contains(row.Entrypoints, path.Base(imgEntry[0])):
-			if why := replaceableEntrypoint(res.ImageFiles, img, row.Program); why != "" {
+			if why := replaceableEntrypoint(res.ImageFiles, cmp.Or(rs.effImg[s.Name], img), row.Program); why != "" {
 				sm.Skipped = why
 				break
 			}
@@ -1933,14 +1938,43 @@ func replacedStartMode(res *observe.Result) (*gen.StartMode, []string, hub.Start
 	if !ok || m.Command != hub.StartCommandSingleProcess {
 		return nil, nil, hub.StartMode{}, false
 	}
-	if adv.Server == "gunicorn" && len(adv.Command) > 0 && !adv.Withheld && hasEnvValue(res.Env, "GUNICORN_CMD_ARGS") {
-		// gunicorn reads options from this variable as if they were on its command line
-		// (--certfile, -e, ...) and uvicorn does not: they are not carried, and the value is not told
-		adv.Command = nil
-		adv.Withheld = true
-		adv.Unknown = "the environment variable GUNICORN_CMD_ARGS (its options are not carried)"
+	assumed := ""
+	if adv.Server == "gunicorn" && len(adv.Command) > 0 && !adv.Withheld {
+		withhold := func(why string) {
+			adv.Command = nil
+			adv.Withheld = true
+			adv.Unknown = why
+		}
+		if hasEnvValue(res.Env, "GUNICORN_CMD_ARGS") {
+			// gunicorn reads options from this variable as if they were on its command line
+			// (--certfile, -e, ...) and uvicorn does not: they are not carried, and the value is not told
+			withhold("the environment variable GUNICORN_CMD_ARGS (its options are not carried)")
+		} else if name := uvicornEnvName(res.Env); name != "" {
+			// uvicorn reads UVICORN_* (UVICORN_SSL_CERTFILE, UVICORN_ROOT_PATH, ...) and gunicorn does not
+			withhold("the environment variable " + name + " (the replacement reads it, gunicorn does not)")
+		} else if adv.Assumed != "" {
+			// no bind was given: gunicorn binds 0.0.0.0:$PORT when PORT is set, else 0.0.0.0:8000
+			if port, set := envValue(res.Env, "PORT"); set {
+				if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 || port != strconv.Itoa(n) {
+					withhold("the environment variable PORT (not a port number)")
+				} else {
+					adv.Command = slices.Clone(adv.Command)
+					for i, w := range adv.Command {
+						if w == "--port" && i+1 < len(adv.Command) {
+							adv.Command[i+1] = port
+						}
+					}
+					assumed = "the bind was assumed 0.0.0.0:" + port + " (the PORT of the environment: gunicorn binds it when no bind is given); it was not found in the command line or the configuration file"
+				}
+			} else {
+				assumed = "the bind was assumed 0.0.0.0:8000 (the default of gunicorn); it was not found in the command line or the configuration file"
+			}
+		}
+		if _, set := envValue(res.Env, "WEB_CONCURRENCY"); set && !adv.Withheld {
+			adv.Reason += "; WEB_CONCURRENCY in the environment sets the number of workers of gunicorn, and the command runs one worker (--workers 1)"
+		}
 	}
-	sm := &gen.StartMode{Program: m.Program, Evidence: m.Evidence, Reason: adv.Reason, Replace: adv.Command}
+	sm := &gen.StartMode{Program: m.Program, Evidence: m.Evidence, Reason: adv.Reason, Replace: adv.Command, Assumed: assumed}
 	switch {
 	case adv.Withheld:
 		sm.Skipped = trace.WithheldWith(adv.Unknown)
@@ -1948,6 +1982,26 @@ func replacedStartMode(res *observe.Result) (*gen.StartMode, []string, hub.Start
 		sm.Skipped = "no command that runs it in one process can be built from the observed command line"
 	}
 	return sm, adv.Command, m, false
+}
+
+// envValue gives the value of name in env (NAME=VALUE entries) when it is set to a value that is not empty.
+func envValue(env []string, name string) (string, bool) {
+	for _, kv := range env {
+		if v, ok := strings.CutPrefix(kv, name+"="); ok && v != "" {
+			return v, true
+		}
+	}
+	return "", false
+}
+
+// uvicornEnvName is the first UVICORN_ variable of env that has a value, or "".
+func uvicornEnvName(env []string) string {
+	for _, kv := range env {
+		if k, v, ok := strings.Cut(kv, "="); ok && strings.HasPrefix(k, "UVICORN_") && v != "" {
+			return k
+		}
+	}
+	return ""
 }
 
 // hasEnvValue says whether env (NAME=VALUE entries) sets name to a value that is not empty.
@@ -2008,7 +2062,8 @@ func sysrootReader(sysroot string) trace.FileReader {
 	return func(p string) ([]byte, bool) {
 		root, err := os.OpenRoot(sysroot)
 		if err != nil {
-			return nil, false
+			// the copy of the image cannot be opened: nothing says the file is not there
+			return []byte{}, false
 		}
 		defer root.Close()
 		f, err := root.Open(strings.TrimPrefix(path.Clean(p), "/"))
@@ -2032,6 +2087,26 @@ const maxReadFile = 1 << 20
 
 // defaultPath is the PATH docker gives a container whose image sets none.
 const defaultPath = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+// effectiveImage is img with the working directory and the environment that the service gives it
+// (working_dir, environment and env_file of the compose file; an entry replaces the variable of the
+// image), which is what docker looks the entrypoint up with. img is not changed.
+func effectiveImage(img *docker.ImageConfig, workingDir string, env []string) *docker.ImageConfig {
+	if img == nil {
+		return nil
+	}
+	c := *img
+	if workingDir != "" {
+		c.WorkingDir = workingDir
+	}
+	c.Env = slices.Clone(img.Env)
+	for _, kv := range env {
+		k, _, _ := strings.Cut(kv, "=")
+		c.Env = slices.DeleteFunc(c.Env, func(e string) bool { return strings.HasPrefix(e, k+"=") })
+		c.Env = append(c.Env, kv)
+	}
+	return &c
+}
 
 // entrypointCandidates are the paths where docker looks for the entrypoint of the image, in
 // order, when the entrypoint is one script that a row of the table replaces by name: a path with
@@ -2098,7 +2173,11 @@ func readFilesOf(img *docker.ImageConfig) []string {
 func imageReader(files map[string]observe.ImageFile) trace.FileReader {
 	return func(p string) ([]byte, bool) {
 		f, ok := files[p]
-		return f.Data, ok && f.Why == ""
+		if ok && f.Why != "" {
+			// there is a file, and it was not read
+			return []byte{}, false
+		}
+		return f.Data, ok
 	}
 }
 

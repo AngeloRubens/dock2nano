@@ -112,6 +112,9 @@ type StartMode struct {
 	// ByOption is true when the program showed several processes by an option of its command line
 	// (haproxy -W) and no child process was observed.
 	ByOption bool
+	// Assumed says which value of the command was not found in the command line and was assumed
+	// (the bind of gunicorn); empty when none was.
+	Assumed string
 }
 
 // Input is everything Generate needs.
@@ -1034,7 +1037,11 @@ func (g *generator) startModeReplaced(s *compose.Service, sm *StartMode) {
 	if len(sm.EntrypointWas) > 0 {
 		what = "REPLACES the entrypoint of the image (" + strings.Join(sm.EntrypointWas, " ") + ") with " + strings.Join(sm.Replace, " ") + " and clears the command of the image"
 	}
-	g.add(s.Name, plan.Approximated, "start mode", fmt.Sprintf("%s starts several processes, which nanos cannot do: %s. The table of this tool (hints/hub-tables.yaml, single_process.%s) %s, built from the observed command line (only the words it knows are carried): the service was observed again with it and the package runs it that way; the observed command line of your image is not the one of the package. Evidence of the row: %s. The evidence of the row names the projects and fixtures it was measured on, and the behaviour is not known for other images: review it. --command or command: for the service keeps your command, an entrypoint: of the compose file keeps your entrypoint, and --no-hub turns the table off", sm.Program, sm.Reason, sm.Program, what, sm.Evidence))
+	reason := sm.Reason
+	if sm.Assumed != "" {
+		reason += "; " + sm.Assumed
+	}
+	g.add(s.Name, plan.Approximated, "start mode", fmt.Sprintf("%s starts several processes, which nanos cannot do: %s. The table of this tool (hints/hub-tables.yaml, single_process.%s) %s, built from the observed command line (only the words it knows are carried): the service was observed again with it and the package runs it that way; the observed command line of your image is not the one of the package. Evidence of the row: %s. The evidence of the row names the projects and fixtures it was measured on, and the behaviour is not known for other images: review it. --command or command: for the service keeps your command, an entrypoint: of the compose file keeps your entrypoint, and --no-hub turns the table off", sm.Program, reason, sm.Program, what, sm.Evidence))
 }
 
 // singleProcessNote says, for a program that is known to start more than one process (the

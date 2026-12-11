@@ -62,7 +62,7 @@ func TestSingleProcess(t *testing.T) {
 		{"gunicorn without a bind", "/usr/local/bin/gunicorn", []string{"gunicorn", "-k", uv, "main:app"}, true, "gunicorn",
 			[]string{"uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"}, "host and port"},
 		{"gunicorn bind to a socket", "/usr/local/bin/gunicorn", []string{"gunicorn", "-k", uv, "-b", "unix:/run/app.sock", "main:app"}, true, "gunicorn",
-			[]string{"uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"}, "host and port"},
+			nil, ""},
 		{"gunicorn through python -m", "/usr/local/bin/python3", []string{"python", "-m", "gunicorn", "-k", uv, "-b", ":80", "main:app"}, true, "gunicorn",
 			[]string{"uvicorn", "main:app", "--host", "0.0.0.0", "--port", "80", "--workers", "1"}, ""},
 		{"gunicorn with another worker class", "/usr/local/bin/gunicorn", []string{"gunicorn", "-k", "gevent", "main:app"}, true, "gunicorn", nil, ""},
