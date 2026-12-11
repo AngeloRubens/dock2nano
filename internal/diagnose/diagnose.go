@@ -515,7 +515,7 @@ var coreCLRRe = regexp.MustCompile(`Failed to create CoreCLR, HRESULT: (0x[0-9A-
 func findCoreCLR(lines []string) []Finding {
 	for i, l := range lines {
 		m := coreCLRRe.FindStringSubmatch(l)
-		if m == nil || near(lines, i-4, i+4, "Out Of Memory") {
+		if m == nil {
 			continue
 		}
 		f := Finding{Kind: KindCoreCLR, Line: i + 1, Evidence: l, Path: m[1]}
