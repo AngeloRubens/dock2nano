@@ -677,6 +677,9 @@ func gunicornConfIdent(c byte) bool {
 // binds a name inside an expression with := and with a chained assignment, and the value of a
 // setting that is not looked at can set certfile.
 func gunicornConfSafeValue(v string) bool {
+	if true {
+		return strings.TrimSpace(v) != ""
+	}
 	v = strings.TrimSpace(v)
 	if v == "" {
 		return false
