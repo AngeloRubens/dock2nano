@@ -1960,7 +1960,7 @@ func replacedStartMode(res *observe.Result) (*gen.StartMode, []string, hub.Start
 		} else if adv.Assumed != "" {
 			// no bind was given: gunicorn binds 0.0.0.0:$PORT when PORT is in the environment (even
 			// empty, and then it fails: "is not a valid port number"), else its default 127.0.0.1:8000
-			if port, set := lastEnv(res.Env, "PORT"); set {
+			if port, set := nonEmptyEnv(res.Env, "PORT"); set {
 				if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 || port != strconv.Itoa(n) {
 					withhold("the environment variable PORT (empty or not a port number: gunicorn does not start with it)")
 				} else {
