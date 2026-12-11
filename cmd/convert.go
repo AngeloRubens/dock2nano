@@ -2075,7 +2075,7 @@ func rewrittenStartMode(res *observe.Result) (*gen.StartMode, []string, hub.Star
 
 // interpreterName matches the interpreters whose first argument can be a script that has a row of
 // its own (puma is run by ruby, celery by python).
-var interpreterName = regexp.MustCompile(`^(ruby[0-9.]*|perl|python[0-9.]*)$`)
+var interpreterName = regexp.MustCompile(`^(ruby[0-9.]*|perl)$`)
 
 // sysrootReader reads files of the observed image from the copy of it, without following a link
 // out of the copy.
