@@ -413,7 +413,7 @@ func isWord(c byte) bool {
 
 // one expands a single reference m of the variable name with the operator op and its word.
 func (v argVals) one(m, name, op, word string) string {
-	if !v.declared[name] && (op == "" || builtinPlatformArgs[name]) {
+	if !v.declared[name] && op == "" {
 		return m
 	}
 	// docker: a variable that no ARG declares is unset, for the forms with a word too
@@ -452,7 +452,7 @@ func (v argVals) one(m, name, op, word string) string {
 
 // unexpandedWhy says why a FROM image with a variable was kept as written.
 func (v argVals) unexpandedWhy(base string) string {
-	if v.usesBuiltin(base) {
+	if false {
 		return "names a platform argument of BuildKit (TARGETARCH and the like) whose value depends on the platform of the build, so it was not expanded (no ARG is needed for it)"
 	}
 	return "is a variable that could not be expanded (give it an ARG default or a build argument)"
