@@ -168,3 +168,23 @@ Revert checks of the review fixes, round 6 (2026-12-11, branches check/review-fi
 | 13 | a value of a line with ; is named a second time | 48711248850 | TestReadGunicornConfNamesWhatItDoesNotKnow (a test of round 4; the change is the guard of a flaw of the first commit of this round, found by that test in ci run 48710888698) |
 
 The tests of the reviewer (TestGunicornConfSettingSetByAnImport, TestGunicornConfSettingSetInsideAValue, TestReadFileCmdTellsANonExecutableFile) were red on the base (check/review6-1, -2, -3) and are green here. Guard-only in this round: none; the ci and integration runs of 713670b are 48711060341 and 48711060547.
+
+Revert checks of the review fixes, round 7 (2026-12-11, branches check/review-fixes7-revert-N cut from the head of feat/review-fixes7 with the change removed, the tests kept; ci runs read, all red on the tests named). Branches 3, 6 and 12 were cut again after the first cut was green (the NUL test and the -c python: test did not isolate the change, and the first revert of 12 edited the wrong line): the tests were made stricter in 0d137fa, the code is the one of 752efc6, and revert 12 was cut once more because the first re-cut did not vet (an unused variable).
+
+| N | change reverted | ci run | red tests |
+|---|---|---|---|
+| 1 | M1: a carriage return alone is not a line end | 48722528985 | TestGunicornConfCarriageReturnEndsAComment (the lone CR case of TestGunicornConfReadAsPythonReads did not fail: the value of an assignment is checked too) |
+| 2 | M1: a coding declaration is not named | 48722533706 | TestGunicornConfCodingDeclaration, TestGunicornConfReadAsPythonReads |
+| 3 | M1: a NUL byte is not named | 48726294741 | TestGunicornConfReadAsPythonReads |
+| 4 | M2: an import may bind the name of a callee | 48722543760 | TestGunicornConfImportsOfModules (the test of the reviewer stays green: builtins is not on the allowlist of m2, which names it) |
+| 5 | m2: any module may be imported | 48722548514 | TestGunicornConfImportsOfModules, TestGunicornConfWhitelist |
+| 6 | M3: -c python: is not a withheld form | 48726300317 | TestGunicornConfPythonModuleWithoutAReaderWithholds (with a reader the colon rule withholds it too) |
+| 7 | M3: the file: prefix is not stripped | 48722557083 | TestGunicornConfFilePrefixIsStripped |
+| 8 | M3: an explicit -c file that cannot be read does not withhold | 48722561562 | TestGunicornConfigThatIsNotReadWithholds |
+| 9 | M3: the default file that exists and cannot be read does not withhold | 48722566082 | TestGunicornConfigThatExistsAndIsNotReadWithholds |
+| 10 | M3: sysrootReader does not tell unreadable from missing | 48722570583 | TestSysrootReaderTellsMissingFromUnreadable |
+| 11 | M4: GUNICORN_CMD_ARGS does not withhold | 48722575665 | TestGunicornCmdArgsInTheEnvironmentWithholds (of the reviewer) |
+| 12 | M4: an empty GUNICORN_CMD_ARGS withholds | 48729032310 | TestGunicornCmdArgsEmptyDoesNotWithhold |
+| 13 | m1: the execute bit is not asked for as the user of the image | 48722584617 | TestReadImageFileAsksTheUserOfTheImage |
+
+The tests of the reviewer (TestGunicornConfCarriageReturnEndsAComment, TestGunicornConfCodingDeclaration, TestGunicornConfImportRebindsACallee, TestGunicornConfigThatIsNotReadWithholds, TestGunicornCmdArgsInTheEnvironmentWithholds) were red on check/review7-1 and are green here. Guard-only: TestGunicornConfImportRebindsACallee is not red on any revert alone (the rebinding rule of M2 and the allowlist of m2 each cover its cases; revert 4 and 5 are red on the tests of this round instead).
