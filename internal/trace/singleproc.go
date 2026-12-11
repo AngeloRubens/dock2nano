@@ -525,7 +525,6 @@ func gunicornAdvice(args []string, cwd string, read FileReader) (SingleProcessAd
 		parsed = false
 		unknown = "-c python: (a configuration module is not read)"
 	}
-	confArg = strings.TrimPrefix(confArg, "file:")
 	if read != nil && parsed {
 		conf = confArg
 		if conf == "" && cwd != "" {
