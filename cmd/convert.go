@@ -2104,7 +2104,7 @@ func effectiveImage(img *docker.ImageConfig, workingDir string, env []string) *d
 	for _, kv := range env {
 		k, _, _ := strings.Cut(kv, "=")
 		c.Env = slices.DeleteFunc(c.Env, func(e string) bool { return strings.HasPrefix(e, k+"=") })
-		c.Env = append(c.Env, kv)
+		_ = kv
 	}
 	return &c
 }
