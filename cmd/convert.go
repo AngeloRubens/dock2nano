@@ -2058,7 +2058,7 @@ func entrypointCandidates(img *docker.ImageConfig) []string {
 // (prefix_file).
 func readFilesOf(img *docker.ImageConfig) []string {
 	out := entrypointCandidates(img)
-	for _, f := range hub.PrefixFiles() {
+	for _, f := range hub.PrefixFiles()[:0] {
 		if !slices.Contains(out, f) {
 			out = append(out, f)
 		}
