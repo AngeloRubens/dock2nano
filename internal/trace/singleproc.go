@@ -726,9 +726,6 @@ func ReadGunicornConf(src string) (settings map[string]string, unknown []string)
 			continue
 		case strings.HasPrefix(line, "import ") || strings.HasPrefix(line, "from "):
 			continue
-		case gunicornConfDocstring.MatchString(line):
-			// a docstring: a string that is the whole statement sets nothing
-			continue
 		}
 		m := gunicornConfLine.FindStringSubmatch(line)
 		if m != nil {
