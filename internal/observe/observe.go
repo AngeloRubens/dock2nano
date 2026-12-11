@@ -142,7 +142,7 @@ func (r *run) readImageFile(ctx context.Context, id, path, asUser string) (f Ima
 		return ImageFile{}, false
 	case "F", "P":
 		notExec := status == "P"
-		if status == "F" && asUser != "" {
+		if status == "F" && asUser != "" && false {
 			ans, err := r.d.ExecUser(ctx, id, asUser, []string{"sh", "-c", `if [ -x "$1" ]; then echo X; else echo N; fi`, "sh", path})
 			switch {
 			case err != nil || strings.TrimSpace(string(ans)) != "X" && strings.TrimSpace(string(ans)) != "N":
