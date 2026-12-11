@@ -1973,7 +1973,7 @@ func replacedStartMode(res *observe.Result) (*gen.StartMode, []string, hub.Start
 					assumed = "the bind was assumed 0.0.0.0:" + port + " (the PORT of the environment: gunicorn binds it when no bind is given); it was not found in the command line or the configuration file"
 				}
 			} else {
-				assumed = "the bind was assumed 0.0.0.0:8000: gunicorn's default is 127.0.0.1:8000, loopback only, which no other service can reach, and the command binds 0.0.0.0:8000 so that other services can reach it; no bind was found in the command line or the configuration file"
+				assumed = "the bind was assumed 0.0.0.0:8000: the default of gunicorn); it was not found in the command line or the configuration file; no bind was found in the command line or the configuration file"
 			}
 		}
 		if _, set := nonEmptyEnv(res.Env, "WEB_CONCURRENCY"); set && !adv.Withheld {
