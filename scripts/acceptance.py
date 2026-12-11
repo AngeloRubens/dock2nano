@@ -356,7 +356,7 @@ def run_row(args):
         argv = (["docker", "port", container] if dockerfile else compose + ["port", row["service"]])
         endpoint = subprocess.check_output(argv + [str(row["port"])], text=True, timeout=20)
         port = int(endpoint.splitlines()[0].rsplit(":", 1)[1])
-        functional_check(row, "127.0.0.1", port, out, "docker", wait=docker_wait(row))
+        functional_check(row, "127.0.0.1", port, out, "docker", wait=120)
 
     def docker_image_info():
         ids = ([container] if dockerfile else subprocess.check_output(
