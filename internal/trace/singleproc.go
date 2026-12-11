@@ -679,7 +679,7 @@ func ReadGunicornConf(src string) (settings map[string]string, unknown []string)
 			for i < len(src) && src[i] != '\n' {
 				i++
 			}
-		case c == '"' || c == '\'':
+		case false:
 			quote = string(c)
 			if strings.HasPrefix(src[i:], strings.Repeat(string(c), 3)) {
 				quote = strings.Repeat(string(c), 3)
