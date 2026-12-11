@@ -86,6 +86,18 @@ func pullDeniedName(text string) string {
 	return m[2]
 }
 
+// imageNotFound matches the line docker prints when the image of a FROM does not exist in its
+// registry: the reference as docker resolves it, then "not found".
+var imageNotFound = regexp.MustCompile(`failed to resolve source metadata for (\S+): \S+: not found`)
+
+// imageDenied matches the line for a repository (with a namespace or a registry) that docker
+// cannot read: it does not exist, or it needs a login.
+var imageDenied = regexp.MustCompile(`failed to resolve source metadata for (\S+): pull access denied, repository does not exist or may require authorization`)
+
+// badStageName matches the error for a FROM whose image is not a valid reference, such as the
+// placeholder of a Maven filtered Dockerfile (@docker.java.image@).
+var badStageName = regexp.MustCompile(`failed to parse stage name "([^"\n]+)": invalid reference format`)
+
 // Only the text of the error is read. docker.ExitError shows the last 1 KiB of
 // stderr in its message, which can cut the ">>>" lines; withBuildHint therefore
 // reads the whole stderr kept by the runner (64 KiB) as well.
@@ -178,6 +190,18 @@ func buildHintIn(text string, hc hintContext) string {
 			"this tool does not pass named contexts to docker, so the build cannot work here: "+
 			"build the image yourself (docker compose build, or docker build --build-context) and convert from that image. "+
 			"If %s should be an image, check its name.", name, name, name, name, name)
+	}
+	if m := imageNotFound.FindStringSubmatch(text); m != nil {
+		return fmt.Sprintf("hint: the base image %s was not found in its registry: the tag was removed or never existed. "+
+			"The Dockerfile names an image that cannot be built on; this tool does not change your Dockerfile: use a tag that exists.", m[1])
+	}
+	if m := imageDenied.FindStringSubmatch(text); m != nil {
+		return fmt.Sprintf("hint: docker was denied access to the base image %s: the repository does not exist, was made private or was removed, or it needs a login (docker login). "+
+			"Use an image that docker can read.", m[1])
+	}
+	if m := badStageName.FindStringSubmatch(text); m != nil {
+		return fmt.Sprintf("hint: the FROM of the Dockerfile is %q, which is not an image name: the file is a template whose placeholder is filled by a step before docker build "+
+			"(a Maven filtered Dockerfile). Run that step to make the real Dockerfile, then convert it.", m[1])
 	}
 	if failedRun.MatchString(text) {
 		if commandNotFound.MatchString(text) {

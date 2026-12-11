@@ -295,3 +295,24 @@ func TestBuildHintPullDeniedOfAnAdditionalContext(t *testing.T) {
 		t.Errorf("out %q", out)
 	}
 }
+
+// The three docker errors below are the last lines of convert.stderr of rows of the corpus run v3
+// (docs/corpus-results-v3.md) that failed at the FROM of the Dockerfile and had no hint:
+// dubbo-quickstart (run 48811556533), jboss-business-central (48811542412), payara-micro (48811572399).
+func TestBuildHintFromErrorsOfTheCorpus(t *testing.T) {
+	rows := []struct{ name, stderr, want string }{
+		{"dubbo-quickstart", "ERROR: failed to build: failed to solve: openjdk:17-jdk-alpine: failed to resolve source metadata for docker.io/library/openjdk:17-jdk-alpine: docker.io/library/openjdk:17-jdk-alpine: not found", "the base image docker.io/library/openjdk:17-jdk-alpine was not found"},
+		{"jboss-business-central", "ERROR: failed to build: failed to solve: kiegroup/business-central-workbench:7.74.1.Final: failed to resolve source metadata for docker.io/kiegroup/business-central-workbench:7.74.1.Final: pull access denied, repository does not exist or may require authorization: server message: insufficient_scope: authorization failed", "denied access to the base image docker.io/kiegroup/business-central-workbench:7.74.1.Final"},
+		{"payara-micro", `ERROR: failed to build: failed to solve: failed to parse stage name "@docker.java.image@": invalid reference format`, `the FROM of the Dockerfile is "@docker.java.image@"`},
+	}
+	for _, r := range rows {
+		err := &docker.ExitError{Args: []string{"build"}, Code: 1, Stderr: r.stderr}
+		out := withBuildHint(err).Error()
+		if !strings.Contains(out, "hint: ") || !strings.Contains(out, r.want) {
+			t.Errorf("%s: no %q in %q", r.name, r.want, out)
+		}
+		if strings.Contains(out, "could not pull") {
+			t.Errorf("%s: the hint of a named build context was given: %q", r.name, out)
+		}
+	}
+}

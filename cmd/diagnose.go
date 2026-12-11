@@ -75,7 +75,7 @@ func (a *App) diagnoseCmd(ctx context.Context, args []string) int {
 	if o.repair && len(findings) > 0 {
 		results = diagnose.Repair(ctx, a.Images, o.image, o.pkg, findings)
 	}
-	return a.printDiagnosis(findings, results)
+	return a.printDiagnosis(findings, results, diagnose.Classify(text))
 }
 
 // readConsole reads the console from a file, or from the standard input for "-".
@@ -109,7 +109,7 @@ func (a *App) readConsole(name string) (string, error) {
 }
 
 // printDiagnosis writes one block per finding and the final line, and returns the exit status.
-func (a *App) printDiagnosis(findings []diagnose.Finding, results []diagnose.Result) int {
+func (a *App) printDiagnosis(findings []diagnose.Finding, results []diagnose.Result, console string) int {
 	key := func(f diagnose.Finding) string { return fmt.Sprintf("%d %s %s", f.Line, f.Kind, f.Path) }
 	byFinding := map[string]diagnose.Result{}
 	for _, r := range results {
@@ -145,7 +145,14 @@ func (a *App) printDiagnosis(findings []diagnose.Finding, results []diagnose.Res
 	}
 	switch {
 	case len(findings) == 0:
-		b.WriteString("no known failure found in the console\n")
+		switch console {
+		case diagnose.ConsoleEmpty:
+			b.WriteString("console empty: the file has no text, so no failure can be recognised (the program printed nothing, or the console was not saved)\n")
+		case diagnose.ConsoleNetwork:
+			b.WriteString("console has only the network lines of the guest (\"assigned\"), no output of the program: no known failure found (the program printed nothing, or did not start)\n")
+		default:
+			b.WriteString("console has output but no known pattern: no known failure found in the console\n")
+		}
 	default:
 		noun := "findings"
 		if len(findings) == 1 {

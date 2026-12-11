@@ -54,6 +54,30 @@ func stageIdiom(s *dockerfile.Stage) string {
 	return ""
 }
 
+// baseIndex gives the index of the earlier stage that stage i builds on, when
+// base (the FROM of stage i, with the ARG values put in) is the name of that
+// stage, or -1 when it is an image.
+func baseIndex(stages []*dockerfile.Stage, i int, base string) int {
+	for j := 0; j < i; j++ {
+		if stages[j].Name != "" && strings.EqualFold(stages[j].Name, base) {
+			return j
+		}
+	}
+	return -1
+}
+
+// copiedFrom reports whether a COPY --from of some stage names the stage.
+func copiedFrom(stages []*dockerfile.Stage, name string) bool {
+	for _, s := range stages {
+		for _, c := range s.Copies {
+			if strings.EqualFold(c.From, name) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // Decision is what the rule says about one stage of a Dockerfile that starts
 // from an Alpine image.
 type Decision struct {
@@ -97,12 +121,14 @@ func PlanWithArgs(f *dockerfile.File, last int, resolve Resolve, build map[strin
 	for i, s := range f.Stages {
 		index[s] = i
 	}
-	// root[i] is the stage whose base is an image, which stage i starts from
+	// root[i] is the stage whose base is an image, which stage i starts from.
+	// A FROM that names an earlier stage through an ARG (FROM ${BASE}, with
+	// BASE=alias) inherits from it as well: the name is expanded first.
 	root := make([]int, n)
 	for i, s := range stages {
 		root[i] = i
-		if b := f.BaseStage(s); b != nil {
-			root[i] = root[index[b]]
+		if j := baseIndex(f.Stages, i, vals.expand(s.Base)); j >= 0 {
+			root[i] = root[j]
 		}
 	}
 	// bases are the images written in FROM with the ARG defaults put in
@@ -142,6 +168,20 @@ func PlanWithArgs(f *dockerfile.File, last int, resolve Resolve, build map[strin
 			continue
 		}
 		d.Twin = twin
+	}
+	// a FROM with a variable that cannot be expanded may name an earlier
+	// stage: the alias stages that were to be swapped are kept, and it is said
+	for i, s := range stages {
+		if root[i] != i || decide[i] != nil || !strings.Contains(bases[i], "$") {
+			continue
+		}
+		for j := 0; j < i; j++ {
+			// a stage that other stages copy from is a builder, not a base
+			if d := decide[j]; d != nil && d.Twin != "" && stages[j].Name != "" && root[j] == j && !copiedFrom(stages, stages[j].Name) {
+				d.Twin = ""
+				d.Note = fmt.Sprintf("alpine stage kept: stage %s may be the base of the FROM %s at line %d, whose variable cannot be expanded (give its ARG a default or a --build-arg), so the RUN lines of that stage cannot be checked", stages[j].Name, s.Base, s.Line)
+			}
+		}
 	}
 	// an Alpine idiom in a stage keeps the stage it starts from
 	for i, s := range stages {

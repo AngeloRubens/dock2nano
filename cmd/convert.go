@@ -1326,6 +1326,8 @@ type runState struct {
 	startMode map[string]*gen.StartMode
 	// twinNotes are the lines of the report about the libc twin rule (a swap, a stage kept), by service.
 	twinNotes map[string][]string
+	// twinSwaps are the swaps of a Dockerfile build ("A to B (line N)"), by service, for the hint of a failed build.
+	twinSwaps map[string][]string
 	// hostNotes are the lines of the report about an --exercise-host that is not used, by the
 	// service whose report carries them.
 	hostNotes map[string][]string
@@ -1569,7 +1571,7 @@ func (a *App) build(ctx context.Context, o *options, rs *runState, dir string, s
 	if err := a.Docker.Build(ctx, bo); err != nil {
 		err = withBuildHintIn(err, hc)
 		if swapped {
-			err = fmt.Errorf("%w\nhint: the build used a copy of the Dockerfile with the glibc twins named above; run again with --no-libc-swap to build the Dockerfile as it is", err)
+			err = fmt.Errorf("%w\nhint: the build used a copy of the Dockerfile with the glibc twins named above, and the swap may be the cause of this failure (%s): a program or a package manager of the Alpine image may be missing from the glibc one; run again with --no-libc-swap to build the Dockerfile as it is", err, strings.Join(rs.twinSwaps[s.Name], ", "))
 		}
 		return "", err
 	}

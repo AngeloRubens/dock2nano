@@ -92,8 +92,32 @@ func TestDiagnoseHealthyConsole(t *testing.T) {
 	if code := h.run("diagnose", "--console", consoleFile(t, "healthy_keycloak.txt")); code != 0 {
 		t.Fatalf("exit %d: %s", code, h.stderr.String())
 	}
-	if got := h.stdout.String(); got != "no known failure found in the console\n" {
+	if got := h.stdout.String(); got != "console has output but no known pattern: no known failure found in the console\n" {
 		t.Errorf("stdout %q", got)
+	}
+}
+
+// The last line says what the console held when no failure is known: nothing, only the network
+// lines of the guest, or output (consoles of the corpus run v3, see internal/diagnose/testdata).
+func TestDiagnoseSaysWhatTheConsoleHeld(t *testing.T) {
+	for _, c := range []struct{ file, want string }{
+		{"networkonly_mosquitto.txt", "console has only the network lines of the guest"},
+		{"output_wordpress_apache.txt", "console has output but no known pattern"},
+		{"", "console empty"},
+	} {
+		h := newHarness(t)
+		path := filepath.Join(h.dir, "empty.txt")
+		if c.file != "" {
+			path = consoleFile(t, c.file)
+		} else if err := os.WriteFile(path, []byte("\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if code := h.run("diagnose", "--console", path); code != 0 {
+			t.Fatalf("%s: exit %d: %s", c.file, code, h.stderr.String())
+		}
+		if got := h.stdout.String(); !strings.HasPrefix(got, c.want) || strings.Contains(got, "finding 1") {
+			t.Errorf("%s: stdout %q, want it to start with %q", c.file, got, c.want)
+		}
 	}
 }
 

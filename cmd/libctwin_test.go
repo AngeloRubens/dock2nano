@@ -274,6 +274,10 @@ func TestLibcTwinBuildFailureHint(t *testing.T) {
 	if !strings.Contains(h.stderr.String(), "run again with --no-libc-swap") {
 		t.Errorf("stderr: %s", h.stderr)
 	}
+	// the hint names the swap as a possible cause and says which one
+	if !strings.Contains(h.stderr.String(), "the swap may be the cause of this failure (python:3.12-alpine to python:3.12 (line 1))") {
+		t.Errorf("stderr: %s", h.stderr)
+	}
 }
 
 func TestLibcSwapFlag(t *testing.T) {

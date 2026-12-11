@@ -26,6 +26,15 @@ const (
 	KindGoFork        = "gofork"
 	KindConfigMissing = "configmissing"
 	KindEnvInvalid    = "envinvalid"
+
+	KindPageFill     = "pagefill"
+	KindCoreCLR      = "coreclr"
+	KindJVMError     = "jvmerror"
+	KindErlChild     = "erlchild"
+	KindUserMissing  = "usermissing"
+	KindOpenFailed   = "openfailed"
+	KindNoFeatures   = "nofeatures"
+	KindKernelAssert = "kernelassert"
 )
 
 // Finding is one known failure found in a console.
@@ -70,6 +79,14 @@ var rules = []rule{
 	{"gofork", findGoFork},
 	{"configmissing", findConfigMissing},
 	{"envinvalid", findEnvInvalid},
+	{"pagefill", findPageFill},
+	{"coreclr", findCoreCLR},
+	{"jvmerror", findJVMError},
+	{"erlchild", findErlChild},
+	{"usermissing", findUserMissing},
+	{"openfailed", findOpenFailed},
+	{"nofeatures", findNoFeatures},
+	{"kernelassert", findKernelAssert},
 }
 
 // Analyze returns the known failures in the text of a console, in the order of their lines. A
@@ -419,7 +436,8 @@ func findGoFork(lines []string) []Finding {
 // configMissingRe is the wording of a Go error chain: the open of a path of the image that is
 // wrapped by the caller ("reading P: open P: ..."). A line that is only "open P: no such file or
 // directory" is not read: the guest itself prints such lines for its own log file.
-var configMissingRe = regexp.MustCompile(`: open (/\S+): no such file or directory`)
+// The wording of logrus (msg="open P: no such file or directory", quay-web) is read too.
+var configMissingRe = regexp.MustCompile(`(?:: |msg=")open (/\S+): no such file or directory`)
 
 func findConfigMissing(lines []string) []Finding {
 	var out []Finding
@@ -469,4 +487,192 @@ func findEnvInvalid(lines []string) []Finding {
 		return []Finding{f}
 	}
 	return nil
+}
+
+// The rules below were added from consoles of the corpus run v3 (docs/corpus-results-v3.md); each
+// fixture in testdata names its row and run.
+
+var pageFillRe = regexp.MustCompile(`page fill failed with \(result:out of memory\)`)
+
+func findPageFill(lines []string) []Finding {
+	for i, l := range lines {
+		if !pageFillRe.MatchString(l) {
+			continue
+		}
+		f := Finding{Kind: KindPageFill, Line: i + 1, Evidence: l}
+		f.Meaning = "the kernel of the guest could not get memory pages for the program: \"page fill failed with (result:out of memory)\". The guest has less memory than the program asks for."
+		f.Advice = "Not repairable by copying a file. Raise the memory of the machine in the ops configuration of the package and run ops again. " +
+			"Whether more memory is enough was not measured: it is a try, not a measured fix (observed in the cassandra-5 row of the corpus, where the line repeats and port 9042 stays closed)."
+		return []Finding{f}
+	}
+	return nil
+}
+
+var coreCLRRe = regexp.MustCompile(`Failed to create CoreCLR, HRESULT: (0x[0-9A-Fa-f]+)`)
+
+// findCoreCLR reads the failure of the .NET runtime to start, except when the console says that
+// the cause is memory (that is dotnetmemory).
+func findCoreCLR(lines []string) []Finding {
+	for i, l := range lines {
+		m := coreCLRRe.FindStringSubmatch(l)
+		if m == nil || near(lines, i-4, i+4, "Out Of Memory") {
+			continue
+		}
+		f := Finding{Kind: KindCoreCLR, Line: i + 1, Evidence: l, Path: m[1]}
+		f.Meaning = "the .NET runtime could not start (Failed to create CoreCLR, HRESULT " + m[1] + "); the console does not say why. The cause is not known."
+		f.Advice = "Not repairable by copying a file. HRESULT 0x80004005 is the generic failure code. Seen in the devfile-dotnet60 row of the corpus (no cause found there). " +
+			"See docs/limits.md, sections on .NET; the differences between the .NET rows that start and those that do not were not isolated."
+		return []Finding{f}
+	}
+	return nil
+}
+
+var jvmExceptionRe = regexp.MustCompile(`^Exception in thread "([^"]*)" (\S+?)(?:: (.*))?$`)
+
+// findJVMError reads the first exception that stopped a thread of the JVM, with the class and the message.
+func findJVMError(lines []string) []Finding {
+	for i, l := range lines {
+		m := jvmExceptionRe.FindStringSubmatch(strings.TrimRight(l, " \t"))
+		if m == nil {
+			continue
+		}
+		what := m[2]
+		if m[3] != "" {
+			what += ": " + m[3]
+		}
+		f := Finding{Kind: KindJVMError, Line: i + 1, Evidence: l, Path: what}
+		f.Meaning = "the JVM stopped the thread " + m[1] + " with " + what + ". It is an error of the program or of its image, not a message of nanos."
+		switch {
+		case strings.HasPrefix(m[2], "java.lang.NoClassDefFoundError"), strings.HasPrefix(m[2], "java.lang.ClassNotFoundException"):
+			f.Advice = "A class is not in the package: a jar that the observation did not load (docs/limits.md, section \"Code never run during the observation\"). Run the conversion again with --exercise, or copy the jar that has the class from the image. " +
+				"Seen in the ofbiz row of the corpus (org.apache.xerces.parsers.DOMParser); whether the missing jar is the only one was not tried."
+		default:
+			f.Advice = "Not repairable by copying a file. Read the lines that follow the exception: the cause is in them. " +
+				"Seen in the tomcat-9-jre8 row of the corpus (java.lang.AssertionError: Platform not recognized, on a Java 8 runtime, in sun.nio.fs.DefaultFileSystemProvider); the JVM 8 of that image does not know the platform of the guest, and no setting was tried."
+		}
+		return []Finding{f}
+	}
+	return nil
+}
+
+var erlChildRe = regexp.MustCompile(`Failed to write to erl_child_setup: (\d+)`)
+
+func findErlChild(lines []string) []Finding {
+	for i, l := range lines {
+		m := erlChildRe.FindStringSubmatch(l)
+		if m == nil {
+			continue
+		}
+		f := Finding{Kind: KindErlChild, Line: i + 1, Evidence: l, Path: m[1]}
+		f.Meaning = "the Erlang runtime could not talk to its helper erl_child_setup (error " + m[1] + "); the runtime starts that helper as a child process and nanos runs one process with no fork (docs/limits.md, section \"No fork\"). " +
+			"That the missing fork is the cause is a reading of the message, not something the console says."
+		f.Advice = "Not repairable by copying a file. Erlang programs (RabbitMQ, CouchDB) need the runtime to run without the helper process; no such setting was tried here. Seen in the rabbitmq-management row of the corpus, which ends with a crash dump."
+		return []Finding{f}
+	}
+	return nil
+}
+
+var (
+	badUserRe  = regexp.MustCompile(`AH00543: httpd: bad user name (\S+)`)
+	getpwnamRe = regexp.MustCompile(`getpwnam\("([^"]+)"\) failed`)
+)
+
+func findUserMissing(lines []string) []Finding {
+	var out []Finding
+	for i, l := range lines {
+		m := badUserRe.FindStringSubmatch(l)
+		if m == nil {
+			m = getpwnamRe.FindStringSubmatch(l)
+		}
+		if m == nil {
+			continue
+		}
+		f := Finding{Kind: KindUserMissing, Line: i + 1, Evidence: l, Path: m[1]}
+		f.Meaning = "the program looked up the user " + m[1] + " and the guest does not have it: the package has no /etc/passwd entry for it."
+		f.Advice = "Not repaired by this tool. The configuration of the program names the user (User of httpd, user of nginx.conf); the package needs an /etc/passwd with that entry, or the configuration has to name a user that exists. " +
+			"Seen in the sclorg-httpd-c9s row (bad user name default) and in spring-petclinic-angular (getpwnam(\"nginx\")) of the corpus; whether a passwd entry is enough was not tried."
+		out = append(out, f)
+	}
+	return firstPerKey(out)
+}
+
+var openFailedRe = regexp.MustCompile(`open\(\) "(/[^"]+)" failed \(2: No such file or directory\)`)
+
+func findOpenFailed(lines []string) []Finding {
+	var out []Finding
+	for i, l := range lines {
+		m := openFailedRe.FindStringSubmatch(l)
+		if m == nil {
+			continue
+		}
+		f := Finding{Kind: KindOpenFailed, Line: i + 1, Evidence: l, Path: m[1]}
+		f.Meaning = "the program (nginx) could not open " + m[1] + ": the path does not exist in the guest."
+		f.Advice = "Not repaired by copying a file: a log path of the official images is a link to the console stream (/dev/stderr) or its directory is made at the start of the container, and the guest has neither. " +
+			"Seen in the nginx-unprivileged and nginx-hello-nonroot rows of the corpus (/var/log/nginx/error.log). Point the log at a path that exists in the package (error_log in nginx.conf), or make the directory; whether the program then starts was not tried here."
+		out = append(out, f)
+	}
+	return firstPerKey(out)
+}
+
+var noFeaturesRe = regexp.MustCompile(`installed the following features: \[\]`)
+
+func findNoFeatures(lines []string) []Finding {
+	for i, l := range lines {
+		if !noFeaturesRe.MatchString(l) {
+			continue
+		}
+		f := Finding{Kind: KindNoFeatures, Line: i + 1, Evidence: l}
+		f.Meaning = "the Liberty server started and installed no features (the list is empty): it opens no port, because the endpoints it would serve are features."
+		f.Advice = "Not repairable by copying a file. The kernel images of Liberty (kernel in the tag) contain no features; the Dockerfile that builds on them installs them (installUtility or featureUtility) or the server.xml lists features the image does not have (the console may show CWWKF0001E for one). " +
+			"Use a Liberty image with the features, or an image whose Dockerfile installs them. Seen in the openliberty-kernel-ubi17 and wlp-ga-kernel-ubi21 rows of the corpus."
+		return []Finding{f}
+	}
+	return nil
+}
+
+var kernelAssertRe = regexp.MustCompile(`^assertion (.+) failed at (\S+:\d+)`)
+
+func findKernelAssert(lines []string) []Finding {
+	for i, l := range lines {
+		m := kernelAssertRe.FindStringSubmatch(l)
+		if m == nil {
+			continue
+		}
+		f := Finding{Kind: KindKernelAssert, Line: i + 1, Evidence: l, Path: m[2]}
+		f.Meaning = "the kernel of the guest stopped on a failed assertion (" + m[1] + ") at " + m[2] + ". It is a crash of the kernel, not of the program; its cause is not known."
+		f.Advice = "Not repairable. Run ops again, with the newer nanos kernel if there is one, and report the line to nanos with the package. " +
+			"Seen in the influxdb3-core row of the corpus (exec.c, elf_check_extend, while the kernel read the ELF of the program)."
+		return []Finding{f}
+	}
+	return nil
+}
+
+// Kinds of console that Classify tells apart.
+const (
+	ConsoleEmpty   = "empty"
+	ConsoleNetwork = "network"
+	ConsoleOutput  = "output"
+)
+
+var networkLineRe = regexp.MustCompile(`^\[\s*\d+\.\d+\]\s+\S+: assigned \S+$`)
+
+// Classify says what the console holds, for the message when no failure is known: ConsoleEmpty
+// (only white space), ConsoleNetwork (only the "assigned" lines of the guest network, so the
+// program printed nothing) or ConsoleOutput (anything else).
+func Classify(console string) string {
+	seen := false
+	for _, l := range strings.Split(strings.ReplaceAll(console, "\r\n", "\n"), "\n") {
+		t := strings.TrimSpace(l)
+		if t == "" {
+			continue
+		}
+		seen = true
+		if !networkLineRe.MatchString(t) {
+			return ConsoleOutput
+		}
+	}
+	if !seen {
+		return ConsoleEmpty
+	}
+	return ConsoleNetwork
 }

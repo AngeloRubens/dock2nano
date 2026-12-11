@@ -1,0 +1,11 @@
+
+frame trace: 
+ffffc00002807e10:   ffffffffeeea1bc6	(exec_elf_read + 0000000000000216/00000000000004f7)
+ffffc00002807ef0:   ffffffffeee83756	(filesystem_read_complete + 0000000000000046/000000000000013c)
+ffffc00002807f50:   ffffffffeee4a2f2	(runloop_internal + 0000000000000272/0000000000000af6)
+ffffc00002807fc0:   ffffffffeee2f3f3	(context_switch_finish + 0000000000000073/0000000000000211)
+
+kernel load offset ffffffffeebe6000
+
+loaded klibs: 
+assertion buffer_extend(b, readlen) failed at /home/circleci/project/src/unix/exec.c:484 (IP 0xffffffffeee9f408) in elf_check_extend()

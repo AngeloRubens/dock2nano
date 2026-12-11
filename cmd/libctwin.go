@@ -202,6 +202,10 @@ func (a *App) libcDockerfile(ctx context.Context, s *compose.Service, bo docker.
 		if d.Twin != "" {
 			where := fmt.Sprintf(" (FROM at line %d of the Dockerfile, built from a copy; the file is not changed)", d.Line)
 			a.twinSay(rs, s.Name, swapLine(s.Name, d.Base, d.Twin, where, tl.local[d.Twin]), false)
+			if rs.twinSwaps == nil {
+				rs.twinSwaps = map[string][]string{}
+			}
+			rs.twinSwaps[s.Name] = append(rs.twinSwaps[s.Name], fmt.Sprintf("%s to %s (line %d)", d.Base, d.Twin, d.Line))
 		}
 	}
 	return path, cleanup, nil
