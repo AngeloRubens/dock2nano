@@ -73,8 +73,8 @@ single_process:
       drop: [--master, -M]
       drop_values: [--workers, -p]
       rename: {--http: --http-socket}
-      keep: [--enable-threads, --lazy-apps, --single-interpreter, --die-on-term, --need-app, --vacuum, --manage-script-name]
-      keep_values: [--wsgi-file, --module, -w, --callable, --chdir, --pythonpath, --virtualenv, --home, -H, --http-socket, --socket, --buffer-size, --harakiri, --mount]
+      keep: [--enable-threads, --lazy-apps, --single-interpreter, --die-on-term, --need-app, --vacuum]
+      keep_values: [--wsgi-file, --module, -w, --callable, --chdir, --pythonpath, --virtualenv, --home, -H, --http-socket, --socket, --buffer-size, --harakiri, --manage-script-name, --mount]
       set_values:
         - {name: --processes, value: "1"}
         - {name: --threads, value: "2"}
