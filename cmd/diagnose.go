@@ -145,14 +145,8 @@ func (a *App) printDiagnosis(findings []diagnose.Finding, results []diagnose.Res
 	}
 	switch {
 	case len(findings) == 0:
-		switch console {
-		case diagnose.ConsoleEmpty:
-			b.WriteString("console empty: the file has no text, so no failure can be recognised (the program printed nothing, or the console was not saved)\n")
-		case diagnose.ConsoleNetwork:
-			b.WriteString("console has only the network lines of the guest (\"assigned\"), no output of the program: no known failure found (the program printed nothing, or did not start)\n")
-		default:
-			b.WriteString("console has output but no known pattern: no known failure found in the console\n")
-		}
+		_ = console
+		b.WriteString("no known failure found in the console\n")
 	default:
 		noun := "findings"
 		if len(findings) == 1 {
