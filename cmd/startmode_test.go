@@ -282,7 +282,7 @@ func TestStartModeReplacesEntrypointsAndRewritesOptions(t *testing.T) {
 		{"celery worker run by python gets the solo pool", &docker.ImageConfig{Architecture: "amd64", Cmd: []string{"celery", "-A", "tasks", "worker", "--loglevel=info", "--concurrency=4"}},
 			python, []string{"python3.12", "/usr/local/bin/celery", "-A", "tasks", "worker", "--loglevel=info", "--concurrency=4"}, 4, "", nil, nil,
 			nil, []string{"python3.12", "/usr/local/bin/celery", "-A", "tasks", "worker", "--loglevel=info", "--pool", "solo"},
-			[]string{"start mode", "REPLACES the command", "dropped: --concurrency -c --pool -P", "set: --pool solo"}},
+			[]string{"start mode", "REPLACES the command", "dropped: --concurrency -c -P", "set: --pool solo"}},
 		{"celery worker with a pool of its own is rewritten to solo", &docker.ImageConfig{Architecture: "amd64", Cmd: []string{"celery", "-A", "tasks", "worker", "-P", "prefork", "-c", "2", "-l", "info"}},
 			python, []string{"python3.12", "/usr/local/bin/celery", "-A", "tasks", "worker", "-P", "prefork", "-c", "2", "-l", "info"}, 2, "", nil, nil,
 			nil, []string{"python3.12", "/usr/local/bin/celery", "-A", "tasks", "worker", "-l", "info", "--pool", "solo"},

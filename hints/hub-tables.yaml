@@ -96,7 +96,7 @@ single_process:
   celery:
     start_command: rewrite
     start_rewrite:
-      drop_values: [--concurrency, -c, --pool, -P]
+      drop_values: [--concurrency, -c, -P]
       keep_values: [-A, --app, -l, --loglevel, -n, --hostname, -Q, --queues]
       keep_positional: true
       set_values:
