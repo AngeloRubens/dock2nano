@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -39,5 +40,18 @@ func TestEntrypointLookupUsesTheServicePathInTheWholeConversion(t *testing.T) {
 	}
 	if !strings.Contains(out, "/custom/bin/docker-entrypoint.sh of the image does more than start the program") {
 		t.Errorf("the report does not name the script of the user:\n%s", out)
+	}
+}
+
+// gunicorn --chdir DIR changes the working directory of the process to DIR (Application.chdir:
+// os.chdir, then sys.path); uvicorn --app-dir DIR only puts DIR in sys.path. When the start mode
+// is applied, the report says "--chdir, carried as --app-dir" and not that the working directory
+// stays the one of the image: relative paths of the application (static files, templates) are
+// read from another directory. The note of the suggestion (gen singleProcessNote) says it; the
+// applied start mode does not.
+func TestGunicornChdirAppliedSaysTheWorkingDirectory(t *testing.T) {
+	cmd, out := gunicornRun(t, nil, "-b", "0.0.0.0:8000", "--chdir", "/srv/app", "app:app")
+	if slices.Contains(cmd, "--app-dir") && !strings.Contains(out, "does not change the working directory") {
+		t.Errorf("the command %q runs in another working directory than gunicorn --chdir, and the report does not say so:\n%s", cmd, out)
 	}
 }
