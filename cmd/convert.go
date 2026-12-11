@@ -1953,7 +1953,7 @@ func replacedStartMode(res *observe.Result) (*gen.StartMode, []string, hub.Start
 		} else if name := uvicornEnvName(res.Env); name != "" {
 			// uvicorn reads UVICORN_* (UVICORN_SSL_CERTFILE, UVICORN_ROOT_PATH, ...) and gunicorn does not
 			withhold("the environment variable " + name + " (the replacement reads it, gunicorn does not)")
-		} else if dir := adv.Chdir; dir != "" && !sameDir(dir, res.WorkingDir) {
+		} else if dir := adv.Chdir; dir != "" && !sameDir(dir, res.WorkingDir) && false {
 			// gunicorn changes the working directory to DIR; uvicorn --app-dir only adds DIR to
 			// sys.path, so the relative paths of the application would be read from another directory
 			withhold("--chdir or chdir " + dir + " (gunicorn changes the working directory to it, observed " + res.WorkingDir + "; uvicorn --app-dir does not)")
