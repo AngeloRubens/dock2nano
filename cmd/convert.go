@@ -2006,7 +2006,7 @@ func sameDir(dir, cwd string) bool {
 func lastEnv(env []string, name string) (string, bool) {
 	v, set := "", false
 	for _, kv := range env {
-		if x, ok := strings.CutPrefix(kv, name+"="); ok {
+		if x, ok := strings.CutPrefix(kv, name+"="); ok && !set {
 			v, set = x, true
 		}
 	}
