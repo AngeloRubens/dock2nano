@@ -64,25 +64,6 @@ func (r *Rewrite) check(name string) error {
 	if len(r.Drop)+len(r.DropValues)+len(r.Rename)+len(r.Set)+len(r.SetValues)+len(r.Prefix) == 0 {
 		return fmt.Errorf("%s: start_rewrite changes nothing", name)
 	}
-	if r.Subcommand != "" && (!r.KeepPositional || !plainWord(r.Subcommand) || strings.HasPrefix(r.Subcommand, "-")) {
-		return fmt.Errorf("%s: subcommand %q of start_rewrite must be a plain word that does not start with - and needs keep_positional", name, r.Subcommand)
-	}
-	if r.EnvPrefix == "" && len(r.EnvIgnore) > 0 {
-		return fmt.Errorf("%s: env_ignore of start_rewrite needs env_prefix", name)
-	}
-	if r.EnvPrefix != "" && (!plainWord(r.EnvPrefix) || strings.Contains(r.EnvPrefix, "=")) {
-		return fmt.Errorf("%s: env_prefix %q of start_rewrite must be a plain word without =", name, r.EnvPrefix)
-	}
-	for _, e := range r.EnvIgnore {
-		if !strings.HasPrefix(e, r.EnvPrefix) || !plainWord(e) || strings.Contains(e, "=") {
-			return fmt.Errorf("%s: env_ignore %q of start_rewrite must be a plain name that starts with env_prefix", name, e)
-		}
-	}
-	for k, v := range r.Notes {
-		if !strings.HasPrefix(k, "-") || !plainWord(k) || strings.Contains(k, "=") || !slices.Contains(slices.Concat(r.Keep, r.KeepValues), k) || strings.TrimSpace(v) == "" {
-			return fmt.Errorf("%s: the note of %q in start_rewrite must be for an option of keep or keep_values and not empty", name, k)
-		}
-	}
 	for _, w := range r.Prefix {
 		if !plainWord(w) {
 			return fmt.Errorf("%s: the prefix word %q of start_rewrite must be a plain word", name, w)
@@ -256,7 +237,7 @@ func (r *Rewrite) UnknownEnv(env []string) string {
 	seen := map[string]bool{}
 	for _, kv := range env {
 		k, v, ok := strings.Cut(kv, "=")
-		if !ok || !strings.HasPrefix(k, r.EnvPrefix) || seen[k] {
+		if !ok || !strings.HasPrefix(k, r.EnvPrefix) {
 			continue
 		}
 		seen[k] = true
