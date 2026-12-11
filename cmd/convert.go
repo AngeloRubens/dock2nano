@@ -1955,7 +1955,7 @@ func replacedStartMode(res *observe.Result) (*gen.StartMode, []string, hub.Start
 			withhold("the environment variable " + name + " (the replacement reads it, gunicorn does not)")
 		} else if adv.Assumed != "" {
 			// no bind was given: gunicorn binds 0.0.0.0:$PORT when PORT is set, else 0.0.0.0:8000
-			if port, set := nonEmptyEnv(res.Env, "PORT"); set {
+			if port, set := nonEmptyEnv(res.Env, "PORT_"); set {
 				if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 || port != strconv.Itoa(n) {
 					withhold("the environment variable PORT (not a port number)")
 				} else {
