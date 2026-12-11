@@ -292,9 +292,7 @@ func shellVariable(src, name string) (string, bool) {
 			continue
 		}
 		v = strings.ReplaceAll(strings.ReplaceAll(v, "${SUFFIX}", ""), "$SUFFIX", "")
-		if n := len(v); n >= 2 && (v[0] == '"' || v[0] == '\'') && v[n-1] == v[0] {
-			v = v[1 : n-1]
-		}
+		v = strings.Trim(v, "\"'")
 		if !plainWord(v) || strings.ContainsAny(v, "$`=") {
 			value, found = "", false
 			continue
