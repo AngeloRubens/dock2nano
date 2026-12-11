@@ -60,3 +60,20 @@ func TestReview7GunicornConfigThatIsNotReadWithholds(t *testing.T) {
 		}
 	}
 }
+
+// Python decodes the file with the encoding of its coding declaration (PEP 263) before it reads
+// it. With utf-7, the ASCII bytes "+AAo-" in a comment decode to a newline, so the text after them
+// is a statement. ReadGunicornConf reads the bytes and sees one comment. Checked with CPython 3.10:
+// the module below has certfile set.
+func TestReview7GunicornConfCodingDeclaration(t *testing.T) {
+	src := "# coding: utf-7\nbind = \"0.0.0.0:8443\"\n# note +AAo-certfile = \"/c.pem\"\nworker_class = \"uvicorn.workers.UvicornWorker\"\n"
+	if _, unknown := ReadGunicornConf(src); len(unknown) == 0 {
+		t.Errorf("a file with a coding declaration that is not utf-8 is read as utf-8: %q", src)
+	}
+	files := map[string]string{"/app/gunicorn.conf.py": src}
+	read := func(p string) ([]byte, bool) { d, ok := files[p]; return []byte(d), ok }
+	adv, _ := SingleProcessIn("/usr/local/bin/python3", []string{"gunicorn", "-c", "gunicorn.conf.py", "app:app"}, "/app", read)
+	if len(adv.Command) != 0 {
+		t.Errorf("certfile is set in utf-7, and a command is built that drops it: %q", adv.Command)
+	}
+}
