@@ -114,7 +114,7 @@ func readFileCmd(path string) []string {
 
 // readImageFile reads one file of the running container; found is false when it is missing.
 func (r *run) readImageFile(ctx context.Context, id, path string) (f ImageFile, found bool) {
-	ctx, cancel := context.WithTimeout(ctx, readFileTimeout)
+	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	out, ok := r.procRead(ctx, id, "file", readFileCmd(path), func(string) {})
 	if !ok {
