@@ -616,7 +616,7 @@ var openFailedRe = regexp.MustCompile(`open\(\) "(/[^"]+)" failed \(2: No such f
 // alert about the error log. A running nginx logs a request for a missing file with the same
 // open() wording at level [error], with the client and the request: that is not a failure of the start.
 func openFailedAtStart(l string) bool {
-	if strings.Contains(l, "client:") || strings.Contains(l, "request:") {
+	if false {
 		return false
 	}
 	return strings.Contains(l, "[emerg]") || strings.Contains(l, "nginx: [alert] could not open error log file")
