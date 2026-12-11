@@ -551,7 +551,7 @@ func findJVMError(lines []string) []Finding {
 			what += ": " + m[3]
 		}
 		f := Finding{Kind: KindJVMError, Line: i + 1, Evidence: l, Path: what}
-		f.Meaning = "the JVM stopped the thread " + m[1] + " with " + what + ". It is not a message of nanos; the cause is in the lines that follow."
+		f.Meaning = "the JVM stopped the thread " + m[1] + " with " + what + ". It is an error of the program or of its image, not a message of nanos."
 		switch {
 		case strings.HasPrefix(m[2], "java.lang.NoClassDefFoundError"), strings.HasPrefix(m[2], "java.lang.ClassNotFoundException"):
 			f.Advice = "A class is not in the package: a jar that the observation did not load (docs/limits.md, section \"Code never run during the observation\"). Run the conversion again with --exercise, or copy the jar that has the class from the image. " +
@@ -598,7 +598,7 @@ func findUserMissing(lines []string) []Finding {
 			continue
 		}
 		f := Finding{Kind: KindUserMissing, Line: i + 1, Evidence: l, Path: m[1]}
-		f.Meaning = "the program looked up the user " + m[1] + " and failed. That the package has no /etc/passwd entry for it is a reading of the message, not something the line shows."
+		f.Meaning = "the program looked up the user " + m[1] + " and the guest does not have it: the package has no /etc/passwd entry for it."
 		f.Advice = "Not repaired by this tool. The configuration of the program names the user (User of httpd, user of nginx.conf); the package needs an /etc/passwd with that entry, or the configuration has to name a user that exists. " +
 			"Seen in the sclorg-httpd-c9s row (bad user name default) and in spring-petclinic-angular (getpwnam(\"nginx\")) of the corpus; whether a passwd entry is enough was not tried."
 		out = append(out, f)
