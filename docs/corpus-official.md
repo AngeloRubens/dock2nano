@@ -1,7 +1,7 @@
 Corpus of official and vendor Dockerfiles
 
 Collected 2026-11-29 with gh api. Every sha is the full commit sha of the default branch HEAD at collection time. Machine readable copy: testdata/official/rows.tsv (columns in testdata/official/README.md). Matrix lines: scripts/corpus-rows.py. None of the rows has been converted or run: they are candidates.
-Results of running the Dockerfile rows: docs/corpus-results.md (first run), docs/corpus-results-v2.md (the pre-build warnings again, convert only) and docs/corpus-results-v3.md (all 121 rows with the tool at feat/modules 6431f92).
+Results of running the Dockerfile rows: docs/corpus-results.md (first run), docs/corpus-results-v2.md (the pre-build warnings again, convert only) docs/corpus-results-v3.md (all 121 rows with the tool at feat/modules 6431f92) and docs/corpus-results-v4.md (all 121 rows and the 12 compose-only rows with feat/modules 9816a58).
 
 
 Counts per category (133 rows):
