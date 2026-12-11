@@ -148,3 +148,23 @@ Revert checks of the review fixes, round 5 (2026-12-11, branches check/review-fi
 | 27 | a docstring is an unknown statement | 48692219387 | TestGunicornConfStringsAndContinuations |
 
 Guard-only in this round: none new beyond the list above; the ci and integration run ids of 1759cff were 48685753281 (ci) and 48685753407 (integration), the other way round in the text of the report of round 4.
+
+Revert checks of the review fixes, round 6 (2026-12-11, branches check/review-fixes6-revert-N cut from 713670b with the change removed, the API and the tests kept; ci runs read, all red on the tests named).
+
+| N | change reverted | ci run | red tests |
+|---|---|---|---|
+| 1 | M1: the whole reader of the gunicorn configuration file back to the one of round 5 | 48711189239 | TestGunicornConfSettingSetByAnImport, TestGunicornConfSettingSetInsideAValue, TestGunicornConfWhitelist |
+| 2 | M1: import lines skipped again | 48711193024 | TestGunicornConfSettingSetByAnImport, TestGunicornConfWhitelist |
+| 3 | m1: the value of an assignment is not looked at | 48711197921 | TestGunicornConfSettingSetInsideAValue, TestGunicornConfWhitelist |
+| 4 | m1: a docstring is any text that starts and ends with triple quotes | 48711204019 | TestGunicornConfSettingSetInsideAValue |
+| 5 | M2: the command that asks for a file does not test the execute bit | 48711208589 | TestReadFileCmdTellsANonExecutableFile (of the reviewer, run for real) |
+| 6 | M2: the answer P (no execute bit) is not understood | 48711213941 | TestObserveReadFilesTellsAFileWithoutAnExecuteBit |
+| 7 | m2: an exec that failed is told as a timeout | 48711219285 | TestObserveReadFilesWhenTheExecFails |
+| 8 | n2: the files after one without an answer are still asked for | 48711224193 | TestObserveReadFilesWhenTheExecFails |
+| 9 | M2: replaceableEntrypoint judges a file without an execute bit | 48711228519 | TestReplaceableEntrypointSkipsAFileWithoutAnExecuteBit |
+| 10 | m2: a file with no answer is said to exist | 48711234284 | TestReplaceableEntrypointSkipsAFileWithoutAnExecuteBit |
+| 11 | n1: the paths of the candidates are cleaned | 48711238931 | TestEntrypointCandidates, TestEntrypointCandidatesAreNotCleaned, TestReplaceableEntrypointSkipsAFileWithoutAnExecuteBit |
+| 12 | M2: the item does not say that files without the bit were skipped | 48711244173 | TestReplaceableEntrypointSkipsAFileWithoutAnExecuteBit |
+| 13 | a value of a line with ; is named a second time | 48711248850 | TestReadGunicornConfNamesWhatItDoesNotKnow (a test of round 4; the change is the guard of a flaw of the first commit of this round, found by that test in ci run 48710888698) |
+
+The tests of the reviewer (TestGunicornConfSettingSetByAnImport, TestGunicornConfSettingSetInsideAValue, TestReadFileCmdTellsANonExecutableFile) were red on the base (check/review6-1, -2, -3) and are green here. Guard-only in this round: none; the ci and integration runs of 713670b are 48711060341 and 48711060547.
