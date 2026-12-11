@@ -216,3 +216,59 @@ func TestShellVariableQuotes(t *testing.T) {
 		}
 	}
 }
+
+func TestRewriteSubcommandEnvAndNotes(t *testing.T) {
+	r := &Rewrite{KeepPositional: true, Subcommand: "worker", KeepValues: []string{"-A"}, DropValues: []string{"-P"}, EnvPrefix: "X_W_", EnvIgnore: []string{"X_W_POOL"}, Keep: []string{"-q"}, Notes: map[string]string{"-q": "quiet"}}
+	if got, _, ok := r.ApplyUnknown([]string{"-A", "t", "worker"}); !ok || !slices.Equal(got, []string{"-A", "t", "worker"}) {
+		t.Errorf("worker: %q %v", got, ok)
+	}
+	if _, un, ok := r.ApplyUnknown([]string{"multi", "start", "w1"}); ok || un != "the subcommand multi" {
+		t.Errorf("multi: %q %v", un, ok)
+	}
+	if _, un, ok := r.ApplyUnknown([]string{"-A", "t"}); ok || un == "" {
+		t.Errorf("no subcommand: %q %v", un, ok)
+	}
+	if n := r.UnknownEnv([]string{"X_W_POOL=a", "X_W_EMPTY=", "OTHER=1"}); n != "" {
+		t.Errorf("env: %q", n)
+	}
+	if n := r.UnknownEnv([]string{"X_W_BEAT=secret"}); n != "X_W_BEAT" {
+		t.Errorf("env: %q", n)
+	}
+	if n := r.UnknownEnv([]string{"X_W_BEAT=", "X_W_BEAT=1"}); n != "" {
+		t.Errorf("first value of a variable counts: %q", n)
+	}
+	if got := r.NotesFor([]string{"-q", "-A", "t", "-q"}); !slices.Equal(got, []string{"quiet"}) {
+		t.Errorf("notes: %q", got)
+	}
+	head := "single_process:\n  haproxy:\n    start_evidence: a run\n    start_command: rewrite\n"
+	for _, tt := range []struct{ name, rule, want string }{
+		{"subcommand needs keep_positional", "{drop: [-W], subcommand: worker}", "keep_positional"},
+		{"env_ignore needs env_prefix", "{drop: [-W], env_ignore: [X]}", "env_prefix"},
+		{"env_ignore must start with the prefix", "{drop: [-W], env_prefix: A_, env_ignore: [B_X]}", "env_ignore"},
+		{"a note for an option that is not kept", "{drop: [-W], notes: {-W: x}}", "note"},
+		{"ok", "{drop: [-W], keep: [-q], keep_positional: true, subcommand: worker, env_prefix: A_, env_ignore: [A_X], notes: {-q: x}}", ""},
+	} {
+		_, err := ParseTables([]byte(head + "    start_rewrite: " + tt.rule + "\n"))
+		if (tt.want == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), tt.want)) {
+			t.Errorf("%s: %v", tt.name, err)
+		}
+	}
+}
+
+// the rows of the shipped table that carry the new fields
+func TestCeleryAndPumaRowsCarrySubcommandEnvAndNotes(t *testing.T) {
+	c, ok := StartModeFor("celery")
+	if !ok || c.Rewrite == nil || c.Rewrite.Subcommand != "worker" || c.Rewrite.EnvPrefix != "CELERY_WORKER_" {
+		t.Fatalf("celery = %+v, %v", c, ok)
+	}
+	if n := c.Rewrite.UnknownEnv([]string{"CELERY_WORKER_BEAT=1"}); n != "CELERY_WORKER_BEAT" {
+		t.Errorf("celery beat: %q", n)
+	}
+	if n := c.Rewrite.UnknownEnv([]string{"CELERY_WORKER_POOL=prefork", "CELERY_WORKER_CONCURRENCY=2"}); n != "" {
+		t.Errorf("celery pool and concurrency: %q", n)
+	}
+	p, ok := StartModeFor("puma")
+	if !ok || p.Rewrite == nil || len(p.Rewrite.NotesFor([]string{"-C", "puma.rb"})) != 1 || len(p.Rewrite.NotesFor([]string{"--config=x.rb"})) != 1 || len(p.Rewrite.NotesFor([]string{"-w", "2"})) != 0 {
+		t.Errorf("puma notes: %+v", p)
+	}
+}

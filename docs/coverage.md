@@ -251,3 +251,8 @@ Round 11 (candidates of the start modes, feat/start-modes-5). Each revert branch
 | 5 | docker_wait of scripts/acceptance.py (the row field for a slow application) | check/start-modes5-revert-5 | 48783604419 | scripts/acceptance-test.py: ImportError cannot import name docker_wait (the test test_the_docker_control_waits_120_seconds_unless_the_row_says_more cannot run without the function) |
 
 The change of the existing test "puma with a configuration file is not rewritten" into "puma with a configuration file keeps it and gets -w 0" is the test of revert 2. The measurement rows of the run are in docs/acceptance.md (section Start modes, candidates of round 11). Not covered by a test that runs the program: the fixtures themselves (they are measured by the acceptance runs).
+
+Round 12 (review of feat/start-modes-5 d54fa57, fixes in feat/review-fixes11). Each revert branch is cut from the code head with one change taken out and the tests kept; the red tests are read in the ci log (the filled table is below, written after the runs).
+
+| # | change under test | check branch | ci run | red tests |
+|---|---|---|---|---|

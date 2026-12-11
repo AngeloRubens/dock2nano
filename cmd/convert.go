@@ -2061,6 +2061,9 @@ func rewrittenStartMode(res *observe.Result) (*gen.StartMode, []string, hub.Star
 	if from != "" {
 		sm.Reason += "; " + from
 	}
+	for _, n := range rule.NotesFor(args) {
+		sm.Reason += "; " + n
+	}
 	if !applies {
 		sm.Skipped = trace.WithheldWith(unknown)
 		return sm, nil, m, byOption
@@ -2068,6 +2071,12 @@ func rewrittenStartMode(res *observe.Result) (*gen.StartMode, []string, hub.Star
 	words := append(slices.Clone(lead), rest...)
 	if slices.Equal(words, res.Argv) {
 		return nil, nil, hub.StartMode{}, false
+	}
+	if name := rule.UnknownEnv(res.Env); name != "" {
+		// the program reads options from the environment (celery: CELERY_WORKER_BEAT is -B, an embedded
+		// beat that is a child process even with --pool solo); the value is not told
+		sm.Skipped = trace.WithheldWith("the environment variable " + name + " (the program reads it as an option, and the row does not know it)")
+		return sm, nil, m, byOption
 	}
 	sm.Replace = words
 	return sm, words, m, byOption

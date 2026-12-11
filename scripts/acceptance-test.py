@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Exercise the acceptance planner and aggregator in GitHub Actions."""
 
+import inspect
 import json
+import re
 import shutil
 import os
 from pathlib import Path
@@ -12,7 +14,7 @@ import time
 import unittest
 
 from acceptance import (STAGES, convert_problem, event_images, maven_throttled, maven_with_throttle_retry,
-                        describe_error, docker_wait, verify_call, remove_probe_bodies, run_cleanup, run_group, run_stage, startup_markers, startup_problem, teardown_problem)
+                        describe_error, docker_wait, run_row, verify_call, remove_probe_bodies, run_cleanup, run_group, run_stage, startup_markers, startup_problem, teardown_problem)
 
 
 SCRIPT = Path(__file__).with_name("acceptance.py")
@@ -364,6 +366,15 @@ class GateTest(unittest.TestCase):
     def test_the_docker_control_waits_120_seconds_unless_the_row_says_more(self):
         self.assertEqual(docker_wait({"name": "x"}), 120)
         self.assertEqual(docker_wait({"name": "x", "docker_wait": 400}), 400)
+
+    def test_run_row_gives_the_docker_control_the_wait_of_the_row(self):
+        # run_row is one large function with closures, so this reads its source: every
+        # functional_check of the docker phase must pass wait=docker_wait(row), never a number
+        source = inspect.getsource(run_row)
+        calls = [c for c in re.findall(r"functional_check\(([^\n]*)\)", source) if '"docker"' in c]
+        self.assertTrue(calls, "run_row has no functional_check of the docker phase")
+        for call in calls:
+            self.assertIn("wait=docker_wait(row)", call)
 
     def test_a_passing_stage_is_recorded_as_passed(self):
         result = {"stages": {"convert": {"status": "not-run"}}}

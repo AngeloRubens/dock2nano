@@ -410,7 +410,7 @@ func findGoFork(lines []string) []Finding {
 			"Observed in the consoles of syncthing (the program started /bin/syncthing, a copy of itself, and then panicked) and of shlink (a RoadRunner plugin started /usr/local/bin/php as a worker); in both the program stopped."
 		f.Advice = "Not repairable by copying a file. The program has to run as one process, and only the program knows how: " +
 			"look in its documentation for a setting that keeps it from starting itself or a helper (a flag or variable that turns off its supervisor, or a worker count of zero or one that runs the work inside the main process). " +
-			"What this tool knows is the --command of convert for django, uvicorn, gunicorn and apache2, the table of the JVM launchers and the single_process table for nginx (see the advice of noprocess); none of them covers a Go program, and no single-process setting of syncthing or of the RoadRunner of shlink was tried here."
+			"What this tool knows is the --command of convert for django, uvicorn, gunicorn and apache2, the table of the JVM launchers and the single_process table for nginx (see the advice of noprocess); none of them covers a Go program. For syncthing the settings STNORESTART=1 and --no-restart were tried and did not work (0 of 3 each, docs/limits.md); no single-process setting of the RoadRunner pool of shlink was tried here."
 		out = append(out, f)
 	}
 	return firstPerKey(out)

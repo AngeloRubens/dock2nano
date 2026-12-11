@@ -37,6 +37,21 @@ type Rewrite struct {
 	// KeepPositional carries the words that do not start with - (the application, the rackup file)
 	// as they are. Without it such a word withholds the command.
 	KeepPositional bool `yaml:"keep_positional"`
+	// Subcommand, with KeepPositional, is the word that the first positional word must be (celery:
+	// worker): the row was measured for that subcommand only, and another one (celery multi, which
+	// detaches by fork) is withheld with its name.
+	Subcommand string `yaml:"subcommand"`
+	// EnvPrefix is the prefix of the environment variables the program reads as options (celery:
+	// CELERY_WORKER_, which click reads as auto_envvar_prefix; CELERY_WORKER_BEAT=1 is -B). A
+	// variable with that prefix that has a value, and is not in EnvIgnore, withholds the command
+	// (its name is told, never its value).
+	EnvPrefix string `yaml:"env_prefix"`
+	// EnvIgnore are the variables of EnvPrefix that the rule overrides or that change nothing
+	// that matters (the pool and the concurrency are set by the rule).
+	EnvIgnore []string `yaml:"env_ignore"`
+	// Notes maps a carried option to a sentence for the report, written when the observed command
+	// line has the option (puma -C: the file is carried and not read).
+	Notes map[string]string `yaml:"notes"`
 	// Set are options without a value that the command always has (written after the program
 	// name, once).
 	Set []string `yaml:"set"`
@@ -48,6 +63,25 @@ type Rewrite struct {
 func (r *Rewrite) check(name string) error {
 	if len(r.Drop)+len(r.DropValues)+len(r.Rename)+len(r.Set)+len(r.SetValues)+len(r.Prefix) == 0 {
 		return fmt.Errorf("%s: start_rewrite changes nothing", name)
+	}
+	if r.Subcommand != "" && (!r.KeepPositional || !plainWord(r.Subcommand) || strings.HasPrefix(r.Subcommand, "-")) {
+		return fmt.Errorf("%s: subcommand %q of start_rewrite must be a plain word that does not start with - and needs keep_positional", name, r.Subcommand)
+	}
+	if r.EnvPrefix == "" && len(r.EnvIgnore) > 0 {
+		return fmt.Errorf("%s: env_ignore of start_rewrite needs env_prefix", name)
+	}
+	if r.EnvPrefix != "" && (!plainWord(r.EnvPrefix) || strings.Contains(r.EnvPrefix, "=")) {
+		return fmt.Errorf("%s: env_prefix %q of start_rewrite must be a plain word without =", name, r.EnvPrefix)
+	}
+	for _, e := range r.EnvIgnore {
+		if !strings.HasPrefix(e, r.EnvPrefix) || !plainWord(e) || strings.Contains(e, "=") {
+			return fmt.Errorf("%s: env_ignore %q of start_rewrite must be a plain name that starts with env_prefix", name, e)
+		}
+	}
+	for k, v := range r.Notes {
+		if !strings.HasPrefix(k, "-") || !plainWord(k) || strings.Contains(k, "=") || !slices.Contains(slices.Concat(r.Keep, r.KeepValues), k) || strings.TrimSpace(v) == "" {
+			return fmt.Errorf("%s: the note of %q in start_rewrite must be for an option of keep or keep_values and not empty", name, k)
+		}
 	}
 	for _, w := range r.Prefix {
 		if !plainWord(w) {
@@ -129,6 +163,7 @@ func (r *Rewrite) ApplyUnknown(args []string) (out []string, unknown string, ok 
 		set[sv.Name] = true
 	}
 	var kept []string
+	positional := false
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		name, value, hasValue := a, "", false
@@ -171,6 +206,10 @@ func (r *Rewrite) ApplyUnknown(args []string) (out []string, unknown string, ok 
 			kept = append(kept, a, v)
 		case slices.Contains(r.Set, name) && !hasValue:
 		case r.KeepPositional && !strings.HasPrefix(a, "-"):
+			if r.Subcommand != "" && !positional && a != r.Subcommand {
+				return nil, "the subcommand " + a, false
+			}
+			positional = true
 			kept = append(kept, a)
 		default:
 			switch {
@@ -183,6 +222,9 @@ func (r *Rewrite) ApplyUnknown(args []string) (out []string, unknown string, ok 
 			return nil, name, false
 		}
 	}
+	if r.Subcommand != "" && !positional {
+		return nil, "no subcommand (the row is for " + r.Subcommand + ")", false
+	}
 	for _, f := range r.Set {
 		out = append(out, f)
 	}
@@ -191,6 +233,38 @@ func (r *Rewrite) ApplyUnknown(args []string) (out []string, unknown string, ok 
 		out = append(out, sv.Name, sv.Value)
 	}
 	return out, "", true
+}
+
+// NotesFor gives the notes of the options of args, in the order of args, each once.
+func (r *Rewrite) NotesFor(args []string) []string {
+	var out []string
+	for _, a := range args {
+		n, _, _ := strings.Cut(a, "=")
+		if note, ok := r.Notes[n]; ok && !slices.Contains(out, note) {
+			out = append(out, note)
+		}
+	}
+	return out
+}
+
+// UnknownEnv names the first variable of env (NAME=VALUE entries) that has EnvPrefix, is not in
+// EnvIgnore and has a value that is not empty (the first value when it is given twice), or "".
+func (r *Rewrite) UnknownEnv(env []string) string {
+	if r.EnvPrefix == "" {
+		return ""
+	}
+	seen := map[string]bool{}
+	for _, kv := range env {
+		k, v, ok := strings.Cut(kv, "=")
+		if !ok || !strings.HasPrefix(k, r.EnvPrefix) || seen[k] {
+			continue
+		}
+		seen[k] = true
+		if v != "" && !slices.Contains(r.EnvIgnore, k) {
+			return k
+		}
+	}
+	return ""
 }
 
 // Describe says in words what the rule changes, for the report.
