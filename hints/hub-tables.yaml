@@ -102,7 +102,6 @@ single_process:
       drop_values: [--concurrency, -c, -P]
       keep_values: [-A, --app, -l, --loglevel, -n, --hostname, -Q, --queues]
       keep_positional: true
-      subcommand: worker
       env_prefix: CELERY_WORKER_
       env_ignore: [CELERY_WORKER_POOL, CELERY_WORKER_CONCURRENCY]
       set_values:
