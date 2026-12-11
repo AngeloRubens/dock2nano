@@ -114,3 +114,37 @@ Revert checks of the review fixes of the start modes (2026-12-10, branches check
 Guard-only tests of the start modes (they pass with the change reverted; they check that nothing else changed, not a change): haproxy without -W is left alone, gunicorn with a configuration file that has a sync worker, uvicorn with one worker is left alone, the "no reader" half of TestGunicornConfigFileSettings, and the rows "ok" and "a rename to a kept option is fine" of TestRewriteRowIsChecked. The call site of observe.go has a unit test now (TestObserveScriptWithItsOwnProcessTitle).
 
 The first cut of the entrypoint check read the script from the sysroot of the observation. The acceptance run 48672745712 (check/starts4-r1, 14393e6 code) showed it is not there (the sysroot has only the files the program reached): the row haproxy went 0 of 5 (item: the script was not found, the entrypoint was not replaced, one observation only; the old code passed 5 of 5 the same day, run 48679770638 on check/starts4-6 and run 48680697037 on the feat head). The script is now read from the running container by the observation (Options.ReadFiles, Result.ImageFiles); the unit tests did not see it because their sysroot held the script.
+
+Revert checks of the review fixes, round 5 (2026-12-11, branches check/review-fixes5-revert-N cut from d819c30 with the change removed, the API and the tests kept; ci runs read, all red on the tests named). Branches 1 to 15 re-cut the earlier checks of this table from the new head.
+
+| N | change reverted | ci run | tests that failed |
+|---|---|---|---|
+| 1 | --manage-script-name in keep_values (uwsgi) | 48692089179 | TestUwsgiManageScriptNameIsAFlag, TestUwsgiRowFlagsAndValues |
+| 2 | ReadGunicornConf reports no unknown setting | 48692094697 | TestGunicornConfSettingThatEvadesTheReader, TestGunicornConfStringsAndContinuations, TestGunicornConfUnknownSettingNamed, TestGunicornConfUnknownSettingWithholds, TestReadGunicornConfNamesWhatItDoesNotKnow, cmd certfile case |
+| 3 | OnlyRunsItsArguments accepts any script | 48692099742 | TestOnlyRunsItsArguments, TestHaproxyEntrypointOfTheUserWithTheSameName, TestRelativeEntrypointWithDirectory, TestEntrypointLookedUpInThePathOfTheImage, TestReplaceableEntrypointJudgesTheFirstExisting, cmd "does more" case |
+| 4 | replaceableEntrypoint allows every entrypoint of the list | 48692104692 | the same cmd tests as 3 (not TestOnlyRunsItsArguments) |
+| 5 | an option named once, rename target not dropped or set | 48692109476 | TestRewriteOptionInTwoListsIsRefused, TestRewriteRowIsChecked |
+| 6 | start_entrypoints and start_rewrite accepted on a start_args row | 48692114856 | TestEntrypointsOnStartArgsRowIsRefused, TestRewriteRowIsChecked |
+| 7 | sysrootReader reads up to the limit and uses the part | 48692119112 | TestGunicornConfLargerThanTheLimit, TestSysrootReaderLimit |
+| 8 | no plain-word check of prefix and set_values, no "replaced and kept" check | 48692124752 | TestRewriteRowIsChecked |
+| 9 | ByOption never set | 48692129994 | TestStartModeReportsTheOptionNotItsValue |
+| 10 | the withheld text does not name the option | 48692135110 | TestApplyUnknownNamesTheOptionNotItsValue, TestGunicornConfUnknownSettingNamed, TestStartModeReportsTheOptionNotItsValue, cmd cases |
+| 11 | apache environment read from the sysroot, not from the observed container | 48692139898 | cmd cases "apache2 with the environment read from the image" and "envvars only in the sysroot" |
+| 12 | the call site in observe.go (head -c 256, rebuilt line) removed | 48692145126 | TestObserveScriptWithItsOwnProcessTitle |
+| 13 | an explicit -c file that cannot be read is not said | 48692150073 | TestGunicornConfUnreadableIsSaid |
+| 14 | convert does not ask for the files (ReadFiles not set) | 48692153912 | TestObserveOptions, TestStartModeReportsTheOptionNotItsValue, cmd cases "official script" |
+| 15 | observe does not read the files of ReadFiles | 48692158854 | TestObserveReadFiles, TestObserveReadFilesTimeout |
+| 16 | M1: the entrypoint looked up in the fixed list of directories, not as docker does | 48692163811 | TestEntrypointCandidates, TestEntrypointLookedUpInThePathOfTheImage, TestRelativeEntrypointWithDirectory, TestReplaceableEntrypointJudgesTheFirstExisting |
+| 17 | M1: every candidate is judged, the first official one wins | 48692169035 | TestEntrypointLookedUpInThePathOfTheImage, TestReplaceableEntrypointJudgesTheFirstExisting, cmd cases |
+| 18 | M2: a ; outside a string is not reported | 48692174301 | TestGunicornConfSettingThatEvadesTheReader, TestGunicornConfStringsAndContinuations, TestReadGunicornConfNamesWhatItDoesNotKnow |
+| 19 | M2: strings are not tracked (a # inside a string cuts the line) | 48692179579 | TestGunicornConfSettingThatEvadesTheReader, TestGunicornConfStringsAndContinuations |
+| 20 | m3: -e, -u, -g, --forwarded-allow-ips are dropped on the command line | 48692183710 | TestGunicornOptionsThatWithhold |
+| 21 | m1: the prefix_file is not asked for (readFilesOf) | 48692188100 | TestEntrypointCandidates, TestObserveOptions, cmd apache case |
+| 22 | m5: the exclusion "program != name" of hub.ReplacesEntrypoint | 48692193123 | TestEntrypointCandidates |
+| 23 | m6: no timeout on the read of a file | 48692197772 | TestObserveReadFilesTimeout (it ends at its own 20 s net) |
+| 24 | m6: the shell command opens a FIFO | 48692203643 | red by timeout: the test hung (go test panic after 10 minutes in TestReadFileCmdOnRealFiles); the test has a WaitDelay now, see 28 |
+| 25 | nit: a short option of 3 or 4 characters prints its value | 48692208323 | TestApplyUnknownNamesTheOptionNotItsValue |
+| 26 | nit: unbalanced quotes accepted in a shell value | 48692213317 | TestShellVariableQuotes |
+| 27 | a docstring is an unknown statement | 48692219387 | TestGunicornConfStringsAndContinuations |
+
+Guard-only in this round: none new beyond the list above; the ci and integration run ids of 1759cff were 48685753281 (ci) and 48685753407 (integration), the other way round in the text of the report of round 4.

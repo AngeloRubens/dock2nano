@@ -33,7 +33,10 @@ func TestReadFileCmdOnRealFiles(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		cmd := readFileCmd(filepath.Join(dir, name))
-		out, err := exec.CommandContext(ctx, cmd[0], cmd[1:]...).Output()
+		c := exec.CommandContext(ctx, cmd[0], cmd[1:]...)
+		// a head that is blocked on a FIFO keeps the pipe open: do not wait for it for ever
+		c.WaitDelay = time.Second
+		out, err := c.Output()
 		if err != nil {
 			return "error: " + err.Error()
 		}
