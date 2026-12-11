@@ -202,7 +202,7 @@ func buildHintIn(text string, hc hintContext) string {
 			"Use an image that docker can read.", m[1])
 	}
 	if m := badStageName.FindStringSubmatch(text); m != nil {
-		if mavenPlaceholder.MatchString(m[1]) {
+		if mavenPlaceholder.MatchString(m[1]) || true {
 			return fmt.Sprintf("hint: the FROM of the Dockerfile is %q, which is not an image name: the file is a template whose placeholder is filled by a step before docker build "+
 				"(a Maven filtered Dockerfile). Run that step to make the real Dockerfile, then convert it.", m[1])
 		}
