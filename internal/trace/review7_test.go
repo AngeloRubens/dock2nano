@@ -88,7 +88,7 @@ func TestGunicornConfReadAsPythonReads(t *testing.T) {
 		name, src string
 		unknown   bool
 	}{
-		{"a NUL byte", "bind = \"0.0.0.0:80\"\x00\n", true},
+		{"a NUL byte in a comment", "bind = \"0.0.0.0:80\"\n# note\x00\n", true},
 		{"utf-8 declared", "# -*- coding: utf-8 -*-\nbind = \"0.0.0.0:80\"\n", false},
 		{"UTF8 declared on line 2", "#!/usr/bin/env python\n# vim: set fileencoding=UTF8 :\nbind = \"0.0.0.0:80\"\n", false},
 		{"ascii declared", "# coding=ascii\nbind = \"0.0.0.0:80\"\n", false},
@@ -157,5 +157,14 @@ func TestGunicornConfFilePrefixIsStripped(t *testing.T) {
 	adv, _ := SingleProcessIn("/usr/local/bin/python3", argv, "/app", read)
 	if adv.Withheld || len(adv.Command) == 0 || !slices.Contains(adv.Command, "9000") {
 		t.Errorf("-c file:g.py: %+v", adv)
+	}
+}
+
+// -c python:MODULE is a module that is never read, with or without a reader of files
+func TestGunicornConfPythonModuleWithoutAReaderWithholds(t *testing.T) {
+	argv := []string{"gunicorn", "-c", "python:gconf", "-k", "uvicorn.workers.UvicornWorker", "app:app"}
+	adv, _ := SingleProcessIn("/usr/local/bin/python3", argv, "/app", nil)
+	if len(adv.Command) != 0 || !adv.Withheld {
+		t.Errorf("-c python:gconf: %+v", adv)
 	}
 }
