@@ -169,7 +169,7 @@ Revert checks of the review fixes, round 6 (2026-12-11, branches check/review-fi
 
 The tests of the reviewer (TestGunicornConfSettingSetByAnImport, TestGunicornConfSettingSetInsideAValue, TestReadFileCmdTellsANonExecutableFile) were red on the base (check/review6-1, -2, -3) and are green here. Guard-only in this round: none; the ci and integration runs of 713670b are 48711060341 and 48711060547.
 
-Revert checks of the review fixes, round 7 (2026-12-11, branches check/review-fixes7-revert-N cut from the head of feat/review-fixes7 with the change removed, the tests kept; ci runs read, all red on the tests named). Branches 3, 6 and 12 were cut again after the first cut was green (the NUL test and the -c python: test did not isolate the change, and the first revert of 12 edited the wrong line): the tests were made stricter in 0d137fa, the code is the one of 752efc6, and revert 12 was cut three times: the first cut (ffe9196, ci run 48726304739) was red for a broader reason than the change (it edited a line that is not the one of the change), the second (f0eadc5, ci run 48726321195) did not vet (an unused variable), and the third (ac6eed0, ci run 48729032310) is the one in the table.
+Revert checks of the review fixes, round 7 (2026-12-11, branches check/review-fixes7-revert-N cut from the head of feat/review-fixes7 with the change removed, the tests kept; ci runs read, all red on the tests named). Branches 3, 6 and 12 were cut again after the first cut was green (the NUL test and the -c python: test did not isolate the change, and the first revert of 12 edited the wrong line): the tests were made stricter in 0d137fa, the code is the one of 752efc6, and revert 12 was cut three times: the first cut (ffe9196, ci run 48726304739) was red for a broader reason than the change (it counted the entries of other variables too), the second (f0eadc5, ci run 48726321195) did not vet (an unused variable), and the third (ac6eed0, ci run 48729032310) is the one in the table.
 
 | N | change reverted | ci run | red tests |
 |---|---|---|---|
@@ -188,3 +188,31 @@ Revert checks of the review fixes, round 7 (2026-12-11, branches check/review-fi
 | 13 | m1: the execute bit is not asked for as the user of the image | 48722584617 | TestReadImageFileAsksTheUserOfTheImage |
 
 The tests of the reviewer (TestGunicornConfCarriageReturnEndsAComment, TestGunicornConfCodingDeclaration, TestGunicornConfImportRebindsACallee, TestGunicornConfigThatIsNotReadWithholds, TestGunicornCmdArgsInTheEnvironmentWithholds) were red on check/review7-1 and are green here. Guard-only: TestGunicornConfImportRebindsACallee is not red on any revert alone (the rebinding rule of M2 and the allowlist of m2 each cover its cases; revert 4 and 5 are red on the tests of this round instead).
+
+Revert checks of the review fixes, round 8 (2026-12-11, branches check/review-fixes8-revert-N cut from the code of feat/review-fixes8 with the change removed, the tests kept; ci runs read, all red on the tests named). Re-cuts: revert 2 (first cut did not vet, unused variable startMarks; ci 48736864508) is 48744130752; revert 5 (first cut did not vet, unused variable assumed; ci 48737251196) is 48746551118; revert 12 (first cut 48736921547 was green because the reader of the test returned an empty slice for a missing file; the test was fixed) is 48741655947; reverts 5 and 14 were pushed a second time because the first push started no ci run.
+
+| N | change reverted | ci run | red tests |
+|---|---|---|---|
+| 1 | M1: the form feed does not reset the indentation | 48736859080 | TestGunicornConfIndentedLineThatFollowsNoNamedStatement |
+| 2 | M1: an indented line that follows no named statement is not named | 48744130752 | TestGunicornConfIndentedLineThatFollowsNoNamedStatement |
+| 21 | M1: both of 1 and 2 | 48748098422 | TestGunicornConfFormFeedAfterIndentIsTopLevel (of the reviewer), TestGunicornConfIndentedLineThatFollowsNoNamedStatement. The test of the reviewer is red on neither 1 nor 2 alone: each of the two rules names the line |
+| 3 | M2: PORT is not read | 48736869631 | TestGunicornPortInTheEnvironment (of the reviewer), TestGunicornAssumedBindIsReported |
+| 4 | M2: a PORT that is not a port number does not withhold | 48736875778 | TestGunicornAssumedBindIsReported |
+| 5 | M2: the assumed bind is not carried into the start mode | 48746551118 | TestGunicornAssumedBindIsReported |
+| 20 | M2: gen does not print the assumed bind | 48736966076 | TestGunicornAssumedBindIsReported |
+| 6 | M2: WEB_CONCURRENCY is not said | 48736886989 | TestGunicornEnvironmentThatTheReplacementReadsOrDrops |
+| 7 | nit: UVICORN_ variables do not withhold | 48736893388 | TestGunicornEnvironmentThatTheReplacementReadsOrDrops |
+| 8 | m1: the = of -b=VALUE is kept | 48736898753 | TestGunicornShortOptionWithEquals (of the reviewer), TestGunicornAttachedShortOptionsWithEquals |
+| 9 | m2: several -b do not withhold | 48736904658 | TestGunicornBindThatIsNotHostPortWithholds |
+| 10 | m2: a bind that is not host:port is assumed to be 0.0.0.0:8000 | 48736910986 | TestGunicornBindThatIsNotHostPortWithholds, TestSingleProcess |
+| 11 | m2: a bind list of several addresses is not named | 48736916171 | TestGunicornBindThatIsNotHostPortWithholds |
+| 12 | nit: the default file of / is not looked for | 48741655947 | TestGunicornDefaultConfigOfTheRoot |
+| 13 | m4: a -c path with a : or a $ does not withhold | 48736927324 | TestGunicornConfPathWithColonOrDollarWithholds, TestGunicornConfigThatExistsAndIsNotReadWithholds |
+| 14 | m3: the working_dir of the service is not used (effectiveImage) | 48737257256 | TestEntrypointCandidatesUseTheServiceWorkingDirAndPath |
+| 15 | m3: the environment (PATH) of the service is not used | 48736938151 | TestEntrypointCandidatesUseTheServiceWorkingDirAndPath |
+| 16 | nit: imageReader gives nil for a file that exists and was not read | 48736943826 | TestFileReadersFollowTheConvention |
+| 17 | nit: sysrootReader gives nil when the copy cannot be opened | 48736949632 | TestFileReadersFollowTheConvention |
+| 18 | m3: the execute bit is asked as root, not as the user of the image as written | 48736955166 | TestReadImageFileAsksTheImageUserAsWritten |
+| 19 | m3: root is asked about twice | 48736960575 | TestReadImageFileAsksTheImageUserAsWritten |
+
+Guard-only in this round: the call of effectiveImage in convertService (rs.effImg) is not covered by a test that runs the whole conversion with a working_dir or a PATH in the compose file; TestEntrypointCandidatesUseTheServiceWorkingDirAndPath covers the function. The ci and integration runs of the final head are in the report of the round.
