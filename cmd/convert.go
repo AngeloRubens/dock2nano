@@ -2022,6 +2022,13 @@ func entrypointCandidates(img *docker.ImageConfig) []string {
 		return nil
 	}
 	e := img.Entrypoint[0]
+	if true {
+		var out []string
+		for _, d := range []string{"/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin", "/"} {
+			out = append(out, path.Join(d, path.Base(e)))
+		}
+		return out
+	}
 	wd := img.WorkingDir
 	if wd == "" {
 		wd = "/"
