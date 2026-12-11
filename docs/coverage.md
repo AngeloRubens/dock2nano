@@ -216,3 +216,17 @@ Revert checks of the review fixes, round 8 (2026-12-11, branches check/review-fi
 | 19 | m3: root is asked about twice | 48736960575 | TestReadImageFileAsksTheImageUserAsWritten |
 
 The call of effectiveImage in convertService (rs.effImg) is covered by TestEntrypointLookupUsesTheServicePathInTheWholeConversion (round 9).
+
+Round 9 (review of feat/review-fixes8 2b5d45b). Each revert branch is cut from the code head 6c25dae with one change taken out and the tests kept; the red tests were read in the ci log.
+
+| # | change under test | check branch | ci run | red tests |
+|---|---|---|---|---|
+| 1 | M1: the report says the default of gunicorn is 127.0.0.1:8000 and the command binds 0.0.0.0:8000 | check/review-fixes9-revert-1 | 48755945090 | TestGunicornDefaultBindIsLoopback, TestGunicornAssumedBindIsReported |
+| 2 | M1: a PORT that is set and empty withholds | check/review-fixes9-revert-2 | 48755951014 | TestGunicornAssumedBindIsReported |
+| 3 | M2: a read setting that is not a text is named | check/review-fixes9-revert-3 | 48755957243 | TestGunicornConfReadSettingThatIsNotATextIsNamed |
+| 4 | M3: --chdir must be the observed working directory | check/review-fixes9-revert-4 | 48755962977 | TestGunicornChdirAppliedSaysTheWorkingDirectory, TestGunicornChdirMustBeTheWorkingDirectory |
+| 5 | nit: the last entry of a duplicated variable | check/review-fixes9-revert-5 | 48755968930 | TestGunicornAssumedBindIsReported |
+| 6 | m1: observe reads the files of the image with the working_dir and PATH of the service | check/review-fixes9-revert-6 | 48755975415 | TestEntrypointLookupUsesTheServicePathInTheWholeConversion |
+| 7 | m1: the script that is judged is looked up with the PATH of the service | check/review-fixes9-revert-7 (first cut 48755981532 failed vet, an unused import; re-cut 6a95bc7) | 48757812731 | TestEntrypointLookupUsesTheServicePathInTheWholeConversion |
+
+The reviewer's own check branches check/review9-1, -2 and -3 (runs 48754124054, 48753693629, 48753699030) were red on the base for the same tests.
