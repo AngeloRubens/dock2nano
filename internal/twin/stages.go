@@ -278,7 +278,7 @@ func PlanWithArgs(f *dockerfile.File, last int, resolve Resolve, build map[strin
 				}
 			}
 			if feeder != "" {
-				out = append(out, Decision{Line: s.Line, Base: s.Base, Note: "the image " + s.Base + " is a variable that could not be expanded (give it an ARG default or a build argument): stage " + feeder + " was swapped to glibc, and its output may go into an image with no libc"})
+				out = append(out, Decision{Line: s.Line, Base: s.Base, Note: "the image " + s.Base + " " + vals.unexpandedWhy(s.Base) + ": stage " + feeder + " was swapped to glibc, and its output may go into an image with no libc"})
 				break
 			}
 		}
@@ -315,53 +315,147 @@ func argValues(f *dockerfile.File, build map[string]string) argVals {
 	return v
 }
 
-// expand puts the values of the ARG variables in an image name, with the forms
-// of docker for a default (:-, -) and for an alternative (:+, +). A variable
-// that has no ARG is unset for those forms (docker semantics); a plain reference to a variable
-// with no ARG, or to an ARG with no value, stays as written.
-func (v argVals) expand(base string) string {
-	return argRef.ReplaceAllStringFunc(base, func(m string) string {
-		g := argRef.FindStringSubmatch(m)
-		name, op, word := g[1], g[2], g[3]
-		if name == "" {
-			name = g[4]
+// builtinPlatformArgs are the arguments BuildKit gives a value in FROM without an ARG. The value
+// depends on the platform of the build, so they are never expanded and never read as unset.
+var builtinPlatformArgs = map[string]bool{
+	"BUILDPLATFORM": true, "BUILDOS": true, "BUILDARCH": true, "BUILDVARIANT": true,
+	"TARGETPLATFORM": true, "TARGETOS": true, "TARGETARCH": true, "TARGETVARIANT": true,
+}
+
+// usesBuiltin says that base names a platform argument that no ARG declares.
+func (v argVals) usesBuiltin(base string) bool {
+	for _, m := range argRef.FindAllStringSubmatch(base, -1) {
+		if n := m[1] + m[4]; builtinPlatformArgs[n] && !v.declared[n] {
+			return true
 		}
-		if !v.declared[name] && op == "" {
+	}
+	return false
+}
+
+// expand puts the values of the ARG variables in an image name, with the forms
+// of docker for a default (:-, -) and for an alternative (:+, +); the word of a
+// form is expanded too. A variable that has no ARG is unset for those forms
+// (docker semantics); a plain reference to a variable with no ARG, or to an
+// ARG with no value, stays as written. A platform argument of BuildKit that no
+// ARG declares keeps the whole reference as written, for every form.
+func (v argVals) expand(base string) string {
+	var sb strings.Builder
+	for i := 0; i < len(base); {
+		if base[i] != '$' || i+1 >= len(base) {
+			sb.WriteByte(base[i])
+			i++
+			continue
+		}
+		start := i
+		i++
+		if base[i] != '{' {
+			j := i
+			for j < len(base) && isWord(base[j]) {
+				j++
+			}
+			if j == i {
+				sb.WriteByte('$')
+				continue
+			}
+			sb.WriteString(v.one(base[start:j], base[i:j], "", ""))
+			i = j
+			continue
+		}
+		j := i + 1
+		for j < len(base) && isWord(base[j]) {
+			j++
+		}
+		name := base[i+1 : j]
+		if name == "" || j >= len(base) {
+			sb.WriteString(base[start:])
+			break
+		}
+		if base[j] == '}' {
+			sb.WriteString(v.one(base[start:j+1], name, "", ""))
+			i = j + 1
+			continue
+		}
+		op := ""
+		for _, o := range []string{":-", ":+", "-", "+"} {
+			if strings.HasPrefix(base[j:], o) {
+				op = o
+				break
+			}
+		}
+		if op == "" {
+			sb.WriteString(base[start : j+1])
+			i = j + 1
+			continue
+		}
+		k, depth := j+len(op), 1
+		for k < len(base) && depth > 0 {
+			switch base[k] {
+			case '{':
+				depth++
+			case '}':
+				depth--
+			}
+			k++
+		}
+		if depth > 0 {
+			sb.WriteString(base[start:])
+			break
+		}
+		sb.WriteString(v.one(base[start:k], name, op, base[j+len(op):k-1]))
+		i = k
+	}
+	return sb.String()
+}
+
+func isWord(c byte) bool {
+	return c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+}
+
+// one expands a single reference m of the variable name with the operator op and its word.
+func (v argVals) one(m, name, op, word string) string {
+	if !v.declared[name] && (op == "" || builtinPlatformArgs[name]) {
+		return m
+	}
+	// docker: a variable that no ARG declares is unset, for the forms with a word too
+	val, set := v.val[name]
+	if !v.declared[name] {
+		val, set = "", false
+	}
+	switch op {
+	case "":
+		if !set {
 			return m
 		}
-		// docker: a variable that no ARG declares is unset, for the forms with a word too
-		val, set := v.val[name]
-		if !v.declared[name] {
-			val, set = "", false
-		}
-		switch op {
-		case "":
-			if !set {
-				return m
-			}
+		return val
+	case ":-":
+		if set && val != "" {
 			return val
-		case ":-":
-			if set && val != "" {
-				return val
-			}
-			return word
-		case "-":
-			if set {
-				return val
-			}
-			return word
-		case ":+":
-			if set && val != "" {
-				return word
-			}
-			return ""
-		default: // "+"
-			if set {
-				return word
-			}
-			return ""
 		}
-	})
+		return v.expand(word)
+	case "-":
+		if set {
+			return val
+		}
+		return v.expand(word)
+	case ":+":
+		if set && val != "" {
+			return v.expand(word)
+		}
+		return ""
+	default: // "+"
+		if set {
+			return v.expand(word)
+		}
+		return ""
+	}
+}
+
+// unexpandedWhy says why a FROM image with a variable was kept as written.
+func (v argVals) unexpandedWhy(base string) string {
+	if v.usesBuiltin(base) {
+		return "names a platform argument of BuildKit (TARGETARCH and the like) whose value depends on the platform of the build, so it was not expanded (no ARG is needed for it)"
+	}
+	return "is a variable that could not be expanded (give it an ARG default or a build argument)"
 }
 
 // alpineArg gives the name of the first ARG that base uses and whose value has

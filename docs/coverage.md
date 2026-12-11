@@ -303,3 +303,13 @@ Round 13 of the corpus fixes (review of feat/corpus-fixes 9f82f84, fixes in feat
 | 6 | n7: coreclr is skipped when dotnetmemory fired, at any distance | check/cfix2-revert-6 | 48858946061 | TestCoreCLRSkippedWhenDotnetMemoryFired (the gap of 5 lines) |
 
 TestBadReferenceWithPlaceholderIsMaven is a control that passes on revert 2 by design. The case of the CoreLib line with the memory line 4 lines later and CoreCLR 5 lines after passes on the old code too (the old window of 4 lines before covers it); the test has a second case with CoreCLR further away, which is the red one.
+
+Round 14 of the corpus fixes (review of feat/corpus-fixes2 38339e4, fixes in feat/corpus-fixes3). Each revert branch is cut from the code head with one change taken out and the tests kept; the red tests are read in the ci log.
+
+| # | change under test | check branch | ci run | red tests |
+|---|---|---|---|---|
+| 1 | m1: BuildKit platform arguments (TARGETARCH, BUILDPLATFORM and the others) without an ARG are kept as written for every form, and the note does not ask for an ARG default (internal/twin/stages.go) | check/cfix3-revert-1 | pending | TestBuiltinPlatformArg, TestBuiltinPlatformNote |
+| 2 | m2: coreclr 0x8007000E gets the memory advice and the meaning does not state the cause (internal/diagnose) | check/cfix3-revert-2 | pending | TestCoreCLRMemoryAdvice |
+| 3 | m3: coreclr with Out Of Memory near gets the memory advice (the near branch) | check/cfix3-revert-3 | pending | TestCoreCLRMemoryAdvice (second case) |
+| 4 | n4: the word of a default is expanded, with matched braces (internal/twin/stages.go) | check/cfix3-revert-4 | pending | TestNestedWord |
+| 5 | n5: the client:/request: guard of openFailedAtStart | check/cfix3-revert-5 | pending | TestOpenFailedEmergInURI (and TestOpenFailedIgnoresRequestErrors) |

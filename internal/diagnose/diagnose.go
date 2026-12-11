@@ -524,11 +524,15 @@ func findCoreCLR(lines []string) []Finding {
 		f := Finding{Kind: KindCoreCLR, Line: i + 1, Evidence: l, Path: m[1]}
 		switch {
 		case strings.EqualFold(m[1], "0x8007000E"):
-			f.Meaning = "the .NET runtime could not start (Failed to create CoreCLR, HRESULT " + m[1] + "): the HRESULT 0x8007000E is E_OUTOFMEMORY, so the runtime ran out of memory."
+			f.Meaning = "the .NET runtime could not start (Failed to create CoreCLR, HRESULT " + m[1] + "): the HRESULT 0x8007000E is E_OUTOFMEMORY: an allocation or reservation failed; the cause was not measured."
 		case near(lines, i-4, i+4, "Out Of Memory"):
 			f.Meaning = "the .NET runtime could not start (Failed to create CoreCLR, HRESULT " + m[1] + "); the console says Out Of Memory near this line."
 		default:
 			f.Meaning = "the .NET runtime could not start (Failed to create CoreCLR, HRESULT " + m[1] + "); the console does not say why. The cause is not known."
+		}
+		if strings.EqualFold(m[1], "0x8007000E") || near(lines, i-4, i+4, "Out Of Memory") {
+			f.Advice = "Not repairable by copying a file. Raise the memory of the machine in the ops configuration of the package and run ops again; it is a try, not a measured fix: whether more memory is enough was not measured."
+			return []Finding{f}
 		}
 		f.Advice = "Not repairable by copying a file. HRESULT 0x80004005 is the generic failure code. Seen in the devfile-dotnet60 row of the corpus (no cause found there). " +
 			"See docs/limits.md, sections on .NET; the differences between the .NET rows that start and those that do not were not isolated."
