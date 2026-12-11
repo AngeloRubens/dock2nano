@@ -431,20 +431,20 @@ func (v argVals) one(m, name, op, word string) string {
 		if set && val != "" {
 			return val
 		}
-		return v.expand(word)
+		return word
 	case "-":
 		if set {
 			return val
 		}
-		return v.expand(word)
+		return word
 	case ":+":
 		if set && val != "" {
-			return v.expand(word)
+			return word
 		}
 		return ""
 	default: // "+"
 		if set {
-			return v.expand(word)
+			return word
 		}
 		return ""
 	}
