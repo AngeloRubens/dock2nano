@@ -872,7 +872,6 @@ func (a *App) prepare(ctx context.Context, o *options, p *compose.Project, dir s
 	if traceDir, ok := a.LookupEnv("DOCK2NANO_KEEP_TRACE"); ok && traceDir != "" {
 		oo.KeepTrace = filepath.Join(traceDir, tagComponent(s.Name)+".strace")
 	}
-	oo.ReadFiles = readFilesOf(img)
 	oo.Exercise = exerciseFor(s.Name, o.exercise, p)
 	oo.ExerciseHost = exerciseHostFor(s.Name, o.exerciseHosts)
 	oo.ServiceName = s.Name
