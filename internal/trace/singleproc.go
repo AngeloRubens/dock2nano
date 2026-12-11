@@ -885,6 +885,9 @@ func ReadGunicornConf(src string) (settings map[string]string, unknown []string)
 			// a docstring: one string that is the whole statement sets nothing
 			continue
 		}
+		if strings.HasPrefix(line, "import ") || strings.HasPrefix(line, "from ") {
+			continue
+		}
 		if m := gunicornConfImport.FindStringSubmatch(line); m != nil {
 			for _, part := range strings.Split(m[1], ",") {
 				part = strings.TrimSpace(part)
