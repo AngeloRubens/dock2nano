@@ -76,14 +76,6 @@ def probe(row, address, port, log, wait=0):
             time.sleep(3)
 
 
-DOCKER_WAIT = 120
-
-
-def docker_wait(row):
-    """Seconds the Docker control may take to answer: 120, or the "docker_wait" of a row whose application starts slowly."""
-    return int(row.get("docker_wait", DOCKER_WAIT))
-
-
 def functional_check(row, address, port, out, phase, wait=0):
     first = probe(row, address, port, out / f"{phase}-http.jsonl", wait)
     if row.get("counter"):
@@ -356,7 +348,7 @@ def run_row(args):
         argv = (["docker", "port", container] if dockerfile else compose + ["port", row["service"]])
         endpoint = subprocess.check_output(argv + [str(row["port"])], text=True, timeout=20)
         port = int(endpoint.splitlines()[0].rsplit(":", 1)[1])
-        functional_check(row, "127.0.0.1", port, out, "docker", wait=docker_wait(row))
+        functional_check(row, "127.0.0.1", port, out, "docker", wait=120)
 
     def docker_image_info():
         ids = ([container] if dockerfile else subprocess.check_output(
