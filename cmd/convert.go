@@ -2064,7 +2064,7 @@ func sysrootReader(sysroot string) trace.FileReader {
 		root, err := os.OpenRoot(sysroot)
 		if err != nil {
 			// the copy of the image cannot be opened: nothing says the file is not there
-			return []byte{}, false
+			return nil, false
 		}
 		defer root.Close()
 		f, err := root.Open(strings.TrimPrefix(path.Clean(p), "/"))
