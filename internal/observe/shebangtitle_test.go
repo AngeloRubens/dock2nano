@@ -112,7 +112,10 @@ func TestObserveReadFilesTimeout(t *testing.T) {
 	s := newScene(t)
 	s.o.ReadFiles = []string{"/usr/bin/hang.sh"}
 	s.d.blockExec = "hang.sh"
-	res, err := s.observe(t, context.Background())
+	// the context is the net: without the timeout of the read the observation ends in its error
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	res, err := s.observe(t, ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
