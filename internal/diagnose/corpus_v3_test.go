@@ -46,6 +46,18 @@ func TestRulesOnCorpusV3Consoles(t *testing.T) {
 	}
 }
 
+// The advice of jvmerror depends on the class: a missing class says to run with --exercise, another error does not.
+func TestJVMErrorAdviceByClass(t *testing.T) {
+	ofbiz := Analyze(fixture(t, "jvmerror_ofbiz.txt"))
+	tomcat := Analyze(fixture(t, "jvmerror_tomcat9.txt"))
+	if len(ofbiz) != 1 || len(tomcat) != 1 {
+		t.Fatalf("%+v %+v", ofbiz, tomcat)
+	}
+	if !strings.Contains(ofbiz[0].Advice, "--exercise") || strings.Contains(tomcat[0].Advice, "--exercise") || !strings.Contains(tomcat[0].Advice, "Platform not recognized") {
+		t.Errorf("ofbiz advice %q, tomcat advice %q", ofbiz[0].Advice, tomcat[0].Advice)
+	}
+}
+
 // spring-petclinic-angular, run 48811572399: the first line is the open of the error log, the second
 // the lookup of the user: two findings.
 func TestNginxLogAndUserAreTwoFindings(t *testing.T) {
