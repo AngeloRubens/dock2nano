@@ -872,7 +872,7 @@ func ReadGunicornConf(src string) (settings map[string]string, unknown []string)
 	logical = append(logical, cur.String())
 	// a ; outside a string is already named, and the command is withheld for it: the value of a
 	// line that has one is not named a second time
-	semicolon := len(unknown) > 0
+	semicolon := false
 	for _, line := range logical {
 		line = strings.TrimRight(line, " \t\r")
 		switch {
