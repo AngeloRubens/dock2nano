@@ -37,6 +37,8 @@
     {"name": "celery-prefork", "source": "fixture", "directory": "testdata/acceptance/start5/celery-prefork", "port": 8080, "path": "/", "status": 200, "body": "celery add 5", "dockerfile": "Dockerfile"},
     {"name": "syncthing-env", "source": "fixture", "directory": "testdata/acceptance/start5/syncthing-env", "port": 8384, "path": "/rest/noauth/health", "status": 200, "body": "OK", "dockerfile": "Dockerfile"},
     {"name": "uwsgi-ini-c1", "source": "fixture", "directory": "testdata/acceptance/start5/uwsgi-ini", "port": 8080, "path": "/", "status": 200, "body": "hello uwsgi ini", "dockerfile": "Dockerfile", "flags": ["--command", "acceptance-app=uwsgi --ini uwsgi.ini --processes 1 --threads 2"]},
-    {"name": "uwsgi-ini-nomaster-c1", "source": "fixture", "directory": "testdata/acceptance/start5/uwsgi-ini-nomaster", "port": 8080, "path": "/", "status": 200, "body": "hello uwsgi ini", "dockerfile": "Dockerfile", "flags": ["--command", "acceptance-app=uwsgi --ini uwsgi.ini --processes 1 --threads 2"]}
+    {"name": "uwsgi-ini-nomaster-c1", "source": "fixture", "directory": "testdata/acceptance/start5/uwsgi-ini-nomaster", "port": 8080, "path": "/", "status": 200, "body": "hello uwsgi ini", "dockerfile": "Dockerfile", "flags": ["--command", "acceptance-app=uwsgi --ini uwsgi.ini --processes 1 --threads 2"]},
+    {"name": "syncthing-env-nohub", "source": "fixture", "directory": "testdata/acceptance/start5/syncthing-env", "port": 8384, "path": "/rest/noauth/health", "status": 200, "body": "OK", "dockerfile": "Dockerfile", "flags": ["--no-hub"]},
+    {"name": "uwsgi-ini-c2", "source": "fixture", "directory": "testdata/acceptance/start5/uwsgi-ini", "port": 8080, "path": "/", "status": 200, "body": "hello uwsgi ini", "dockerfile": "Dockerfile", "flags": ["--command", "acceptance-app=uwsgi --ini uwsgi.ini --master=false --processes 1 --threads 2"]}
   ]
 }
