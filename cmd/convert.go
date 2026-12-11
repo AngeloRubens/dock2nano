@@ -1284,6 +1284,7 @@ func networkName() (string, error) {
 type runState struct {
 	// effImg is the image of each service with the working directory and environment of the service
 	effImg map[string]*docker.ImageConfig
+
 	network string
 	// taken holds the names that the services of the file use for themselves and for each other
 	// (service name and package name of every service, converted or not, lower case): the machine
