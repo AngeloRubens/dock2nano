@@ -230,3 +230,12 @@ Round 9 (review of feat/review-fixes8 2b5d45b). Each revert branch is cut from t
 | 7 | m1: the script that is judged is looked up with the PATH of the service | check/review-fixes9-revert-7 (first cut 48755981532 failed vet, an unused import; re-cut 6a95bc7) | 48757812731 | TestEntrypointLookupUsesTheServicePathInTheWholeConversion |
 
 The reviewer's own check branches check/review9-1, -2 and -3 (runs 48754124054, 48753693569, 48753699030) were red on the base for the same tests.
+
+Round 10 (review of feat/review-fixes9 cf478e4). Each revert branch is cut from the code head 660eaf8 with one change taken out and the tests kept; the red tests were read in the ci log.
+
+| # | change under test | check branch | ci run | red tests |
+|---|---|---|---|---|
+| 1 | m1: the first value of a variable given twice counts (cmd/convert.go back to the last value) | check/review-fixes10-revert-1 | 48766017402 | TestGunicornAssumedBindIsReported, TestGunicornDuplicatedVariableFirstValueCounts |
+| 2 | m2: a read setting bound by an import is named (singleproc.go) | check/review-fixes10-revert-2 | 48766022090 | TestGunicornConfReadSettingBoundByImportIsNamed |
+
+Not run: the 127.0.0.1 to 0.0.0.0 widening of the gunicorn command is covered by unit tests only, and the row gunicorn-noport is an expected reference failure (the plain docker baseline cannot be reached on a loopback-only default); the widening is a choice the user must confirm.
