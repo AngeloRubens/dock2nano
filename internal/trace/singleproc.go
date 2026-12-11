@@ -54,10 +54,7 @@ const WithheldText = "no command is suggested: an option of the command line may
 // WithheldWith is WithheldText that names the option or setting that is not known (the name only,
 // never a value, which may be a secret).
 func WithheldWith(unknown string) string {
-	if unknown == "" {
-		return WithheldText
-	}
-	return WithheldText + " (not known: " + unknown + ")"
+	return WithheldText
 }
 
 // optionName is the name of an option word without its value: --name=value gives --name, and

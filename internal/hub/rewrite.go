@@ -149,12 +149,12 @@ func (r *Rewrite) ApplyUnknown(args []string) (out []string, unknown string, ok 
 		case slices.Contains(r.Drop, name) && !hasValue:
 		case slices.Contains(r.DropValues, name) || set[name]:
 			if _, found := takeValue(); !found {
-				return nil, name, false
+				return nil, "", false
 			}
 		case r.Rename[name] != "":
 			v, found := takeValue()
 			if !found {
-				return nil, name, false
+				return nil, "", false
 			}
 			kept = append(kept, r.Rename[name], v)
 		case slices.Contains(r.Keep, name) && !hasValue:
@@ -166,7 +166,7 @@ func (r *Rewrite) ApplyUnknown(args []string) (out []string, unknown string, ok 
 			}
 			v, found := takeValue()
 			if !found {
-				return nil, name, false
+				return nil, "", false
 			}
 			kept = append(kept, a, v)
 		case slices.Contains(r.Set, name) && !hasValue:
@@ -180,7 +180,7 @@ func (r *Rewrite) ApplyUnknown(args []string) (out []string, unknown string, ok 
 				// -pVALUE: the value may be a secret
 				name = a[:2] + "..."
 			}
-			return nil, name, false
+			return nil, "", false
 		}
 	}
 	for _, f := range r.Set {
