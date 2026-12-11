@@ -91,6 +91,9 @@ type Prober interface {
 }
 
 // Options are the options of Observe.
+// MaxReadFile is the size above which a file of Options.ReadFiles is not given.
+const MaxReadFile = 1 << 16
+
 type Options struct {
 	// Image is the image to observe. It is required.
 	Image string
@@ -111,6 +114,11 @@ type Options struct {
 	// Args are added after the entrypoint and cmd (the effective ones), or after
 	// TargetExecutable.
 	Args []string
+	// ReadFiles are absolute paths of files of the image that are read from the running container
+	// (up to MaxReadFile bytes each) and given in Result.ImageFiles when they exist. They are the
+	// files the program did not need and that the sysroot therefore has not: the entrypoint
+	// script of the image.
+	ReadFiles []string
 	// Env is added to the environment of the image; an entry replaces the variable of the image
 	// with the same name.
 	Env []string
@@ -275,6 +283,9 @@ type Result struct {
 	// CLONE_THREAD) the program started while it was observed. Threads are not counted. Nanos runs
 	// one process, so the caller reports a program that has any.
 	Children int
+	// ImageFiles holds the files of Options.ReadFiles that could be read, by path. A file that
+	// is missing or larger than MaxReadFile is not in it.
+	ImageFiles map[string][]byte
 
 	// ChildCalls are the distinct calls that started those processes, in the order they were first
 	// seen.
@@ -883,6 +894,7 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 		cmdline      []string
 		cwd, exe     string
 		uid, gid     int
+		imageFiles   map[string][]byte
 	)
 	// A program that is a shell script started through its shebang stopped in a fault of the kernel
 	// on nanos (run 46150843303, the cause is not known): the process it ran is taken as the
@@ -905,6 +917,7 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 		var warned []string
 		warn := func(text string) { warned = append(warned, text) }
 		env = slices.Clone(startEnv)
+		imageFiles = nil
 
 		// What the process says about itself, while it is there to ask. The command line comes from
 		// the execve call: a program such as nginx rewrites /proc/<pid>/cmdline, so that is only
@@ -964,6 +977,14 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 				var good bool
 				if uid, gid, good = parseStatusIDs(string(out)); !good {
 					warn(NoteUserGroup + " of the program from /proc: they are not known")
+				}
+			}
+			for _, f := range r.o.ReadFiles {
+				if out, ok := r.procRead(ctx, id, "file", []string{"head", "-c", strconv.Itoa(MaxReadFile + 1), f}, func(string) {}); ok && len(out) > 0 && len(out) <= MaxReadFile {
+					if imageFiles == nil {
+						imageFiles = map[string][]byte{}
+					}
+					imageFiles[f] = out
 				}
 			}
 			if err := ctx.Err(); err != nil {
@@ -1193,6 +1214,7 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 		LocalNames:         r.localNames,
 		HostnameMade:       r.hostnameMade,
 		Sysroot:            sysroot,
+		ImageFiles:         imageFiles,
 		Program:            program,
 		Argv:               cmdline,
 		Env:                runningEnv,

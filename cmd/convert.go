@@ -872,6 +872,7 @@ func (a *App) prepare(ctx context.Context, o *options, p *compose.Project, dir s
 	if traceDir, ok := a.LookupEnv("DOCK2NANO_KEEP_TRACE"); ok && traceDir != "" {
 		oo.KeepTrace = filepath.Join(traceDir, tagComponent(s.Name)+".strace")
 	}
+	oo.ReadFiles = entrypointCandidates(img)
 	oo.Exercise = exerciseFor(s.Name, o.exercise, p)
 	oo.ExerciseHost = exerciseHostFor(s.Name, o.exerciseHosts)
 	oo.ServiceName = s.Name
@@ -1867,7 +1868,7 @@ func (a *App) startModeStep(o *options, s *compose.Service, img *docker.ImageCon
 			// the entrypoint of the image runs "$@": it stays and receives the whole command
 			entryOK = true
 		case slices.Contains(row.Entrypoints, path.Base(imgEntry[0])):
-			if why := replaceableEntrypoint(res.Sysroot, imgEntry, row.Program); why != "" {
+			if why := replaceableEntrypoint(res.ImageFiles, imgEntry, row.Program); why != "" {
 				sm.Skipped = why
 				break
 			}
@@ -2011,27 +2012,38 @@ const maxReadFile = 1 << 20
 // image, in the order of the usual PATH.
 var entrypointDirs = []string{"/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin", "/"}
 
+// entrypointCandidates are the paths of the entrypoint of the image that observe reads from the
+// running container, when the entrypoint is a script that a row of the table replaces: the
+// sysroot has only the files the program reached, and the script that started it is not one.
+func entrypointCandidates(img *docker.ImageConfig) []string {
+	if img == nil || len(img.Entrypoint) != 1 || !hub.ReplacesEntrypoint(path.Base(img.Entrypoint[0])) {
+		return nil
+	}
+	e := img.Entrypoint[0]
+	if path.IsAbs(e) {
+		return []string{e}
+	}
+	var out []string
+	for _, d := range entrypointDirs {
+		out = append(out, path.Join(d, path.Base(e)))
+	}
+	return out
+}
+
 // replaceableEntrypoint says why the entrypoint of the image, whose name the row lists, may not be
 // replaced, or "" when it may: it is the program of the row itself (ENTRYPOINT gunicorn), or a
 // shell script that does no more than run its arguments (hub.OnlyRunsItsArguments), read from the
-// copy of the image; a script of the user that has the same name and does more is not replaced.
-func replaceableEntrypoint(sysroot string, entry []string, program string) string {
+// running container by the observation (files); a script of the user that has the same name and
+// does more is not replaced.
+func replaceableEntrypoint(files map[string][]byte, entry []string, program string) string {
 	if path.Base(entry[0]) == program {
 		return ""
 	}
-	read := sysrootReader(sysroot)
 	if len(entry) > 1 {
 		return "the entrypoint of the image (" + strings.Join(entry, " ") + ") has arguments of its own, and the row replaces only a script that is run with no argument"
 	}
-	if read == nil {
-		return "the entrypoint of the image (" + entry[0] + ") is a script that was not read, so it cannot be told that it only starts the program"
-	}
-	dirs := entrypointDirs
-	if path.IsAbs(entry[0]) {
-		dirs = []string{path.Dir(entry[0])}
-	}
-	for _, d := range dirs {
-		data, ok := read(path.Join(d, path.Base(entry[0])))
+	for _, d := range entrypointCandidates(&docker.ImageConfig{Entrypoint: entry}) {
+		data, ok := files[d]
 		if !ok {
 			continue
 		}
@@ -2043,5 +2055,5 @@ func replaceableEntrypoint(sysroot string, entry []string, program string) strin
 		}
 		return ""
 	}
-	return "the entrypoint script " + entry[0] + " of the image was not found in the copy of the image (or is larger than 1 MiB), so it cannot be told that it only starts the program; it is not replaced"
+	return "the entrypoint script " + entry[0] + " of the image could not be read from the observed container (it is missing or larger than 64 KiB), so it cannot be told that it only starts the program; it is not replaced"
 }

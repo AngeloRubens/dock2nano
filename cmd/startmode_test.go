@@ -145,7 +145,14 @@ func replacedHarnessWith(t *testing.T, image *docker.ImageConfig, program string
 			}
 		}
 		if len(h.observed) == 1 {
-			return &observe.Result{Sysroot: sysroot, Program: program, Argv: slices.Clone(argv), Children: children, WorkingDir: cwd, UID: -1, GID: -1}, nil
+			// what observe reads from the running container: the files it was asked for
+			imageFiles := map[string][]byte{}
+			for _, f := range o.ReadFiles {
+				if text, ok := files[strings.TrimPrefix(f, "/")]; ok {
+					imageFiles[f] = []byte(text)
+				}
+			}
+			return &observe.Result{Sysroot: sysroot, ImageFiles: imageFiles, Program: program, Argv: slices.Clone(argv), Children: children, WorkingDir: cwd, UID: -1, GID: -1}, nil
 		}
 		argv := slices.Clone(o.Cmd)
 		if o.Entrypoint != nil {
@@ -216,7 +223,7 @@ func TestStartModeReplacesEntrypointsAndRewritesOptions(t *testing.T) {
 			[]string{"haproxy", "-db", "-f", "/c.cfg"}, nil, []string{"start mode", "REPLACES the entrypoint of the image (/usr/local/bin/docker-entrypoint.sh)"}},
 		{"haproxy with an entrypoint script that is not in the copy of the image is not replaced", &docker.ImageConfig{Architecture: "amd64", Entrypoint: []string{"docker-entrypoint.sh"}, Cmd: []string{"haproxy", "-f", "/c.cfg"}},
 			"/usr/local/sbin/haproxy", []string{"haproxy", "-W", "-db", "-f", "/c.cfg"}, 0, "", nil, nil,
-			nil, nil, []string{"start mode", "it was not applied: the entrypoint script docker-entrypoint.sh of the image was not found in the copy of the image"}},
+			nil, nil, []string{"start mode", "it was not applied: the entrypoint script docker-entrypoint.sh of the image could not be read from the observed container"}},
 		{"haproxy with an entrypoint script that has arguments is not replaced", &docker.ImageConfig{Architecture: "amd64", Entrypoint: []string{"docker-entrypoint.sh", "--extra"}, Cmd: []string{"haproxy", "-f", "/c.cfg"}},
 			"/usr/local/sbin/haproxy", []string{"haproxy", "-W", "-db", "-f", "/c.cfg"}, 0, "", haproxyFiles, nil,
 			nil, nil, []string{"start mode", "it was not applied: the entrypoint of the image (docker-entrypoint.sh --extra) has arguments of its own"}},
@@ -459,5 +466,24 @@ func TestSysrootReaderLimit(t *testing.T) {
 	}
 	if _, ok := read("/missing"); ok {
 		t.Errorf("a missing file was read")
+	}
+}
+
+// only an entrypoint that a row replaces by name, and that is not the program of the row, is read
+func TestEntrypointCandidates(t *testing.T) {
+	cfg := func(e ...string) *docker.ImageConfig { return &docker.ImageConfig{Entrypoint: e} }
+	if got := entrypointCandidates(cfg("docker-entrypoint.sh")); !slices.Contains(got, "/usr/local/bin/docker-entrypoint.sh") || !slices.Contains(got, "/usr/local/sbin/docker-entrypoint.sh") {
+		t.Errorf("relative name: %q", got)
+	}
+	if got := entrypointCandidates(cfg("/opt/docker-entrypoint.sh")); !slices.Equal(got, []string{"/opt/docker-entrypoint.sh"}) {
+		t.Errorf("absolute path: %q", got)
+	}
+	for _, e := range [][]string{nil, {"gunicorn"}, {"/my-entry.sh"}, {"docker-entrypoint.sh", "x"}} {
+		if got := entrypointCandidates(cfg(e...)); len(got) != 0 {
+			t.Errorf("%q: read %q", e, got)
+		}
+	}
+	if got := entrypointCandidates(nil); got != nil {
+		t.Errorf("no image: %q", got)
 	}
 }

@@ -69,3 +69,22 @@ func TestObserveScriptWithItsOwnProcessTitleUnreadable(t *testing.T) {
 		t.Errorf("warnings = %q", res.Warnings)
 	}
 }
+
+// The files of Options.ReadFiles are read from the running container: the entrypoint script of the
+// image is not one the program reached, so the sysroot has not got it.
+func TestObserveReadFiles(t *testing.T) {
+	s := newScene(t)
+	s.o.ReadFiles = []string{"/usr/local/sbin/docker-entrypoint.sh", "/usr/local/bin/docker-entrypoint.sh", "/usr/bin/big.sh"}
+	s.d.exec["head -c 65537 /usr/local/bin/docker-entrypoint.sh"] = "#!/bin/sh\nexec \"$@\"\n"
+	s.d.exec["head -c 65537 /usr/bin/big.sh"] = strings.Repeat("x", 65537)
+	res, err := s.observe(t, context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.ImageFiles) != 1 || string(res.ImageFiles["/usr/local/bin/docker-entrypoint.sh"]) != "#!/bin/sh\nexec \"$@\"\n" {
+		t.Errorf("ImageFiles = %q", res.ImageFiles)
+	}
+	if len(res.Warnings) != 0 {
+		t.Errorf("a file that is missing or too large is silent: %q", res.Warnings)
+	}
+}

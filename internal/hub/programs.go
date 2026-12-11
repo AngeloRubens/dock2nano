@@ -189,6 +189,18 @@ func StartModeFor(program string) (StartMode, bool) {
 	return StartMode{Program: name, Args: sp.StartArgs, When: sp.StartWhen, Evidence: sp.StartEvidence, SuggestOnly: sp.StartSuggestOnly, Command: sp.StartCommand, Rewrite: sp.StartRewrite, Entrypoints: sp.StartEntrypoints, EntrypointsStay: sp.StartEntrypointsStay}, true
 }
 
+// ReplacesEntrypoint tells whether a row of the table lists name as an entrypoint it replaces
+// (start_entrypoints), other than the program of the row itself: the entrypoints that are scripts
+// whose content has to be read before they are replaced.
+func ReplacesEntrypoint(name string) bool {
+	for program, sp := range loadedTables().SingleProcess {
+		if program != name && slices.Contains(sp.StartEntrypoints, name) {
+			return true
+		}
+	}
+	return false
+}
+
 // plainWord tells whether s is one word that can be written into a
 // configuration file as it is.
 func plainWord(s string) bool {
