@@ -215,4 +215,4 @@ Revert checks of the review fixes, round 8 (2026-12-11, branches check/review-fi
 | 18 | m3: the execute bit is asked as root, not as the user of the image as written | 48736955166 | TestReadImageFileAsksTheImageUserAsWritten |
 | 19 | m3: root is asked about twice | 48736960575 | TestReadImageFileAsksTheImageUserAsWritten |
 
-Guard-only in this round: the call of effectiveImage in convertService (rs.effImg) is not covered by a test that runs the whole conversion with a working_dir or a PATH in the compose file; TestEntrypointCandidatesUseTheServiceWorkingDirAndPath covers the function. The ci and integration runs of the final head are in the report of the round.
+The call of effectiveImage in convertService (rs.effImg) is covered by TestEntrypointLookupUsesTheServicePathInTheWholeConversion (round 9).

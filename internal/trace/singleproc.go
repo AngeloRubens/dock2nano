@@ -38,6 +38,10 @@ type SingleProcessAdvice struct {
 	// assumed ("host and port"), or is "" when none was.
 	Assumed string
 
+	// Chdir is the directory gunicorn changes to (--chdir or the setting chdir), carried as
+	// --app-dir, or "".
+	Chdir string
+
 	// Withheld is true when a command could have been built but a word of the command line is not
 	// one the suggestion carries (an option that may hold a secret or is not known): nothing of the
 	// command line is repeated then.
@@ -619,6 +623,7 @@ func gunicornAdvice(args []string, cwd string, read FileReader) (SingleProcessAd
 	adv := SingleProcessAdvice{
 		Server:  "gunicorn",
 		Command: command,
+		Chdir:   chdir,
 		Reason:  "gunicorn forks its workers; with the worker class of uvicorn the same application runs under uvicorn in one process (only the bind, the application and --chdir, carried as --app-dir, are read from the command line: the other options of gunicorn are not carried); UVICORN_RELOAD in the environment is not covered by --workers 1, and uvicorn has no --no-reload",
 	}
 	if assumed {
@@ -1045,7 +1050,12 @@ func ReadGunicornConf(src string) (settings map[string]string, unknown []string)
 					mark("the value of the setting bind (several addresses: only the first is carried)")
 				}
 			} else {
+				// a value that binds nothing and is not a text (a sum of texts, an environment lookup,
+				// a tuple): gunicorn reads it, and the code does not
 				delete(out, name)
+				if !semicolon {
+					mark("the value of the setting " + name + " is not a text")
+				}
 			}
 		case gunicornConfHarmless[name]:
 			if !gunicornConfSafeValue(value) && !semicolon {

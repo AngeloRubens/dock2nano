@@ -1953,11 +1953,16 @@ func replacedStartMode(res *observe.Result) (*gen.StartMode, []string, hub.Start
 		} else if name := uvicornEnvName(res.Env); name != "" {
 			// uvicorn reads UVICORN_* (UVICORN_SSL_CERTFILE, UVICORN_ROOT_PATH, ...) and gunicorn does not
 			withhold("the environment variable " + name + " (the replacement reads it, gunicorn does not)")
+		} else if dir := adv.Chdir; dir != "" && !sameDir(dir, res.WorkingDir) {
+			// gunicorn changes the working directory to DIR; uvicorn --app-dir only adds DIR to
+			// sys.path, so the relative paths of the application would be read from another directory
+			withhold("--chdir or chdir " + dir + " (gunicorn changes the working directory to it, observed " + res.WorkingDir + "; uvicorn --app-dir does not)")
 		} else if adv.Assumed != "" {
-			// no bind was given: gunicorn binds 0.0.0.0:$PORT when PORT is set, else 0.0.0.0:8000
-			if port, set := nonEmptyEnv(res.Env, "PORT"); set {
+			// no bind was given: gunicorn binds 0.0.0.0:$PORT when PORT is in the environment (even
+			// empty, and then it fails: "is not a valid port number"), else its default 127.0.0.1:8000
+			if port, set := lastEnv(res.Env, "PORT"); set {
 				if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 || port != strconv.Itoa(n) {
-					withhold("the environment variable PORT (not a port number)")
+					withhold("the environment variable PORT (empty or not a port number: gunicorn does not start with it)")
 				} else {
 					adv.Command = slices.Clone(adv.Command)
 					for i, w := range adv.Command {
@@ -1968,7 +1973,7 @@ func replacedStartMode(res *observe.Result) (*gen.StartMode, []string, hub.Start
 					assumed = "the bind was assumed 0.0.0.0:" + port + " (the PORT of the environment: gunicorn binds it when no bind is given); it was not found in the command line or the configuration file"
 				}
 			} else {
-				assumed = "the bind was assumed 0.0.0.0:8000 (the default of gunicorn); it was not found in the command line or the configuration file"
+				assumed = "the bind was assumed 0.0.0.0:8000: gunicorn's default is 127.0.0.1:8000, loopback only, which no other service can reach, and the command binds 0.0.0.0:8000 so that other services can reach it; no bind was found in the command line or the configuration file"
 			}
 		}
 		if _, set := nonEmptyEnv(res.Env, "WEB_CONCURRENCY"); set && !adv.Withheld {
@@ -1985,34 +1990,52 @@ func replacedStartMode(res *observe.Result) (*gen.StartMode, []string, hub.Start
 	return sm, adv.Command, m, false
 }
 
-// nonEmptyEnv gives the value of name in env (NAME=VALUE entries) when it is set to a value that is not empty.
-func nonEmptyEnv(env []string, name string) (string, bool) {
-	for _, kv := range env {
-		if v, ok := strings.CutPrefix(kv, name+"="); ok && v != "" {
-			return v, true
-		}
+// sameDir says whether dir (absolute, or relative to cwd) is the directory cwd.
+func sameDir(dir, cwd string) bool {
+	if cwd == "" || !path.IsAbs(cwd) {
+		return false
 	}
-	return "", false
+	if !path.IsAbs(dir) {
+		dir = path.Join(cwd, dir)
+	}
+	return path.Clean(dir) == path.Clean(cwd)
 }
 
-// uvicornEnvName is the first UVICORN_ variable of env that has a value, or "".
+// lastEnv gives the value of name in env (NAME=VALUE entries) and whether it is set, even to an
+// empty value. A name that is given twice has its last value, as Python and the kernel read it.
+func lastEnv(env []string, name string) (string, bool) {
+	v, set := "", false
+	for _, kv := range env {
+		if x, ok := strings.CutPrefix(kv, name+"="); ok {
+			v, set = x, true
+		}
+	}
+	return v, set
+}
+
+// nonEmptyEnv gives the value of name in env when it is set to a value that is not empty (the last
+// one when it is given twice).
+func nonEmptyEnv(env []string, name string) (string, bool) {
+	v, set := lastEnv(env, name)
+	return v, set && v != ""
+}
+
+// uvicornEnvName is the first UVICORN_ variable of env whose last value is not empty, or "".
 func uvicornEnvName(env []string) string {
 	for _, kv := range env {
-		if k, v, ok := strings.Cut(kv, "="); ok && strings.HasPrefix(k, "UVICORN_") && v != "" {
-			return k
+		if k, _, ok := strings.Cut(kv, "="); ok && strings.HasPrefix(k, "UVICORN_") {
+			if _, set := nonEmptyEnv(env, k); set {
+				return k
+			}
 		}
 	}
 	return ""
 }
 
-// hasEnvValue says whether env (NAME=VALUE entries) sets name to a value that is not empty.
+// hasEnvValue says whether env sets name to a value that is not empty.
 func hasEnvValue(env []string, name string) bool {
-	for _, kv := range env {
-		if v, ok := strings.CutPrefix(kv, name+"="); ok && v != "" {
-			return true
-		}
-	}
-	return false
+	_, set := nonEmptyEnv(env, name)
+	return set
 }
 
 // rewrittenStartMode applies the rule of a row with start_command: rewrite to the observed command
