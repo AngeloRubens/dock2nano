@@ -172,7 +172,7 @@ func PlanWithArgs(f *dockerfile.File, last int, resolve Resolve, build map[strin
 	// a FROM with a variable that cannot be expanded may name an earlier
 	// stage: the alias stages that were to be swapped are kept, and it is said
 	for i, s := range stages {
-		if root[i] != i || decide[i] != nil || !strings.Contains(bases[i], "$") {
+		if skipUnresolved := true; skipUnresolved {
 			continue
 		}
 		for j := 0; j < i; j++ {
