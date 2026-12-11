@@ -17,6 +17,22 @@
     {"name": "fastapi", "source": "awesome-compose", "directory": "fastapi", "service": "api", "port": 8000, "path": "/", "status": 200, "body": "\"message\":\"OK\"", "json": {"message": "OK"}, "flags": ["--command", "api=uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1"]},
     {"name": "nginx-go", "source": "awesome-compose", "directory": "nginx-golang", "service": "proxy", "port": 80, "path": "/", "status": 200, "body": "Hello from Docker!"},
     {"name": "flask-redis", "source": "awesome-compose", "directory": "flask-redis", "service": "web", "port": 8000, "path": "/", "status": 200, "body": "This webpage has been viewed ", "counter": true, "flags": ["--command", "web=-m flask --app app run --host 0.0.0.0 --port 8000 --no-reload --no-debugger"]},
-    {"name": "node-http", "source": "fixture", "directory": "testdata/acceptance/node-http", "dockerfile": "Dockerfile", "port": 8080, "path": "/message", "status": 200, "body": "node acceptance message"}
+    {"name": "node-http", "source": "fixture", "directory": "testdata/acceptance/node-http", "dockerfile": "Dockerfile", "port": 8080, "path": "/message", "status": 200, "body": "node acceptance message"},
+    {"name": "celery-solo", "source": "fixture", "directory": "testdata/acceptance/start5/celery-solo", "port": 8080, "path": "/", "status": 200, "body": "celery add 5", "dockerfile": "Dockerfile"},
+    {"name": "unicorn", "source": "fixture", "directory": "testdata/acceptance/start5/unicorn", "port": 8080, "path": "/", "status": 200, "body": "hello unicorn", "dockerfile": "Dockerfile"},
+    {"name": "passenger", "source": "fixture", "directory": "testdata/acceptance/start5/passenger", "port": 8080, "path": "/", "status": 200, "body": "hello passenger", "dockerfile": "Dockerfile"},
+    {"name": "memcached", "source": "fixture", "directory": "testdata/acceptance/start5/memcached", "port": 8080, "path": "/", "status": 200, "body": "memcached says hello", "service": "web"},
+    {"name": "sonarqube", "source": "fixture", "directory": "testdata/acceptance/start5/sonarqube", "port": 9000, "path": "/api/system/status", "status": 200, "body": "\"status\":\"UP\"", "dockerfile": "Dockerfile", "docker_wait": 420},
+    {"name": "syncthing", "source": "fixture", "directory": "testdata/acceptance/start5/syncthing", "port": 8384, "path": "/rest/noauth/health", "status": 200, "body": "OK", "dockerfile": "Dockerfile"},
+    {"name": "shlink", "source": "fixture", "directory": "testdata/acceptance/start5/shlink", "port": 8080, "path": "/rest/health", "status": 200, "body": "pass", "dockerfile": "Dockerfile"},
+    {"name": "wildfly", "source": "fixture", "directory": "testdata/acceptance/start5/wildfly", "port": 8080, "path": "/", "status": 200, "body": "WildFly", "dockerfile": "Dockerfile", "docker_wait": 240},
+    {"name": "uwsgi-ini", "source": "fixture", "directory": "testdata/acceptance/start5/uwsgi-ini", "port": 8080, "path": "/", "status": 200, "body": "hello uwsgi ini", "dockerfile": "Dockerfile"},
+    {"name": "puma-conf", "source": "fixture", "directory": "testdata/acceptance/start5/puma-conf", "port": 9292, "path": "/", "status": 200, "body": "hello puma conf", "dockerfile": "Dockerfile"},
+    {"name": "haproxy-v3", "source": "fixture", "directory": "testdata/acceptance/start5/haproxy-v3", "port": 8080, "path": "/", "status": 200, "body": "hello haproxy", "dockerfile": "Dockerfile"},
+    {"name": "haproxy-alpine", "source": "fixture", "directory": "testdata/acceptance/start5/haproxy-alpine", "port": 8080, "path": "/", "status": 200, "body": "hello haproxy", "dockerfile": "Dockerfile"},
+    {"name": "haproxy-v24", "source": "fixture", "directory": "testdata/acceptance/start5/haproxy-v24", "port": 8080, "path": "/", "status": 200, "body": "hello haproxy", "dockerfile": "Dockerfile"},
+    {"name": "haproxy-threads", "source": "fixture", "directory": "testdata/acceptance/start5/haproxy-threads", "port": 8080, "path": "/", "status": 200, "body": "hello haproxy threads", "dockerfile": "Dockerfile"},
+    {"name": "gunicorn-gthread", "source": "fixture", "directory": "testdata/acceptance/start5/gunicorn-gthread", "port": 8000, "path": "/", "status": 200, "body": "hello gunicorn gthread", "dockerfile": "Dockerfile"},
+    {"name": "gunicorn-gevent", "source": "fixture", "directory": "testdata/acceptance/start5/gunicorn-gevent", "port": 8000, "path": "/", "status": 200, "body": "hello gunicorn gevent", "dockerfile": "Dockerfile"}
   ]
 }

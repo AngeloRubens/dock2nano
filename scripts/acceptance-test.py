@@ -12,7 +12,7 @@ import time
 import unittest
 
 from acceptance import (STAGES, convert_problem, event_images, maven_throttled, maven_with_throttle_retry,
-                        describe_error, verify_call, remove_probe_bodies, run_cleanup, run_group, run_stage, startup_markers, startup_problem, teardown_problem)
+                        describe_error, docker_wait, verify_call, remove_probe_bodies, run_cleanup, run_group, run_stage, startup_markers, startup_problem, teardown_problem)
 
 
 SCRIPT = Path(__file__).with_name("acceptance.py")
@@ -360,6 +360,10 @@ class GateTest(unittest.TestCase):
         self.assertEqual([str(arg) for arg in call["argv"]][0:1] + [str(call["argv"][1]).rsplit("/", 1)[-1]],
                          ["bash", "verify.sh"])
         self.assertEqual(call["argv"][2:], [Path("/out"), "http://@ip@:80/", "1", "150"])
+
+    def test_the_docker_control_waits_120_seconds_unless_the_row_says_more(self):
+        self.assertEqual(docker_wait({"name": "x"}), 120)
+        self.assertEqual(docker_wait({"name": "x", "docker_wait": 400}), 400)
 
     def test_a_passing_stage_is_recorded_as_passed(self):
         result = {"stages": {"convert": {"status": "not-run"}}}
