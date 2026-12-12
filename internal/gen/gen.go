@@ -1930,7 +1930,7 @@ func (g *generator) answeredPortsNote(s *compose.Service, obs *observe.Result) {
 		switch {
 		case len(adv) == 0:
 			return w
-		case len(adv) == len(list):
+		case len(adv) > 0:
 			return w + ", raise --seconds"
 		default:
 			return w + ", for " + ports(adv) + " raise --seconds"
