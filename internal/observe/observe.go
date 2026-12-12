@@ -2175,7 +2175,7 @@ func (r *run) watch(ctx context.Context, id string, tracerDir string, exposed []
 				// the time is up: this port and the ones after it were not asked
 				for _, left := range ports[n:] {
 					// a port that was refused in an earlier round was asked: it is not "not asked"
-					if _, refused := failed[left]; !asked[left] && !refused {
+					if !asked[left] {
 						unasked[left] = true
 					}
 				}
