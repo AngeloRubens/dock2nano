@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -196,5 +197,63 @@ func TestExpandedImageNameIsPrinted(t *testing.T) {
 	h.mustRun(0, "convert", "--pull")
 	if !pulled(h, "registry.example/myorg-value/web:3.9") {
 		t.Fatalf("calls = %q", h.dock.calls)
+	}
+}
+
+// a tag may end in . - or _ (tag = [\w][\w.-]{0,127}); docker reads these names, so an unset
+// variable that leaves such a tag does not stop the tool.
+func TestValidTagEndingInSeparatorIsNotStopped(t *testing.T) {
+	for _, c := range []struct{ image, want string }{
+		{"app:build-${BUILD}", "app:build-"},
+		{"nginx:1.${MINOR}", "nginx:1."},
+		{"app:v_${N}", "app:v_"},
+	} {
+		h := newHarness(t)
+		h.write("compose.yaml", "services:\n  web:\n    image: \""+c.image+"\"\n")
+		h.run("convert", "--pull")
+		if !pulled(h, c.want) {
+			t.Errorf("%s: not pulled as %s: calls %q, stderr %q", c.image, c.want, h.dock.calls, h.stderr.String())
+		}
+	}
+}
+
+// an empty port leaves a reference docker cannot read (localhost:/app:1): stop with the
+// "not set" message before any docker call.
+func TestEmptyPortStopsWithNotSet(t *testing.T) {
+	for _, img := range []string{"localhost:${PORT}/app:1", "${HOST}:5000/app:1", "myreg:${PORT}/app"} {
+		h := newHarness(t)
+		h.write("compose.yaml", "services:\n  web:\n    image: \""+img+"\"\n")
+		code := h.run("convert", "--pull")
+		if code == 0 || !strings.Contains(h.stderr.String(), "not set and has no default") || len(h.dock.calls) != 0 {
+			t.Errorf("%s: exit %d, calls %q, stderr %q", img, code, h.dock.calls, h.stderr.String())
+		}
+	}
+}
+
+// with the port set the same reference passes.
+func TestPortSetPasses(t *testing.T) {
+	h := newHarness(t)
+	h.env["HOST"] = "localhost"
+	h.write("compose.yaml", "services:\n  web:\n    image: \"${HOST}:5000/app:1\"\n")
+	h.run("convert", "--pull")
+	if !pulled(h, "localhost:5000/app:1") {
+		t.Errorf("calls %q, stderr %q", h.dock.calls, h.stderr.String())
+	}
+}
+
+// the expanded name is printed in the pulling line; compose.yaml does not hold the image.
+func TestExpandedNameNotInComposeYaml(t *testing.T) {
+	h := newHarness(t)
+	h.env["IMG_ORG"] = "myorg-value"
+	h.write("compose.yaml", "services:\n  web:\n    image: \"registry.example/${IMG_ORG}/web:3.9\"\n")
+	h.mustRun(0, "convert", "--pull")
+	if !strings.Contains(h.stderr.String()+h.stdout.String(), "registry.example/myorg-value/web:3.9") {
+		t.Errorf("the expanded name is not printed: %q %q", h.stderr.String(), h.stdout.String())
+	}
+	if len(h.wrote) == 0 {
+		t.Fatalf("nothing written")
+	}
+	if c := fmt.Sprintf("%+v", h.wrote[0].Compose); strings.Contains(c, "myorg-value") {
+		t.Errorf("compose.yaml holds the image name: %s", c)
 	}
 }

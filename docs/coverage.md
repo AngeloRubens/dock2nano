@@ -326,3 +326,13 @@ Image interpolation (branch feat/compose-image-interp, code head 9b1619d (feat/c
 | 6 | the image is expanded and the expanded name is printed (interpolateImages off) | check/cimg2-revert-4 | 48953744524 | TestExpandedImageNameIsPrinted, TestUnsetImageOfConvertedServiceStops, TestUnsetImageOfProfileServiceDoesNotStop, TestUnsetLeavesBadRefStops and the 8 TestImage* tests of rows 1 and 2 |
 
 TestImageUnsetVariableValidNameIsWarned passes on revert 2 by design (the warning stays; only the error for an unreadable name is taken out). The first version of TestImageUnsetMessageHidesSetValues passed on revert 1 because the name of the variable is in the "pulling" line; it now looks for the sentence "variable APISIX_DOCKER_TAG, which is not set". The tests use the fake docker; they do not run docker.
+
+Round 16 of the image interpolation (branch feat/compose-image-interp3). Each revert branch is cut from the code head with one change taken out and the tests kept; the red tests are read in the ci log.
+
+| # | change under test | check branch | ci run | red tests |
+|---|---|---|---|---|
+| 1 | m1: a tag may end in - . or _ (badImageRef checks the trailing separator only in the repository path) | check/cimg3-revert-1 | RUN1 | TestValidTagEndingInSeparatorIsNotStopped |
+| 2 | m2: an empty port (:/) stops with the not set message | check/cimg3-revert-2 | RUN2 | TestEmptyPortStopsWithNotSet |
+| 3 | n1: the expanded name is printed and compose.yaml does not hold it (interpolateImages off) | check/cimg3-revert-3 | RUN3 | TestExpandedNameNotInComposeYaml |
+
+TestPortSetPasses is a control that passes on every revert by design.

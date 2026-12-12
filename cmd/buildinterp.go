@@ -171,26 +171,36 @@ func (a *App) interpolateImages(p *compose.Project) error {
 }
 
 // badImageRef reports whether ref is surely not a reference docker accepts:
-// empty, with a blank, or ending in a separator (what an empty tag leaves).
+// empty, with a blank, or ending in a separator (what an empty tag leaves);
+// a tag itself may end in - . or _.
 func badImageRef(ref string) bool {
 	if ref == "" || strings.ContainsAny(ref, " \t\n") {
 		return true
 	}
 	switch ref[len(ref)-1] {
-	case ':', '@', '/', '-', '.', '_':
+	case ':', '@', '/':
 		return true
 	}
 	switch ref[0] {
 	case '/', ':', '@', '.', '-':
 		return true
 	}
-	if strings.Contains(ref, "//") || strings.Contains(ref, ":@") || strings.Contains(ref, "::") {
+	if strings.Contains(ref, "//") || strings.Contains(ref, ":@") || strings.Contains(ref, "::") || strings.Contains(ref, ":/") {
 		return true
 	}
 	// a tag starts with a letter, a digit or an underscore (distribution reference grammar)
 	name, _, _ := strings.Cut(ref, "@")
-	if i := strings.LastIndex(name, ":"); i > strings.LastIndex(name, "/") && !imageTagStart.MatchString(name[i+1:]) {
-		return true
+	i := strings.LastIndex(name, ":")
+	if i > strings.LastIndex(name, "/") {
+		if !imageTagStart.MatchString(name[i+1:]) {
+			return true
+		}
+	} else if name != "" {
+		// no tag: the repository path may not end in a separator (a tag may: app:build-)
+		switch name[len(name)-1] {
+		case '-', '.', '_':
+			return true
+		}
 	}
 	return false
 }
