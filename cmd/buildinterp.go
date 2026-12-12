@@ -160,7 +160,7 @@ func (a *App) interpolateImages(p *compose.Project) error {
 		if len(unset) > 0 {
 			a.imageUnset[s.Name] = unset
 			if v == "" && s.Build == nil {
-				return a.imageUnsetError(s.Name)
+				return fmt.Errorf("service %s: %w", s.Name, a.imageUnsetError(s.Name))
 			}
 		}
 		s.Image = v
@@ -185,5 +185,5 @@ func badImageRef(ref string) bool {
 // that is not set and has no default.
 func (a *App) imageUnsetError(service string) error {
 	names := strings.Join(a.imageUnset[service], ", ")
-	return fmt.Errorf("service %s: the image uses the variable %s, which is not set and has no default, so the image name is empty or incomplete; docker compose would leave it empty too. Set it in the environment of the tool, or in a .env file next to the compose file (%s=value)", service, names, a.imageUnset[service][0])
+	return fmt.Errorf("the image uses the variable %s, which is not set and has no default, so the image name is empty or incomplete; docker compose would leave it empty too. Set it in the environment of the tool, or in a .env file next to the compose file (%s=value)", names, a.imageUnset[service][0])
 }

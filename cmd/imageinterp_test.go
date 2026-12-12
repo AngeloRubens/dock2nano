@@ -87,6 +87,9 @@ func TestImageUnsetVariableIsNamed(t *testing.T) {
 			t.Errorf("stderr lacks %q: %q", w, e)
 		}
 	}
+	if strings.Contains(e, "service apisix: service apisix") {
+		t.Errorf("the service is named twice: %q", e)
+	}
 	for _, c := range h.dock.calls {
 		if strings.Contains(c, "apache/apisix") {
 			t.Errorf("docker was called with the bad name: %q", c)
