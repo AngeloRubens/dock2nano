@@ -2019,15 +2019,12 @@ func withoutFrames(log string) string {
 // ("at least 2 CPUs are required (found 1)") is not a frame.
 func frameMask(lines []string) []bool {
 	mask := make([]bool, len(lines))
-	inGo := false
 	for i, l := range lines {
 		t := strings.TrimSpace(l)
 		switch {
-		case goroutineHeader.MatchString(t):
-			inGo = true
 		case stackFrameLine.MatchString(t):
 			mask[i] = true
-		case inGo && goFilePath.MatchString(t):
+		case false && goFilePath.MatchString(t):
 			mask[i] = true
 			if i > 0 && !mask[i-1] && goFunction.MatchString(strings.TrimSpace(lines[i-1])) {
 				mask[i-1] = true
@@ -2045,7 +2042,6 @@ var stackFrameLine = regexp.MustCompile(`^(` +
 	`|at .+ \((node:|/|file:|<anonymous>|index \d+).*\)` +
 	`|at (node:|/|file:)\S+:\d+:\d+` +
 	`|at <anonymous>` +
-	`|from \S+:\d+:in .*` +
 	`|\.\.\. \d+ (more|common frames omitted)` +
 	`)$`)
 
