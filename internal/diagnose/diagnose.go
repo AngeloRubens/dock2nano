@@ -543,6 +543,19 @@ func findCoreCLR(lines []string) []Finding {
 
 var jvmExceptionRe = regexp.MustCompile(`^Exception in thread "([^"]*)" (\S+?)(?:: (.*))?$`)
 
+var guestIPv4Re = regexp.MustCompile(`\bassigned (\d{1,3}\.){3}\d{1,3}\s*$`)
+
+// guestAddressBefore tells whether one of the lines is the "assigned" line of the guest with an IPv4
+// address (the address of the guest on its network, not the IPv6 one of the link).
+func guestAddressBefore(lines []string) bool {
+	for _, l := range lines {
+		if guestIPv4Re.MatchString(l) {
+			return true
+		}
+	}
+	return false
+}
+
 // findJVMError reads the first exception that stopped a thread of the JVM, with the class and the message.
 func findJVMError(lines []string) []Finding {
 	for i, l := range lines {
@@ -561,8 +574,11 @@ func findJVMError(lines []string) []Finding {
 			f.Advice = "A class is not in the package: a jar that the observation did not load (docs/limits.md, section \"Code never run during the observation\"). Run the conversion again with --exercise, or copy the jar that has the class from the image. " +
 				"Seen in the ofbiz row of the corpus (org.apache.xerces.parsers.DOMParser); whether the missing jar is the only one was not tried."
 		case m[2] == "java.lang.IllegalStateException" && strings.Contains(m[3], "startup timeout"):
-			f.Advice = "Not repairable by copying a file. The program gave up waiting for one of its servers to start, and its message names the setting for the wait (a startup timeout). " +
-				"The console shows the address of the guest before the exception, so the program stopped after the network was up. Whether a longer wait makes the server start was not tried here. " +
+			f.Advice = "Not repairable by copying a file. The program gave up waiting for one of its servers to start, and its message names the setting for the wait (a startup timeout). "
+			if guestAddressBefore(lines[:i]) {
+				f.Advice += "The console shows the address of the guest before the exception, so the program stopped after the network was up. "
+			}
+			f.Advice += "Whether a longer wait makes the server start was not tried here. " +
 				"Seen in the wildfly-quickstart-mail row of the corpus (GreenMail 2.0.1, smtps on port 3465, run 48895760806)."
 		default:
 			f.Advice = "Not repairable by copying a file. Read the lines that follow the exception: the cause is in them. " +

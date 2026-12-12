@@ -1879,9 +1879,13 @@ func (g *generator) answeredPortsNote(s *compose.Service, obs *observe.Result) {
 	if len(obs.AnsweredPorts) > 1 {
 		msg = "while the program was observed it answered on the ports " + ports(obs.AnsweredPorts)
 	}
-	var silent []int
+	var silent, unasked []int
 	for _, p := range obs.ExposedPorts {
-		if !slices.Contains(obs.AnsweredPorts, p) {
+		switch {
+		case slices.Contains(obs.AnsweredPorts, p):
+		case slices.Contains(obs.NotAskedPorts, p):
+			unasked = append(unasked, p)
+		default:
 			silent = append(silent, p)
 		}
 	}
@@ -1891,6 +1895,9 @@ func (g *generator) answeredPortsNote(s *compose.Service, obs *observe.Result) {
 		msg += "; the image says EXPOSE " + ports(obs.ExposedPorts)
 		if len(silent) > 0 {
 			msg += ", and " + ports(silent) + " did not answer"
+		}
+		if len(unasked) > 0 {
+			msg += ", and not asked: " + ports(unasked) + " (the time of the observation was up, or the container had no address)"
 		}
 	}
 	msg += ". The ports are not changed: a probe, a client or a published port that names another one finds nothing"

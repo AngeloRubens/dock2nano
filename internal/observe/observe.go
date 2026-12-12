@@ -303,11 +303,16 @@ type Result struct {
 	// ExposedPorts are the tcp ports the image says it listens on, sorted.
 	ExposedPorts []int
 
-	// AnsweredPorts are the tcp ports that answered the question for / (an HTTP answer of any
-	// status) while the container was watched, sorted: the ports the program listened on, or the
-	// image says it does, that gave an answer. Empty when none did, or when the container had no
-	// address.
+	// AnsweredPorts are the tcp ports that accepted a connection when they were asked for / while
+	// the container was watched (the answer to the request is not read: a refusal to connect is the
+	// only failure), sorted: the ports the program listened on, or the image says it does, that
+	// accepted it. Empty when none did, or when the container had no address.
 	AnsweredPorts []int
+
+	// NotAskedPorts are the ports that were due to be asked and were not: the time of the
+	// observation was up before their turn, or the container had no address. They are neither
+	// answered nor refused, sorted.
+	NotAskedPorts []int
 
 	// CreatedAtRuntime are the files the program created while it ran (pid files, logs, a config
 	// an entrypoint script generated) and that were still there at the end. They are carried when
@@ -479,6 +484,8 @@ type run struct {
 	stoppedUsage bool
 	// answered are the ports that answered the question for / while the container was watched, sorted.
 	answered []int
+	// notAsked are the ports that were not asked for lack of time or of an address, sorted.
+	notAsked []int
 }
 
 // maxProbes is how many directories above the carried paths are asked for, in one observation, to
@@ -1310,6 +1317,7 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 		WorkingDir:         cwd,
 		ExposedPorts:       exposed,
 		AnsweredPorts:      slices.Clone(r.answered),
+		NotAskedPorts:      slices.Clone(r.notAsked),
 		CreatedAtRuntime:   created,
 		Vanished:           len(r.gone),
 		PassedOver:         passedOver,
@@ -1817,10 +1825,14 @@ func (r *run) noteStopped(ctx context.Context, id string) error {
 }
 
 // LogDigest is the part of the end of a log that the warning and the report show: its non-empty
-// lines, trimmed and joined by " | ", all of them when there are 3 or fewer. A longer log gives its
-// first line, "..." and its last two lines: what a program that stops says about why is at the end
-// (the first lines of the tail are often the notes of an entrypoint script, a banner or a warning
-// of the init process; the corpus rows couchdb-335, quay-web and the nginx rows show only those).
+// lines, trimmed and joined by " | ". The lines of a stack ("at ..." and "... N more") are not
+// shown. When more than 3 lines are left it gives the first line, the lines that name a cause (an
+// exception header, "Caused by:", an error, fatal, panic, [emerg] and [alert] line; at most the first
+// and the last of them), and the last two lines, with "(N lines not shown)" where lines were left out.
+// What a program that stops says about why is at the end of its log or in a line that names the
+// cause: the first lines of the tail are often the notes of an entrypoint script, a banner or a
+// warning of the init process, and the last ones the frames of a stack or the border of a box
+// (corpus rows couchdb-335, quay-web, nginx-unprivileged-debian, haproxy-alpine, pinot).
 func LogDigest(log string) string {
 	var lines []string
 	for _, line := range strings.Split(log, "\n") {
@@ -1828,11 +1840,54 @@ func LogDigest(log string) string {
 			lines = append(lines, line)
 		}
 	}
-	if len(lines) > 3 {
-		lines = []string{lines[0], "...", lines[len(lines)-2], lines[len(lines)-1]}
+	// the indexes of the lines that are not stack frames
+	var kept []int
+	for i, line := range lines {
+		if !stackFrameLine.MatchString(line) {
+			kept = append(kept, i)
+		}
 	}
-	return strings.Join(lines, " | ")
+	show := kept
+	if len(kept) > 3 {
+		show = []int{kept[0]}
+		last := kept[len(kept)-2:]
+		var causes []int
+		for _, i := range kept[1 : len(kept)-2] {
+			if causeLine.MatchString(lines[i]) {
+				causes = append(causes, i)
+			}
+		}
+		if len(causes) > 2 {
+			causes = []int{causes[0], causes[len(causes)-1]}
+		}
+		show = append(append(show, causes...), last...)
+	}
+	var out []string
+	next := 0
+	gap := func(to int) {
+		if n := to - next; n > 0 {
+			word := "lines"
+			if n == 1 {
+				word = "line"
+			}
+			out = append(out, fmt.Sprintf("(%d %s not shown)", n, word))
+		}
+	}
+	for _, i := range show {
+		gap(i)
+		out = append(out, lines[i])
+		next = i + 1
+	}
+	gap(len(lines))
+	return strings.Join(out, " | ")
 }
+
+// stackFrameLine is a frame of a stack trace of a JVM ("at pkg.Class.method(File.java:10)") or the
+// line that counts the frames left out ("... 12 more", "... 3 common frames omitted").
+var stackFrameLine = regexp.MustCompile(`^(at \S|\.\.\. \d+ (more|common frames omitted))`)
+
+// causeLine is a line that names the cause of a stop.
+var causeLine = regexp.MustCompile(`Exception in thread|Caused by:|Error|ERROR|FATAL|[Ff]atal|panic:|\[(emerg|alert|ALERT|crit)\]`)
 
 // usageNote is said when the program that stopped printed its usage text.
 const usageNote = "The program printed its usage and stopped: it needs a subcommand or arguments, and the command that was run did not give them " +
@@ -1845,17 +1900,45 @@ var usageLine = regexp.MustCompile(`(?im)^usage:`)
 
 // loggedUsageLine is a usage text that a program writes through its logger: after the tags of the
 // logger and the thread ("2026/12/11 22:47:02.506 INFO [PinotAdministrator] [main] Usage: pinot-admin.sh
-// <subCommand>", row pinot of the corpus), "Usage: " with a capital U and a word after it, right
-// after the closing bracket of a tag. A log line about memory ("[metrics] usage: heap 312 MB") has
-// a small u and does not match.
-var loggedUsageLine = regexp.MustCompile(`(?m)^[^\n]*\] Usage: \S`)
+// <subCommand>", row pinot of the corpus), "Usage: " with a capital U right after the closing bracket
+// of a tag, and what follows (its first group). A log line about memory ("[metrics] usage: heap 312
+// MB") has a small u and does not match; one with a capital ("[jvm] Usage: heap 312 MB of 512 MB",
+// "[DiskMonitor] Usage: 91% of /data") is told by looksLikeCommand.
+var loggedUsageLine = regexp.MustCompile(`(?m)^[^\n]*\] Usage: ([^\n]+)$`)
+
+// looksLikeCommand tells whether the text after "Usage: " starts with the name of a program: it
+// begins with a letter, a dot or a slash, and its second word is not a number (a metric: "heap 312 MB").
+func looksLikeCommand(rest string) bool {
+	f := strings.Fields(rest)
+	if len(f) == 0 {
+		return false
+	}
+	c := f[0][0]
+	if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '.' || c == '/') {
+		return false
+	}
+	if len(f) > 1 {
+		if d := f[1][0]; d >= '0' && d <= '9' {
+			return false
+		}
+	}
+	return true
+}
 
 // printsUsage tells whether the output of a program that stopped holds a line
 // that starts with "Usage:", which a program prints when it is started without
 // the subcommand it needs, or the same line behind the tags of a logger. A line
 // that only holds the word (a memory usage in a log line) does not count.
 func printsUsage(log string) bool {
-	return usageLine.MatchString(log) || loggedUsageLine.MatchString(log)
+	if usageLine.MatchString(log) {
+		return true
+	}
+	for _, m := range loggedUsageLine.FindAllStringSubmatch(log, -1) {
+		if looksLikeCommand(m[1]) {
+			return true
+		}
+	}
+	return false
 }
 
 // procRead runs a command in the container, as root, to read /proc. A failure is a warning, since the
@@ -1972,12 +2055,21 @@ func (r *run) watch(ctx context.Context, id string, tracerDir string, exposed []
 	exercised := false
 	// ports that were not asked, and why
 	failed := map[int]string{}
+	// ports that were due and not asked: no time left, or no address
+	unasked := map[int]bool{}
 	defer func() {
 		r.answered = r.answered[:0]
 		for port := range asked {
 			r.answered = append(r.answered, port)
 		}
 		sort.Ints(r.answered)
+		r.notAsked = r.notAsked[:0]
+		for port := range unasked {
+			if !asked[port] {
+				r.notAsked = append(r.notAsked, port)
+			}
+		}
+		sort.Ints(r.notAsked)
 		var left []int
 		for port := range failed {
 			if !asked[port] {
@@ -2005,9 +2097,18 @@ func (r *run) watch(ctx context.Context, id string, tracerDir string, exposed []
 
 		ports := append(r.listening(ctx, id), exposed...)
 		fresh := false
-		for _, port := range ports {
+		for n, port := range ports {
 			if asked[port] {
 				continue
+			}
+			if !r.o.now().Before(deadline) {
+				// the time is up: this port and the ones after it were not asked
+				for _, left := range ports[n:] {
+					if !asked[left] {
+						unasked[left] = true
+					}
+				}
+				break
 			}
 			if !hostTried {
 				hostTried = true
@@ -2015,12 +2116,10 @@ func (r *run) watch(ctx context.Context, id string, tracerDir string, exposed []
 			}
 			if host == "" {
 				failed[port] = "no address for the container"
+				unasked[port] = true
 				continue
 			}
 			url := "http://" + net.JoinHostPort(host, strconv.Itoa(port)) + "/"
-			if !r.o.now().Before(deadline) {
-				break
-			}
 			// the question may not take the observation past its end
 			pctx, stop := context.WithTimeout(ctx, deadline.Sub(r.o.now()))
 			_, _, err := r.o.Probe.Get(pctx, url, "")

@@ -32,3 +32,25 @@ func TestOtherIllegalStateExceptionKeepsTheGenericAdvice(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 }
+
+// A startup timeout on a console that has no address of the guest: the advice may not say that
+// the network was up. With an IPv6 line only (the link address) it still may not.
+func TestStartupTimeoutWithoutAddressDoesNotClaimTheNetwork(t *testing.T) {
+	exc := "Exception in thread \"main\" java.lang.IllegalStateException: Could not start mail server smtp:0.0.0.0:3025, try to set server startup timeout > 2000\n"
+	for name, text := range map[string]string{
+		"no address":    exc,
+		"only ipv6":     "[2.169048] en1: assigned FE80::B055:F1FF:FEF0:B9B8\n" + exc,
+		"address after": exc + "[3.341372] en1: assigned 192.168.33.71\n",
+	} {
+		got := Analyze(text)
+		if len(got) != 1 {
+			t.Fatalf("%s: %+v", name, got)
+		}
+		if strings.Contains(got[0].Advice, "network was up") {
+			t.Errorf("%s: advice claims an address the console does not show: %q", name, got[0].Advice)
+		}
+		if !strings.Contains(got[0].Advice, "startup timeout") {
+			t.Errorf("%s: advice lost the startup timeout: %q", name, got[0].Advice)
+		}
+	}
+}

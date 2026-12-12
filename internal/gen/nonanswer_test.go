@@ -55,3 +55,17 @@ func TestAnsweredPortsThatAgreeWithExposeAreNotSaid(t *testing.T) {
 		wantNone(t, mustGen(t, in), "web", plan.Note, "listening")
 	}
 }
+
+// Ports that the observation did not get to ask are not said to have stayed silent.
+func TestPortsNotAskedAreNotSaidToHaveNotAnswered(t *testing.T) {
+	in := newInput(&fake{}, svc("web"))
+	o := in.Services["web"].Observed
+	o.ExposedPorts = []int{8080, 8081, 8443}
+	o.AnsweredPorts = []int{8081}
+	o.NotAskedPorts = []int{8443}
+	p := mustGen(t, in)
+	want1(t, p, "web", plan.Note, "listening", "and 8080 did not answer, and not asked: 8443")
+	if strings.Contains(itemsOf(p, "web", plan.Note, "listening")[0].Message, "8080, 8443 did not answer") {
+		t.Errorf("message = %q", itemsOf(p, "web", plan.Note, "listening")[0].Message)
+	}
+}
