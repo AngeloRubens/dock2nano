@@ -185,7 +185,7 @@ func badImageRef(ref string) bool {
 	case '/', ':', '@', '.', '-':
 		return true
 	}
-	if strings.Contains(ref, "//") || strings.Contains(ref, ":@") || strings.Contains(ref, "::") || strings.Contains(ref, ":/") {
+	if strings.Contains(ref, "//") || strings.Contains(ref, ":@") || strings.Contains(ref, "::") {
 		return true
 	}
 	// a tag starts with a letter, a digit or an underscore (distribution reference grammar)
