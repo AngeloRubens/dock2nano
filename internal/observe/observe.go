@@ -1859,7 +1859,7 @@ func LogDigest(log string) string {
 	show := kept
 	// the lines of show that name a cause: they are shortened last
 	var middle []int
-	if len(kept) > 3 {
+	if len(kept) > 4 {
 		show = []int{kept[0]}
 		last := kept[len(kept)-2:]
 		var causes []int
