@@ -90,6 +90,8 @@ func TestObserveLoggedUsageNeedsACapitalAndAWord(t *testing.T) {
 		"2026/12/11 22:47:02.506 INFO [Main] [main] usage: heap 312 MB of 512 MB\n",
 		"2026/12/11 22:47:02.506 INFO [Main] [main] Usage:\n",
 		"2026/12/11 22:47:02.506 INFO [Main] [main] Memory Usage: 12 percent\n",
+		// a small "usage:" is not a usage text even when the words after it look like a command
+		"2026/12/11 22:47:02.506 INFO [Main] [main] usage: disk is fine\n",
 	} {
 		if printsUsage(log) {
 			t.Errorf("printsUsage(%q) = true", log)
