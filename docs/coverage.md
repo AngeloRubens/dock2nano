@@ -331,8 +331,8 @@ Round 16 of the image interpolation (branch feat/compose-image-interp3). Each re
 
 | # | change under test | check branch | ci run | red tests |
 |---|---|---|---|---|
-| 1 | m1: a tag may end in - . or _ (badImageRef checks the trailing separator only in the repository path) | check/cimg3-revert-1 | RUN1 | TestValidTagEndingInSeparatorIsNotStopped |
-| 2 | m2: an empty port (:/) stops with the not set message | check/cimg3-revert-2 | RUN2 | TestEmptyPortStopsWithNotSet |
-| 3 | n1: the expanded name is printed and compose.yaml does not hold it (interpolateImages off) | check/cimg3-revert-3 | RUN3 | TestExpandedNameNotInComposeYaml |
+| 1 | m1: a tag may end in - . or _ (badImageRef checks the trailing separator only in the repository path) | check/cimg3-revert-1 | 48956005060 | TestValidTagEndingInSeparatorIsNotStopped |
+| 2 | m2: an empty port (:/) stops with the not set message | check/cimg3-revert-2 | 48956008448 | TestEmptyPortStopsWithNotSet |
+| 3 | n1: the expanded name is printed and compose.yaml does not hold it (interpolateImages off) | check/cimg3-revert-3 | 48956011550 (interpolateImages off: the 14 tests of the other rows fail too, and TestPortSetPasses) | TestExpandedNameNotInComposeYaml |
 
 TestPortSetPasses is a control that passes on every revert by design.
