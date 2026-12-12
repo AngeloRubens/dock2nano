@@ -45,7 +45,7 @@ It does not decide which copy a program reads, does not run the program, and doe
 | envinvalid | "Invalid environment variables: [" followed by the list with path: [ 'NAME' ] | no | limits.md, "Programs that need a config file, variables or another service" |
 | pagefill | "page fill failed with (result:out of memory)" (the kernel of the guest) | no | corpus-results-v3.md, cassandra-5 |
 | coreclr | "Failed to create CoreCLR, HRESULT: 0x..." without "Out Of Memory" near it (with it the finding is dotnetmemory); the cause is not known | no | limits.md, ".NET program stops with signal 11" |
-| jvmerror | the first line "Exception in thread "T" CLASS: MESSAGE"; for NoClassDefFoundError and ClassNotFoundException the advice is a jar missing from the package | no | corpus-results-v3.md, ofbiz and tomcat-9-jre8 |
+| jvmerror | the first line "Exception in thread "T" CLASS: MESSAGE"; for NoClassDefFoundError and ClassNotFoundException the advice is a jar missing from the package; for an IllegalStateException whose message names a "startup timeout" (GreenMail) the advice says that the program names the setting of the wait | no | corpus-results-v3.md, ofbiz and tomcat-9-jre8; corpus-nonanswer.md, wildfly-quickstart-mail |
 | erlchild | "Failed to write to erl_child_setup: N" (Erlang; the missing fork is a reading, not said by the console) | no | limits.md, "No fork" |
 | usermissing | httpd "AH00543: httpd: bad user name X", nginx 'getpwnam("X") failed' | no | corpus-results-v3.md, sclorg-httpd-c9s and spring-petclinic-angular |
 | openfailed | nginx 'open() "/abs/path" failed (2: No such file or directory)' (the log file of the image); not repaired by copying | no | corpus-results-v3.md, nginx-unprivileged-* rows |

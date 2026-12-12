@@ -313,3 +313,15 @@ Round 14 of the corpus fixes (review of feat/corpus-fixes2 38339e4, fixes in fea
 | 3 | m3: coreclr with Out Of Memory near gets the memory advice (the near branch) | check/cfix3-revert-3 | 48863499929 | TestCoreCLRMemoryAdvice (second case) |
 | 4 | n4: the word of a default is expanded, with matched braces (internal/twin/stages.go) | check/cfix3-revert-4 | 48863505996 | TestNestedWord |
 | 5 | n5: the client:/request: guard of openFailedAtStart | check/cfix3-revert-5 | 48863512343 | TestOpenFailedEmergInURI |
+
+Non-answering rows (feat/nonanswer, corpus-nonanswer.md). Each revert branch is cut from the code head 993dbc7 with one change taken out and the tests kept (the code compiles); the red tests were read in the ci log. The head 993dbc7 is green in ci (run 48953875263) and integration (run 48953875295).
+
+| # | change under test | check branch | ci run | red tests |
+|---|---|---|---|---|
+| 1 | observe records the ports that answered (Result.AnsweredPorts) | check/nonans-revert-1 | 48953893692 | TestObserveSaysWhichPortsAnswered, TestObserveAnsweredPortsHoldAListeningPortThatIsNotExposed |
+| 2 | gen says which ports answered when they are not the EXPOSE ports (note "listening") | check/nonans-revert-2 | 48953896468 | TestAnsweredPortThatIsNotTheWholeExposeIsSaid, TestAnsweredPortsSaidInThePlural, TestAnsweredPortWithoutExposeIsSaid |
+| 3 | a usage text behind the tags of a logger is a usage text (pinot) | check/nonans-revert-3 | 48953899219 | TestObserveUsageBehindTheTagsOfALogger |
+| 4 | the warning and the report show the first line and the last two lines of the log of a stopped container (LogDigest); TestObserveStoppedEarlyIsReported and TestStoppedEarlyIsReported changed to expect it | check/nonans-revert-4 | 48953902142 | TestLogDigestKeepsTheEndOfALongLog, TestObserveStoppedEarlyIsReported, TestStoppedEarlyIsReported |
+| 5 | diagnose: advice for a JVM exception that names a startup timeout (GreenMail, wildfly-quickstart-mail) | check/nonans-revert-5 | 48953905024 | TestGreenMailStartupTimeoutIsNamed |
+
+Guard tests that pass on the reverts by design: TestObserveNoPortAnsweredLeavesNoAnsweredPorts, TestAnsweredPortsThatAgreeWithExposeAreNotSaid, TestObserveLoggedUsageNeedsACapitalAndAWord, TestLogDigestOfAShortLogIsAllOfIt, TestOtherIllegalStateExceptionKeepsTheGenericAdvice (they check that nothing else changed). Revert 2 leaves the observe tests of revert 1 green and the reverse.
