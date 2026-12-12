@@ -393,6 +393,12 @@ type Result struct {
 	// removed, so that the header of a long stack is still in it.
 	StoppedLog string
 
+	// StoppedHeadBytes is the size of the end of StoppedLog that holds the first three lines of the
+	// last KiB of the original output (cleaned, redacted, trimmed): noteStopped measures it on the
+	// original, before keptLog cuts the text, so that LogDigest does not guess it from the length
+	// of StoppedLog. Set when StoppedEarly; pass it to LogDigest with StoppedLog.
+	StoppedHeadBytes int
+
 	// StopStatus is the status of the stop as the warning of the stop says it: the number, or
 	// "unknown (reason)" when docker wait failed (then ExitCode is -1); set when StoppedEarly.
 	StopStatus string
@@ -502,6 +508,8 @@ type run struct {
 	stopped     bool
 	exitCode    int
 	stoppedLog  string
+	// stoppedHeadBytes is Result.StoppedHeadBytes.
+	stoppedHeadBytes int
 	stopStatus  string
 	stopWarning string
 	// stoppedUsage is true when the whole output asked for (not only the kept tail) holds a usage
@@ -1362,6 +1370,7 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 		StoppedEarly:       r.stopped,
 		ExitCode:           r.exitCode,
 		StoppedLog:         r.stoppedLog,
+		StoppedHeadBytes:   r.stoppedHeadBytes,
 		StopStatus:         r.stopStatus,
 		StopWarning:        r.stopWarning,
 		StoppedUsage:       r.stoppedUsage,
@@ -1832,11 +1841,13 @@ func (r *run) noteStopped(ctx context.Context, id string) error {
 		// the output of the program is not trusted: a control character (an escape sequence, a
 		// carriage return) would change what a terminal shows of the warning
 		text = strings.TrimSpace(textclean.Clean(text, true))
+		// the head is measured on the whole text, then the text is cut
+		r.stoppedHeadBytes = HeadBytes(text)
 		text = keptLog(text)
 		r.stoppedLog = text
 	}
 	text := fmt.Sprintf("the container stopped with status %s before the end of the observation; the program chosen is the last one it started, not necessarily a server", status)
-	if digest := LogDigest(r.stoppedLog); digest != "" {
+	if digest := LogDigest(r.stoppedLog, r.stoppedHeadBytes); digest != "" {
 		text += ": " + digest
 	}
 	if r.stoppedUsage {
@@ -1847,26 +1858,44 @@ func (r *run) noteStopped(ctx context.Context, id string) error {
 	return nil
 }
 
+// HeadBytes is the size of the end of an output that LogDigest shows the first three lines of: the
+// last KiB of the text (stoppedLogBytes), without its first line when the KiB cuts it. The text is
+// the whole output, cleaned, redacted and trimmed, as noteStopped has it before keptLog cuts it; for
+// a text of a KiB or less it is the whole text.
+func HeadBytes(text string) int {
+	tail := text
+	if len(tail) > stoppedLogBytes {
+		tail = tail[len(tail)-stoppedLogBytes:]
+		if i := strings.Index(tail, "\n"); i >= 0 && i < len(tail)-1 {
+			tail = tail[i+1:]
+		}
+	}
+	return len(tail)
+}
+
 // LogDigest is the part of the end of a log that the warning and the report show: its non-empty
 // lines, trimmed and joined by " | ", with "(N lines not shown)" where lines were left out.
 //
-// It is meant to show what the first version of the digest showed: the first three lines of the
-// last KiB of the log (stoppedLogBytes), so that a cause that was in them is not lost, whatever
-// words it is written with. TestDigestSupersetRandomized (400 generated logs, seed 21) tests that
-// those lines, after redaction and cleaning, are in the digest; it is a test, not a proof. Only the lines that are unambiguously frames of a stack (see frameMask) are not
-// shown, and a log of frames only is shown as it is. On top of those lines it shows the last two
-// lines of the log, the lines that name a cause (an exception header, "Caused by:", an error,
-// fatal, panic, [emerg] and [alert] line; at most the first and the last of those that are not
-// shown already) and the line after the last "Description:" (the failure analysis of Spring Boot).
-// The first lines of a tail are often the notes of an entrypoint script, a banner or a warning of
-// the init process, and what a program says about why it stops is at the end of its log or in a line
-// that names the cause (corpus rows couchdb-335, quay-web, nginx-unprivileged-debian,
-// haproxy-alpine, pinot).
+// log is Result.StoppedLog and headBytes is Result.StoppedHeadBytes (HeadBytes of the whole output):
+// the digest shows the first three lines of the last headBytes of log, which are the first three
+// lines of the last KiB of the whole output, whatever the length of log is; it never works that
+// size out from the length of log, which does not say whether the output was longer than a KiB. A
+// headBytes of 0 shows no forced head. TestDigestSupersetRandomized (400 generated logs, seed 21),
+// its more-seeds test and TestKeptLogProperties (20000 texts, seed 2222) test that those lines,
+// after redaction and cleaning, are in the digest, and the table of TestHeadBoundaries checks the
+// boundary of a KiB; they are tests, not a proof. Only the lines that are unambiguously frames of a
+// stack (see frameMask) are not shown, and a log of frames only is shown as it is. On top of those
+// lines it shows the last two lines of the log, the lines that name a cause (an exception header,
+// "Caused by:", an error, fatal, panic, [emerg] and [alert] line; at most the first and the last of
+// those that are not shown already) and the line after the last "Description:" (the failure
+// analysis of Spring Boot). The first lines of a tail are often the notes of an entrypoint script, a
+// banner or a warning of the init process, and what a program says about why it stops is at the end
+// of its log or in a line that names the cause (corpus rows couchdb-335, quay-web,
+// nginx-unprivileged-debian, haproxy-alpine, pinot).
 //
 // The digest stays within digestBytes: when it does not, the lines that were added are shortened in
 // stages (the last two lines and the causes), never the first three.
-func LogDigest(log string) string {
-	log = strings.TrimSpace(log)
+func LogDigest(log string, headBytes int) string {
 	var lines []string
 	for _, line := range strings.Split(log, "\n") {
 		if line = strings.TrimSpace(line); line != "" {
@@ -1877,12 +1906,9 @@ func LogDigest(log string) string {
 		return ""
 	}
 	// the end of the log that the first version showed the first three lines of
-	tail := log
-	if len(tail) > stoppedLogBytes {
-		tail = tail[len(tail)-stoppedLogBytes:]
-		if i := strings.Index(tail, "\n"); i >= 0 && i < len(tail)-1 {
-			tail = tail[i+1:]
-		}
+	tail := ""
+	if headBytes > 0 {
+		tail = log[max(0, len(log)-headBytes):]
 		tail = strings.ToValidUTF8(tail, "")
 	}
 	var tailLines []string
@@ -1998,13 +2024,14 @@ func LogDigest(log string) string {
 }
 
 // keptLog is the text that Result.StoppedLog holds for the output of a container (cleaned and
-// trimmed): at most stoppedKeptBytes, cut at a whole line. The last KiB of the output is kept as
-// it is, because LogDigest shows the first three lines of it; before it the lines that are
-// unambiguously frames of a stack are removed, so that the header of a stack of 20 frames is still
-// in the text when the frames take more than the KiB.
+// trimmed): at most stoppedKeptBytes, cut at a whole line, and always trimmed (the removal of
+// frames can leave a blank line at its start). The last KiB of the output is kept as it is, because
+// the digest shows the first three lines of it (HeadBytes says where they start); before it the
+// lines that are unambiguously frames of a stack are removed, so that the header of a stack of 20
+// frames is still in the text when the frames take more than the KiB.
 func keptLog(text string) string {
 	if len(text) <= stoppedLogBytes {
-		return text
+		return strings.TrimSpace(text)
 	}
 	pre, tail := text[:len(text)-stoppedLogBytes], text[len(text)-stoppedLogBytes:]
 	// the line that the cut falls in is not changed
@@ -2017,16 +2044,17 @@ func keptLog(text string) string {
 	text = withoutFrames(pre) + frag + tail
 	if len(text) > stoppedKeptBytes {
 		cut := text[len(text)-stoppedKeptBytes:]
-		// the cut can fall inside a line: that line is dropped, unless only blanks would be left
-		// (a last line longer than the cut): then its tail is kept
+		// the cut can fall inside a line: that line is dropped. The blank test guards direct
+		// callers: noteStopped trims the text before, and then a rest of blanks only cannot occur
+		// (a last line longer than the cut keeps its tail)
 		if i := strings.Index(cut, "\n"); i >= 0 && i < len(cut)-1 {
 			if rest := cut[i+1:]; strings.TrimSpace(rest) != "" {
 				cut = rest
 			}
 		}
-		text = strings.TrimSpace(strings.ToValidUTF8(cut, ""))
+		text = strings.ToValidUTF8(cut, "")
 	}
-	return text
+	return strings.TrimSpace(text)
 }
 
 // withoutFrames is the log without the lines that frameMask says are frames of a stack.

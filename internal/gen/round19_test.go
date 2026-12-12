@@ -14,6 +14,7 @@ func TestStoppedLogLowercaseCause(t *testing.T) {
 	o := in.Services["web"].Observed
 	o.StoppedEarly, o.ExitCode = true, 1
 	o.StoppedLog = "entrypoint: starting app\nopen /etc/app/tls/key.pem: no such file or directory\nentrypoint: app exited with code 1\nentrypoint: cleaning up"
+	o.StoppedHeadBytes = observe.HeadBytes(o.StoppedLog)
 	p := mustGen(t, in)
 	it := itemsOf(p, "web", plan.Unsupported, "observation")[0]
 	if !strings.Contains(it.Message, "no such file or directory") {
@@ -56,7 +57,8 @@ func TestStoppedLogIsInTheReportOnce(t *testing.T) {
 	in := newInput(&fake{}, svc("web"))
 	o := in.Services["web"].Observed
 	o.StoppedEarly, o.ExitCode, o.StoppedLog = true, 2, log
-	o.StopWarning = "the container stopped with status 2 before the end of the observation; the program chosen is the last one it started, not necessarily a server: " + observe.LogDigest(log)
+	o.StoppedHeadBytes = observe.HeadBytes(o.StoppedLog)
+	o.StopWarning = "the container stopped with status 2 before the end of the observation; the program chosen is the last one it started, not necessarily a server: " + observe.LogDigest(log, observe.HeadBytes(log))
 	o.Warnings = []string{o.StopWarning,
 		"port 2368 could not be asked for /: connection refused"}
 	p := mustGen(t, in)
@@ -72,7 +74,8 @@ func TestStoppedLogIsInTheReportOnce(t *testing.T) {
 	want1(t, p, "web", plan.Note, "observe", "port 2368 could not be asked")
 	// the usage note of the stop is not lost with the warning
 	o.StoppedLog = "Usage: tool <command>\nrun tool --help"
-	o.StopWarning = "the container stopped with status 2 before the end of the observation; the program chosen is the last one it started, not necessarily a server: " + observe.LogDigest(o.StoppedLog) + ". " + observe.UsageNote
+	o.StoppedHeadBytes = observe.HeadBytes(o.StoppedLog)
+	o.StopWarning = "the container stopped with status 2 before the end of the observation; the program chosen is the last one it started, not necessarily a server: " + observe.LogDigest(o.StoppedLog, o.StoppedHeadBytes) + ". " + observe.UsageNote
 	o.StoppedUsage = true
 	o.Warnings = []string{o.StopWarning}
 	p = mustGen(t, in)
@@ -82,6 +85,7 @@ func TestStoppedLogIsInTheReportOnce(t *testing.T) {
 	}
 	// a stop whose log is empty has no digest to repeat: the warning is kept
 	o.StoppedLog = ""
+	o.StoppedHeadBytes = observe.HeadBytes(o.StoppedLog)
 	o.Warnings = []string{"the container stopped with status 2 before the end of the observation; the program chosen is the last one it started, not necessarily a server"}
 	want1(t, mustGen(t, in), "web", plan.Note, "observe", "the container stopped with status 2")
 }

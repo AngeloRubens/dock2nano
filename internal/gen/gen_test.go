@@ -994,6 +994,7 @@ func TestStoppedEarlyIsReported(t *testing.T) {
 	o := in.Services["web"].Observed
 	o.StoppedEarly, o.ExitCode = true, 3
 	o.StoppedLog = "\nfirst line\nsecond line\n  third line\nfourth line\n"
+	o.StoppedHeadBytes = observe.HeadBytes(o.StoppedLog)
 	p := mustGen(t, in)
 	want1(t, p, "web", plan.Unsupported, "observation", "stopped with status 3 before the end of the observation")
 	it := itemsOf(p, "web", plan.Unsupported, "observation")[0]
@@ -1014,6 +1015,7 @@ func TestStoppedEarlyWithoutALogHasNoLogSuffix(t *testing.T) {
 		in := newInput(&fake{}, svc("web"))
 		o := in.Services["web"].Observed
 		o.StoppedEarly, o.ExitCode, o.StoppedLog = true, 3, log
+		o.StoppedHeadBytes = observe.HeadBytes(o.StoppedLog)
 		p := mustGen(t, in)
 		got := itemsOf(p, "web", plan.Unsupported, "observation")
 		if len(got) != 1 || got[0].Message != want {

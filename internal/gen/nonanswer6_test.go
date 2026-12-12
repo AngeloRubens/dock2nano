@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/AngeloRubens/dock2nano/internal/compose"
+	"github.com/AngeloRubens/dock2nano/internal/observe"
 	"github.com/AngeloRubens/dock2nano/internal/plan"
 )
 
@@ -14,6 +15,7 @@ func stoppedPlan(t *testing.T, code int, warnings ...string) *plan.Plan {
 	o := in.Services["web"].Observed
 	o.StoppedEarly, o.ExitCode = true, code
 	o.StoppedLog = "starting\nError: connect ECONNREFUSED 10.0.0.5:5432\nexiting"
+	o.StoppedHeadBytes = observe.HeadBytes(o.StoppedLog)
 	o.Warnings = warnings
 	if len(warnings) > 0 {
 		o.StopWarning = warnings[0] // the first is the warning that noteStopped wrote
@@ -54,6 +56,7 @@ func TestUnknownStatusReasonIsKept(t *testing.T) {
 	o := in.Services["web"].Observed
 	o.StoppedEarly, o.ExitCode, o.StopStatus = true, -1, "unknown (docker wait: unexpected EOF)"
 	o.StoppedLog, o.StopWarning, o.Warnings = "starting\nError: connect ECONNREFUSED 10.0.0.5:5432\nexiting", w, []string{w}
+	o.StoppedHeadBytes = observe.HeadBytes(o.StoppedLog)
 	p := mustGen(t, in)
 	if !reportHas(p, "unknown (docker wait: unexpected EOF)") {
 		t.Errorf("the reason of the unknown status is lost: %+v", p.Report)

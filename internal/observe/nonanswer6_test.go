@@ -52,7 +52,7 @@ func checkDigest(t *testing.T, name, logs string) {
 	if w == "" {
 		t.Fatalf("%s: no stopped warning: %q", name, res.Warnings)
 	}
-	d := LogDigest(res.StoppedLog)
+	d := digestOf(res.StoppedLog)
 	for _, l := range firstVersionHead(logsOut(logs)) {
 		if !strings.Contains(d, l) {
 			t.Errorf("%s: the head line %q is not in the digest %q\nlog %q", name, l, d, logs)

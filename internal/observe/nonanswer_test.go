@@ -109,14 +109,14 @@ func TestLogDigestKeepsTheEndOfALongLog(t *testing.T) {
 		"  the node could not start  \n" +
 		"exit 1\n"
 	want := "[WARN  tini (9)] Tini is not running as PID 1 and isn't registered as a child subreaper. | Zombie processes will not be re-parented to Tini, so zombie reaping won't work. | To fix the problem, use the -s option or set the environment variable TINI_SUBREAPER to register Tini as a child subreaper, or run Tini as PID 1. | the node could not start | exit 1"
-	equal(t, "digest", LogDigest(log), want)
+	equal(t, "digest", digestOf(log), want)
 }
 
 func TestLogDigestOfAShortLogIsAllOfIt(t *testing.T) {
-	equal(t, "three lines", LogDigest("\n a \nb\n\nc\n"), "a | b | c")
-	equal(t, "one line", LogDigest("only"), "only")
-	equal(t, "empty", LogDigest(" \n\t\n"), "")
-	if strings.Contains(LogDigest("1\n2\n3\n"), "not shown") {
+	equal(t, "three lines", digestOf("\n a \nb\n\nc\n"), "a | b | c")
+	equal(t, "one line", digestOf("only"), "only")
+	equal(t, "empty", digestOf(" \n\t\n"), "")
+	if strings.Contains(digestOf("1\n2\n3\n"), "not shown") {
 		t.Error("a log of three lines is shown whole")
 	}
 }
@@ -245,7 +245,7 @@ func TestLogDigestOfCorpusLogs(t *testing.T) {
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			equal(t, "digest", LogDigest(c.log), c.want)
+			equal(t, "digest", digestOf(c.log), c.want)
 		})
 	}
 }
@@ -262,21 +262,21 @@ func TestLogDigestDropsFramesAndKeepsTheCauses(t *testing.T) {
 		"shutting down\n" +
 		"bye\n"
 	// the third line is a frame: it is one of the first three lines of the log, which are shown as they are
-	equal(t, "digest", LogDigest(log), "starting | Exception in thread \"main\" java.lang.IllegalStateException: no config | "+
+	equal(t, "digest", digestOf(log), "starting | Exception in thread \"main\" java.lang.IllegalStateException: no config | "+
 		"at a.B.c(B.java:1) | (1 line not shown) | Caused by: java.io.IOException: /etc/app.conf | (2 lines not shown) | shutting down | bye")
 	// no cause line, frames after the first three lines: they are not shown
-	equal(t, "frames at the end", LogDigest("a\nb\nc\n\tat x.Y(Y.java:1)\n\tat x.Z(Z.java:2)\n"), "a | b | c | (2 lines not shown)")
+	equal(t, "frames at the end", digestOf("a\nb\nc\n\tat x.Y(Y.java:1)\n\tat x.Z(Z.java:2)\n"), "a | b | c | (2 lines not shown)")
 	// a frame among the first three lines is shown
-	equal(t, "frame in the head", LogDigest("a\nb\n\tat x.Y(Y.java:1)\n"), "a | b | at x.Y(Y.java:1)")
+	equal(t, "frame in the head", digestOf("a\nb\n\tat x.Y(Y.java:1)\n"), "a | b | at x.Y(Y.java:1)")
 }
 
 // More causes than two: the first and the last stay. The digest of a log that fills the whole
 // kept tail (1 KiB of the log) stays short and valid UTF-8.
 func TestLogDigestKeepsTheFirstAndLastOfManyCauses(t *testing.T) {
 	log := "s\nCaused by: one\nCaused by: two\nCaused by: three\nx\ny\n"
-	equal(t, "digest", LogDigest(log), "s | Caused by: one | Caused by: two | Caused by: three | x | y")
+	equal(t, "digest", digestOf(log), "s | Caused by: one | Caused by: two | Caused by: three | x | y")
 	long := strings.Repeat("\xc3\xa9", 400) + "\n" + strings.Repeat("Error \xc3\xa9\n", 100)
-	if d := LogDigest(long); len(d) > 4*len(strings.Repeat("\xc3\xa9", 400)) || !utf8.ValidString(d) {
+	if d := digestOf(long); len(d) > 4*len(strings.Repeat("\xc3\xa9", 400)) || !utf8.ValidString(d) {
 		t.Errorf("digest of %d bytes, valid = %v", len(d), utf8.ValidString(d))
 	}
 }

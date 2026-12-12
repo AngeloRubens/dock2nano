@@ -970,7 +970,7 @@ func (g *generator) observed(s *compose.Service, obs *observe.Result, pkg string
 			status = obs.StopStatus
 		}
 		msg := fmt.Sprintf("the container stopped with status %s before the end of the observation, so what was observed is not a running server; the program chosen is the last one it started", status)
-		if head := observe.LogDigest(obs.StoppedLog); head != "" {
+		if head := observe.LogDigest(obs.StoppedLog, obs.StoppedHeadBytes); head != "" {
 			msg += ". Log: " + head
 		}
 		g.add(s.Name, plan.Unsupported, "observation", msg)
@@ -980,7 +980,7 @@ func (g *generator) observed(s *compose.Service, obs *observe.Result, pkg string
 		// the warning of the stop holds the digest of the log, which the item of the observation
 		// above holds already: one copy is enough in the report
 		// (exactly that entry: the warnings of the hub that begin with the same words stay)
-		if obs.StoppedEarly && obs.StopWarning != "" && w == obs.StopWarning && observe.LogDigest(obs.StoppedLog) != "" {
+		if obs.StoppedEarly && obs.StopWarning != "" && w == obs.StopWarning && observe.LogDigest(obs.StoppedLog, obs.StoppedHeadBytes) != "" {
 			if obs.StoppedUsage {
 				g.add(s.Name, plan.Note, "observe", observe.UsageNote)
 			}
@@ -1886,33 +1886,55 @@ func (g *generator) answeredPortsNote(s *compose.Service, obs *observe.Result) {
 		}
 		return listed(names)
 	}
-	// more time is advice for the ports of EXPOSE, of expose: and of ports: of the compose file;
-	// another port that was seen listening is not the one the user asked about
+	// more time is advice for the ports of EXPOSE, of expose: and of ports: of the compose file (a
+	// tcp port, alone or in a range a-b); another port that was seen listening is not the one the
+	// user asked about
+	inList := func(p int, spec string) bool {
+		if a, b, ok := strings.Cut(spec, "-"); ok {
+			lo, e1 := strconv.Atoi(strings.TrimSpace(a))
+			hi, e2 := strconv.Atoi(strings.TrimSpace(b))
+			return e1 == nil && e2 == nil && lo <= p && p <= hi
+		}
+		n, err := strconv.Atoi(strings.TrimSpace(spec))
+		return err == nil && n == p
+	}
 	advised := func(p int) bool {
 		if slices.Contains(obs.ExposedPorts, p) {
 			return true
 		}
-		name := strconv.Itoa(p)
 		for _, e := range s.Expose {
-			if strings.TrimSuffix(e, "/tcp") == name {
+			if proto, ok := strings.CutSuffix(e, "/udp"); ok && proto != "" {
+				continue
+			}
+			if inList(p, strings.TrimSuffix(e, "/tcp")) {
 				return true
 			}
 		}
 		for _, sp := range s.Ports {
-			if sp.Target == name {
+			if (sp.Protocol == "" || sp.Protocol == "tcp") && inList(p, sp.Target) {
 				return true
 			}
 		}
 		return false
 	}
+	// why says the reason, with the advice for the ports of the list that qualify (named when not
+	// all of them do)
 	why := func(list []int) string {
 		w := "the time of the observation was up"
+		var adv []int
 		for _, p := range list {
 			if advised(p) {
-				return w + ", raise --seconds"
+				adv = append(adv, p)
 			}
 		}
-		return w
+		switch {
+		case len(adv) == 0:
+			return w
+		case len(adv) == len(list):
+			return w + ", raise --seconds"
+		default:
+			return w + ", for " + ports(adv) + " raise --seconds"
+		}
 	}
 	if len(obs.AnsweredPorts) == 0 {
 		// nothing answered: the ports that were not asked are the only thing to say
@@ -1963,6 +1985,10 @@ func (g *generator) answeredPortsNote(s *compose.Service, obs *observe.Result) {
 		g.add(s.Name, plan.Note, "listening", msg+". The ports are not changed")
 		return
 	}
-	msg += ". The ports are not changed: a probe, a client or a published port that names another one finds nothing"
+	msg += ". The ports are not changed"
+	if len(silent) > 0 {
+		// only for the ports that were asked and did not answer is it known that they find nothing
+		msg += ": a probe, a client or a published port that names " + ports(silent) + " finds nothing"
+	}
 	g.add(s.Name, plan.Note, "listening", msg)
 }

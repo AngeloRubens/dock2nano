@@ -130,7 +130,7 @@ func TestDigestKeepsTheFirstThreeLinesVerbatim(t *testing.T) {
 				want = append(want, l)
 			}
 		}
-		d := LogDigest(log)
+		d := digestOf(log)
 		for _, l := range want {
 			if !strings.Contains(d, l) {
 				t.Errorf("%s: the line %q of the head is not in the digest %q", name, l, d)

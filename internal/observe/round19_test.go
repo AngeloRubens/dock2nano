@@ -167,7 +167,7 @@ func TestNodeAnonymousFrame(t *testing.T) {
 func TestDigestOfManyDescriptionsStaysWithinTheCap(t *testing.T) {
 	log := "start\n" + strings.Repeat("Description:\nx\n", 140) + "end\nbye\n"
 	log = log[len(log)-stoppedKeptBytes:]
-	if d := LogDigest(log); len(d) > digestBytes {
+	if d := digestOf(log); len(d) > digestBytes {
 		t.Errorf("digest of %d bytes", len(d))
 	}
 	// a log of 2 KiB as the kept log holds it, long lines: still within the size
@@ -176,7 +176,7 @@ func TestDigestOfManyDescriptionsStaysWithinTheCap(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		fmt.Fprintf(&b, "Error %d %s\n", i, long)
 	}
-	if d := LogDigest(strings.Repeat("filler of the head\n", 50) + b.String() + strings.Repeat("x", 500) + "\n" + strings.Repeat("y", 500) + "\n"); len(d) > digestBytes {
+	if d := digestOf(strings.Repeat("filler of the head\n", 50) + b.String() + strings.Repeat("x", 500) + "\n" + strings.Repeat("y", 500) + "\n"); len(d) > digestBytes {
 		t.Errorf("digest of %d bytes", len(d))
 	}
 }
@@ -185,7 +185,7 @@ func TestDigestOfManyDescriptionsStaysWithinTheCap(t *testing.T) {
 // whatever words they are written with; only unambiguous frames are not shown.
 func TestDigestShowsTheFirstThreeLinesOfTheLastKiB(t *testing.T) {
 	log := "one\ntwo odd words here\nthree\nfour\nfive\nsix\nseven\n"
-	d := LogDigest(log)
+	d := digestOf(log)
 	for _, w := range []string{"one", "two odd words here", "three", "six", "seven"} {
 		if !strings.Contains(d, w) {
 			t.Errorf("digest %q lacks %q", d, w)
@@ -194,7 +194,7 @@ func TestDigestShowsTheFirstThreeLinesOfTheLastKiB(t *testing.T) {
 	// a log of more than 1 KiB whose last KiB starts, after the line that the cut falls in, with
 	// three lines that name nothing: they are the lines of the first version
 	log = "begin\n" + strings.Repeat("x", 1200) + "\nquiet one\nquiet two\nquiet three\nlast but one\nlast\n"
-	d = LogDigest(log)
+	d = digestOf(log)
 	for _, w := range []string{"quiet one", "quiet two", "quiet three", "last but one", "last"} {
 		if !strings.Contains(d, w) {
 			t.Errorf("digest %q lacks %q", d, w)

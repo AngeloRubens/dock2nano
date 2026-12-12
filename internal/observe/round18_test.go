@@ -155,7 +155,7 @@ func TestDigestKeepsCausesWithoutTheListedWords(t *testing.T) {
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			if d := LogDigest(c.log); !strings.Contains(d, c.want) {
+			if d := digestOf(c.log); !strings.Contains(d, c.want) {
 				t.Errorf("digest %q does not hold %q", d, c.want)
 			}
 		})
@@ -186,7 +186,7 @@ func TestStackFrameLine(t *testing.T) {
 
 // A log of frames only is not shown as a marker alone.
 func TestLogDigestOfFramesOnlyIsNotAMarker(t *testing.T) {
-	d := LogDigest("\tat a.B.c(B.java:1)\n\tat a.B.d(B.java:2)\n\t... 5 more\n")
+	d := digestOf("\tat a.B.c(B.java:1)\n\tat a.B.d(B.java:2)\n\t... 5 more\n")
 	if strings.Contains(d, "not shown") && !strings.Contains(d, "a.B.c") {
 		t.Errorf("digest is only a marker: %q", d)
 	}
@@ -207,7 +207,7 @@ func TestLogDigestOfFramesOnlyIsNotAMarker(t *testing.T) {
 func TestLogDigestIsShortenedAndKeepsTheCause(t *testing.T) {
 	long := strings.Repeat("\xc3\xa9", 340)
 	cause := "ERROR: the broker cannot start: no listener is configured"
-	d := LogDigest(long + "\nmiddle\n" + cause + "\nmiddle2\n" + long + "\n" + long + "\n")
+	d := digestOf(long + "\nmiddle\n" + cause + "\nmiddle2\n" + long + "\n" + long + "\n")
 	if len(d) > digestBytes || !utf8.ValidString(d) || !strings.Contains(d, cause) {
 		t.Errorf("digest of %d bytes, valid %v: %q", len(d), utf8.ValidString(d), d)
 	}
@@ -241,8 +241,8 @@ func TestProbeEndedByTheDeadlineIsNotAsked(t *testing.T) {
 
 // The digest: the first three lines and the last two; a log of five lines or fewer is shown whole.
 func TestLogDigestThresholdIsThreeLines(t *testing.T) {
-	equal(t, "four lines", LogDigest("a\nb\nc\nd"), "a | b | c | d")
-	equal(t, "five lines", LogDigest("a\nb\nc\nd\ne"), "a | b | c | d | e")
-	equal(t, "six lines", LogDigest("a\nb\nc\nd\ne\nf"), "a | b | c | (1 line not shown) | e | f")
-	equal(t, "three lines", LogDigest("a\nb\nc"), "a | b | c")
+	equal(t, "four lines", digestOf("a\nb\nc\nd"), "a | b | c | d")
+	equal(t, "five lines", digestOf("a\nb\nc\nd\ne"), "a | b | c | d | e")
+	equal(t, "six lines", digestOf("a\nb\nc\nd\ne\nf"), "a | b | c | (1 line not shown) | e | f")
+	equal(t, "three lines", digestOf("a\nb\nc"), "a | b | c")
 }
