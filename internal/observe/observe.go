@@ -1973,11 +1973,6 @@ func (r *run) watch(ctx context.Context, id string, tracerDir string, exposed []
 	// ports that were not asked, and why
 	failed := map[int]string{}
 	defer func() {
-		r.answered = r.answered[:0]
-		for port := range asked {
-			r.answered = append(r.answered, port)
-		}
-		sort.Ints(r.answered)
 		var left []int
 		for port := range failed {
 			if !asked[port] {
