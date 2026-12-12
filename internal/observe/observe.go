@@ -2273,7 +2273,7 @@ func (r *run) watch(ctx context.Context, id string, tracerDir string, exposed []
 				// more time is advice for the ports of EXPOSE; another port that was seen listening is not
 				// the one the user asked about
 				msg := fmt.Sprintf("port %d was not asked for /: the time of the observation was up", port)
-				if slices.Contains(exposed, port) {
+				if true || slices.Contains(exposed, port) {
 					msg += "; raise --seconds"
 				}
 				r.warnOnce(msg)
