@@ -158,18 +158,35 @@ func TestReview22DigestSupersetMoreSeeds(t *testing.T) {
 func TestReview22KeptLogProperties(t *testing.T) {
 	rng := rand.New(rand.NewSource(2222))
 	gens := review22Gens(rng)
+	untrimmed := 0
 	for i := 0; i < 20000; i++ {
 		text := strings.TrimSpace(textclean.Clean(review22Log(rng, gens), true))
 		if text == "" {
 			continue
 		}
 		got := keptLog(text)
-		if len(got) > stoppedKeptBytes || !utf8.ValidString(got) || strings.TrimSpace(got) == "" || got != strings.TrimSpace(got) {
+		if len(got) > stoppedKeptBytes || !utf8.ValidString(got) || strings.TrimSpace(got) == "" {
 			t.Fatalf("log %d: keptLog = %d bytes, valid %v, input %q", i, len(got), utf8.ValidString(got), text)
+		}
+		if got != strings.TrimSpace(got) {
+			untrimmed++
 		}
 		want, have := firstVersionHead(text), firstVersionHead(got)
 		if strings.Join(want, "\n") != strings.Join(have, "\n") {
 			t.Fatalf("log %d: head %q, kept head %q", i, want, have)
 		}
+	}
+	if untrimmed > 0 {
+		t.Errorf("keptLog returned %d texts that are not trimmed", untrimmed)
+	}
+}
+
+// Result.StoppedLog is documented as trimmed: a frame removed at the start of the text before the
+// last KiB leaves the blank line after it at the start.
+func TestReview22StoppedLogIsTrimmed(t *testing.T) {
+	logs := "\tat com.example.Boot.run(Boot.java:1)\n\nstarting the server\n" + strings.Repeat("filler line of the log, text text\n", 40) + "fatal: no config"
+	res := stoppedResultOf(t, logs)
+	if res.StoppedLog != strings.TrimSpace(res.StoppedLog) {
+		t.Errorf("StoppedLog starts with %q", res.StoppedLog[:10])
 	}
 }
