@@ -31,7 +31,7 @@ jobs:
       - uses: actions/checkout@v4
       - id: m
         env:
-          ROWS: ${{ inputs.rows || '.' }}
+          ROWS: ${{ inputs.rows || '^(ditto-compose|apisix-compose)$' }}
         run: |
           python3 - <<'PY'
           import json, os, re, sys
