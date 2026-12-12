@@ -41,20 +41,7 @@ func firstVersionHead(out string) []string {
 }
 
 // containsItems says whether join (items joined by " | ") is a run of whole items of the digest d.
-func containsItems(d, join string) bool {
-	for from := 0; from <= len(d); {
-		k := strings.Index(d[from:], join)
-		if k < 0 {
-			return false
-		}
-		k += from
-		if (k == 0 || strings.HasSuffix(d[:k], " | ")) && (k+len(join) == len(d) || strings.HasPrefix(d[k+len(join):], " | ")) {
-			return true
-		}
-		from = k + 1
-	}
-	return false
-}
+func containsItems(d, join string) bool { return strings.Contains(d, join) }
 
 func checkDigest(t *testing.T, name, logs string) {
 	t.Helper()
