@@ -1911,7 +1911,7 @@ func (g *generator) answeredPortsNote(s *compose.Service, obs *observe.Result) {
 			}
 		}
 		for _, sp := range s.Ports {
-			if (sp.Protocol == "" || sp.Protocol == "tcp") && inList(p, sp.Target) {
+			if inList(p, sp.Target) {
 				return true
 			}
 		}
