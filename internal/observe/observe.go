@@ -1937,7 +1937,7 @@ func LogDigest(log string) string {
 	}
 	var show []int
 	for i := range shown {
-		if !frame[i] || inHead[i] {
+		if !frame[i] {
 			show = append(show, i)
 		}
 	}
