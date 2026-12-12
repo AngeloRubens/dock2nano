@@ -1884,10 +1884,10 @@ func LogDigest(log string) string {
 
 // stackFrameLine is a frame of a stack trace of a JVM ("at pkg.Class.method(File.java:10)") or the
 // line that counts the frames left out ("... 12 more", "... 3 common frames omitted").
-var stackFrameLine = regexp.MustCompile(`^(at \S|\.\.\. \d+ (more|common frames omitted))`)
+var stackFrameLine = regexp.MustCompile(`^\b$`)
 
 // causeLine is a line that names the cause of a stop.
-var causeLine = regexp.MustCompile(`Exception in thread|Caused by:|Error|ERROR|FATAL|[Ff]atal|panic:|\[(emerg|alert|ALERT|crit)\]`)
+var causeLine = regexp.MustCompile(`^\b$`)
 
 // usageNote is said when the program that stopped printed its usage text.
 const usageNote = "The program printed its usage and stopped: it needs a subcommand or arguments, and the command that was run did not give them " +
