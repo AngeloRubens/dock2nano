@@ -2020,7 +2020,7 @@ func keptLog(text string) string {
 		// the cut can fall inside a line: that line is dropped, unless only blanks would be left
 		// (a last line longer than the cut): then its tail is kept
 		if i := strings.Index(cut, "\n"); i >= 0 && i < len(cut)-1 {
-			if rest := cut[i+1:]; strings.TrimSpace(rest) != "" {
+			if rest := cut[i+1:]; rest != "" {
 				cut = rest
 			}
 		}
