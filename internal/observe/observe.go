@@ -1904,7 +1904,7 @@ var usageLine = regexp.MustCompile(`(?im)^usage:`)
 // of a tag, and what follows (its first group). A log line about memory ("[metrics] usage: heap 312
 // MB") has a small u and does not match; one with a capital ("[jvm] Usage: heap 312 MB of 512 MB",
 // "[DiskMonitor] Usage: 91% of /data") is told by looksLikeCommand.
-var loggedUsageLine = regexp.MustCompile(`(?m)^[^\n]*\] Usage: ([^\n]+)$`)
+var loggedUsageLine = regexp.MustCompile(`(?mi)^[^\n]*\] Usage: ([^\n]+)$`)
 
 // looksLikeCommand tells whether the text after "Usage: " starts with the name of a program: it
 // begins with a letter, a dot or a slash, and its second word is not a number (a metric: "heap 312 MB").
