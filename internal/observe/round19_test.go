@@ -105,7 +105,9 @@ func TestGoPanicHeaderSurvives(t *testing.T) {
 	if !strings.Contains(w, "nil pointer dereference") {
 		t.Errorf("the panic line is lost: %q", w)
 	}
-	if strings.Contains(w, "sql.go:1309") {
+	// the first three lines of the last KiB are shown as they are, whatever they are; a frame that
+	// is not one of them is not
+	if strings.Contains(w, "command.go:987") {
 		t.Errorf("a frame is shown: %q", w)
 	}
 }

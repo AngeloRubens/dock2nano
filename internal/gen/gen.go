@@ -972,6 +972,14 @@ func (g *generator) observed(s *compose.Service, obs *observe.Result, pkg string
 	}
 	g.answeredPortsNote(s, obs)
 	for _, w := range obs.Warnings {
+		// the warning of the stop holds the digest of the log, which the item of the observation
+		// above holds already: one copy is enough in the report
+		if obs.StoppedEarly && observe.LogDigest(obs.StoppedLog) != "" && strings.HasPrefix(w, "the container stopped with status") {
+			if strings.Contains(w, observe.UsageNote) {
+				g.add(s.Name, plan.Note, "observe", observe.UsageNote)
+			}
+			continue
+		}
 		g.add(s.Name, plan.Note, "observe", w)
 	}
 	if len(obs.ConfigurationFiles) > 0 {
@@ -1875,7 +1883,15 @@ func (g *generator) answeredPortsNote(s *compose.Service, obs *observe.Result) {
 	if len(obs.AnsweredPorts) == 0 {
 		// nothing answered: the ports that were not asked are the only thing to say
 		if len(obs.NotAskedPorts) > 0 {
-			g.add(s.Name, plan.Note, "listening", "no port answered while the program was observed; not asked: "+ports(obs.NotAskedPorts)+" (the time of the observation was up, raise --seconds). The ports are not changed")
+			// more time is advice for the ports of EXPOSE only
+			why := "the time of the observation was up"
+			for _, p := range obs.NotAskedPorts {
+				if slices.Contains(obs.ExposedPorts, p) {
+					why += ", raise --seconds"
+					break
+				}
+			}
+			g.add(s.Name, plan.Note, "listening", "no port answered while the program was observed; not asked: "+ports(obs.NotAskedPorts)+" ("+why+"). The ports are not changed")
 		}
 		return
 	}

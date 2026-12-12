@@ -1929,9 +1929,15 @@ func LogDigest(log string) string {
 			added[i] = true
 		}
 	}
+	// the first three lines of the last KiB are never masked: a message that frameMask takes for a
+	// frame is still what the first version showed
+	inHead := map[int]bool{}
+	for _, i := range head {
+		inHead[i] = true
+	}
 	var show []int
 	for i := range shown {
-		if !frame[i] {
+		if !frame[i] || inHead[i] {
 			show = append(show, i)
 		}
 	}
@@ -2015,7 +2021,7 @@ func withoutFrames(log string) string {
 
 // frameMask says which of the lines are unambiguously frames of a stack trace: a JVM or Node frame
 // (stackFrameLine), a Go frame (the line of the function and the line of its file after
-// "goroutine N [state]:"), a Ruby frame ("from file:N:in"). A message that only starts like one
+// "goroutine N [state]:", the file with or without a leading slash: -trimpath), a Ruby frame ("from file:N:in"). A message that only starts like one
 // ("at least 2 CPUs are required (found 1)") is not a frame.
 func frameMask(lines []string) []bool {
 	mask := make([]bool, len(lines))
@@ -2042,7 +2048,8 @@ func frameMask(lines []string) []bool {
 // `m'") or the line that counts the frames left out ("... 12 more", "... 3 common frames omitted").
 var stackFrameLine = regexp.MustCompile(`^(` +
 	`at [\w$.<>/@-]+\([^)]*\)( ~?\[[^\]]*\])?` +
-	`|at .+ \((node:|/|file:|<anonymous>|index \d+).*\)` +
+	`|at .+ \((node:|/|file:)[^)]*:\d+:\d+\)` +
+	`|at .+ \((<anonymous>|index \d+)[^)]*\)` +
 	`|at (node:|/|file:)\S+:\d+:\d+` +
 	`|at <anonymous>` +
 	`|from \S+:\d+:in .*` +
@@ -2052,13 +2059,16 @@ var stackFrameLine = regexp.MustCompile(`^(` +
 // the lines of the trace of a goroutine of Go: "goroutine 1 [running]:", then the line of a
 // function and the line of its file ("\t/src/main.go:8 +0x17")
 var (
-	goroutineHeader = regexp.MustCompile(`^goroutine \d+ \[[^\]]*\]:$`)
-	goFilePath      = regexp.MustCompile(`^/\S+\.go:\d+( \+0x[0-9a-f]+)?$`)
+	goroutineHeader = regexp.MustCompile(`^goroutine \d+( gp=\S+ m=\S+ mp=\S+)? \[[^\]]*\]:$`)
+	goFilePath      = regexp.MustCompile(`^\S+\.go:\d+( \+0x[0-9a-f]+)?$`)
 	goFunction      = regexp.MustCompile(`^(created by \S.*|\S+\(.*\))$`)
 )
 
 // causeLine is a line that names the cause of a stop.
 var causeLine = regexp.MustCompile(`Exception in thread|Caused by:|Error|ERROR|\berror:|FATAL|[Ff]atal|[Ff]ailed|FAILED|[Cc]annot|[Cc]an't|[Cc]ould not|[Uu]nable to|denied|[Nn]ot found|[Nn]o such (file|host)|[Cc]onnection refused|[Aa]ddress already in use|[Ee]xec format error|Segmentation fault|Traceback|panic:|\[(emerg|alert|ALERT|crit)\]`)
+
+// UsageNote is usageNote for the report of gen, which says it once for a stop.
+const UsageNote = usageNote
 
 // usageNote is said when the program that stopped printed its usage text.
 const usageNote = "The program printed its usage and stopped: it needs a subcommand or arguments, and the command that was run did not give them " +
@@ -2260,7 +2270,13 @@ func (r *run) watch(ctx context.Context, id string, tracerDir string, exposed []
 			// nothing answered, so the report has no note of the ports that answered, which is where
 			// the ports that were not asked are named: they are said here
 			for _, port := range r.notAsked {
-				r.warnOnce(fmt.Sprintf("port %d was not asked for /: the time of the observation was up; raise --seconds", port))
+				// more time is advice for the ports of EXPOSE; another port that was seen listening is not
+				// the one the user asked about
+				msg := fmt.Sprintf("port %d was not asked for /: the time of the observation was up", port)
+				if slices.Contains(exposed, port) {
+					msg += "; raise --seconds"
+				}
+				r.warnOnce(msg)
 			}
 		}
 		var left []int
