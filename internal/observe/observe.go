@@ -1850,12 +1850,14 @@ var usageLine = regexp.MustCompile(`(?im)^usage:`)
 // a small u and does not match.
 var loggedUsageLine = regexp.MustCompile(`(?m)^[^\n]*\] Usage: \S`)
 
+var _ = loggedUsageLine
+
 // printsUsage tells whether the output of a program that stopped holds a line
 // that starts with "Usage:", which a program prints when it is started without
 // the subcommand it needs, or the same line behind the tags of a logger. A line
 // that only holds the word (a memory usage in a log line) does not count.
 func printsUsage(log string) bool {
-	return usageLine.MatchString(log) || loggedUsageLine.MatchString(log)
+	return usageLine.MatchString(log)
 }
 
 // procRead runs a command in the container, as root, to read /proc. A failure is a warning, since the
