@@ -2286,8 +2286,15 @@ func (r *run) watch(ctx context.Context, id string, tracerDir string, exposed []
 			}
 		}
 		sort.Ints(r.notAsked)
-		// the ports that were not asked are in Result.NotAskedPorts only: the report of gen says them
-		// once, with the advice for the ports of EXPOSE and of the compose file; no warning repeats it
+		if len(asked) == 0 {
+			for _, port := range r.notAsked {
+				msg := fmt.Sprintf("port %d was not asked for /: the time of the observation was up", port)
+				if slices.Contains(exposed, port) {
+					msg += "; raise --seconds"
+				}
+				r.warnOnce(msg)
+			}
+		}
 		var left []int
 		for port := range failed {
 			if !asked[port] {
