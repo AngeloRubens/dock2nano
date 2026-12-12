@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/AngeloRubens/dock2nano/internal/compose"
@@ -142,8 +143,11 @@ func (a *App) interpolateBuilds(p *compose.Project) error {
 // gets the expanded value. A variable that is not set and has no default is
 // named in a warning; docker compose leaves it empty too. When that leaves a
 // reference that docker cannot read (apache/apisix:${APISIX_DOCKER_TAG} gives
-// "apache/apisix:"), prepare stops with imageUnsetError. ${V:?msg} fails with
-// the message. Values of variables are never printed.
+// "apache/apisix:"), the conversion of that service stops with imageUnsetError;
+// a service that is not converted (profiles, --service, replicas 0) does not
+// stop it. ${V:?msg} fails with the message. Warnings and errors about unset
+// variables name variables, never values; the expanded image name is printed
+// and written as is.
 func (a *App) interpolateImages(p *compose.Project) error {
 	a.imageUnset = map[string][]string{}
 	for _, s := range p.Services {
@@ -159,10 +163,8 @@ func (a *App) interpolateImages(p *compose.Project) error {
 		}
 		if len(unset) > 0 {
 			a.imageUnset[s.Name] = unset
-			if v == "" && s.Build == nil {
-				return fmt.Errorf("service %s: %w", s.Name, a.imageUnsetError(s.Name))
-			}
 		}
+		// an image that is only unset variables stays empty; the error is raised for a service that is converted
 		s.Image = v
 	}
 	return nil
@@ -178,8 +180,22 @@ func badImageRef(ref string) bool {
 	case ':', '@', '/', '-', '.', '_':
 		return true
 	}
-	return strings.Contains(ref, ":@") || strings.Contains(ref, "::")
+	switch ref[0] {
+	case '/', ':', '@', '.', '-':
+		return true
+	}
+	if strings.Contains(ref, "//") || strings.Contains(ref, ":@") || strings.Contains(ref, "::") {
+		return true
+	}
+	// a tag starts with a letter, a digit or an underscore (distribution reference grammar)
+	name, _, _ := strings.Cut(ref, "@")
+	if i := strings.LastIndex(name, ":"); i > strings.LastIndex(name, "/") && !imageTagStart.MatchString(name[i+1:]) {
+		return true
+	}
+	return false
 }
+
+var imageTagStart = regexp.MustCompile(`^[A-Za-z0-9_]`)
 
 // imageUnsetError is the message for a service whose image uses a variable
 // that is not set and has no default.

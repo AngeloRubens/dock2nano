@@ -136,3 +136,65 @@ func TestImageRequiredVariableFailsWithMessage(t *testing.T) {
 		t.Fatalf("calls = %q", h.dock.calls)
 	}
 }
+
+// a service that is not converted (profile) and whose image is only an unset variable does not
+// stop the conversion of the others (docker compose skips disabled services)
+func TestUnsetImageOfProfileServiceDoesNotStop(t *testing.T) {
+	h := newHarness(t)
+	h.write("compose.yaml", "services:\n  web:\n    image: nginx:1\n  tools:\n    profiles: [debug]\n    image: ${TOOLS_IMAGE}\n")
+	if code := h.run("convert", "--pull"); code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, h.stderr.String())
+	}
+	if !pulled(h, "nginx:1") {
+		t.Fatalf("calls = %q", h.dock.calls)
+	}
+	if !strings.Contains(h.stderr.String(), "TOOLS_IMAGE") {
+		t.Fatalf("no warning: %q", h.stderr.String())
+	}
+}
+
+func TestUnsetImageOfUnselectedServiceDoesNotStop(t *testing.T) {
+	h := newHarness(t)
+	h.write("compose.yaml", "services:\n  web:\n    image: nginx:1\n  tools:\n    image: ${TOOLS_IMAGE}\n")
+	if code := h.run("convert", "--pull", "--service", "web"); code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, h.stderr.String())
+	}
+}
+
+// the same service, when it is converted, stops with the message
+func TestUnsetImageOfConvertedServiceStops(t *testing.T) {
+	h := newHarness(t)
+	h.write("compose.yaml", "services:\n  web:\n    image: nginx:1\n  tools:\n    image: ${TOOLS_IMAGE}\n")
+	code := h.run("convert", "--pull")
+	if code == 0 || !strings.Contains(h.stderr.String(), "not set and has no default") || !strings.Contains(h.stderr.String(), "TOOLS_IMAGE") {
+		t.Fatalf("exit %d, stderr %q", code, h.stderr.String())
+	}
+}
+
+// an unset variable that leaves a reference docker cannot read stops with the "not set" message,
+// before any docker call
+func TestUnsetLeavesBadRefStops(t *testing.T) {
+	for _, img := range []string{"${REGISTRY}/apisix:3.9", "myreg.io/${ORG}/app:1", "nginx:${TAG}-alpine", "nginx:${TAG}@sha256:0123456789012345678901234567890123456789012345678901234567890123"} {
+		h := newHarness(t)
+		h.write("compose.yaml", "services:\n  web:\n    image: \""+img+"\"\n")
+		code := h.run("convert", "--pull")
+		if code == 0 || !strings.Contains(h.stderr.String(), "not set and has no default") {
+			t.Errorf("%s: exit %d, calls %q, stderr %q", img, code, h.dock.calls, h.stderr.String())
+		}
+		if len(h.dock.calls) != 0 {
+			t.Errorf("%s: docker was called: %q", img, h.dock.calls)
+		}
+	}
+}
+
+// the expanded name of the image is printed as it is (as docker compose does); the warnings and
+// errors about unset variables name variables, not values
+func TestExpandedImageNameIsPrinted(t *testing.T) {
+	h := newHarness(t)
+	h.env["IMG_ORG"] = "myorg-value"
+	h.write("compose.yaml", "services:\n  web:\n    image: \"registry.example/${IMG_ORG}/web:3.9\"\n")
+	h.mustRun(0, "convert", "--pull")
+	if !pulled(h, "registry.example/myorg-value/web:3.9") {
+		t.Fatalf("calls = %q", h.dock.calls)
+	}
+}
