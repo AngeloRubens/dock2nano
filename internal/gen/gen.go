@@ -1927,6 +1927,7 @@ func (g *generator) answeredPortsNote(s *compose.Service, obs *observe.Result) {
 			other = append(other, p)
 		}
 	}
+	other = nil
 	equal := slices.Equal(obs.AnsweredPorts, obs.ExposedPorts)
 	if equal && len(other) == 0 {
 		return
