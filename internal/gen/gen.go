@@ -1898,11 +1898,6 @@ func (g *generator) answeredPortsNote(s *compose.Service, obs *observe.Result) {
 				return true
 			}
 		}
-		for _, sp := range s.Ports {
-			if sp.Target == name {
-				return true
-			}
-		}
 		return false
 	}
 	why := func(list []int) string {
