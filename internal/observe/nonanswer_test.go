@@ -175,13 +175,13 @@ func TestLogDigestOfCorpusLogs(t *testing.T) {
 	lines := func(l ...string) string { return strings.Join(l, "\n") + "\n" }
 	for _, c := range []struct{ name, log, want string }{
 		{
-			// couchdb-335, run 48882794119 and measurement run 48954394367: the tini warning (verbatim
-			// first line, two filler lines), then the box of the entrypoint of apache/couchdb-docker at
+			// couchdb-335, run 48882794119 and measurement run 48954394367: the three lines of the tini
+			// warning (verbatim, report.txt:4 of run 48882794119), then the box of the entrypoint of apache/couchdb-docker at
 			// a61e7b8f (verbatim); the reason is in the middle of the box.
 			"couchdb-335",
 			lines("[WARN  tini (9)] Tini is not running as PID 1 and isn't registered as a child subreaper.",
 				"Zombie processes will not be re-parented to Tini, so zombie reaping won't work.",
-				"To fix the problem, use the -s option or set TINI_SUBREAPER.",
+				"To fix the problem, use the -s option or set the environment variable TINI_SUBREAPER to register Tini as a child subreaper, or run Tini as PID 1.",
 				"*************************************************************",
 				"ERROR: CouchDB 3.0+ will no longer run in \"Admin Party\"",
 				"       mode. You *MUST* specify an admin user and",

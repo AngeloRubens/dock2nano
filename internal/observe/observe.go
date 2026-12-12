@@ -310,7 +310,7 @@ type Result struct {
 	AnsweredPorts []int
 
 	// NotAskedPorts are the ports that were due to be asked and were not: the time of the
-	// observation was up before their turn, or the container had no address. They are neither
+	// observation was up before their turn. They are neither
 	// answered nor refused, sorted.
 	NotAskedPorts []int
 
@@ -1803,6 +1803,9 @@ func (r *run) noteStopped(ctx context.Context, id string) error {
 		// the output of the program is not trusted: a control character (an escape sequence, a
 		// carriage return) would change what a terminal shows of the warning
 		text = textclean.Clean(text, true)
+		// the frames of a stack are removed before the cut to the last KiB: a stack of 20 frames
+		// would push the header of the exception out of it
+		text = withoutFrames(text)
 		if len(text) > stoppedLogBytes {
 			text = text[len(text)-stoppedLogBytes:]
 			// the cut can fall inside a line: that line is dropped
@@ -1847,7 +1850,15 @@ func LogDigest(log string) string {
 			kept = append(kept, i)
 		}
 	}
+	if len(kept) == 0 {
+		// a log of frames only: they are all there is to show, a marker alone says nothing
+		for i := range lines {
+			kept = append(kept, i)
+		}
+	}
 	show := kept
+	// the lines of show that name a cause: they are shortened last
+	var middle []int
 	if len(kept) > 3 {
 		show = []int{kept[0]}
 		last := kept[len(kept)-2:]
@@ -1860,34 +1871,78 @@ func LogDigest(log string) string {
 		if len(causes) > 2 {
 			causes = []int{causes[0], causes[len(causes)-1]}
 		}
+		// the failure analysis of Spring Boot names its cause in the line after "Description:",
+		// between a banner that is a cause line of its own and the "Reason:" line
+		for n, i := range kept[1 : len(kept)-3] {
+			if lines[i] == "Description:" && !slices.Contains(causes, kept[n+2]) {
+				causes = append(causes, kept[n+2])
+				sort.Ints(causes)
+			}
+		}
+		middle = causes
 		show = append(append(show, causes...), last...)
 	}
-	var out []string
-	next := 0
-	gap := func(to int) {
-		if n := to - next; n > 0 {
-			word := "lines"
-			if n == 1 {
-				word = "line"
+	build := func(max, maxCause int) string {
+		var out []string
+		next := 0
+		gap := func(to int) {
+			if n := to - next; n > 0 {
+				word := "lines"
+				if n == 1 {
+					word = "line"
+				}
+				out = append(out, fmt.Sprintf("(%d %s not shown)", n, word))
 			}
-			out = append(out, fmt.Sprintf("(%d %s not shown)", n, word))
+		}
+		for _, i := range show {
+			gap(i)
+			l := lines[i]
+			m := max
+			if slices.Contains(middle, i) {
+				m = maxCause
+			}
+			if m > 0 && len(l) > m {
+				l = strings.ToValidUTF8(l[:m], "") + "..."
+			}
+			out = append(out, l)
+			next = i + 1
+		}
+		gap(len(lines))
+		return strings.Join(out, " | ")
+	}
+	d := build(0, 0)
+	// the digest stays within the size of a log that is kept: the lines are shortened, the first
+	// and the last ones before the lines that name a cause, and none is dropped
+	for _, m := range [][2]int{{200, 0}, {80, 0}, {80, 400}, {40, 200}, {16, 100}} {
+		if len(d) <= stoppedLogBytes {
+			break
+		}
+		d = build(m[0], m[1])
+	}
+	return d
+}
+
+// withoutFrames is the log without the lines of a stack trace; a log of frames only is kept as it is.
+func withoutFrames(log string) string {
+	var keep []string
+	all := strings.Split(log, "\n")
+	for _, l := range all {
+		if !stackFrameLine.MatchString(strings.TrimSpace(l)) {
+			keep = append(keep, l)
 		}
 	}
-	for _, i := range show {
-		gap(i)
-		out = append(out, lines[i])
-		next = i + 1
+	if len(keep) == 0 {
+		return log
 	}
-	gap(len(lines))
-	return strings.Join(out, " | ")
+	return strings.Join(keep, "\n")
 }
 
 // stackFrameLine is a frame of a stack trace of a JVM ("at pkg.Class.method(File.java:10)") or the
 // line that counts the frames left out ("... 12 more", "... 3 common frames omitted").
-var stackFrameLine = regexp.MustCompile(`^(at \S|\.\.\. \d+ (more|common frames omitted))`)
+var stackFrameLine = regexp.MustCompile(`^(at [\w$.<>/-]+[.(:]|at [^()]+ \(|\.\.\. \d+ (more|common frames omitted))`)
 
 // causeLine is a line that names the cause of a stop.
-var causeLine = regexp.MustCompile(`Exception in thread|Caused by:|Error|ERROR|FATAL|[Ff]atal|panic:|\[(emerg|alert|ALERT|crit)\]`)
+var causeLine = regexp.MustCompile(`Exception in thread|Caused by:|Error|ERROR|\berror:|FATAL|[Ff]atal|[Ff]ailed|FAILED|[Cc]annot|denied|not found|No such file|Segmentation fault|Traceback|panic:|\[(emerg|alert|ALERT|crit)\]`)
 
 // usageNote is said when the program that stopped printed its usage text.
 const usageNote = "The program printed its usage and stopped: it needs a subcommand or arguments, and the command that was run did not give them " +
@@ -1919,6 +1974,21 @@ func looksLikeCommand(rest string) bool {
 	}
 	if len(f) > 1 {
 		if d := f[1][0]; d >= '0' && d <= '9' {
+			return false
+		}
+	}
+	// a placeholder or an option after the name of the program: "<subCommand>", "[options]", "-h"
+	for _, w := range f[1:] {
+		if w[0] == '<' || w[0] == '[' || w[0] == '-' {
+			return true
+		}
+	}
+	// else at least two words, none of them a value ("91%", "memory=312MB")
+	if len(f) < 2 {
+		return false
+	}
+	for _, w := range f {
+		if strings.HasSuffix(w, "%") || strings.Contains(w, "=") {
 			return false
 		}
 	}
@@ -2055,7 +2125,7 @@ func (r *run) watch(ctx context.Context, id string, tracerDir string, exposed []
 	exercised := false
 	// ports that were not asked, and why
 	failed := map[int]string{}
-	// ports that were due and not asked: no time left, or no address
+	// ports that were due and not asked for lack of time
 	unasked := map[int]bool{}
 	defer func() {
 		r.answered = r.answered[:0]
@@ -2104,7 +2174,8 @@ func (r *run) watch(ctx context.Context, id string, tracerDir string, exposed []
 			if !r.o.now().Before(deadline) {
 				// the time is up: this port and the ones after it were not asked
 				for _, left := range ports[n:] {
-					if !asked[left] {
+					// a port that was refused in an earlier round was asked: it is not "not asked"
+					if _, refused := failed[left]; !asked[left] && !refused {
 						unasked[left] = true
 					}
 				}
@@ -2116,15 +2187,22 @@ func (r *run) watch(ctx context.Context, id string, tracerDir string, exposed []
 			}
 			if host == "" {
 				failed[port] = "no address for the container"
-				unasked[port] = true
 				continue
 			}
 			url := "http://" + net.JoinHostPort(host, strconv.Itoa(port)) + "/"
 			// the question may not take the observation past its end
 			pctx, stop := context.WithTimeout(ctx, deadline.Sub(r.o.now()))
 			_, _, err := r.o.Probe.Get(pctx, url, "")
+			expired := pctx.Err() == context.DeadlineExceeded && ctx.Err() == nil
 			stop()
 			if err != nil {
+				if expired {
+					// the observation ended during the question: the port was not asked to the end
+					if _, refused := failed[port]; !refused {
+						unasked[port] = true
+					}
+					continue
+				}
 				failed[port] = err.Error()
 				continue
 			}
