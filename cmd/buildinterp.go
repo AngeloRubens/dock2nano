@@ -163,8 +163,10 @@ func (a *App) interpolateImages(p *compose.Project) error {
 		}
 		if len(unset) > 0 {
 			a.imageUnset[s.Name] = unset
+			if v == "" && s.Build == nil {
+				return fmt.Errorf("service %s: %w", s.Name, a.imageUnsetError(s.Name))
+			}
 		}
-		// an image that is only unset variables stays empty; the error is raised for a service that is converted
 		s.Image = v
 	}
 	return nil
