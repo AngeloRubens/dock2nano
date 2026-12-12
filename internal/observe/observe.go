@@ -2007,6 +2007,9 @@ func LogDigest(log string, headBytes int) string {
 		}
 		for _, i := range show {
 			gap(i)
+			if len(head) == 3 && i == head[1] {
+				out = append(out, "(0 lines not shown)")
+			}
 			l := lines[i]
 			if added[i] && maxAdded > 0 && len(l) > maxAdded {
 				l = strings.ToValidUTF8(l[:maxAdded], "") + "..."
