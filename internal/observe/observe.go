@@ -2256,13 +2256,6 @@ func (r *run) watch(ctx context.Context, id string, tracerDir string, exposed []
 			}
 		}
 		sort.Ints(r.notAsked)
-		if len(asked) == 0 {
-			// nothing answered, so the report has no note of the ports that answered, which is where
-			// the ports that were not asked are named: they are said here
-			for _, port := range r.notAsked {
-				r.warnOnce(fmt.Sprintf("port %d was not asked for /: the time of the observation was up; raise --seconds", port))
-			}
-		}
 		var left []int
 		for port := range failed {
 			if !asked[port] {
