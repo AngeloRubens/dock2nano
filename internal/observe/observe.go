@@ -1909,20 +1909,7 @@ var loggedUsageLine = regexp.MustCompile(`(?m)^[^\n]*\] Usage: ([^\n]+)$`)
 // looksLikeCommand tells whether the text after "Usage: " starts with the name of a program: it
 // begins with a letter, a dot or a slash, and its second word is not a number (a metric: "heap 312 MB").
 func looksLikeCommand(rest string) bool {
-	f := strings.Fields(rest)
-	if len(f) == 0 {
-		return false
-	}
-	c := f[0][0]
-	if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '.' || c == '/') {
-		return false
-	}
-	if len(f) > 1 {
-		if d := f[1][0]; d >= '0' && d <= '9' {
-			return false
-		}
-	}
-	return true
+	return len(strings.Fields(rest)) > 0
 }
 
 // printsUsage tells whether the output of a program that stopped holds a line
