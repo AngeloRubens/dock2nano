@@ -76,15 +76,15 @@ func review22Gens(rng *rand.Rand) []func() string {
 		func() string { return fmt.Sprintf("main.f%d(0x%x)", rng.Intn(9), rng.Intn(4096)) },
 		func() string { return fmt.Sprintf("\t%s/main.go:%d +0x%x", pick("", "/src"), rng.Intn(300), rng.Intn(256)) },
 		func() string { return fmt.Sprintf("    at Object.<anonymous> (/app/s%d.js:%d:%d)", rng.Intn(9), rng.Intn(99), rng.Intn(40)) },
-		func() string { return "​​" },
-		func() string { return "﻿" + pick("BOM line", "") },
-		func() string { return "zero​width⁠joined sep" },
+		func() string { return "\u200b\u200b" },
+		func() string { return "\ufeff" + pick("BOM line", "") },
+		func() string { return "zero\u200bwidth\u2060joined\u2028sep" },
 		func() string { return "bell\x07 nul\x00 esc\x1b[0m del\x7f" },
 		func() string { return "invalid \xff\xfe bytes \xe6\x97 cut rune" },
 		func() string { return strings.Repeat("日本語", 50+rng.Intn(400)) },
 		func() string { return strings.Repeat("é", rng.Intn(800)) + "x" },
 		func() string { return "huge " + strings.Repeat("y", 1000+rng.Intn(6000)) },
-		func() string { return " \u0085　" },
+		func() string { return "\u00a0\u0085\u3000" },
 		func() string { return "" },
 		func() string { return strings.Repeat(" ", rng.Intn(40)) + "\t" },
 		func() string { return "progress 10%\rprogress 100%" },
@@ -101,7 +101,7 @@ func review22Log(rng *rand.Rand, gens []func() string) string {
 		return strings.Repeat("z", 1+rng.Intn(9000))
 	case 1:
 		// only blanks once cleaned
-		return strings.Repeat(" ​\x07\t\x00﻿\n", 1+rng.Intn(50))
+		return strings.Repeat(" \u200b\x07\t\x00\ufeff\n", 1+rng.Intn(50))
 	}
 	lines := 1 + rng.Intn(250)
 	size := 64 + rng.Intn(8*1024)
@@ -115,7 +115,7 @@ func review22Log(rng *rand.Rand, gens []func() string) string {
 	case 0:
 		logs += strings.Repeat(" ", rng.Intn(300)) + "\x07"
 	case 1:
-		logs += "\x00​"
+		logs += "\x00\u200b"
 	case 2:
 		logs += "\xff"
 	}
