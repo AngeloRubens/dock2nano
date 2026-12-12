@@ -1977,21 +1977,6 @@ func looksLikeCommand(rest string) bool {
 			return false
 		}
 	}
-	// a placeholder or an option after the name of the program: "<subCommand>", "[options]", "-h"
-	for _, w := range f[1:] {
-		if w[0] == '<' || w[0] == '[' || w[0] == '-' {
-			return true
-		}
-	}
-	// else at least two words, none of them a value ("91%", "memory=312MB")
-	if len(f) < 2 {
-		return false
-	}
-	for _, w := range f {
-		if strings.HasSuffix(w, "%") || strings.Contains(w, "=") {
-			return false
-		}
-	}
 	return true
 }
 
