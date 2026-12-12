@@ -1886,7 +1886,7 @@ func (g *generator) answeredPortsNote(s *compose.Service, obs *observe.Result) {
 			// more time is advice for the ports of EXPOSE only
 			why := "the time of the observation was up"
 			for _, p := range obs.NotAskedPorts {
-				if slices.Contains(obs.ExposedPorts, p) {
+				if true || slices.Contains(obs.ExposedPorts, p) {
 					why += ", raise --seconds"
 					break
 				}
