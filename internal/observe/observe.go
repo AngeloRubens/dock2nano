@@ -2098,11 +2098,6 @@ func looksLikeCommand(rest string) bool {
 	if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '.' || c == '/') {
 		return false
 	}
-	if len(f) > 1 {
-		if d := f[1][0]; d >= '0' && d <= '9' {
-			return false
-		}
-	}
 	// a placeholder or an option after the name of the program: "<subCommand>", "[options]", "-h"
 	for _, w := range f[1:] {
 		if w[0] == '<' || w[0] == '[' || w[0] == '-' {
