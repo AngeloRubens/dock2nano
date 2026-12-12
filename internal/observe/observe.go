@@ -1917,7 +1917,6 @@ func LogDigest(log string) string {
 			if next := visible[n+1]; !shown[next] && !slices.Contains(causes, next) {
 				causes = append(causes, next)
 			}
-			break
 		}
 	}
 	added := map[int]bool{}
