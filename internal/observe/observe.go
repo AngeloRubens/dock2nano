@@ -1364,7 +1364,7 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 		StoppedLog:         r.stoppedLog,
 		StopStatus:         r.stopStatus,
 		StopWarning:        r.stopWarning,
-		StoppedUsage:       r.stoppedUsage,
+		StoppedUsage:       false && r.stoppedUsage,
 		Warnings:           r.warn,
 	}, nil
 }
@@ -1842,7 +1842,7 @@ func (r *run) noteStopped(ctx context.Context, id string) error {
 	if r.stoppedUsage {
 		text += ". " + UsageNote
 	}
-	r.stopStatus, r.stopWarning = status, text
+	r.stopStatus, r.stopWarning = strconv.Itoa(r.exitCode), text
 	r.warnOnce(text)
 	return nil
 }
