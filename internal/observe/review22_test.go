@@ -1,0 +1,171 @@
+package observe
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math/rand"
+	"strings"
+	"testing"
+	"unicode/utf8"
+
+	"github.com/AngeloRubens/dock2nano/internal/textclean"
+)
+
+// waitErrDocker is the fake whose wait for the traced container fails.
+type waitErrDocker struct {
+	*fakeDocker
+	err error
+}
+
+func (w waitErrDocker) Wait(ctx context.Context, id string) (int, error) {
+	if id == tracerID {
+		return w.fakeDocker.Wait(ctx, id)
+	}
+	return 0, w.err
+}
+
+// The stop of a program that printed its usage is data in Result: gen drops the warning (which
+// holds UsageNote) and says UsageNote only when StoppedUsage is true.
+func TestReview22ResultCarriesStoppedUsage(t *testing.T) {
+	s := newScene(t)
+	s.d.notRunning = true
+	s.d.tracedCode = 0
+	s.d.logs = "Universal Admin for Dubbo Application\n\nUsage:\n  dubbo-admin [command]\n"
+	res, err := s.observe(t, context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.StoppedUsage || !strings.Contains(res.StopWarning, UsageNote) {
+		t.Errorf("StoppedUsage = %v, StopWarning = %q", res.StoppedUsage, res.StopWarning)
+	}
+}
+
+// docker wait fails: StopStatus says why there is no number, as the warning does.
+func TestReview22UnknownStatusIsData(t *testing.T) {
+	s := newScene(t)
+	s.d.notRunning = true
+	s.d.logs = "starting\nfatal: no config\n"
+	res, err := Observe(context.Background(), waitErrDocker{s.d, errors.New("unexpected EOF")}, s.o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.ExitCode != -1 || res.StopStatus != "unknown (unexpected EOF)" || !strings.Contains(res.StopWarning, "status unknown (unexpected EOF)") {
+		t.Errorf("ExitCode = %d, StopStatus = %q, StopWarning = %q", res.ExitCode, res.StopStatus, res.StopWarning)
+	}
+	n := 0
+	for _, w := range res.Warnings {
+		if w == res.StopWarning {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("StopWarning is %d times in Warnings: %q", n, res.Warnings)
+	}
+}
+
+// shapes beyond those of TestDigestSupersetRandomized: zero-width and control characters, invalid
+// UTF-8, multi-byte runes, a single huge line, blank-looking lines.
+func review22Gens(rng *rand.Rand) []func() string {
+	pick := func(xs ...string) string { return xs[rng.Intn(len(xs))] }
+	return []func() string{
+		func() string { return fmt.Sprintf("\tat com.example.S%d.run(S.java:%d)", rng.Intn(9), rng.Intn(900)) },
+		func() string { return fmt.Sprintf("\t... %d more", rng.Intn(40)) },
+		func() string { return "Caused by: java.io.IOException: missing /etc/app.conf" },
+		func() string { return "goroutine 1 [running]:" },
+		func() string { return fmt.Sprintf("main.f%d(0x%x)", rng.Intn(9), rng.Intn(4096)) },
+		func() string { return fmt.Sprintf("\t%s/main.go:%d +0x%x", pick("", "/src"), rng.Intn(300), rng.Intn(256)) },
+		func() string { return fmt.Sprintf("    at Object.<anonymous> (/app/s%d.js:%d:%d)", rng.Intn(9), rng.Intn(99), rng.Intn(40)) },
+		func() string { return "​​" },
+		func() string { return "﻿" + pick("BOM line", "") },
+		func() string { return "zero​width⁠joined sep" },
+		func() string { return "bell\x07 nul\x00 esc\x1b[0m del\x7f" },
+		func() string { return "invalid \xff\xfe bytes \xe6\x97 cut rune" },
+		func() string { return strings.Repeat("日本語", 50+rng.Intn(400)) },
+		func() string { return strings.Repeat("é", rng.Intn(800)) + "x" },
+		func() string { return "huge " + strings.Repeat("y", 1000+rng.Intn(6000)) },
+		func() string { return " \u0085　" },
+		func() string { return "" },
+		func() string { return strings.Repeat(" ", rng.Intn(40)) + "\t" },
+		func() string { return "progress 10%\rprogress 100%" },
+		func() string { return fmt.Sprintf("filler %d", rng.Intn(100000)) },
+		func() string { return "ERROR could not bind :8080" },
+		func() string { return "Description:" },
+	}
+}
+
+func review22Log(rng *rand.Rand, gens []func() string) string {
+	switch rng.Intn(20) {
+	case 0:
+		// one huge line, no newline at all
+		return strings.Repeat("z", 1+rng.Intn(9000))
+	case 1:
+		// only blanks once cleaned
+		return strings.Repeat(" ​\x07\t\x00﻿\n", 1+rng.Intn(50))
+	}
+	lines := 1 + rng.Intn(250)
+	size := 64 + rng.Intn(8*1024)
+	var b strings.Builder
+	for i := 0; i < lines && b.Len() < size; i++ {
+		b.WriteString(gens[rng.Intn(len(gens))]())
+		b.WriteString([]string{"\n", "\n", "\r\n", "\n\n"}[rng.Intn(4)])
+	}
+	logs := b.String()
+	switch rng.Intn(5) {
+	case 0:
+		logs += strings.Repeat(" ", rng.Intn(300)) + "\x07"
+	case 1:
+		logs += "\x00​"
+	case 2:
+		logs += "\xff"
+	}
+	return logs
+}
+
+func review22Run(t *testing.T, seed int64, n int) {
+	rng := rand.New(rand.NewSource(seed))
+	gens := review22Gens(rng)
+	for i := 0; i < n; i++ {
+		logs := review22Log(rng, gens)
+		name := fmt.Sprintf("seed %d log %d", seed, i)
+		if strings.TrimSpace(textclean.Clean(logsOut(logs), true)) == "" {
+			res := stoppedResultOf(t, logs)
+			if res.StoppedLog != "" || LogDigest(res.StoppedLog) != "" {
+				t.Errorf("%s: blank log gives %q", name, res.StoppedLog)
+			}
+			continue
+		}
+		checkDigest(t, name, logs)
+		if t.Failed() {
+			return
+		}
+	}
+}
+
+func TestReview22DigestSupersetMoreSeeds(t *testing.T) {
+	review22Run(t, 22, 2000)
+	for _, seed := range []int64{1, 2, 3, 1234567} {
+		review22Run(t, seed, 400)
+	}
+}
+
+// keptLog on its own, cheap enough for many inputs: the caps, UTF-8, never blank, trimmed, and the
+// first three lines of the last KiB are the same in the kept text as in the input.
+func TestReview22KeptLogProperties(t *testing.T) {
+	rng := rand.New(rand.NewSource(2222))
+	gens := review22Gens(rng)
+	for i := 0; i < 20000; i++ {
+		text := strings.TrimSpace(textclean.Clean(review22Log(rng, gens), true))
+		if text == "" {
+			continue
+		}
+		got := keptLog(text)
+		if len(got) > stoppedKeptBytes || !utf8.ValidString(got) || strings.TrimSpace(got) == "" || got != strings.TrimSpace(got) {
+			t.Fatalf("log %d: keptLog = %d bytes, valid %v, input %q", i, len(got), utf8.ValidString(got), text)
+		}
+		want, have := firstVersionHead(text), firstVersionHead(got)
+		if strings.Join(want, "\n") != strings.Join(have, "\n") {
+			t.Fatalf("log %d: head %q, kept head %q", i, want, have)
+		}
+	}
+}
