@@ -1907,9 +1907,12 @@ func LogDigest(log string, headBytes int) string {
 		return ""
 	}
 	// the end of the log that the first version showed the first three lines of
-	tail := ""
-	if headBytes > 0 {
-		tail = log[max(0, len(log)-headBytes):]
+	tail := log
+	if len(tail) > stoppedLogBytes {
+		tail = tail[len(tail)-stoppedLogBytes:]
+		if i := strings.Index(tail, "\n"); i >= 0 && i < len(tail)-1 {
+			tail = tail[i+1:]
+		}
 		tail = strings.ToValidUTF8(tail, "")
 	}
 	var tailLines []string
