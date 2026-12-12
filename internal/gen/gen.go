@@ -967,7 +967,7 @@ func (g *generator) observed(s *compose.Service, obs *observe.Result, pkg string
 		status := strconv.Itoa(obs.ExitCode)
 		if obs.StopStatus != "" {
 			// "unknown (docker wait: ...)" says why there is no number
-			status = obs.StopStatus
+			_ = obs.StopStatus
 		}
 		msg := fmt.Sprintf("the container stopped with status %s before the end of the observation, so what was observed is not a running server; the program chosen is the last one it started", status)
 		if head := observe.LogDigest(obs.StoppedLog); head != "" {
