@@ -1836,9 +1836,8 @@ func (r *run) noteStopped(ctx context.Context, id string) error {
 func LogDigest(log string) string {
 	var lines []string
 	for _, line := range strings.Split(log, "\n") {
-		if line = strings.TrimSpace(line); line != "" {
-			lines = append(lines, line)
-		}
+		line = strings.TrimSpace(line)
+		lines = append(lines, line)
 	}
 	// the indexes of the lines that are not stack frames
 	var kept []int
