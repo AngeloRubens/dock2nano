@@ -965,11 +965,12 @@ func (g *generator) observed(s *compose.Service, obs *observe.Result, pkg string
 	}
 	if obs.StoppedEarly {
 		msg := fmt.Sprintf("the container stopped with status %d before the end of the observation, so what was observed is not a running server; the program chosen is the last one it started", obs.ExitCode)
-		if head := firstLines(obs.StoppedLog, 3); head != "" {
+		if head := observe.LogDigest(obs.StoppedLog); head != "" {
 			msg += ". Log: " + head
 		}
 		g.add(s.Name, plan.Unsupported, "observation", msg)
 	}
+	g.answeredPortsNote(s, obs)
 	for _, w := range obs.Warnings {
 		g.add(s.Name, plan.Note, "observe", w)
 	}
@@ -1517,21 +1518,6 @@ func npmrcIgnoresScripts(sysroot, dir string) bool {
 	return ignores
 }
 
-// firstLines returns the first n non-empty lines of s, trimmed, joined by " | ".
-func firstLines(s string, n int) string {
-	var out []string
-	for _, l := range strings.Split(s, "\n") {
-		if l = strings.TrimSpace(l); l == "" {
-			continue
-		}
-		out = append(out, l)
-		if len(out) == n {
-			break
-		}
-	}
-	return strings.Join(out, " | ")
-}
-
 // nameTokens splits a value into the words a service name can be found among.
 func nameTokens(value string) []string {
 	return strings.FieldsFunc(value, func(r rune) bool {
@@ -1871,4 +1857,42 @@ func userSource(s *compose.Service) string {
 		return "file"
 	}
 	return "image"
+}
+
+// answeredPortsNote says which ports answered while the program was observed when they are not the
+// ports that the image names with EXPOSE: the program listens where it was seen to answer, and a
+// probe, a client or a published port for another one finds nothing. Nothing is changed in the
+// package or in the compose file: the ports are the program's own (devfile-springboot of the
+// corpus: EXPOSE 8080, 8081 and 8443, "Tomcat started on port(s): 8081", only 8081 answered).
+func (g *generator) answeredPortsNote(s *compose.Service, obs *observe.Result) {
+	if len(obs.AnsweredPorts) == 0 || slices.Equal(obs.AnsweredPorts, obs.ExposedPorts) {
+		return
+	}
+	ports := func(list []int) string {
+		names := make([]string, len(list))
+		for i, p := range list {
+			names[i] = strconv.Itoa(p)
+		}
+		return listed(names)
+	}
+	msg := "while the program was observed it answered on port " + ports(obs.AnsweredPorts)
+	if len(obs.AnsweredPorts) > 1 {
+		msg = "while the program was observed it answered on the ports " + ports(obs.AnsweredPorts)
+	}
+	var silent []int
+	for _, p := range obs.ExposedPorts {
+		if !slices.Contains(obs.AnsweredPorts, p) {
+			silent = append(silent, p)
+		}
+	}
+	if len(obs.ExposedPorts) == 0 {
+		msg += "; the image names no port with EXPOSE"
+	} else {
+		msg += "; the image says EXPOSE " + ports(obs.ExposedPorts)
+		if len(silent) > 0 {
+			msg += ", and " + ports(silent) + " did not answer"
+		}
+	}
+	msg += ". The ports are not changed: a probe, a client or a published port that names another one finds nothing"
+	g.add(s.Name, plan.Note, "listening", msg)
 }

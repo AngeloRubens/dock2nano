@@ -2067,7 +2067,7 @@ func TestObserveStoppedEarlyIsReported(t *testing.T) {
 	}
 	equal(t, "stopped log", res.StoppedLog, "first\nsecond\nthird\nfourth ***")
 	equal(t, "log lines asked for", s.d.tailLines, []int{100})
-	want := "the container stopped with status 3 before the end of the observation; the program chosen is the last one it started, not necessarily a server: first | second | third"
+	want := "the container stopped with status 3 before the end of the observation; the program chosen is the last one it started, not necessarily a server: first | ... | third | fourth ***"
 	if len(res.Warnings) == 0 || res.Warnings[0] != want {
 		t.Errorf("warnings = %q, want the first to be %q", res.Warnings, want)
 	}

@@ -560,6 +560,10 @@ func findJVMError(lines []string) []Finding {
 		case strings.HasPrefix(m[2], "java.lang.NoClassDefFoundError"), strings.HasPrefix(m[2], "java.lang.ClassNotFoundException"):
 			f.Advice = "A class is not in the package: a jar that the observation did not load (docs/limits.md, section \"Code never run during the observation\"). Run the conversion again with --exercise, or copy the jar that has the class from the image. " +
 				"Seen in the ofbiz row of the corpus (org.apache.xerces.parsers.DOMParser); whether the missing jar is the only one was not tried."
+		case m[2] == "java.lang.IllegalStateException" && strings.Contains(m[3], "startup timeout"):
+			f.Advice = "Not repairable by copying a file. The program gave up waiting for one of its servers to start, and its message names the setting for the wait (a startup timeout). " +
+				"The console shows the address of the guest before the exception, so the program stopped after the network was up. Whether a longer wait makes the server start was not tried here. " +
+				"Seen in the wildfly-quickstart-mail row of the corpus (GreenMail 2.0.1, smtps on port 3465, run 48895760806)."
 		default:
 			f.Advice = "Not repairable by copying a file. Read the lines that follow the exception: the cause is in them. " +
 				"Seen in the tomcat-9-jre8 row of the corpus (java.lang.AssertionError: Platform not recognized, on a Java 8 runtime, in sun.nio.fs.DefaultFileSystemProvider); the JVM 8 of that image does not know the platform of the guest, and no setting was tried."

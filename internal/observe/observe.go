@@ -303,6 +303,12 @@ type Result struct {
 	// ExposedPorts are the tcp ports the image says it listens on, sorted.
 	ExposedPorts []int
 
+	// AnsweredPorts are the tcp ports that answered the question for / (an HTTP answer of any
+	// status) while the container was watched, sorted: the ports the program listened on, or the
+	// image says it does, that gave an answer. Empty when none did, or when the container had no
+	// address.
+	AnsweredPorts []int
+
 	// CreatedAtRuntime are the files the program created while it ran (pid files, logs, a config
 	// an entrypoint script generated) and that were still there at the end. They are carried when
 	// the program opened them, as they were at the end of the observation; Warnings lists the
@@ -471,6 +477,8 @@ type run struct {
 	// stoppedUsage is true when the whole output asked for (not only the kept tail) holds a usage
 	// text.
 	stoppedUsage bool
+	// answered are the ports that answered the question for / while the container was watched, sorted.
+	answered []int
 }
 
 // maxProbes is how many directories above the carried paths are asked for, in one observation, to
@@ -1301,6 +1309,7 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 		GID:                gid,
 		WorkingDir:         cwd,
 		ExposedPorts:       exposed,
+		AnsweredPorts:      slices.Clone(r.answered),
 		CreatedAtRuntime:   created,
 		Vanished:           len(r.gone),
 		PassedOver:         passedOver,
@@ -1796,24 +1805,33 @@ func (r *run) noteStopped(ctx context.Context, id string) error {
 		}
 		r.stoppedLog = text
 	}
-	var first []string
-	for _, line := range strings.Split(r.stoppedLog, "\n") {
-		if line = strings.TrimSpace(line); line != "" {
-			first = append(first, line)
-		}
-		if len(first) == 3 {
-			break
-		}
-	}
 	text := fmt.Sprintf("the container stopped with status %s before the end of the observation; the program chosen is the last one it started, not necessarily a server", status)
-	if len(first) > 0 {
-		text += ": " + strings.Join(first, " | ")
+	if digest := LogDigest(r.stoppedLog); digest != "" {
+		text += ": " + digest
 	}
 	if r.stoppedUsage {
 		text += ". " + usageNote
 	}
 	r.warnOnce(text)
 	return nil
+}
+
+// LogDigest is the part of the end of a log that the warning and the report show: its non-empty
+// lines, trimmed and joined by " | ", all of them when there are 3 or fewer. A longer log gives its
+// first line, "..." and its last two lines: what a program that stops says about why is at the end
+// (the first lines of the tail are often the notes of an entrypoint script, a banner or a warning
+// of the init process; the corpus rows couchdb-335, quay-web and the nginx rows show only those).
+func LogDigest(log string) string {
+	var lines []string
+	for _, line := range strings.Split(log, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			lines = append(lines, line)
+		}
+	}
+	if len(lines) > 3 {
+		lines = []string{lines[0], "...", lines[len(lines)-2], lines[len(lines)-1]}
+	}
+	return strings.Join(lines, " | ")
 }
 
 // usageNote is said when the program that stopped printed its usage text.
@@ -1825,12 +1843,19 @@ const usageNote = "The program printed its usage and stopped: it needs a subcomm
 // column (no indentation).
 var usageLine = regexp.MustCompile(`(?im)^usage:`)
 
+// loggedUsageLine is a usage text that a program writes through its logger: after the tags of the
+// logger and the thread ("2026/12/11 22:47:02.506 INFO [PinotAdministrator] [main] Usage: pinot-admin.sh
+// <subCommand>", row pinot of the corpus), "Usage: " with a capital U and a word after it, right
+// after the closing bracket of a tag. A log line about memory ("[metrics] usage: heap 312 MB") has
+// a small u and does not match.
+var loggedUsageLine = regexp.MustCompile(`(?m)^[^\n]*\] Usage: \S`)
+
 // printsUsage tells whether the output of a program that stopped holds a line
 // that starts with "Usage:", which a program prints when it is started without
-// the subcommand it needs. A line that only holds the word (a memory usage in
-// a log line) does not count.
+// the subcommand it needs, or the same line behind the tags of a logger. A line
+// that only holds the word (a memory usage in a log line) does not count.
 func printsUsage(log string) bool {
-	return usageLine.MatchString(log)
+	return usageLine.MatchString(log) || loggedUsageLine.MatchString(log)
 }
 
 // procRead runs a command in the container, as root, to read /proc. A failure is a warning, since the
@@ -1948,6 +1973,11 @@ func (r *run) watch(ctx context.Context, id string, tracerDir string, exposed []
 	// ports that were not asked, and why
 	failed := map[int]string{}
 	defer func() {
+		r.answered = r.answered[:0]
+		for port := range asked {
+			r.answered = append(r.answered, port)
+		}
+		sort.Ints(r.answered)
 		var left []int
 		for port := range failed {
 			if !asked[port] {
