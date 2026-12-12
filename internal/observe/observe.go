@@ -1937,7 +1937,7 @@ func LogDigest(log string) string {
 	}
 	var show []int
 	for i := range shown {
-		if !frame[i] || inHead[i] {
+		if !frame[i] {
 			show = append(show, i)
 		}
 	}
@@ -2048,8 +2048,7 @@ func frameMask(lines []string) []bool {
 // `m'") or the line that counts the frames left out ("... 12 more", "... 3 common frames omitted").
 var stackFrameLine = regexp.MustCompile(`^(` +
 	`at [\w$.<>/@-]+\([^)]*\)( ~?\[[^\]]*\])?` +
-	`|at .+ \((node:|/|file:)[^)]*:\d+:\d+\)` +
-	`|at .+ \((<anonymous>|index \d+)[^)]*\)` +
+	`|at .+ \((node:|/|file:|<anonymous>|index \d+).*\)` +
 	`|at (node:|/|file:)\S+:\d+:\d+` +
 	`|at <anonymous>` +
 	`|from \S+:\d+:in .*` +
