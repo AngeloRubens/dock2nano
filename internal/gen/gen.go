@@ -1883,8 +1883,6 @@ func (g *generator) answeredPortsNote(s *compose.Service, obs *observe.Result) {
 	for _, p := range obs.ExposedPorts {
 		switch {
 		case slices.Contains(obs.AnsweredPorts, p):
-		case slices.Contains(obs.NotAskedPorts, p):
-			unasked = append(unasked, p)
 		default:
 			silent = append(silent, p)
 		}
