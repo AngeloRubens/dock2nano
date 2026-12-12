@@ -103,7 +103,7 @@ func TestImageUnsetMessageHidesSetValues(t *testing.T) {
 	if strings.Contains(h.stderr.String(), "s3cr3t-value") || strings.Contains(h.stdout.String(), "s3cr3t-value") {
 		t.Fatalf("the value of a set variable is printed: %q", h.stderr.String())
 	}
-	if !strings.Contains(h.stderr.String(), "APISIX_DOCKER_TAG") {
+	if !strings.Contains(h.stderr.String(), "variable APISIX_DOCKER_TAG, which is not set") {
 		t.Fatalf("stderr = %q", h.stderr.String())
 	}
 }
