@@ -338,3 +338,21 @@ Round 17 (review of feat/nonanswer 073e553, fixes in feat/nonanswer2, code head 
 | 6 | gen does not say that a port not asked did not answer (n5) | check/nonans2-revert-6 | 48960431493 | TestPortsNotAskedAreNotSaidToHaveNotAnswered |
 
 Mutation checks of guard tests (the guard is changed, the tests are kept): 7 removes slices.Equal from answeredPortsNote (red TestAnsweredPortsThatAgreeWithExposeAreNotSaid, run 48960434752); 8 makes Result.AnsweredPorts hold the refused ports (red TestObserveNoPortAnsweredLeavesNoAnsweredPorts and TestObserveSaysWhichPortsAnswered, run 48960437556); 9 makes loggedUsageLine case insensitive (red TestObserveLoggedUsageNeedsACapitalAndAWord, run 48960439686; for this the test got the case "usage: disk is fine", since the check of the command alone no longer told a small u apart); 10 stops skipping empty lines in LogDigest (red TestLogDigestOfAShortLogIsAllOfIt and the other digest tests, run 48960442910); 11 removes the startup timeout condition of the diagnose advice (red TestOtherIllegalStateExceptionKeepsTheGenericAdvice, run 48960444970). A threshold of 3 lines in LogDigest was first written down here as not testable: that was wrong, a threshold of 4 changes the output for "a\nb\nc\nd" (a | (1 line not shown) | c | d against a | b | c | d); round 18 adds TestLogDigestThresholdIsThreeLines and mutates it. TestLogDigestOfAShortLogIsAllOfIt guards the skipping of empty lines.
+
+Round 18 (review of feat/nonanswer2 c360b75, fixes in feat/nonanswer3, code head e89a151, ci run 48976766402 and integration run 48976766310 success). Each revert branch is cut from e89a151 with one change taken out (or, for 11, one guard mutated) and the tests kept; the code compiles (revert 7 first did not: a declared and unused variable, run 48976806672, redone); the red tests were read in the ci log. The tests of the reviewer (branch check/review18-1, ci 48976288801) are adopted without the Review18 prefix; the others of this round are new.
+
+| # | change under test | check branch | ci run | red tests |
+|---|---|---|---|---|
+| 1 | the frames of a stack are removed before the log is cut to 1 KiB (M1) | check/nonans3-revert-1 | 48976787708 | TestExceptionHeaderSurvivesALongStack |
+| 2 | a port refused in an earlier round is not put in NotAskedPorts (m1) | check/nonans3-revert-2 | 48976791217 | TestRefusedPortIsNotNotAsked |
+| 3 | a probe cut short by the end of the observation is not asked, not refused (m1) | check/nonans3-revert-3 | 48976794007 | TestProbeEndedByTheDeadlineIsNotAsked |
+| 4 | a logged usage needs a placeholder, an option or two plain words (m2) | check/nonans3-revert-4 | 48976796916 | TestLoggedMetricWithAWordIsNotAUsageText |
+| 5 | more cause words in causeLine (m3) | check/nonans3-revert-5 | 48976800565 | TestDigestKeepsCausesWithoutTheListedWords (postgres-initdb, cannot-open-second-line, segfault, python-traceback, permission-denied, gcc-style-failed) |
+| 6 | stackFrameLine does not take "at least ..." for a frame (m3) | check/nonans3-revert-6 | 48976803410 | TestDigestKeepsCausesWithoutTheListedWords/at-least-message, TestStackFrameLine |
+| 7 | the line after "Description:" is kept (m3) | check/nonans3-revert-7 | 48978475053 | see the note below |
+| 8 | the digest is shortened to 1 KiB and keeps the cause line (m3) | check/nonans3-revert-8 | 48976810178 | TestLogDigestIsShortenedAndKeepsTheCause |
+| 9 | a log of frames only is not a marker alone (M1) | check/nonans3-revert-9 | 48976813174 | TestLogDigestOfFramesOnlyIsNotAMarker |
+| 10 | gen says "(the time of the observation was up)" only (n1) | check/nonans3-revert-10 | 48976815833 | TestPortsNotAskedAreNotSaidToHaveNotAnswered |
+| 11 | mutation: the digest threshold is 4 lines, not 3 (n2) | check/nonans3-revert-11 | 48976819191 | TestLogDigestThresholdIsThreeLines, TestObserveStoppedEarlyIsReported, TestStoppedEarlyIsReported |
+
+n3 (the three tini lines verbatim in TestLogDigestOfCorpusLogs/couchdb-335) and n4 (devfile-springboot port in docs/corpus-nonanswer.md) change test data and text only: no revert. For n4 the artifact of run 48882784184 was read: warnings.txt:3 holds port 37789, not 37253.
