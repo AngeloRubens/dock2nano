@@ -508,13 +508,14 @@ type run struct {
 	stopped     bool
 	exitCode    int
 	stoppedLog  string
-	// stoppedHeadBytes is Result.StoppedHeadBytes.
-	stoppedHeadBytes int
 	stopStatus  string
 	stopWarning string
 	// stoppedUsage is true when the whole output asked for (not only the kept tail) holds a usage
 	// text.
 	stoppedUsage bool
+
+	// stoppedHeadBytes is Result.StoppedHeadBytes.
+	stoppedHeadBytes int
 	// answered are the ports that answered the question for / while the container was watched, sorted.
 	answered []int
 	// notAsked are the ports that were not asked because the time of the observation was up, sorted
