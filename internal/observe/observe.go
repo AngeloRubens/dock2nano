@@ -1942,7 +1942,7 @@ func withoutFrames(log string) string {
 var stackFrameLine = regexp.MustCompile(`^(at [\w$.<>/-]+[.(:]|at [^()]+ \(|\.\.\. \d+ (more|common frames omitted))`)
 
 // causeLine is a line that names the cause of a stop.
-var causeLine = regexp.MustCompile(`Exception in thread|Caused by:|Error|ERROR|\berror:|FATAL|[Ff]atal|[Ff]ailed|FAILED|[Cc]annot|denied|not found|No such file|Segmentation fault|Traceback|panic:|\[(emerg|alert|ALERT|crit)\]`)
+var causeLine = regexp.MustCompile(`Exception in thread|Caused by:|Error|ERROR|FATAL|[Ff]atal|panic:|\[(emerg|alert|ALERT|crit)\]`)
 
 // usageNote is said when the program that stopped printed its usage text.
 const usageNote = "The program printed its usage and stopped: it needs a subcommand or arguments, and the command that was run did not give them " +
