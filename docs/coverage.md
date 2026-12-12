@@ -313,3 +313,12 @@ Round 14 of the corpus fixes (review of feat/corpus-fixes2 38339e4, fixes in fea
 | 3 | m3: coreclr with Out Of Memory near gets the memory advice (the near branch) | check/cfix3-revert-3 | 48863499929 | TestCoreCLRMemoryAdvice (second case) |
 | 4 | n4: the word of a default is expanded, with matched braces (internal/twin/stages.go) | check/cfix3-revert-4 | 48863505996 | TestNestedWord |
 | 5 | n5: the client:/request: guard of openFailedAtStart | check/cfix3-revert-5 | 48863512343 | TestOpenFailedEmergInURI |
+
+Image interpolation (branch feat/compose-image-interp, code head bd5cbc2, ci run 48949978599 and integration run 48949978418 success; from the compose rows ditto-compose and apisix-compose of docs/corpus-results-v4.md). Each revert branch is cut from the code head with one change taken out and the tests kept; the red tests are read in the ci log.
+
+| # | change under test | check branch | ci run | red tests |
+|---|---|---|---|---|
+| 1 | the variables of image: are expanded (cmd/buildinterp.go interpolateImages, called in cmd/convert.go) | check/cimg-revert-1 | 48949990235 | TestImageDefaultIsExpanded, TestImageEnvironmentWinsOverDotEnv, TestImageDotEnvEntrySeesEarlierEntry, TestImageOtherForms, TestImageRequiredVariableFailsWithMessage, TestImageUnsetVariableIsNamed, TestImageUnsetMessageHidesSetValues, TestImageUnsetVariableValidNameIsWarned |
+| 2 | a variable of image: that is not set and has no default is named, with how to give it, when the name is left unreadable (imageUnset, imageUnsetError, badImageRef) | check/cimg-revert-2 | 48949993270 | TestImageUnsetVariableIsNamed, TestImageUnsetMessageHidesSetValues |
+
+TestImageUnsetVariableValidNameIsWarned passes on revert 2 by design (the warning stays; only the error for an unreadable name is taken out). The first version of TestImageUnsetMessageHidesSetValues passed on revert 1 because the name of the variable is in the "pulling" line; it now looks for the sentence "variable APISIX_DOCKER_TAG, which is not set". The tests use the fake docker; they do not run docker.
