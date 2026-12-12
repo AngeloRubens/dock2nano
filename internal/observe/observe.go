@@ -1829,7 +1829,7 @@ func LogDigest(log string) string {
 		}
 	}
 	if len(lines) > 3 {
-		lines = []string{lines[0], "...", lines[len(lines)-2], lines[len(lines)-1]}
+		lines = lines[:3]
 	}
 	return strings.Join(lines, " | ")
 }
