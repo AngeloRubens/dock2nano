@@ -126,6 +126,33 @@ func nonans7Log(rng *rand.Rand, gens []func() string) string {
 	return logs
 }
 
+func nonans7Run(t *testing.T, seed int64, n int) {
+	rng := rand.New(rand.NewSource(seed))
+	gens := nonans7Gens(rng)
+	for i := 0; i < n; i++ {
+		logs := nonans7Log(rng, gens)
+		name := fmt.Sprintf("seed %d log %d", seed, i)
+		if strings.TrimSpace(textclean.Clean(logsOut(logs), true)) == "" {
+			res := stoppedResultOf(t, logs)
+			if res.StoppedLog != "" || LogDigest(res.StoppedLog, res.StoppedHeadBytes) != "" {
+				t.Errorf("%s: blank log gives %q", name, res.StoppedLog)
+			}
+			continue
+		}
+		checkDigest(t, name, logs)
+		if t.Failed() {
+			return
+		}
+	}
+}
+
+func TestDigestSupersetMoreSeeds(t *testing.T) {
+	nonans7Run(t, 22, 2000)
+	for _, seed := range []int64{1, 2, 3, 1234567} {
+		nonans7Run(t, seed, 400)
+	}
+}
+
 // keptLog on its own, cheap enough for many inputs: the caps, UTF-8, never blank, trimmed, and the
 // first three lines of the last KiB are the same in the kept text as in the input.
 func TestKeptLogProperties(t *testing.T) {
@@ -165,10 +192,11 @@ func TestStoppedLogIsTrimmed(t *testing.T) {
 	}
 }
 
-// kibTail is the last KiB of an output of lines, exactly stoppedLogBytes long, whose first line
-// starts at the cut: four head lines, filler lines, two last lines.
-func kibTail(t *testing.T) string {
-	t.Helper()
+// A line of more than a KiB that ends just before the last KiB: the cut of keptLog at 2 KiB drops it
+// and the kept text is the last KiB, exactly stoppedLogBytes long. LogDigest then does not drop the
+// first line of it, as the first version did, and its head is shifted by one line: the third line
+// of the first version is not in the digest.
+func TestLongLineEndingAtTheKiBKeepsTheHead(t *testing.T) {
 	head := "first line\nsecond line\nthird line\nfourth line\n"
 	last := "end a\nend b"
 	var fill strings.Builder
@@ -181,29 +209,28 @@ func kibTail(t *testing.T) string {
 	if len(tail) != stoppedLogBytes {
 		t.Fatalf("tail of %d bytes", len(tail))
 	}
-	return tail
+	logs := "start\n" + strings.Repeat("y", 1500) + "\n" + tail
+	checkDigest(t, "boundary", logs)
 }
 
-// The two shapes that the old derivation of the head from the length of the kept log got wrong.
-// A line of more than a KiB that ends just before the last KiB: the cut of keptLog at 2 KiB drops
-// it and the kept text is the last KiB, exactly stoppedLogBytes long; LogDigest then must not drop
-// the first line of it, as the first version did not, or the head is shifted by one line. The lines
-// before the last KiB are all frames and the KiB starts at a line: keptLog removes the frames and
-// the kept text is the last KiB alone.
-func kibShapes(t *testing.T) map[string]string {
-	tail := kibTail(t)
-	return map[string]string{
-		"long line before the KiB": "start\n" + strings.Repeat("y", 1500) + "\n" + tail,
-		"frames before the KiB":    strings.Repeat("\tat com.example.Boot.run(Boot.java:1)\n", 20) + tail,
-	}
-}
-
-func TestLongLineEndingAtTheKiBKeepsTheHead(t *testing.T) {
-	checkDigest(t, "boundary", kibShapes(t)["long line before the KiB"])
-}
-
+// The lines before the last KiB are all frames and the KiB starts at a line: keptLog removes the
+// frames, the kept text is the last KiB alone, and LogDigest does not drop its first line as the
+// first version did.
 func TestFramesBeforeTheKiBKeepTheHead(t *testing.T) {
-	checkDigest(t, "frames", kibShapes(t)["frames before the KiB"])
+	head := "first line\nsecond line\nthird line\nfourth line\n"
+	last := "end a\nend b"
+	var fill strings.Builder
+	for n := 1024 - len(head) - len(last); n > 0; {
+		k := min(n, 40)
+		fill.WriteString(strings.Repeat("f", k-1) + "\n")
+		n -= k
+	}
+	tail := head + fill.String() + last
+	if len(tail) != stoppedLogBytes {
+		t.Fatalf("tail of %d bytes", len(tail))
+	}
+	logs := strings.Repeat("\tat com.example.Boot.run(Boot.java:1)\n", 20) + tail
+	checkDigest(t, "frames", logs)
 }
 
 // digestOf is the digest of a whole output as noteStopped has it (trimmed), with the head measured
@@ -242,16 +269,9 @@ func linesOf(prefix string, n int) string {
 	return b.String()
 }
 
-// Outputs of 1023 to 2049 bytes (around the last KiB and around the 2 KiB of keptLog) with a line
-// boundary at, before and after the cut of the last KiB (the newline is placed only around that cut;
-// the offsets around 2 KiB are in TestHeadOracleBoundaries), and the two shapes that the old
-// derivation of the head from the length of the kept log breaks (a line of more than a KiB ending
-// just before the KiB, frames only before the KiB): the head of the digest is the first version's,
-// whatever the length of the output is.
+// The boundary of the last KiB and of the 2 KiB, with lines that start or end exactly at the cut:
+// the head of the digest is the first version's, whatever the length of the output is.
 func TestHeadBoundaries(t *testing.T) {
-	for name, logs := range kibShapes(t) {
-		checkDigest(t, name, logs)
-	}
 	for _, total := range []int{1023, 1024, 1025, 2047, 2048, 2049} {
 		for d := -2; d <= 2; d++ {
 			// a newline ends the byte at pos-1: the last KiB starts at a line (d = 0) or d bytes away
