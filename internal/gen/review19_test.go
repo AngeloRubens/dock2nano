@@ -19,3 +19,18 @@ func TestReview19StoppedLogLowercaseCause(t *testing.T) {
 		t.Errorf("message = %q", it.Message)
 	}
 }
+
+// No port answered and one was not asked: the report says nothing of it.
+func TestReview19NotAskedPortWithoutAnswerIsSaid(t *testing.T) {
+	in := newInput(&fake{}, svc("web"))
+	o := in.Services["web"].Observed
+	o.ExposedPorts = []int{8080}
+	o.NotAskedPorts = []int{8080}
+	p := mustGen(t, in)
+	for _, it := range p.Report {
+		if strings.Contains(it.Message, "8080") {
+			return
+		}
+	}
+	t.Errorf("port 8080 is in no item")
+}
