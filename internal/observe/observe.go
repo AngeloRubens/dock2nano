@@ -1877,17 +1877,14 @@ func HeadBytes(text string) int {
 // LogDigest is the part of the end of a log that the warning and the report show: its non-empty
 // lines, trimmed and joined by " | ", with "(N lines not shown)" where lines were left out.
 //
-// log is Result.StoppedLog (trimmed, as keptLog returns it: LogDigest does not trim it) and
-// headBytes is Result.StoppedHeadBytes (HeadBytes of the whole output): the digest shows the first
-// three lines of the last headBytes of log, which are the first three lines of the last KiB of the
-// whole output, whatever the length of log is; it never works that size out from the length of log,
-// which does not say whether the output was longer than a KiB. A headBytes of 0 shows no forced
-// head. That the three lines are in the digest, as consecutive items and at their place, is tested
-// through noteStopped by TestDigestSupersetRandomized (400 generated logs, seed 21; checkDigest),
-// TestHeadBoundaries, the two shapes of the long line and of the frames before the KiB, and the
-// oracle tests of TestHeadOracleBoundaries and TestHeadOracleCorpus (an independent reference of
-// the first version); TestKeptLogProperties tests only that keptLog keeps those lines where
-// HeadBytes says. They are tests, not a proof. Only the lines that are unambiguously frames of a
+// log is Result.StoppedLog and headBytes is Result.StoppedHeadBytes (HeadBytes of the whole output):
+// the digest shows the first three lines of the last headBytes of log, which are the first three
+// lines of the last KiB of the whole output, whatever the length of log is; it never works that
+// size out from the length of log, which does not say whether the output was longer than a KiB. A
+// headBytes of 0 shows no forced head. TestDigestSupersetRandomized (400 generated logs, seed 21),
+// its more-seeds test and TestKeptLogProperties (20000 texts, seed 2222) test that those lines,
+// after redaction and cleaning, are in the digest, and the table of TestHeadBoundaries checks the
+// boundary of a KiB; they are tests, not a proof. Only the lines that are unambiguously frames of a
 // stack (see frameMask) are not shown, and a log of frames only is shown as it is. On top of those
 // lines it shows the last two lines of the log, the lines that name a cause (an exception header,
 // "Caused by:", an error, fatal, panic, [emerg] and [alert] line; at most the first and the last of
@@ -1910,9 +1907,12 @@ func LogDigest(log string, headBytes int) string {
 		return ""
 	}
 	// the end of the log that the first version showed the first three lines of
-	tail := ""
-	if headBytes > 0 {
-		tail = log[max(0, len(log)-headBytes):]
+	tail := log
+	if len(tail) > stoppedLogBytes {
+		tail = tail[len(tail)-stoppedLogBytes:]
+		if i := strings.Index(tail, "\n"); i >= 0 && i < len(tail)-1 {
+			tail = tail[i+1:]
+		}
 		tail = strings.ToValidUTF8(tail, "")
 	}
 	var tailLines []string
