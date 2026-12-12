@@ -228,8 +228,11 @@ func TestStoppedLogKeepsTheLastKiBAsItIs(t *testing.T) {
 	}
 	logs := strings.TrimSpace(b.String())
 	res := stoppedResultOf(t, logs)
-	if !strings.HasSuffix(res.StoppedLog, logs[len(logs)-stoppedLogBytes:]) {
+	if len(res.StoppedLog) < stoppedLogBytes || !strings.HasSuffix(res.StoppedLog, logs[len(logs)-stoppedLogBytes:]) {
 		t.Errorf("the last KiB of the kept log is not the end of the output: %q", res.StoppedLog)
+	}
+	if len(res.StoppedLog) < stoppedLogBytes {
+		t.Fatalf("kept log of %d bytes: %q", len(res.StoppedLog), res.StoppedLog)
 	}
 	if !strings.Contains(res.StoppedLog, "missing DB_URL") || len(res.StoppedLog) > 2048 {
 		t.Errorf("kept log of %d bytes: %q", len(res.StoppedLog), res.StoppedLog)
