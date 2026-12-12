@@ -45,7 +45,7 @@ func TestNotAskedPortOutsideExposeHasNoAdvice(t *testing.T) {
 	in = newInput(&fake{}, svc("web"))
 	o = in.Services["web"].Observed
 	o.ExposedPorts, o.NotAskedPorts = []int{1883}, []int{1883, 34283}
-	want1(t, mustGen(t, in), "web", plan.Note, "listening", "(the time of the observation was up, raise --seconds)")
+	want1(t, mustGen(t, in), "web", plan.Note, "listening", "not asked: 1883, 34283 (the time of the observation was up, for 1883 raise --seconds)")
 }
 
 // On a stop the report holds the log once: the item of the observation has it, the warning of the
