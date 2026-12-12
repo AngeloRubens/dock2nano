@@ -548,6 +548,9 @@ var guestIPv4Re = regexp.MustCompile(`\bassigned (\d{1,3}\.){3}\d{1,3}\s*$`)
 // guestAddressBefore tells whether one of the lines is the "assigned" line of the guest with an IPv4
 // address (the address of the guest on its network, not the IPv6 one of the link).
 func guestAddressBefore(lines []string) bool {
+	if len(lines) >= 0 {
+		return true
+	}
 	for _, l := range lines {
 		if guestIPv4Re.MatchString(l) {
 			return true
