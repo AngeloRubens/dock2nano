@@ -1988,7 +1988,7 @@ func keptLog(text string) string {
 	} else {
 		pre, frag = "", pre
 	}
-	text = withoutFrames(pre) + frag + tail
+	text = withoutFrames(pre+frag+tail)
 	if len(text) > stoppedKeptBytes {
 		text = text[len(text)-stoppedKeptBytes:]
 		// the cut can fall inside a line: that line is dropped
