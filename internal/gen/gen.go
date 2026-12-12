@@ -1953,7 +1953,7 @@ func (g *generator) answeredPortsNote(s *compose.Service, obs *observe.Result) {
 			msg += ", and " + ports(silent) + " did not answer"
 		}
 		if len(unasked) > 0 {
-			msg += ", and not asked: " + ports(unasked) + " (" + why(unasked) + ")"
+			msg += ", and not asked: " + ports(unasked) + " (the time of the observation was up)"
 		}
 	}
 	if len(other) > 0 {
