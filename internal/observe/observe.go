@@ -2058,7 +2058,7 @@ var (
 )
 
 // causeLine is a line that names the cause of a stop.
-var causeLine = regexp.MustCompile(`Exception in thread|Caused by:|Error|ERROR|\berror:|FATAL|[Ff]atal|[Ff]ailed|FAILED|[Cc]annot|[Cc]an't|[Cc]ould not|[Uu]nable to|denied|[Nn]ot found|[Nn]o such (file|host)|[Cc]onnection refused|[Aa]ddress already in use|[Ee]xec format error|Segmentation fault|Traceback|panic:|\[(emerg|alert|ALERT|crit)\]`)
+var causeLine = regexp.MustCompile(`Exception in thread|Caused by:|Error|ERROR|\berror:|FATAL|[Ff]atal|[Ff]ailed|FAILED|[Cc]annot|denied|not found|No such file|Segmentation fault|Traceback|panic:|\[(emerg|alert|ALERT|crit)\]`)
 
 // usageNote is said when the program that stopped printed its usage text.
 const usageNote = "The program printed its usage and stopped: it needs a subcommand or arguments, and the command that was run did not give them " +
