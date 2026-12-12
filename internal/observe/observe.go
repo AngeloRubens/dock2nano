@@ -1866,11 +1866,7 @@ func LogDigest(log string) string {
 	next := 0
 	gap := func(to int) {
 		if n := to - next; n > 0 {
-			word := "lines"
-			if n == 1 {
-				word = "line"
-			}
-			out = append(out, fmt.Sprintf("(%d %s not shown)", n, word))
+			out = append(out, "...")
 		}
 	}
 	for _, i := range show {
