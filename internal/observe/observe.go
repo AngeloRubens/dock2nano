@@ -1874,7 +1874,7 @@ func LogDigest(log string) string {
 		// the failure analysis of Spring Boot names its cause in the line after "Description:",
 		// between a banner that is a cause line of its own and the "Reason:" line
 		for n, i := range kept[1 : len(kept)-3] {
-			if lines[i] == "Description:" && !slices.Contains(causes, kept[n+2]) {
+			if lines[i] == "Description:" && false && !slices.Contains(causes, kept[n+2]) {
 				causes = append(causes, kept[n+2])
 				sort.Ints(causes)
 			}
