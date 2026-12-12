@@ -430,3 +430,26 @@ Round 23 (review of feat/nonanswer7 7bac78b, fixes in feat/nonanswer8, code head
 | 6 | containsItems is strings.Contains (m3) | check/nonans8-revert-6 | 49013814010 | TestContainsItems |
 
 Rows 4 and 5 do not separate the strictness of checkDigest: the exact-text tests of LogDigest are red on that mutation with the old checkDigest too, so m3 is shown by TestContainsItems only (row 6), not by a mutation of the digest that the old Contains check lets pass.
+
+Image interpolation (branch feat/compose-image-interp, code head 9b1619d (feat/compose-image-interp2), ci run 48953724306 and integration run 48953724354 success; from the compose rows ditto-compose and apisix-compose of docs/corpus-results-v4.md). Each revert branch is cut from the code head with one change taken out and the tests kept; the red tests are read in the ci log.
+
+| # | change under test | check branch | ci run | red tests |
+|---|---|---|---|---|
+| 1 | the variables of image: are expanded (cmd/buildinterp.go interpolateImages, called in cmd/convert.go) | check/cimg-revert-1 | 48952354018 (on the tests of 9407bc5; the tests of this branch also fail on check/cimg2-revert-4, 48953744524) | TestImageDefaultIsExpanded, TestImageEnvironmentWinsOverDotEnv, TestImageDotEnvEntrySeesEarlierEntry, TestImageOtherForms, TestImageRequiredVariableFailsWithMessage, TestImageUnsetVariableIsNamed, TestImageUnsetMessageHidesSetValues, TestImageUnsetVariableValidNameIsWarned |
+| 2 | a variable of image: that is not set and has no default is named, with how to give it, when the name is left unreadable (imageUnset, imageUnsetError, badImageRef) | check/cimg-revert-2 | 48952356864 (on the tests of 9407bc5) | TestImageUnsetVariableIsNamed, TestImageUnsetMessageHidesSetValues |
+| 3 | an unset image variable stops only a service that is converted, not one with profiles, outside --service or with 0 replicas (cmd/buildinterp.go interpolateImages no longer returns the error; cmd/convert.go) | check/cimg2-revert-1 | 48953727590 | TestUnsetImageOfProfileServiceDoesNotStop, TestUnsetImageOfUnselectedServiceDoesNotStop |
+| 4 | badImageRef follows the reference grammar (leading / : @ . -, //, tag start) | check/cimg2-revert-2 | 48953738915 | TestUnsetLeavesBadRefStops (${REGISTRY}/apisix:3.9, myreg.io/${ORG}/app:1, nginx:${TAG}-alpine) |
+| 5 | a converted service whose image is only unset variables stops with the message (cmd/convert.go) | check/cimg2-revert-3 | 48953741643 | TestUnsetImageOfConvertedServiceStops |
+| 6 | the image is expanded and the expanded name is printed (interpolateImages off) | check/cimg2-revert-4 | 48953744524 | TestExpandedImageNameIsPrinted, TestUnsetImageOfConvertedServiceStops, TestUnsetImageOfProfileServiceDoesNotStop, TestUnsetLeavesBadRefStops and the 8 TestImage* tests of rows 1 and 2 |
+
+TestImageUnsetVariableValidNameIsWarned passes on revert 2 by design (the warning stays; only the error for an unreadable name is taken out). The first version of TestImageUnsetMessageHidesSetValues passed on revert 1 because the name of the variable is in the "pulling" line; it now looks for the sentence "variable APISIX_DOCKER_TAG, which is not set". The tests use the fake docker; they do not run docker.
+
+Round 16 of the image interpolation (branch feat/compose-image-interp3). Each revert branch is cut from the code head with one change taken out and the tests kept; the red tests are read in the ci log.
+
+| # | change under test | check branch | ci run | red tests |
+|---|---|---|---|---|
+| 1 | m1: a tag may end in - . or _ (badImageRef checks the trailing separator only in the repository path) | check/cimg3-revert-1 | 48956005060 | TestValidTagEndingInSeparatorIsNotStopped |
+| 2 | m2: an empty port (:/) stops with the not set message | check/cimg3-revert-2 | 48956008448 | TestEmptyPortStopsWithNotSet |
+| 3 | n1: the expanded name is printed and compose.yaml does not hold it (interpolateImages off) | check/cimg3-revert-3 | 48956011550 (interpolateImages off: the 14 tests of the other rows fail too, and TestPortSetPasses) | TestExpandedNameNotInComposeYaml |
+
+TestPortSetPasses is a control that passes on every revert by design.

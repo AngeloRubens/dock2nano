@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/AngeloRubens/dock2nano/internal/compose"
@@ -134,4 +135,81 @@ func (a *App) interpolateBuilds(p *compose.Project) error {
 		}
 	}
 	return nil
+}
+
+// interpolateImages expands the variables in the image of every service, as
+// docker compose does (ditto: image: docker.io/eclipse/ditto-policies:${DITTO_VERSION:-latest}).
+// Every later reader of Service.Image (pull, observe, report, package names)
+// gets the expanded value. A variable that is not set and has no default is
+// named in a warning; docker compose leaves it empty too. When that leaves a
+// reference that docker cannot read (apache/apisix:${APISIX_DOCKER_TAG} gives
+// "apache/apisix:"), the conversion of that service stops with imageUnsetError;
+// a service that is not converted (profiles, --service, replicas 0) does not
+// stop it. ${V:?msg} fails with the message. Warnings and errors about unset
+// variables name variables, never values; the expanded image name is printed
+// and written as is.
+func (a *App) interpolateImages(p *compose.Project) error {
+	a.imageUnset = map[string][]string{}
+	for _, s := range p.Services {
+		if !strings.Contains(s.Image, "$") {
+			continue
+		}
+		v, unset, err := interp.Expand(s.Image, a.composeEnv)
+		if err != nil {
+			return fmt.Errorf("service %s: image: %w", s.Name, err)
+		}
+		for _, u := range unset {
+			fmt.Fprintf(a.Stderr, "%s: warning: image uses the variable %s, which is not set; it is replaced by an empty string\n", s.Name, u)
+		}
+		if len(unset) > 0 {
+			a.imageUnset[s.Name] = unset
+		}
+		// an image that is only unset variables stays empty; the error is raised for a service that is converted
+		s.Image = v
+	}
+	return nil
+}
+
+// badImageRef reports whether ref is surely not a reference docker accepts:
+// empty, with a blank, or ending in a separator (what an empty tag leaves);
+// a tag itself may end in - . or _.
+func badImageRef(ref string) bool {
+	if ref == "" || strings.ContainsAny(ref, " \t\n") {
+		return true
+	}
+	switch ref[len(ref)-1] {
+	case ':', '@', '/':
+		return true
+	}
+	switch ref[0] {
+	case '/', ':', '@', '.', '-':
+		return true
+	}
+	if strings.Contains(ref, "//") || strings.Contains(ref, ":@") || strings.Contains(ref, "::") || strings.Contains(ref, ":/") {
+		return true
+	}
+	// a tag starts with a letter, a digit or an underscore (distribution reference grammar)
+	name, _, _ := strings.Cut(ref, "@")
+	i := strings.LastIndex(name, ":")
+	if i > strings.LastIndex(name, "/") {
+		if !imageTagStart.MatchString(name[i+1:]) {
+			return true
+		}
+	} else if name != "" {
+		// no tag: the repository path may not end in a separator (a tag may: app:build-)
+		switch name[len(name)-1] {
+		case '-', '.', '_':
+			return true
+		}
+	}
+	return false
+}
+
+var imageTagStart = regexp.MustCompile(`^[A-Za-z0-9_]`)
+
+// imageUnsetError is the message for a service whose image uses a variable
+// that is not set and has no default.
+func (a *App) imageUnsetError(service string) error {
+	names := strings.Join(a.imageUnset[service], ", ")
+	return fmt.Errorf("the image uses the variable %s, which is not set and has no default, so the image name is empty or incomplete; docker compose would leave it empty too. Set it in the environment of the tool, or in a .env file next to the compose file (%s=value)", names, a.imageUnset[service][0])
 }
