@@ -964,7 +964,12 @@ func (g *generator) observed(s *compose.Service, obs *observe.Result, pkg string
 		g.add(s.Name, plan.Note, "machine", msg)
 	}
 	if obs.StoppedEarly {
-		msg := fmt.Sprintf("the container stopped with status %d before the end of the observation, so what was observed is not a running server; the program chosen is the last one it started", obs.ExitCode)
+		status := strconv.Itoa(obs.ExitCode)
+		if obs.StopStatus != "" {
+			// "unknown (docker wait: ...)" says why there is no number
+			status = obs.StopStatus
+		}
+		msg := fmt.Sprintf("the container stopped with status %s before the end of the observation, so what was observed is not a running server; the program chosen is the last one it started", status)
 		if head := observe.LogDigest(obs.StoppedLog); head != "" {
 			msg += ". Log: " + head
 		}
@@ -974,8 +979,9 @@ func (g *generator) observed(s *compose.Service, obs *observe.Result, pkg string
 	for _, w := range obs.Warnings {
 		// the warning of the stop holds the digest of the log, which the item of the observation
 		// above holds already: one copy is enough in the report
-		if obs.StoppedEarly && observe.LogDigest(obs.StoppedLog) != "" && strings.HasPrefix(w, "the container stopped with status") {
-			if strings.Contains(w, observe.UsageNote) {
+		// (exactly that entry: the warnings of the hub that begin with the same words stay)
+		if obs.StoppedEarly && obs.StopWarning != "" && w == obs.StopWarning && observe.LogDigest(obs.StoppedLog) != "" {
+			if obs.StoppedUsage {
 				g.add(s.Name, plan.Note, "observe", observe.UsageNote)
 			}
 			continue
@@ -1880,22 +1886,49 @@ func (g *generator) answeredPortsNote(s *compose.Service, obs *observe.Result) {
 		}
 		return listed(names)
 	}
+	// more time is advice for the ports of EXPOSE, of expose: and of ports: of the compose file;
+	// another port that was seen listening is not the one the user asked about
+	advised := func(p int) bool {
+		if slices.Contains(obs.ExposedPorts, p) {
+			return true
+		}
+		name := strconv.Itoa(p)
+		for _, e := range s.Expose {
+			if strings.TrimSuffix(e, "/tcp") == name {
+				return true
+			}
+		}
+		for _, sp := range s.Ports {
+			if sp.Target == name {
+				return true
+			}
+		}
+		return false
+	}
+	why := func(list []int) string {
+		w := "the time of the observation was up"
+		for _, p := range list {
+			if advised(p) {
+				return w + ", raise --seconds"
+			}
+		}
+		return w
+	}
 	if len(obs.AnsweredPorts) == 0 {
 		// nothing answered: the ports that were not asked are the only thing to say
 		if len(obs.NotAskedPorts) > 0 {
-			// more time is advice for the ports of EXPOSE only
-			why := "the time of the observation was up"
-			for _, p := range obs.NotAskedPorts {
-				if slices.Contains(obs.ExposedPorts, p) {
-					why += ", raise --seconds"
-					break
-				}
-			}
-			g.add(s.Name, plan.Note, "listening", "no port answered while the program was observed; not asked: "+ports(obs.NotAskedPorts)+" ("+why+"). The ports are not changed")
+			g.add(s.Name, plan.Note, "listening", "no port answered while the program was observed; not asked: "+ports(obs.NotAskedPorts)+" ("+why(obs.NotAskedPorts)+"). The ports are not changed")
 		}
 		return
 	}
-	if slices.Equal(obs.AnsweredPorts, obs.ExposedPorts) {
+	var other []int // seen listening, not in EXPOSE, not asked
+	for _, p := range obs.NotAskedPorts {
+		if !slices.Contains(obs.ExposedPorts, p) {
+			other = append(other, p)
+		}
+	}
+	equal := slices.Equal(obs.AnsweredPorts, obs.ExposedPorts)
+	if equal && len(other) == 0 {
 		return
 	}
 	msg := "while the program was observed it answered on port " + ports(obs.AnsweredPorts)
@@ -1920,8 +1953,15 @@ func (g *generator) answeredPortsNote(s *compose.Service, obs *observe.Result) {
 			msg += ", and " + ports(silent) + " did not answer"
 		}
 		if len(unasked) > 0 {
-			msg += ", and not asked: " + ports(unasked) + " (the time of the observation was up)"
+			msg += ", and not asked: " + ports(unasked) + " (" + why(unasked) + ")"
 		}
+	}
+	if len(other) > 0 {
+		msg += "; also seen listening and not asked: " + ports(other) + " (" + why(other) + ")"
+	}
+	if equal {
+		g.add(s.Name, plan.Note, "listening", msg+". The ports are not changed")
+		return
 	}
 	msg += ". The ports are not changed: a probe, a client or a published port that names another one finds nothing"
 	g.add(s.Name, plan.Note, "listening", msg)

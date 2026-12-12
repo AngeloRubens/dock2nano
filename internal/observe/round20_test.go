@@ -153,13 +153,10 @@ func TestPortNotInExposeCutShortHasNoAdvice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	equal(t, "not asked ports", res.NotAskedPorts, []int{8080})
 	for _, w := range res.Warnings {
-		if strings.Contains(w, "port 8080 was not asked for /") {
-			if strings.Contains(w, "--seconds") {
-				t.Errorf("advice for a port that is not in EXPOSE: %q", w)
-			}
-			return
+		if strings.Contains(w, "not asked") || strings.Contains(w, "--seconds") {
+			t.Errorf("a warning says what the report says: %q", w)
 		}
 	}
-	t.Errorf("port 8080 is in no warning: %q", res.Warnings)
 }

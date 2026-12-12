@@ -386,12 +386,25 @@ type Result struct {
 	// status could not be read.
 	ExitCode int
 
-	// StoppedLog is the end of the output of the container (at most 2 KiB, secrets hidden); set
-	// when StoppedEarly. Its last KiB is the end of the output as it is (the stack frames in it
-	// are not removed: LogDigest reads the first three lines of that KiB); before it the lines
-	// that are unambiguously frames of a stack (JVM, Node, Go, Ruby) are removed, so that the
-	// header of a long stack is still in it.
+	// StoppedLog is the end of the output of the container (at most 2 KiB, secrets hidden, control
+	// characters removed, trimmed); set when StoppedEarly. Its last KiB is the end of that cleaned
+	// output (the stack frames in it are not removed: LogDigest reads the first three lines of that
+	// KiB); before it the lines that are unambiguously frames of a stack (JVM, Node, Go, Ruby) are
+	// removed, so that the header of a long stack is still in it.
 	StoppedLog string
+
+	// StopStatus is the status of the stop as the warning of the stop says it: the number, or
+	// "unknown (reason)" when docker wait failed (then ExitCode is -1); set when StoppedEarly.
+	StopStatus string
+
+	// StopWarning is the text of the one entry of Warnings that says the stop (status, log digest,
+	// usage note); set when StoppedEarly. A report that says the stop in an item of its own can
+	// leave out exactly this entry, and keep every other warning, whatever its words.
+	StopWarning string
+
+	// StoppedUsage is true when the output of the stopped container was a usage text; the report
+	// then says UsageNote.
+	StoppedUsage bool
 
 	// Warnings are things that did not stop the run: files that could not be carried, cleanup
 	// that failed.
@@ -486,9 +499,11 @@ type run struct {
 	// optional holds the paths the tool added itself: when the image has none, nothing is said.
 	optional map[string]bool
 
-	stopped    bool
-	exitCode   int
-	stoppedLog string
+	stopped     bool
+	exitCode    int
+	stoppedLog  string
+	stopStatus  string
+	stopWarning string
 	// stoppedUsage is true when the whole output asked for (not only the kept tail) holds a usage
 	// text.
 	stoppedUsage bool
@@ -1284,7 +1299,7 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 	}
 	if _, err := os.Stat(filepath.Join(sysroot, filepath.FromSlash(program))); err != nil {
 		if r.stoppedUsage {
-			return nil, fmt.Errorf("observe: %s did not open %s: say it with --file. %s", image, program, usageNote)
+			return nil, fmt.Errorf("observe: %s did not open %s: say it with --file. %s", image, program, UsageNote)
 		}
 		return nil, fmt.Errorf("observe: %s did not open %s: say it with --file", image, program)
 	}
@@ -1347,6 +1362,9 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 		StoppedEarly:       r.stopped,
 		ExitCode:           r.exitCode,
 		StoppedLog:         r.stoppedLog,
+		StopStatus:         r.stopStatus,
+		StopWarning:        r.stopWarning,
+		StoppedUsage:       r.stoppedUsage,
 		Warnings:           r.warn,
 	}, nil
 }
@@ -1813,7 +1831,7 @@ func (r *run) noteStopped(ctx context.Context, id string) error {
 		r.stoppedUsage = printsUsage(raw)
 		// the output of the program is not trusted: a control character (an escape sequence, a
 		// carriage return) would change what a terminal shows of the warning
-		text = textclean.Clean(text, true)
+		text = strings.TrimSpace(textclean.Clean(text, true))
 		text = keptLog(text)
 		r.stoppedLog = text
 	}
@@ -1822,8 +1840,9 @@ func (r *run) noteStopped(ctx context.Context, id string) error {
 		text += ": " + digest
 	}
 	if r.stoppedUsage {
-		text += ". " + usageNote
+		text += ". " + UsageNote
 	}
+	r.stopStatus, r.stopWarning = status, text
 	r.warnOnce(text)
 	return nil
 }
@@ -1831,9 +1850,10 @@ func (r *run) noteStopped(ctx context.Context, id string) error {
 // LogDigest is the part of the end of a log that the warning and the report show: its non-empty
 // lines, trimmed and joined by " | ", with "(N lines not shown)" where lines were left out.
 //
-// It always shows what the first version of the digest showed: the first three lines of the last
-// KiB of the log (stoppedLogBytes). A cause that was in them is never lost, whatever words it is
-// written with. Only the lines that are unambiguously frames of a stack (see frameMask) are not
+// It is meant to show what the first version of the digest showed: the first three lines of the
+// last KiB of the log (stoppedLogBytes), so that a cause that was in them is not lost, whatever
+// words it is written with. TestDigestSupersetRandomized (400 generated logs, seed 21) tests that
+// those lines, after redaction and cleaning, are in the digest; it is a test, not a proof. Only the lines that are unambiguously frames of a stack (see frameMask) are not
 // shown, and a log of frames only is shown as it is. On top of those lines it shows the last two
 // lines of the log, the lines that name a cause (an exception header, "Caused by:", an error,
 // fatal, panic, [emerg] and [alert] line; at most the first and the last of those that are not
@@ -1996,12 +2016,15 @@ func keptLog(text string) string {
 	}
 	text = withoutFrames(pre) + frag + tail
 	if len(text) > stoppedKeptBytes {
-		text = text[len(text)-stoppedKeptBytes:]
-		// the cut can fall inside a line: that line is dropped
-		if i := strings.Index(text, "\n"); i >= 0 && i < len(text)-1 {
-			text = text[i+1:]
+		cut := text[len(text)-stoppedKeptBytes:]
+		// the cut can fall inside a line: that line is dropped, unless only blanks would be left
+		// (a last line longer than the cut): then its tail is kept
+		if i := strings.Index(cut, "\n"); i >= 0 && i < len(cut)-1 {
+			if rest := cut[i+1:]; strings.TrimSpace(rest) != "" {
+				cut = rest
+			}
 		}
-		text = strings.ToValidUTF8(text, "")
+		text = strings.TrimSpace(strings.ToValidUTF8(cut, ""))
 	}
 	return text
 }
@@ -2067,11 +2090,8 @@ var (
 // causeLine is a line that names the cause of a stop.
 var causeLine = regexp.MustCompile(`Exception in thread|Caused by:|Error|ERROR|\berror:|FATAL|[Ff]atal|[Ff]ailed|FAILED|[Cc]annot|[Cc]an't|[Cc]ould not|[Uu]nable to|denied|[Nn]ot found|[Nn]o such (file|host)|[Cc]onnection refused|[Aa]ddress already in use|[Ee]xec format error|Segmentation fault|Traceback|panic:|\[(emerg|alert|ALERT|crit)\]`)
 
-// UsageNote is usageNote for the report of gen, which says it once for a stop.
-const UsageNote = usageNote
-
-// usageNote is said when the program that stopped printed its usage text.
-const usageNote = "The program printed its usage and stopped: it needs a subcommand or arguments, and the command that was run did not give them " +
+// UsageNote is said when the program that stopped printed its usage text.
+const UsageNote = "The program printed its usage and stopped: it needs a subcommand or arguments, and the command that was run did not give them " +
 	"(the image or the compose file gives none, or a command given is not the one the program needs), so what was observed is not the server. " +
 	"Say them with --command SERVICE=ARGS (they replace the CMD; an ENTRYPOINT of the image stays and receives them)"
 
@@ -2266,19 +2286,8 @@ func (r *run) watch(ctx context.Context, id string, tracerDir string, exposed []
 			}
 		}
 		sort.Ints(r.notAsked)
-		if len(asked) == 0 {
-			// nothing answered, so the report has no note of the ports that answered, which is where
-			// the ports that were not asked are named: they are said here
-			for _, port := range r.notAsked {
-				// more time is advice for the ports of EXPOSE; another port that was seen listening is not
-				// the one the user asked about
-				msg := fmt.Sprintf("port %d was not asked for /: the time of the observation was up", port)
-				if slices.Contains(exposed, port) {
-					msg += "; raise --seconds"
-				}
-				r.warnOnce(msg)
-			}
-		}
+		// the ports that were not asked are in Result.NotAskedPorts only: the report of gen says them
+		// once, with the advice for the ports of EXPOSE and of the compose file; no warning repeats it
 		var left []int
 		for port := range failed {
 			if !asked[port] {

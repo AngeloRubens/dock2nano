@@ -56,7 +56,8 @@ func TestStoppedLogIsInTheReportOnce(t *testing.T) {
 	in := newInput(&fake{}, svc("web"))
 	o := in.Services["web"].Observed
 	o.StoppedEarly, o.ExitCode, o.StoppedLog = true, 2, log
-	o.Warnings = []string{"the container stopped with status 2 before the end of the observation; the program chosen is the last one it started, not necessarily a server: " + observe.LogDigest(log),
+	o.StopWarning = "the container stopped with status 2 before the end of the observation; the program chosen is the last one it started, not necessarily a server: " + observe.LogDigest(log)
+	o.Warnings = []string{o.StopWarning,
 		"port 2368 could not be asked for /: connection refused"}
 	p := mustGen(t, in)
 	n := 0
@@ -71,7 +72,9 @@ func TestStoppedLogIsInTheReportOnce(t *testing.T) {
 	want1(t, p, "web", plan.Note, "observe", "port 2368 could not be asked")
 	// the usage note of the stop is not lost with the warning
 	o.StoppedLog = "Usage: tool <command>\nrun tool --help"
-	o.Warnings = []string{"the container stopped with status 2 before the end of the observation; the program chosen is the last one it started, not necessarily a server: " + observe.LogDigest(o.StoppedLog) + ". " + observe.UsageNote}
+	o.StopWarning = "the container stopped with status 2 before the end of the observation; the program chosen is the last one it started, not necessarily a server: " + observe.LogDigest(o.StoppedLog) + ". " + observe.UsageNote
+	o.StoppedUsage = true
+	o.Warnings = []string{o.StopWarning}
 	p = mustGen(t, in)
 	want1(t, p, "web", plan.Note, "observe", "The program printed its usage")
 	if m := itemsOf(p, "web", plan.Note, "observe")[0].Message; strings.Contains(m, "Usage: tool") {

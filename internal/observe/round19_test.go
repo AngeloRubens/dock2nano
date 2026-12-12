@@ -212,12 +212,13 @@ func TestPortCutShortIsNotSilent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// the port is in the result and in no warning: the report of gen says it, once
+	equal(t, "not asked ports", res.NotAskedPorts, []int{8080})
 	for _, w := range res.Warnings {
-		if strings.Contains(w, "port 8080 was not asked for /") && strings.Contains(w, "--seconds") {
-			return
+		if strings.Contains(w, "not asked") {
+			t.Errorf("a warning says what the report says: %q", w)
 		}
 	}
-	t.Errorf("port 8080 is in no warning: %q", res.Warnings)
 }
 
 // The last KiB of the kept log is the end of the output as it is, frames included: the digest shows

@@ -2071,6 +2071,10 @@ func TestObserveStoppedEarlyIsReported(t *testing.T) {
 	if len(res.Warnings) == 0 || res.Warnings[0] != want {
 		t.Errorf("warnings = %q, want the first to be %q", res.Warnings, want)
 	}
+	// the stop is data too, so that a report can leave out exactly this warning
+	if res.StopWarning != want || res.StopStatus != "3" || res.StoppedUsage {
+		t.Errorf("StopWarning = %q, StopStatus = %q, StoppedUsage = %v", res.StopWarning, res.StopStatus, res.StoppedUsage)
+	}
 }
 
 func TestObserveStoppedLogIsTheLastKiB(t *testing.T) {
@@ -4837,11 +4841,11 @@ func TestObserveStoppedLogHasNoFormatCharacters(t *testing.T) {
 
 // the note is said when the compose command is set and wrong too: it does not claim that nothing gives one
 func TestObserveUsageNoteIsTrueWhenACommandIsGiven(t *testing.T) {
-	if strings.Contains(usageNote, "neither the image nor the compose file") {
-		t.Errorf("usageNote = %q", usageNote)
+	if strings.Contains(UsageNote, "neither the image nor the compose file") {
+		t.Errorf("UsageNote = %q", UsageNote)
 	}
-	if !strings.Contains(usageNote, "a command given is not the one the program needs") {
-		t.Errorf("usageNote = %q", usageNote)
+	if !strings.Contains(UsageNote, "a command given is not the one the program needs") {
+		t.Errorf("UsageNote = %q", UsageNote)
 	}
 }
 
