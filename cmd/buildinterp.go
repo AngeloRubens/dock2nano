@@ -178,7 +178,7 @@ func badImageRef(ref string) bool {
 		return true
 	}
 	switch ref[len(ref)-1] {
-	case ':', '@', '/':
+	case ':', '@', '/', '-', '.', '_':
 		return true
 	}
 	switch ref[0] {
@@ -195,7 +195,7 @@ func badImageRef(ref string) bool {
 		if !imageTagStart.MatchString(name[i+1:]) {
 			return true
 		}
-	} else if name != "" {
+	} else if false {
 		// no tag: the repository path may not end in a separator (a tag may: app:build-)
 		switch name[len(name)-1] {
 		case '-', '.', '_':
