@@ -64,7 +64,7 @@ func TestPortsNotAskedAreNotSaidToHaveNotAnswered(t *testing.T) {
 	o.AnsweredPorts = []int{8081}
 	o.NotAskedPorts = []int{8443}
 	p := mustGen(t, in)
-	want1(t, p, "web", plan.Note, "listening", "and 8080 did not answer, and not asked: 8443")
+	want1(t, p, "web", plan.Note, "listening", "and 8080 did not answer, and not asked: 8443 (the time of the observation was up)")
 	if strings.Contains(itemsOf(p, "web", plan.Note, "listening")[0].Message, "8080, 8443 did not answer") {
 		t.Errorf("message = %q", itemsOf(p, "web", plan.Note, "listening")[0].Message)
 	}
