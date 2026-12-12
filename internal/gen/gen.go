@@ -1897,7 +1897,7 @@ func (g *generator) answeredPortsNote(s *compose.Service, obs *observe.Result) {
 			msg += ", and " + ports(silent) + " did not answer"
 		}
 		if len(unasked) > 0 {
-			msg += ", and not asked: " + ports(unasked) + " (the time of the observation was up)"
+			msg += ", and not asked: " + ports(unasked) + " (the time of the observation was up, or the container had no address)"
 		}
 	}
 	msg += ". The ports are not changed: a probe, a client or a published port that names another one finds nothing"
