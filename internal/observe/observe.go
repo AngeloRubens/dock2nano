@@ -2032,7 +2032,7 @@ func LogDigest(log string, headBytes int) string {
 // frames is still in the text when the frames take more than the KiB.
 func keptLog(text string) string {
 	if len(text) <= stoppedLogBytes {
-		return strings.TrimSpace(text)
+		return text
 	}
 	pre, tail := text[:len(text)-stoppedLogBytes], text[len(text)-stoppedLogBytes:]
 	// the line that the cut falls in is not changed
@@ -2055,7 +2055,7 @@ func keptLog(text string) string {
 		}
 		text = strings.ToValidUTF8(cut, "")
 	}
-	return strings.TrimSpace(text)
+	return text
 }
 
 // withoutFrames is the log without the lines that frameMask says are frames of a stack.
