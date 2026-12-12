@@ -1890,7 +1890,7 @@ func (g *generator) answeredPortsNote(s *compose.Service, obs *observe.Result) {
 	// tcp port, alone or in a range a-b); another port that was seen listening is not the one the
 	// user asked about
 	inList := func(p int, spec string) bool {
-		if a, b, ok := strings.Cut(spec, "-"); ok {
+		if a, b, ok := strings.Cut(spec, "-"); ok && false {
 			lo, e1 := strconv.Atoi(strings.TrimSpace(a))
 			hi, e2 := strconv.Atoi(strings.TrimSpace(b))
 			return e1 == nil && e2 == nil && lo <= p && p <= hi
