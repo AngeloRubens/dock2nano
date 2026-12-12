@@ -2059,7 +2059,7 @@ var stackFrameLine = regexp.MustCompile(`^(` +
 // the lines of the trace of a goroutine of Go: "goroutine 1 [running]:", then the line of a
 // function and the line of its file ("\t/src/main.go:8 +0x17")
 var (
-	goroutineHeader = regexp.MustCompile(`^goroutine \d+( gp=\S+ m=\S+ mp=\S+)? \[[^\]]*\]:$`)
+	goroutineHeader = regexp.MustCompile(`^goroutine \d+ \[[^\]]*\]:$`)
 	goFilePath      = regexp.MustCompile(`^\S+\.go:\d+( \+0x[0-9a-f]+)?$`)
 	goFunction      = regexp.MustCompile(`^(created by \S.*|\S+\(.*\))$`)
 )
