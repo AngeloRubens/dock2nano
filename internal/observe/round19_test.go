@@ -217,3 +217,24 @@ func TestPortCutShortIsNotSilent(t *testing.T) {
 	}
 	t.Errorf("port 8080 is in no warning: %q", res.Warnings)
 }
+
+// The last KiB of the kept log is the end of the output as it is, frames included: the digest shows
+// the first three lines of it, and the frames before it are removed so that the header stays.
+func TestStoppedLogKeepsTheLastKiBAsItIs(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("Starting app\nException in thread \"main\" java.lang.RuntimeException: missing DB_URL\n")
+	for i := 0; i < 30; i++ {
+		fmt.Fprintf(&b, "at org.springframework.beans.factory.support.AbstractBeanFactory.doGetBean(AbstractBeanFactory.java:%d)\n", 300+i)
+	}
+	logs := strings.TrimSpace(b.String())
+	res := stoppedResultOf(t, logs)
+	if !strings.HasSuffix(res.StoppedLog, logs[len(logs)-stoppedLogBytes:]) {
+		t.Errorf("the last KiB of the kept log is not the end of the output: %q", res.StoppedLog)
+	}
+	if !strings.Contains(res.StoppedLog, "missing DB_URL") || len(res.StoppedLog) > 2048 {
+		t.Errorf("kept log of %d bytes: %q", len(res.StoppedLog), res.StoppedLog)
+	}
+	if strings.Contains(res.StoppedLog[:len(res.StoppedLog)-stoppedLogBytes], "AbstractBeanFactory") {
+		t.Errorf("frames before the last KiB are kept: %q", res.StoppedLog)
+	}
+}
