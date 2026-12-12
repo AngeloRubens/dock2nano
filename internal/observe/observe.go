@@ -1831,7 +1831,7 @@ func (r *run) noteStopped(ctx context.Context, id string) error {
 		r.stoppedUsage = printsUsage(raw)
 		// the output of the program is not trusted: a control character (an escape sequence, a
 		// carriage return) would change what a terminal shows of the warning
-		text = strings.TrimSpace(textclean.Clean(text, true))
+		text = textclean.Clean(text, true)
 		text = keptLog(text)
 		r.stoppedLog = text
 	}
