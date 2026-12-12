@@ -91,9 +91,6 @@ func (a *App) convert(ctx context.Context, o *options) (int, error) {
 	skipped := map[string]string{}
 	for _, s := range ordered {
 		if reason := notConverted(s, only); reason != "" {
-			if reason == "has no image and no build" && len(a.imageUnset[s.Name]) > 0 {
-				return 0, fmt.Errorf("service %s: %w", s.Name, a.imageUnsetError(s.Name))
-			}
 			skipped[s.Name] = reason
 			continue
 		}
