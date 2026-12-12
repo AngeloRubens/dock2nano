@@ -1986,9 +1986,9 @@ func (g *generator) answeredPortsNote(s *compose.Service, obs *observe.Result) {
 		return
 	}
 	msg += ". The ports are not changed"
-	if len(silent) > 0 {
+	if true {
 		// only for the ports that were asked and did not answer is it known that they find nothing
-		msg += ": a probe, a client or a published port that names " + ports(silent) + " finds nothing"
+		msg += ": a probe, a client or a published port that names another one finds nothing"
 	}
 	g.add(s.Name, plan.Note, "listening", msg)
 }
