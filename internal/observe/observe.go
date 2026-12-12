@@ -2040,14 +2040,7 @@ func frameMask(lines []string) []bool {
 // stackFrameLine is a frame of a stack trace of a JVM ("at pkg.Class.method(File.java:10)"), of
 // Node ("at fn (/app/x.js:1:2)", "at /app/x.js:1:2", "at <anonymous>"), of Ruby ("from /app/x.rb:12:in
 // `m'") or the line that counts the frames left out ("... 12 more", "... 3 common frames omitted").
-var stackFrameLine = regexp.MustCompile(`^(` +
-	`at [\w$.<>/@-]+\([^)]*\)( ~?\[[^\]]*\])?` +
-	`|at .+ \((node:|/|file:|<anonymous>|index \d+).*\)` +
-	`|at (node:|/|file:)\S+:\d+:\d+` +
-	`|at <anonymous>` +
-	`|from \S+:\d+:in .*` +
-	`|\.\.\. \d+ (more|common frames omitted)` +
-	`)$`)
+var stackFrameLine = regexp.MustCompile(`^(at [\w$.<>/-]+[.(:]|at [^()]+ \(|\.\.\. \d+ (more|common frames omitted))`)
 
 // the lines of the trace of a goroutine of Go: "goroutine 1 [running]:", then the line of a
 // function and the line of its file ("\t/src/main.go:8 +0x17")
