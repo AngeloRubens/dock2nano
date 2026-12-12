@@ -211,3 +211,23 @@ func TestReview22LongLineEndingAtTheKiBKeepsTheHead(t *testing.T) {
 	logs := "start\n" + strings.Repeat("y", 1500) + "\n" + tail
 	checkDigest(t, "boundary", logs)
 }
+
+// The lines before the last KiB are all frames and the KiB starts at a line: keptLog removes the
+// frames, the kept text is the last KiB alone, and LogDigest does not drop its first line as the
+// first version did.
+func TestReview22FramesBeforeTheKiBKeepTheHead(t *testing.T) {
+	head := "first line\nsecond line\nthird line\nfourth line\n"
+	last := "end a\nend b"
+	var fill strings.Builder
+	for n := 1024 - len(head) - len(last); n > 0; {
+		k := min(n, 40)
+		fill.WriteString(strings.Repeat("f", k-1) + "\n")
+		n -= k
+	}
+	tail := head + fill.String() + last
+	if len(tail) != stoppedLogBytes {
+		t.Fatalf("tail of %d bytes", len(tail))
+	}
+	logs := strings.Repeat("\tat com.example.Boot.run(Boot.java:1)\n", 20) + tail
+	checkDigest(t, "frames", logs)
+}
