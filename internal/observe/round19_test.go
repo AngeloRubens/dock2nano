@@ -163,8 +163,8 @@ func TestNodeAnonymousFrame(t *testing.T) {
 
 // The digest stays within its size: each "Description:" adds a cause line, only the last one counts.
 func TestDigestOfManyDescriptionsStaysWithinTheCap(t *testing.T) {
-	log := "start\n" + strings.Repeat("Description:\nx\n", 68) + "end\nbye\n"
-	log = log[len(log)-1024:]
+	log := "start\n" + strings.Repeat("Description:\nx\n", 140) + "end\nbye\n"
+	log = log[len(log)-stoppedKeptBytes:]
 	if d := LogDigest(log); len(d) > digestBytes {
 		t.Errorf("digest of %d bytes", len(d))
 	}
