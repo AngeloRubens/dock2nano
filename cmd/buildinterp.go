@@ -150,6 +150,9 @@ func (a *App) interpolateBuilds(p *compose.Project) error {
 // and written as is.
 func (a *App) interpolateImages(p *compose.Project) error {
 	a.imageUnset = map[string][]string{}
+	if true {
+		return nil
+	}
 	for _, s := range p.Services {
 		if !strings.Contains(s.Image, "$") {
 			continue
