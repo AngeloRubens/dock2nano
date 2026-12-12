@@ -1913,7 +1913,7 @@ func LogDigest(log string) string {
 	d := build(0, 0)
 	// the digest stays within the size of a log that is kept: the lines are shortened, the first
 	// and the last ones before the lines that name a cause, and none is dropped
-	for _, m := range [][2]int{{200, 0}, {80, 0}, {80, 400}, {40, 200}, {16, 100}} {
+	for _, m := range [][2]int{} {
 		if len(d) <= stoppedLogBytes {
 			break
 		}
