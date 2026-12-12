@@ -77,37 +77,99 @@ func TestReview21DigestSupersetRandomized(t *testing.T) {
 	rng := rand.New(rand.NewSource(21))
 	pick := func(xs ...string) string { return xs[rng.Intn(len(xs))] }
 	gens := []func() string{
-		func() string { return fmt.Sprintf("\tat com.example.svc%d.Service.run(Service.java:%d)", rng.Intn(9), rng.Intn(900)) },
-		func() string { return fmt.Sprintf("\t... %d more", rng.Intn(40)) },
-		func() string { return "Caused by: java.io.IOException: /etc/app" + fmt.Sprint(rng.Intn(9)) + ".conf" },
-		func() string { return "Exception in thread \"main\" java.lang.IllegalStateException: no config" },
-		func() string { return fmt.Sprintf("    at Module._compile (node:internal/modules/cjs/loader:%d:14)", rng.Intn(2000)) },
-		func() string { return fmt.Sprintf("    at Object.<anonymous> (/app/server%d.js:%d:%d)", rng.Intn(9), rng.Intn(99), rng.Intn(40)) },
-		func() string { return "Error: Cannot find module 'express'" },
-		func() string { return "Traceback (most recent call last):" },
-		func() string { return fmt.Sprintf("  File \"/usr/lib/python3/app%d.py\", line %d, in main", rng.Intn(9), rng.Intn(500)) },
-		func() string { return "ModuleNotFoundError: No module named 'flask'" },
-		func() string { return "goroutine 1 [running]:" },
-		func() string { return "goroutine 1 gp=0xc000002380 m=0 mp=0x1e8a0a0 [running]:" },
-		func() string { return fmt.Sprintf("main.f%d(0x%x)", rng.Intn(9), rng.Intn(4096)) },
-		func() string { return fmt.Sprintf("\t%s/main.go:%d +0x%x", pick("", "/src", "github.com/x/y"), rng.Intn(300), rng.Intn(256)) },
-		func() string { return "panic: runtime error: invalid memory address or nil pointer dereference" },
-		func() string { return fmt.Sprintf("\tfrom /gems/rack-%d/lib/x.rb:%d:in `call'", rng.Intn(9), rng.Intn(300)) },
-		func() string { return "/app/boot.rb:3:in `require': cannot load such file -- pg (LoadError)" },
-		func() string { return fmt.Sprintf("2026/12/12 10:00:%02d [emerg] 1#1: bind() to 0.0.0.0:80 failed (13: Permission denied)", rng.Intn(60)) },
-		func() string { return fmt.Sprintf("2026/12/12 10:00:%02d [notice] 1#1: start worker process %d", rng.Intn(60), rng.Intn(99)) },
-		func() string { return "/docker-entrypoint.sh: Configuration complete; ready for start up" },
-		func() string { return "+ exec /usr/local/bin/app --config /etc/app.yml" },
-		func() string { return "sh: 1: java: not found" },
-		func() string { return "" },
-		func() string { return strings.Repeat(" ", rng.Intn(6)) + "\t" },
-		func() string { return "\x1b[32mINFO\x1b[0m server listening on :8080\r" },
-		func() string { return "progress 10%\rprogress 50%\rprogress 100%" },
-		func() string { return "café crème: démarrage du service 日本語のログ " + strings.Repeat("é", rng.Intn(30)) },
-		func() string { return "very long " + strings.Repeat("x", 600+rng.Intn(3000)) },
-		func() string { return "at least one data directory is required (/var/lib/app is not writable)" },
-		func() string { return fmt.Sprintf("at org.app.Config%d(missing /etc/app.yml)", rng.Intn(9)) },
-		func() string { return fmt.Sprintf("filler line %d of the log of a program", rng.Intn(10000)) },
+		func() string {
+			return fmt.Sprintf("\tat com.example.svc%d.Service.run(Service.java:%d)", rng.Intn(9), rng.Intn(900))
+		},
+		func() string {
+			return fmt.Sprintf("\t... %d more", rng.Intn(40))
+		},
+		func() string {
+			return "Caused by: java.io.IOException: /etc/app" + fmt.Sprint(rng.Intn(9)) + ".conf"
+		},
+		func() string {
+			return "Exception in thread \"main\" java.lang.IllegalStateException: no config"
+		},
+		func() string {
+			return fmt.Sprintf("    at Module._compile (node:internal/modules/cjs/loader:%d:14)", rng.Intn(2000))
+		},
+		func() string {
+			return fmt.Sprintf("    at Object.<anonymous> (/app/server%d.js:%d:%d)", rng.Intn(9), rng.Intn(99), rng.Intn(40))
+		},
+		func() string {
+			return "Error: Cannot find module 'express'"
+		},
+		func() string {
+			return "Traceback (most recent call last):"
+		},
+		func() string {
+			return fmt.Sprintf("  File \"/usr/lib/python3/app%d.py\", line %d, in main", rng.Intn(9), rng.Intn(500))
+		},
+		func() string {
+			return "ModuleNotFoundError: No module named 'flask'"
+		},
+		func() string {
+			return "goroutine 1 [running]:"
+		},
+		func() string {
+			return "goroutine 1 gp=0xc000002380 m=0 mp=0x1e8a0a0 [running]:"
+		},
+		func() string {
+			return fmt.Sprintf("main.f%d(0x%x)", rng.Intn(9), rng.Intn(4096))
+		},
+		func() string {
+			return fmt.Sprintf("\t%s/main.go:%d +0x%x", pick("", "/src", "github.com/x/y"), rng.Intn(300), rng.Intn(256))
+		},
+		func() string {
+			return "panic: runtime error: invalid memory address or nil pointer dereference"
+		},
+		func() string {
+			return fmt.Sprintf("\tfrom /gems/rack-%d/lib/x.rb:%d:in `call'", rng.Intn(9), rng.Intn(300))
+		},
+		func() string {
+			return "/app/boot.rb:3:in `require': cannot load such file -- pg (LoadError)"
+		},
+		func() string {
+			return fmt.Sprintf("2026/12/12 10:00:%02d [emerg] 1#1: bind() to 0.0.0.0:80 failed (13: Permission denied)", rng.Intn(60))
+		},
+		func() string {
+			return fmt.Sprintf("2026/12/12 10:00:%02d [notice] 1#1: start worker process %d", rng.Intn(60), rng.Intn(99))
+		},
+		func() string {
+			return "/docker-entrypoint.sh: Configuration complete; ready for start up"
+		},
+		func() string {
+			return "+ exec /usr/local/bin/app --config /etc/app.yml"
+		},
+		func() string {
+			return "sh: 1: java: not found"
+		},
+		func() string {
+			return ""
+		},
+		func() string {
+			return strings.Repeat(" ", rng.Intn(6)) + "\t"
+		},
+		func() string {
+			return "\x1b[32mINFO\x1b[0m server listening on :8080\r"
+		},
+		func() string {
+			return "progress 10%\rprogress 50%\rprogress 100%"
+		},
+		func() string {
+			return "café crème: démarrage du service 日本語のログ " + strings.Repeat("é", rng.Intn(30))
+		},
+		func() string {
+			return "very long " + strings.Repeat("x", 600+rng.Intn(3000))
+		},
+		func() string {
+			return "at least one data directory is required (/var/lib/app is not writable)"
+		},
+		func() string {
+			return fmt.Sprintf("at org.app.Config%d(missing /etc/app.yml)", rng.Intn(9))
+		},
+		func() string {
+			return fmt.Sprintf("filler line %d of the log of a program", rng.Intn(10000))
+		},
 	}
 	for n := 0; n < 400; n++ {
 		lines := 1 + rng.Intn(200)
