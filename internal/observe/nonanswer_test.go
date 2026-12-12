@@ -261,10 +261,13 @@ func TestLogDigestDropsFramesAndKeepsTheCauses(t *testing.T) {
 		"\t... 12 more\n" +
 		"shutting down\n" +
 		"bye\n"
+	// the third line is a frame: it is one of the first three lines of the log, which are shown as they are
 	equal(t, "digest", LogDigest(log), "starting | Exception in thread \"main\" java.lang.IllegalStateException: no config | "+
-		"(2 lines not shown) | Caused by: java.io.IOException: /etc/app.conf | (2 lines not shown) | shutting down | bye")
-	// no cause line and one frame: nothing between
-	equal(t, "frames at the end", LogDigest("a\nb\n\tat x.Y(Y.java:1)\n"), "a | b | (1 line not shown)")
+		"at a.B.c(B.java:1) | (1 line not shown) | Caused by: java.io.IOException: /etc/app.conf | (2 lines not shown) | shutting down | bye")
+	// no cause line, frames after the first three lines: they are not shown
+	equal(t, "frames at the end", LogDigest("a\nb\nc\n\tat x.Y(Y.java:1)\n\tat x.Z(Z.java:2)\n"), "a | b | c | (2 lines not shown)")
+	// a frame among the first three lines is shown
+	equal(t, "frame in the head", LogDigest("a\nb\n\tat x.Y(Y.java:1)\n"), "a | b | at x.Y(Y.java:1)")
 }
 
 // More causes than two: the first and the last stay. The digest of a log that fills the whole
