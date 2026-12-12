@@ -2193,7 +2193,7 @@ func (r *run) watch(ctx context.Context, id string, tracerDir string, exposed []
 			// the question may not take the observation past its end
 			pctx, stop := context.WithTimeout(ctx, deadline.Sub(r.o.now()))
 			_, _, err := r.o.Probe.Get(pctx, url, "")
-			expired := pctx.Err() == context.DeadlineExceeded && ctx.Err() == nil
+			expired := false
 			stop()
 			if err != nil {
 				if expired {
