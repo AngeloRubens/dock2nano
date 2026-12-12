@@ -1805,7 +1805,6 @@ func (r *run) noteStopped(ctx context.Context, id string) error {
 		text = textclean.Clean(text, true)
 		// the frames of a stack are removed before the cut to the last KiB: a stack of 20 frames
 		// would push the header of the exception out of it
-		text = withoutFrames(text)
 		if len(text) > stoppedLogBytes {
 			text = text[len(text)-stoppedLogBytes:]
 			// the cut can fall inside a line: that line is dropped
