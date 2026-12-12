@@ -155,8 +155,7 @@ func (a *App) interpolateImages(p *compose.Project) error {
 			return fmt.Errorf("service %s: image: %w", s.Name, err)
 		}
 		for _, u := range unset {
-			fmt.Fprintf(a.Stderr, "%s: warning: image uses the variable %s, which is not set; it is replaced by an empty string
-", s.Name, u)
+			fmt.Fprintf(a.Stderr, "%s: warning: image uses the variable %s, which is not set; it is replaced by an empty string\n", s.Name, u)
 		}
 		if len(unset) > 0 {
 			a.imageUnset[s.Name] = unset
@@ -172,8 +171,7 @@ func (a *App) interpolateImages(p *compose.Project) error {
 // badImageRef reports whether ref is surely not a reference docker accepts:
 // empty, with a blank, or ending in a separator (what an empty tag leaves).
 func badImageRef(ref string) bool {
-	if ref == "" || strings.ContainsAny(ref, " 	
-") {
+	if ref == "" || strings.ContainsAny(ref, " \t\n") {
 		return true
 	}
 	switch ref[len(ref)-1] {
