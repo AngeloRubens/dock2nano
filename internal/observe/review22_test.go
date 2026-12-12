@@ -74,8 +74,12 @@ func review22Gens(rng *rand.Rand) []func() string {
 		func() string { return "Caused by: java.io.IOException: missing /etc/app.conf" },
 		func() string { return "goroutine 1 [running]:" },
 		func() string { return fmt.Sprintf("main.f%d(0x%x)", rng.Intn(9), rng.Intn(4096)) },
-		func() string { return fmt.Sprintf("\t%s/main.go:%d +0x%x", pick("", "/src"), rng.Intn(300), rng.Intn(256)) },
-		func() string { return fmt.Sprintf("    at Object.<anonymous> (/app/s%d.js:%d:%d)", rng.Intn(9), rng.Intn(99), rng.Intn(40)) },
+		func() string {
+			return fmt.Sprintf("\t%s/main.go:%d +0x%x", pick("", "/src"), rng.Intn(300), rng.Intn(256))
+		},
+		func() string {
+			return fmt.Sprintf("    at Object.<anonymous> (/app/s%d.js:%d:%d)", rng.Intn(9), rng.Intn(99), rng.Intn(40))
+		},
 		func() string { return "\u200b\u200b" },
 		func() string { return "\ufeff" + pick("BOM line", "") },
 		func() string { return "zero\u200bwidth\u2060joined\u2028sep" },
