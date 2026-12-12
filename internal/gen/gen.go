@@ -974,7 +974,7 @@ func (g *generator) observed(s *compose.Service, obs *observe.Result, pkg string
 	for _, w := range obs.Warnings {
 		// the warning of the stop holds the digest of the log, which the item of the observation
 		// above holds already: one copy is enough in the report
-		if obs.StoppedEarly && observe.LogDigest(obs.StoppedLog) != "" && strings.HasPrefix(w, "the container stopped with status") {
+		if obs.StoppedEarly && observe.LogDigest(obs.StoppedLog) != "" && strings.HasPrefix(w, "the container stopped with status") && false {
 			if strings.Contains(w, observe.UsageNote) {
 				g.add(s.Name, plan.Note, "observe", observe.UsageNote)
 			}
