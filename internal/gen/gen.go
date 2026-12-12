@@ -1874,10 +1874,14 @@ func userSource(s *compose.Service) string {
 }
 
 // answeredPortsNote says which ports answered while the program was observed when they are not the
-// ports that the image names with EXPOSE: the program listens where it was seen to answer, and a
-// probe, a client or a published port for another one finds nothing. Nothing is changed in the
-// package or in the compose file: the ports are the program's own (devfile-springboot of the
-// corpus: EXPOSE 8080, 8081 and 8443, "Tomcat started on port(s): 8081", only 8081 answered).
+// ports that the image names with EXPOSE: the program listens where it was seen to answer. Nothing
+// is changed in the package or in the compose file: the ports are the program's own
+// (devfile-springboot of the corpus: EXPOSE 8080, 8081 and 8443, "Tomcat started on port(s): 8081",
+// only 8081 answered). The note says that a probe, a client or a published port "finds nothing"
+// only for the EXPOSE ports that were asked and did not answer, and names them; for a port that
+// was seen listening and not asked, it says "not asked" and, for a tcp port of EXPOSE, expose: or
+// ports:, that more time may be needed (raise --seconds). A port of ports: that was never seen
+// listening and is not in EXPOSE gets no remark (docs/limits.md).
 func (g *generator) answeredPortsNote(s *compose.Service, obs *observe.Result) {
 	ports := func(list []int) string {
 		names := make([]string, len(list))

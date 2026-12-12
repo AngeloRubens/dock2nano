@@ -40,6 +40,22 @@ func firstVersionHead(out string) []string {
 	return head
 }
 
+// containsItems says whether join (items joined by " | ") is a run of whole items of the digest d.
+func containsItems(d, join string) bool {
+	for from := 0; from <= len(d); {
+		k := strings.Index(d[from:], join)
+		if k < 0 {
+			return false
+		}
+		k += from
+		if (k == 0 || strings.HasSuffix(d[:k], " | ")) && (k+len(join) == len(d) || strings.HasPrefix(d[k+len(join):], " | ")) {
+			return true
+		}
+		from = k + 1
+	}
+	return false
+}
+
 func checkDigest(t *testing.T, name, logs string) {
 	t.Helper()
 	res := stoppedResultOf(t, logs)
@@ -53,12 +69,14 @@ func checkDigest(t *testing.T, name, logs string) {
 		t.Fatalf("%s: no stopped warning: %q", name, res.Warnings)
 	}
 	d := LogDigest(res.StoppedLog, res.StoppedHeadBytes)
-	for _, l := range firstVersionHead(logsOut(logs)) {
-		if !strings.Contains(d, l) {
-			t.Errorf("%s: the head line %q is not in the digest %q\nlog %q", name, l, d, logs)
+	// the three lines are three consecutive items of the digest, in order, not three places
+	head := firstVersionHead(logsOut(logs))
+	if join := strings.Join(head, " | "); len(head) > 0 {
+		if !containsItems(d, join) {
+			t.Errorf("%s: the head %q is not consecutive items of the digest %q\nlog %q", name, head, d, logs)
 		}
-		if !strings.Contains(w, l) {
-			t.Errorf("%s: the head line %q is not in the warning", name, l)
+		if !strings.Contains(w, join) {
+			t.Errorf("%s: the head %q is not consecutive in the warning %q", name, head, w)
 		}
 	}
 	if len(d) > digestBytes {
