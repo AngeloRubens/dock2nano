@@ -131,10 +131,10 @@ func goPanicLog() string {
 	return logs
 }
 
-// A Ruby backtrace of 20 lines: the header of the exception survives.
+// A Ruby backtrace of 30 lines: the header of the exception survives.
 func TestRubyBacktraceHeaderSurvives(t *testing.T) {
 	logs := "booting rails\n/app/config/boot.rb:3:in `require': cannot load such file -- bundler/setup (LoadError)\n"
-	for i := 0; i < 20; i++ {
+	for i := 0; i < 30; i++ {
 		logs += fmt.Sprintf("\tfrom /usr/local/bundle/gems/railties-7.1.0/lib/rails/commands/server.rb:%d:in `block in run'\n", 10+i)
 	}
 	w := stoppedWarningOf(t, logs)
