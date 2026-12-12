@@ -190,3 +190,24 @@ func TestReview22StoppedLogIsTrimmed(t *testing.T) {
 		t.Errorf("StoppedLog starts with %q", res.StoppedLog[:10])
 	}
 }
+
+// A line of more than a KiB that ends just before the last KiB: the cut of keptLog at 2 KiB drops it
+// and the kept text is the last KiB, exactly stoppedLogBytes long. LogDigest then does not drop the
+// first line of it, as the first version did, and its head is shifted by one line: the third line
+// of the first version is not in the digest.
+func TestReview22LongLineEndingAtTheKiBKeepsTheHead(t *testing.T) {
+	head := "first line\nsecond line\nthird line\nfourth line\n"
+	last := "end a\nend b"
+	var fill strings.Builder
+	for n := 1024 - len(head) - len(last); n > 0; {
+		k := min(n, 40)
+		fill.WriteString(strings.Repeat("f", k-1) + "\n")
+		n -= k
+	}
+	tail := head + fill.String() + last
+	if len(tail) != stoppedLogBytes {
+		t.Fatalf("tail of %d bytes", len(tail))
+	}
+	logs := "start\n" + strings.Repeat("y", 1500) + "\n" + tail
+	checkDigest(t, "boundary", logs)
+}
