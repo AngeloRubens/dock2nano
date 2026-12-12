@@ -1,0 +1,248 @@
+name: corpus-compose
+# Starts by hand, or by a push to a branch check/corpus4-compose-** (the workflow is not on the default
+# branch of the fork, so a dispatch by API is refused; a push is how it starts).
+# The 12 compose-only rows of testdata/official/rows.tsv (dockerfile "-"), run by hand only. Each row: the
+# repository at its pinned sha, dock2nano convert -f COMPOSE (unmodified file), ONE "ops compose up", then every
+# instance that printed an address is asked the port of the row (http: status 2xx or 3xx, tcp: open port).
+# It measures: converts / starts / has an address / answers the row port on some instance. It does NOT show that the
+# application works, and it does not run docker compose itself. One try per row is an outcome, not a rate.
+# Every job prints ONE line "COMPOSE name=...".
+on:
+  push:
+    branches: ['check/corpus4-compose-**']
+  workflow_dispatch:
+    inputs:
+      rows:
+        description: 'regex on the row names (python re.search), default all'
+        default: '.'
+      kvm:
+        description: 'use kvm (udev rule and qemu wrapper)'
+        type: boolean
+        default: true
+permissions:
+  contents: read
+jobs:
+  matrix:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+      count: ${{ steps.m.outputs.count }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: m
+        env:
+          ROWS: ${{ inputs.rows || '.' }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, sys
+          from importlib.machinery import SourceFileLoader
+          cr = SourceFileLoader("corpus_rows", "scripts/corpus-rows.py").load_module()
+          rows = [r for r in cr.read_rows("testdata/official/rows.tsv") if r["dockerfile"] == "-"]
+          rx = re.compile(os.environ.get("ROWS") or ".")
+          rows = [r for r in rows if rx.search(r["name"])]
+          inc = [{"name": r["name"], "slug": re.sub(r"[^a-z0-9-]", "-", r["name"].lower()), "repo": r["repo"],
+                  "sha": r["sha"], "compose": r["compose"], "port": r["port"], "probe": r["probe"]} for r in rows]
+          print("rows selected:", len(inc), [r["name"] for r in inc])
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write("matrix=" + json.dumps({"include": inc}) + "\n")
+              f.write("count=%d\n" % len(inc))
+          PY
+  row:
+    needs: matrix
+    if: needs.matrix.outputs.count != '0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      OPS_HOME: /home/runner
+      D2N: /tmp/d2n
+      KVM: ${{ inputs.kvm == false && 'no' || 'yes' }}
+      NAME: ${{ matrix.name }}
+      SLUG: ${{ matrix.slug }}
+      R: /tmp/out/${{ matrix.slug }}
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix: ${{ fromJSON(needs.matrix.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: room on the disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h / | tail -1
+      - name: the tool
+        run: for i in 1 2 3; do go build -o "$D2N" . && break; sleep 20; done; test -x "$D2N"
+      - name: kvm
+        run: |
+          echo "kvm requested=$KVM before: $(ls -l /dev/kvm 2>&1)"
+          if [ "$KVM" = yes ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+            sleep 2
+            sudo tee /usr/local/bin/qemu-system-x86_64 >/dev/null <<'WRAP'
+          #!/bin/bash
+          args=(); prev=""
+          for a in "$@"; do
+            if [ "$prev" = -machine ] && [ "$a" = q35 ]; then a="q35,accel=kvm"; fi
+            if [ "$prev" = -cpu ] && [ "$a" = max ]; then a="host"; fi
+            args+=("$a"); prev="$a"
+          done
+          echo "$(date +%T) qemu ${args[*]}" >> /tmp/qemu-wrapper.log
+          exec /usr/bin/qemu-system-x86_64 "${args[@]}"
+          WRAP
+            sudo chmod 755 /usr/local/bin/qemu-system-x86_64
+            echo "kvm after: $(ls -l /dev/kvm 2>&1)"
+          fi
+      - name: qemu
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 qemu-utils iproute2 dnsutils dnsmasq >/dev/null
+      - name: ops from source (nanovms/ops master 2177c549)
+        run: |
+          git clone https://github.com/nanovms/ops /tmp/ops-src
+          git -C /tmp/ops-src checkout 2177c549df3fab2662d6386042c74bec859275bd
+          cd /tmp/ops-src
+          for i in 1 2 3; do go build -o /tmp/ops . && break; echo "go build of ops failed, try $i"; sleep 20; done
+          test -x /tmp/ops && sudo install /tmp/ops /usr/local/bin/ops
+      - name: nanos kernel (nightly, it reads uid and gid from the manifest)
+        run: |
+          ops update 2>&1 | tail -3
+          mkdir -p /tmp/nightly
+          curl -fsSL https://storage.googleapis.com/nanos/release/nightly/nanos-nightly-linux.tar.gz | tar xz -C /tmp/nightly
+          rel="$OPS_HOME/.ops/$(cat "$OPS_HOME/.ops/latest.txt")"
+          for f in kernel.img boot.img; do
+            src=$(find /tmp/nightly -name "$f" | head -1)
+            [ -n "$src" ] && cp -f "$src" "$rel/$f" && echo "replaced $f"
+          done
+          ops pkg get eyberg/ops-dns:0.0.1
+      - name: source at the pinned sha
+        env:
+          REPO: ${{ matrix.repo }}
+          SHA: ${{ matrix.sha }}
+          COMPOSE: ${{ matrix.compose }}
+        run: |
+          mkdir -p "$R"; echo nosource > "$R/source.state"
+          W=/tmp/w/$SLUG
+          rm -rf "$W" && mkdir -p "$W" && cd "$W"
+          git init -q && git remote add origin "https://github.com/$REPO.git"
+          git fetch -q --depth 1 origin "$SHA" && git checkout -q FETCH_HEAD
+          echo "source ok: $(git log --oneline -1 | cut -c1-100)"
+          [ -f "$COMPOSE" ] || { echo "no compose file at $COMPOSE"; exit 1; }
+          echo ok > "$R/source.state"
+          cat "$COMPOSE" | head -150
+      - name: convert (stderr holds the warnings and the hint)
+        id: convert
+        timeout-minutes: 30
+        continue-on-error: true
+        env:
+          COMPOSE: ${{ matrix.compose }}
+        run: |
+          W=/tmp/w/$SLUG
+          echo failed > "$R/convert.state"
+          rc=0
+          "$D2N" convert -f "$W/$COMPOSE" -o "$R/compose" --ops-home "$OPS_HOME" --pull --seconds 90 \
+            > "$R/report.txt" 2> "$R/convert.stderr" || rc=$?
+          echo "convert exit $rc"
+          echo "--- stderr (first 80 lines)"; head -80 "$R/convert.stderr" | cut -c1-300
+          echo "--- stdout (first 60 lines)"; head -60 "$R/report.txt" | cut -c1-300
+          if [ "$rc" = 0 ] && [ -f "$R/compose/compose.yaml" ]; then echo ok > "$R/convert.state"; cat "$R/compose/compose.yaml" | head -120; exit 0; fi
+          exit 1
+      - name: compose up (one try)
+        id: up
+        if: steps.convert.outcome == 'success'
+        timeout-minutes: 20
+        continue-on-error: true
+        run: |
+          echo failed > "$R/up.state"
+          cd "$R/compose"
+          rc=0
+          timeout 900 sudo env OPS_HOME="$OPS_HOME" PATH="$PATH" ops compose up -f "$R/compose/compose.yaml" > "$R/up.log" 2>&1 || rc=$?
+          echo "ops compose up exit $rc"
+          grep -v "^no ip found\|^couldn't find mac\|^mac is an empty" "$R/up.log" | cut -c1-300 | tail -30
+          echo "$rc" > "$R/up.rc"
+          [ "$rc" = 0 ] && echo ok > "$R/up.state"
+          exit "$rc"
+      - name: probe every instance (150 seconds)
+        id: probe
+        if: always() && steps.convert.outcome == 'success'
+        timeout-minutes: 15
+        continue-on-error: true
+        env:
+          PORT: ${{ matrix.port }}
+          KIND: ${{ matrix.probe }}
+        run: |
+          # "ops instance list" is a table: | PID | NAME | IMAGE | STATUS | CREATED | PRIVATE IPS | PORTS |, with colour codes
+          listing() { sudo env OPS_HOME="$OPS_HOME" ops instance list 2>&1 | sed 's/\x1b\[[0-9;]*m//g' \
+            | awk -F'|' 'NF>6 && $2 ~ /[0-9]/ {gsub(/ /,"",$3); gsub(/ /,"",$5); gsub(/ /,"",$7); print $3, $5, $7}' | grep -v '^dns ' || true; }
+          sleep 20
+          listing > "$R/instances.txt"; sudo env OPS_HOME="$OPS_HOME" ops instance list 2>&1 | sed 's/\x1b\[[0-9;]*m//g' > "$R/instances-table.txt"
+          cat "$R/instances-table.txt" | cut -c1-200
+          awk '{print $1}' "$R/instances.txt" | sort -u > "$R/names.txt"
+          : > "$R/probe-detail.txt"
+          deadline=$((SECONDS+150)); hit=none; last=none; running=0; addressed=0
+          while :; do
+            listing > "$R/instances.txt"
+            running=$(grep -c ' Running' "$R/instances.txt" || true); addressed=0
+            while read -r n st ip; do
+              [ -n "$n" ] || continue
+              # the list shows no address when ops gave up waiting (ip timeout); the console may still print one
+              case "$ip" in 192.168.33.*) ;; *) ip=$(sudo env OPS_HOME="$OPS_HOME" ops instance logs "$n" 2>/dev/null </dev/null | grep -ao 'assigned 192\.168\.33\.[0-9]*' | tail -1 | awk '{print $2}');; esac
+              case "$ip" in 192.168.33.*) addressed=$((addressed+1));; *) continue;; esac
+              if [ "$KIND" = http ]; then
+                code=$(curl -s -m 5 -o /dev/null -w '%{http_code}' "http://$ip:$PORT/" || true)
+                case "$code" in 2*|3*) hit="$n:$code"; echo "$n $ip:$PORT http $code" >> "$R/probe-detail.txt";;
+                                4*|5*) [ "$hit" = none ] && last="$n:$code"; echo "$n $ip:$PORT http $code" >> "$R/probe-detail.txt";; esac
+              else
+                if timeout 5 bash -c "exec 3<>/dev/tcp/$ip/$PORT" 2>/dev/null; then hit="$n:open"; echo "$n $ip:$PORT open" >> "$R/probe-detail.txt"; fi
+              fi
+            done < "$R/instances.txt"
+            [ "$hit" != none ] && break
+            [ "$SECONDS" -ge "$deadline" ] && break
+            sleep 5
+          done
+          echo "probe hit=$hit running=$running addressed=$addressed last-status=$last"
+          echo "$hit" > "$R/probe.hit"; echo "$running" > "$R/started.n"; echo "$addressed" > "$R/addressed.n"; echo "$last" > "$R/probe.last"
+          for n in $(cat "$R/names.txt"); do sudo env OPS_HOME="$OPS_HOME" ops instance logs "$n" 2>&1 | sed 's/\x1b\[[0-9;]*m//g' > "$R/console-$n.txt" || true; echo "=== console $n (last 12)"; tail -12 "$R/console-$n.txt" | cut -c1-220; done
+      - name: diagnose of every console
+        if: always()
+        run: |
+          for f in "$R"/console-*.txt; do [ -s "$f" ] && "$D2N" diagnose --console "$f" > "${f%.txt}.diagnose" 2>&1 || true; done
+          head -c 1500 "$R"/console-*.diagnose 2>/dev/null | head -60 || true
+      - name: the COMPOSE line
+        if: always()
+        run: |
+          mkdir -p "$R"
+          src=$(cat "$R/source.state" 2>/dev/null || echo nosource)
+          c=$(cat "$R/convert.state" 2>/dev/null || echo failed)
+          [ -f "$R/convert.stderr" ] || : > "$R/convert.stderr"
+          w=$(grep -c -E '^[^ ]+: warning: ' "$R/convert.stderr" || true)
+          u=$(cat "$R/up.state" 2>/dev/null || echo not-run)
+          st=$(cat "$R/started.n" 2>/dev/null || echo 0); ad=$(cat "$R/addressed.n" 2>/dev/null || echo 0)
+          hit=$(cat "$R/probe.hit" 2>/dev/null || echo not-run); last=$(cat "$R/probe.last" 2>/dev/null || echo none)
+          n=$(grep -c . "$R/names.txt" 2>/dev/null || echo 0)
+          line="COMPOSE name=$NAME source=$src convert=$c warnings=$w up=$u instances=$n running=$st addressed=$ad probe=$hit last=$last"
+          echo "$line"; echo "$line" > "$R/compose-line.txt"
+          mkdir -p /tmp/line && echo "$line" > "/tmp/line/$SLUG.txt"
+      - name: down
+        if: always()
+        run: |
+          cd "$R/compose" 2>/dev/null && sudo env OPS_HOME="$OPS_HOME" ops compose down 2>&1 | tail -3 || true
+      - name: artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: composerow-${{ matrix.slug }}
+          path: |
+            /tmp/out/${{ matrix.slug }}
+            !/tmp/out/${{ matrix.slug }}/compose/**/*.img
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: the line, small artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: composerow-line-${{ matrix.slug }}
+          path: /tmp/line/${{ matrix.slug }}.txt
+          if-no-files-found: ignore
+          retention-days: 14

@@ -1,0 +1,8 @@
+Running from: /usr/share/jenkins/jenkins.war
+webroot: /var/jenkins_home/war
+[2.109140] en1: assigned FE80::482D:78FF:FEAA:33DB
+2026-11-28 14:41:19.811+0000 [id=83]	WARNING	hudson.model.UpdateCenter#updateDefaultSite: Upgrading Jenkins. Failed to update the default Update Site 'default'. Plugin upgrades may fail.
+java.net.UnknownHostException: updates.jenkins.io
+2026-11-28 14:41:19.993+0000 [id=98]	SEVERE	hudson.PluginManager#doCheckUpdatesServer: Error checking update sites for 1 attempt(s). Last exception was: UnknownHostException: updates.jenkins.io
+2026-11-28 14:41:20.037+0000 [id=83]	INFO	jenkins.InitReactorRunner$1#onAttained: Completed initialization
+2026-11-28 14:41:20.174+0000 [id=77]	INFO	hudson.lifecycle.Lifecycle#onReady: Jenkins is fully up and running

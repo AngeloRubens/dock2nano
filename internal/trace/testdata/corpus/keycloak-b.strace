@@ -1,0 +1,316 @@
+9     execve("/opt/keycloak/bin/kc.sh", ["/opt/keycloak/bin/kc.sh", "start-dev"], 0x7ffd9b05f018 /* 5 vars */) = 0
+9     clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 10
+10    execve("/usr/bin/uname", ["uname"], 0x55c44c4c59c0 /* 8 vars */) = 0
+10    +++ exited with 0 +++
+9     clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 11
+11    execve("/usr/bin/readlink", ["readlink", "-f", "/opt/keycloak/bin/kc.sh"], 0x55c44c4c59c0 /* 8 vars */) = 0
+11    +++ exited with 0 +++
+9     clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 12
+12    execve("/usr/bin/dirname", ["dirname", "/opt/keycloak/bin/kc.sh"], 0x55c44c4c78d0 /* 8 vars */) = 0
+12    +++ exited with 0 +++
+9     clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 13
+13    +++ exited with 0 +++
+9     clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 14
+14    +++ exited with 0 +++
+9     clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 15
+15    +++ exited with 0 +++
+9     clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 16
+16    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 17
+16    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 18
+17    +++ exited with 0 +++
+18    execve("/usr/bin/sed", ["sed", "s/'/'\\\\''/g; 1 s/^/'/; $ s/$/'/"], 0x55c44c4c59c0 /* 8 vars */) = 0
+18    +++ exited with 0 +++
+16    +++ exited with 0 +++
+9     clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 19
+19    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 20
+19    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 21
+19    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 22
+20    +++ exited with 0 +++
+21    execve("/usr/bin/xargs", ["xargs", "printf", "%s\\n"], 0x55c44c4c59c0 /* 8 vars */) = 0
+21    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7f7d01daaa10) = 29
+29    execve("/usr/local/sbin/printf", ["printf", "%s\\n", "-XX:MetaspaceSize=96M", "-XX:MaxMetaspaceSize=256m", "-Dfile.encoding=UTF-8", "-Dsun.stdout.encoding=UTF-8", "-Dsun.err.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "-XX:+ExitOnOutOfMemoryError", "-Djava.security.egd=file:/dev/urandom", "-XX:+UseG1GC", "-XX:FlightRecorderOptions=stackdepth=512", "-Djdk.tls.rejectClientInitiatedRenegotiation=true", "-XX:MaxRAMPercentage=70", "-XX:MinRAMPercentage=70", "-XX:InitialRAMPercentage=50", "--add-opens=java.base/java.util=ALL-UNNAMED", "--add-opens=java.base/java.util.concurrent=ALL-UNNAMED", "--add-opens=java.base/java.security=ALL-UNNAMED", "--add-opens=java.base/java.lang=ALL-UNNAMED", "--enable-native-access=ALL-UNNAMED", "-Duser.language=en", "-Duser.country=US"], 0x7ffea6e36bb8 /* 8 vars */) = -1 ENOENT (No such file or directory)
+29    execve("/usr/local/bin/printf", ["printf", "%s\\n", "-XX:MetaspaceSize=96M", "-XX:MaxMetaspaceSize=256m", "-Dfile.encoding=UTF-8", "-Dsun.stdout.encoding=UTF-8", "-Dsun.err.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "-XX:+ExitOnOutOfMemoryError", "-Djava.security.egd=file:/dev/urandom", "-XX:+UseG1GC", "-XX:FlightRecorderOptions=stackdepth=512", "-Djdk.tls.rejectClientInitiatedRenegotiation=true", "-XX:MaxRAMPercentage=70", "-XX:MinRAMPercentage=70", "-XX:InitialRAMPercentage=50", "--add-opens=java.base/java.util=ALL-UNNAMED", "--add-opens=java.base/java.util.concurrent=ALL-UNNAMED", "--add-opens=java.base/java.security=ALL-UNNAMED", "--add-opens=java.base/java.lang=ALL-UNNAMED", "--enable-native-access=ALL-UNNAMED", "-Duser.language=en", "-Duser.country=US"], 0x7ffea6e36bb8 /* 8 vars */) = -1 ENOENT (No such file or directory)
+29    execve("/usr/sbin/printf", ["printf", "%s\\n", "-XX:MetaspaceSize=96M", "-XX:MaxMetaspaceSize=256m", "-Dfile.encoding=UTF-8", "-Dsun.stdout.encoding=UTF-8", "-Dsun.err.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "-XX:+ExitOnOutOfMemoryError", "-Djava.security.egd=file:/dev/urandom", "-XX:+UseG1GC", "-XX:FlightRecorderOptions=stackdepth=512", "-Djdk.tls.rejectClientInitiatedRenegotiation=true", "-XX:MaxRAMPercentage=70", "-XX:MinRAMPercentage=70", "-XX:InitialRAMPercentage=50", "--add-opens=java.base/java.util=ALL-UNNAMED", "--add-opens=java.base/java.util.concurrent=ALL-UNNAMED", "--add-opens=java.base/java.security=ALL-UNNAMED", "--add-opens=java.base/java.lang=ALL-UNNAMED", "--enable-native-access=ALL-UNNAMED", "-Duser.language=en", "-Duser.country=US"], 0x7ffea6e36bb8 /* 8 vars */) = -1 ENOENT (No such file or directory)
+29    execve("/usr/bin/printf", ["printf", "%s\\n", "-XX:MetaspaceSize=96M", "-XX:MaxMetaspaceSize=256m", "-Dfile.encoding=UTF-8", "-Dsun.stdout.encoding=UTF-8", "-Dsun.err.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "-XX:+ExitOnOutOfMemoryError", "-Djava.security.egd=file:/dev/urandom", "-XX:+UseG1GC", "-XX:FlightRecorderOptions=stackdepth=512", "-Djdk.tls.rejectClientInitiatedRenegotiation=true", "-XX:MaxRAMPercentage=70", "-XX:MinRAMPercentage=70", "-XX:InitialRAMPercentage=50", "--add-opens=java.base/java.util=ALL-UNNAMED", "--add-opens=java.base/java.util.concurrent=ALL-UNNAMED", "--add-opens=java.base/java.security=ALL-UNNAMED", "--add-opens=java.base/java.lang=ALL-UNNAMED", "--enable-native-access=ALL-UNNAMED", "-Duser.language=en", "-Duser.country=US"], 0x7ffea6e36bb8 /* 8 vars */) = 0
+29    +++ exited with 0 +++
+21    +++ exited with 0 +++
+22    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 30
+30    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 31
+30    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 32
+31    +++ exited with 0 +++
+32    execve("/usr/bin/sed", ["sed", "s/'/'\\\\''/g; 1 s/^/'/; $ s/$/'/"], 0x55c44c4c7820 /* 8 vars */) = 0
+32    +++ exited with 0 +++
+30    +++ exited with 0 +++
+22    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 33
+33    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 34
+33    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 35
+34    +++ exited with 0 +++
+35    execve("/usr/bin/sed", ["sed", "s/'/'\\\\''/g; 1 s/^/'/; $ s/$/'/"], 0x55c44c4c7ee0 /* 8 vars */) = 0
+35    +++ exited with 0 +++
+33    +++ exited with 0 +++
+22    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 36
+36    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 37
+36    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 38
+37    +++ exited with 0 +++
+38    execve("/usr/bin/sed", ["sed", "s/'/'\\\\''/g; 1 s/^/'/; $ s/$/'/"], 0x55c44c4c7ee0 /* 8 vars */) = 0
+38    +++ exited with 0 +++
+36    +++ exited with 0 +++
+22    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 45
+45    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 46
+45    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 47
+46    +++ exited with 0 +++
+47    execve("/usr/bin/sed", ["sed", "s/'/'\\\\''/g; 1 s/^/'/; $ s/$/'/"], 0x55c44c4c7ee0 /* 8 vars */) = 0
+47    +++ exited with 0 +++
+45    +++ exited with 0 +++
+22    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 48
+48    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 49
+48    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 50
+49    +++ exited with 0 +++
+50    execve("/usr/bin/sed", ["sed", "s/'/'\\\\''/g; 1 s/^/'/; $ s/$/'/"], 0x55c44c4c7ee0 /* 8 vars */) = 0
+50    +++ exited with 0 +++
+48    +++ exited with 0 +++
+22    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 51
+51    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 52
+51    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 53
+52    +++ exited with 0 +++
+53    execve("/usr/bin/sed", ["sed", "s/'/'\\\\''/g; 1 s/^/'/; $ s/$/'/"], 0x55c44c4c7ee0 /* 8 vars */) = 0
+53    +++ exited with 0 +++
+51    +++ exited with 0 +++
+22    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 54
+54    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 55
+54    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 56
+55    +++ exited with 0 +++
+56    execve("/usr/bin/sed", ["sed", "s/'/'\\\\''/g; 1 s/^/'/; $ s/$/'/"], 0x55c44c4c7ee0 /* 8 vars */) = 0
+56    +++ exited with 0 +++
+54    +++ exited with 0 +++
+22    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 57
+57    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 58
+57    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 59
+58    +++ exited with 0 +++
+59    execve("/usr/bin/sed", ["sed", "s/'/'\\\\''/g; 1 s/^/'/; $ s/$/'/"], 0x55c44c4c7ee0 /* 8 vars */) = 0
+59    +++ exited with 0 +++
+57    +++ exited with 0 +++
+22    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 60
+60    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 61
+60    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 62
+61    +++ exited with 0 +++
+62    execve("/usr/bin/sed", ["sed", "s/'/'\\\\''/g; 1 s/^/'/; $ s/$/'/"], 0x55c44c4c7ee0 /* 8 vars */) = 0
+62    +++ exited with 0 +++
+60    +++ exited with 0 +++
+22    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 63
+63    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 64
+63    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 65
+64    +++ exited with 0 +++
+65    execve("/usr/bin/sed", ["sed", "s/'/'\\\\''/g; 1 s/^/'/; $ s/$/'/"], 0x55c44c4c7ee0 /* 8 vars */) = 0
+65    +++ exited with 0 +++
+63    +++ exited with 0 +++
+22    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 66
+66    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 67
+66    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 68
+67    +++ exited with 0 +++
+68    execve("/usr/bin/sed", ["sed", "s/'/'\\\\''/g; 1 s/^/'/; $ s/$/'/"], 0x55c44c4c7ee0 /* 8 vars */) = 0
+68    +++ exited with 0 +++
+66    +++ exited with 0 +++
+22    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 69
+69    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 70
+69    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 71
+70    +++ exited with 0 +++
+71    execve("/usr/bin/sed", ["sed", "s/'/'\\\\''/g; 1 s/^/'/; $ s/$/'/"], 0x55c44c4c7ee0 /* 8 vars */) = 0
+71    +++ exited with 0 +++
+69    +++ exited with 0 +++
+22    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 72
+72    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 73
+72    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 74
+73    +++ exited with 0 +++
+74    execve("/usr/bin/sed", ["sed", "s/'/'\\\\''/g; 1 s/^/'/; $ s/$/'/"], 0x55c44c4c7ee0 /* 8 vars */) = 0
+74    +++ exited with 0 +++
+72    +++ exited with 0 +++
+22    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 75
+75    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 76
+75    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 77
+76    +++ exited with 0 +++
+77    execve("/usr/bin/sed", ["sed", "s/'/'\\\\''/g; 1 s/^/'/; $ s/$/'/"], 0x55c44c4c7ee0 /* 8 vars */) = 0
+77    +++ exited with 0 +++
+75    +++ exited with 0 +++
+22    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 78
+78    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 79
+78    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 80
+79    +++ exited with 0 +++
+80    execve("/usr/bin/sed", ["sed", "s/'/'\\\\''/g; 1 s/^/'/; $ s/$/'/"], 0x55c44c4c7ee0 /* 8 vars */) = 0
+80    +++ exited with 0 +++
+78    +++ exited with 0 +++
+22    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 81
+81    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 82
+81    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 83
+82    +++ exited with 0 +++
+83    execve("/usr/bin/sed", ["sed", "s/'/'\\\\''/g; 1 s/^/'/; $ s/$/'/"], 0x55c44c4c7ee0 /* 8 vars */) = 0
+83    +++ exited with 0 +++
+81    +++ exited with 0 +++
+22    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 84
+84    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 85
+84    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 86
+85    +++ exited with 0 +++
+86    execve("/usr/bin/sed", ["sed", "s/'/'\\\\''/g; 1 s/^/'/; $ s/$/'/"], 0x55c44c4c7ee0 /* 8 vars */) = 0
+86    +++ exited with 0 +++
+84    +++ exited with 0 +++
+22    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 87
+87    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 88
+87    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 89
+88    +++ exited with 0 +++
+89    execve("/usr/bin/sed", ["sed", "s/'/'\\\\''/g; 1 s/^/'/; $ s/$/'/"], 0x55c44c4c7ee0 /* 8 vars */) = 0
+89    +++ exited with 0 +++
+87    +++ exited with 0 +++
+22    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 90
+90    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 91
+90    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 92
+91    +++ exited with 0 +++
+92    execve("/usr/bin/sed", ["sed", "s/'/'\\\\''/g; 1 s/^/'/; $ s/$/'/"], 0x55c44c4c7ee0 /* 8 vars */) = 0
+92    +++ exited with 0 +++
+90    +++ exited with 0 +++
+22    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 93
+93    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 94
+93    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 95
+94    +++ exited with 0 +++
+95    execve("/usr/bin/sed", ["sed", "s/'/'\\\\''/g; 1 s/^/'/; $ s/$/'/"], 0x55c44c4c7ee0 /* 8 vars */) = 0
+95    +++ exited with 0 +++
+93    +++ exited with 0 +++
+22    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 96
+96    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 97
+96    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 98
+97    +++ exited with 0 +++
+98    execve("/usr/bin/sed", ["sed", "s/'/'\\\\''/g; 1 s/^/'/; $ s/$/'/"], 0x55c44c4c7ee0 /* 8 vars */) = 0
+98    +++ exited with 0 +++
+96    +++ exited with 0 +++
+22    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 99
+99    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 100
+99    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 101
+100   +++ exited with 0 +++
+101   execve("/usr/bin/sed", ["sed", "s/'/'\\\\''/g; 1 s/^/'/; $ s/$/'/"], 0x55c44c4c7ee0 /* 8 vars */) = 0
+101   +++ exited with 0 +++
+99    +++ exited with 0 +++
+22    +++ exited with 0 +++
+19    +++ exited with 0 +++
+9     clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fc6e7b59a10) = 102
+102   execve("/usr/bin/java", ["java", "-Dkc.script.pid=9", "-Djava.util.concurrent.ForkJoinPool.common.threadFactory=io.quarkus.bootstrap.forkjoin.QuarkusForkJoinWorkerThreadFactory", "-XX:MetaspaceSize=96M", "-XX:MaxMetaspaceSize=256m", "-Dfile.encoding=UTF-8", "-Dsun.stdout.encoding=UTF-8", "-Dsun.err.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "-XX:+ExitOnOutOfMemoryError", "-Djava.security.egd=file:/dev/urandom", "-XX:+UseG1GC", "-XX:FlightRecorderOptions=stackdepth=512", "-Djdk.tls.rejectClientInitiatedRenegotiation=true", "-XX:MaxRAMPercentage=70", "-XX:MinRAMPercentage=70", "-XX:InitialRAMPercentage=50", "--add-opens=java.base/java.util=ALL-UNNAMED", "--add-opens=java.base/java.util.concurrent=ALL-UNNAMED", "--add-opens=java.base/java.security=ALL-UNNAMED", "--add-opens=java.base/java.lang=ALL-UNNAMED", "--enable-native-access=ALL-UNNAMED", "-Duser.language=en", "-Duser.country=US", "-Dkc.home.dir=/opt/keycloak/bin/..", "-Djboss.server.config.dir=/opt/keycloak/bin/../conf", "-Djava.util.logging.manager=org.jboss.logmanager.LogManager", "-Dpicocli.disable.closures=true", "-Dquarkus-log-max-startup-records=10000", "-cp", "/opt/keycloak/bin/../lib/quarkus-run.jar", "io.quarkus.bootstrap.runner.QuarkusEntryPoint", "start-dev"], 0x55c44c4dc680 /* 8 vars */) = 0
+102   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f4c9bf87910, parent_tid=0x7f4c9bf87910, exit_signal=0, stack=0x7f4c9be88000, stack_size=0xfef00, tls=0x7f4c9bf87640} => {parent_tid=[103]}, 88) = 103
+103   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f4c98cb4910, parent_tid=0x7f4c98cb4910, exit_signal=0, stack=0x7f4c98bb4000, stack_size=0xfff00, tls=0x7f4c98cb4640} => {parent_tid=[104]}, 88) = 104
+103   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f4c98bb3910, parent_tid=0x7f4c98bb3910, exit_signal=0, stack=0x7f4c98ab3000, stack_size=0xfff00, tls=0x7f4c98bb3640} => {parent_tid=[105]}, 88) = 105
+103   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f4c98ab2910, parent_tid=0x7f4c98ab2910, exit_signal=0, stack=0x7f4c989b2000, stack_size=0xfff00, tls=0x7f4c98ab2640} => {parent_tid=[106]}, 88) = 106
+103   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f4c985ad910, parent_tid=0x7f4c985ad910, exit_signal=0, stack=0x7f4c984ad000, stack_size=0xfff00, tls=0x7f4c985ad640} => {parent_tid=[107]}, 88) = 107
+103   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f4c984ac910, parent_tid=0x7f4c984ac910, exit_signal=0, stack=0x7f4c983ac000, stack_size=0xfff00, tls=0x7f4c984ac640} => {parent_tid=[108]}, 88) = 108
+103   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f4c9828e910, parent_tid=0x7f4c9828e910, exit_signal=0, stack=0x7f4c9818e000, stack_size=0xfff00, tls=0x7f4c9828e640} => {parent_tid=[109]}, 88) = 109
+103   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f4c9818d910, parent_tid=0x7f4c9818d910, exit_signal=0, stack=0x7f4c9808d000, stack_size=0xfff00, tls=0x7f4c9818d640} => {parent_tid=[110]}, 88) = 110
+103   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f4c8ab7d910, parent_tid=0x7f4c8ab7d910, exit_signal=0, stack=0x7f4c8aa7e000, stack_size=0xfef00, tls=0x7f4c8ab7d640} => {parent_tid=[111]}, 88) = 111
+103   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f4c70bc7910, parent_tid=0x7f4c70bc7910, exit_signal=0, stack=0x7f4c70ac8000, stack_size=0xfef00, tls=0x7f4c70bc7640} => {parent_tid=[112]}, 88) = 112
+103   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f4c70ac7910, parent_tid=0x7f4c70ac7910, exit_signal=0, stack=0x7f4c709c8000, stack_size=0xfef00, tls=0x7f4c70ac7640} => {parent_tid=[113]}, 88) = 113
+103   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f4c709c7910, parent_tid=0x7f4c709c7910, exit_signal=0, stack=0x7f4c708c8000, stack_size=0xfef00, tls=0x7f4c709c7640} => {parent_tid=[114]}, 88) = 114
+103   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f4c708c7910, parent_tid=0x7f4c708c7910, exit_signal=0, stack=0x7f4c707c8000, stack_size=0xfef00, tls=0x7f4c708c7640} => {parent_tid=[115]}, 88) = 115
+103   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f4c707c7910, parent_tid=0x7f4c707c7910, exit_signal=0, stack=0x7f4c706c8000, stack_size=0xfef00, tls=0x7f4c707c7640} => {parent_tid=[116]}, 88) = 116
+103   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f4c706c7910, parent_tid=0x7f4c706c7910, exit_signal=0, stack=0x7f4c705c8000, stack_size=0xfef00, tls=0x7f4c706c7640} => {parent_tid=[117]}, 88) = 117
+103   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f4c704f7910, parent_tid=0x7f4c704f7910, exit_signal=0, stack=0x7f4c703f8000, stack_size=0xfef00, tls=0x7f4c704f7640} => {parent_tid=[118]}, 88) = 118
+103   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f4c702ab910, parent_tid=0x7f4c702ab910, exit_signal=0, stack=0x7f4c701ac000, stack_size=0xfef00, tls=0x7f4c702ab640} => {parent_tid=[119]}, 88) = 119
+117   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f4c7018d910, parent_tid=0x7f4c7018d910, exit_signal=0, stack=0x7f4c7008e000, stack_size=0xfef00, tls=0x7f4c7018d640} => {parent_tid=[120]}, 88) = 120
+103   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f4c61fff910, parent_tid=0x7f4c61fff910, exit_signal=0, stack=0x7f4c61f00000, stack_size=0xfef00, tls=0x7f4c61fff640} => {parent_tid=[121]}, 88) = 121
+110   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f4c61eff910, parent_tid=0x7f4c61eff910, exit_signal=0, stack=0x7f4c61dff000, stack_size=0xfff00, tls=0x7f4c61eff640} => {parent_tid=[133]}, 88) = 133
+110   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f4c61dfe910, parent_tid=0x7f4c61dfe910, exit_signal=0, stack=0x7f4c61cfe000, stack_size=0xfff00, tls=0x7f4c61dfe640} => {parent_tid=[134]}, 88) = 134
+110   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f4c61cfd910, parent_tid=0x7f4c61cfd910, exit_signal=0, stack=0x7f4c61bfd000, stack_size=0xfff00, tls=0x7f4c61cfd640} => {parent_tid=[135]}, 88) = 135
+103   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f4c61bfc910, parent_tid=0x7f4c61bfc910, exit_signal=0, stack=0x7f4c61afd000, stack_size=0xfef00, tls=0x7f4c61bfc640} => {parent_tid=[136]}, 88) = 136
+103   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f4c61afc910, parent_tid=0x7f4c61afc910, exit_signal=0, stack=0x7f4c619fd000, stack_size=0xfef00, tls=0x7f4c61afc640} => {parent_tid=[137]}, 88) = 137
+103   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f4c619fc910, parent_tid=0x7f4c619fc910, exit_signal=0, stack=0x7f4c618fd000, stack_size=0xfef00, tls=0x7f4c619fc640} => {parent_tid=[138]}, 88) = 138
+103   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f4c618fc910, parent_tid=0x7f4c618fc910, exit_signal=0, stack=0x7f4c617fd000, stack_size=0xfef00, tls=0x7f4c618fc640} => {parent_tid=[139]}, 88) = 139
+136   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f4c617fc910, parent_tid=0x7f4c617fc910, exit_signal=0, stack=0x7f4c616fd000, stack_size=0xfef00, tls=0x7f4c617fc640} => {parent_tid=[140]}, 88) = 140
+103   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f4c616fc910, parent_tid=0x7f4c616fc910, exit_signal=0, stack=0x7f4c615fd000, stack_size=0xfef00, tls=0x7f4c616fc640} => {parent_tid=[141]}, 88) = 141
+136   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f4c615fc910, parent_tid=0x7f4c615fc910, exit_signal=0, stack=0x7f4c614fd000, stack_size=0xfef00, tls=0x7f4c615fc640} => {parent_tid=[142]}, 88) = 142
+136   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f4c614fc910, parent_tid=0x7f4c614fc910, exit_signal=0, stack=0x7f4c613fd000, stack_size=0xfef00, tls=0x7f4c614fc640} => {parent_tid=[143]}, 88) = 143
+142   +++ exited with 0 +++
+139   +++ exited with 0 +++
+138   +++ exited with 0 +++
+136   +++ exited with 0 +++
+141   +++ exited with 0 +++
+143   +++ exited with 0 +++
+140   +++ exited with 0 +++
+137   +++ exited with 0 +++
+103   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f4c61afc910, parent_tid=0x7f4c61afc910, exit_signal=0, stack=0x7f4c619fd000, stack_size=0xfef00, tls=0x7f4c61afc640} => {parent_tid=[191]}, 88) = 191
+191   +++ exited with 0 +++
+109   +++ exited with 0 +++
+107   +++ exited with 0 +++
+108   +++ exited with 0 +++
+105   +++ exited with 0 +++
+113   +++ exited with 0 +++
+135   +++ exited with 10 +++
+134   +++ exited with 10 +++
+133   +++ exited with 10 +++
+121   +++ exited with 10 +++
+120   +++ exited with 10 +++
+118   +++ exited with 10 +++
+117   +++ exited with 10 +++
+116   +++ exited with 10 +++
+115   +++ exited with 10 +++
+110   +++ exited with 10 +++
+106   +++ exited with 10 +++
+104   +++ exited with 10 +++
+103   +++ exited with 10 +++
+112   +++ exited with 10 +++
+119   +++ exited with 10 +++
+114   +++ exited with 10 +++
+111   +++ exited with 10 +++
+102   +++ exited with 10 +++
+9     execve("/usr/bin/java", ["java", "-Dkc.config.built=true", "-Dkc.script.pid=9", "-Djava.util.concurrent.ForkJoinPool.common.threadFactory=io.quarkus.bootstrap.forkjoin.QuarkusForkJoinWorkerThreadFactory", "-XX:MetaspaceSize=96M", "-XX:MaxMetaspaceSize=256m", "-Dfile.encoding=UTF-8", "-Dsun.stdout.encoding=UTF-8", "-Dsun.err.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "-XX:+ExitOnOutOfMemoryError", "-Djava.security.egd=file:/dev/urandom", "-XX:+UseG1GC", "-XX:FlightRecorderOptions=stackdepth=512", "-Djdk.tls.rejectClientInitiatedRenegotiation=true", "-XX:MaxRAMPercentage=70", "-XX:MinRAMPercentage=70", "-XX:InitialRAMPercentage=50", "--add-opens=java.base/java.util=ALL-UNNAMED", "--add-opens=java.base/java.util.concurrent=ALL-UNNAMED", "--add-opens=java.base/java.security=ALL-UNNAMED", "--add-opens=java.base/java.lang=ALL-UNNAMED", "--enable-native-access=ALL-UNNAMED", "-Duser.language=en", "-Duser.country=US", "-Dkc.home.dir=/opt/keycloak/bin/..", "-Djboss.server.config.dir=/opt/keycloak/bin/../conf", "-Djava.util.logging.manager=org.jboss.logmanager.LogManager", "-Dpicocli.disable.closures=true", "-Dquarkus-log-max-startup-records=10000", "-cp", "/opt/keycloak/bin/../lib/quarkus-run.jar", "io.quarkus.bootstrap.runner.QuarkusEntryPoint", "start-dev"], 0x55c44c4dd070 /* 7 vars */) = 0
+9     clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f6725ada910, parent_tid=0x7f6725ada910, exit_signal=0, stack=0x7f67259db000, stack_size=0xfef00, tls=0x7f6725ada640} => {parent_tid=[192]}, 88) = 192
+192   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f67252f7910, parent_tid=0x7f67252f7910, exit_signal=0, stack=0x7f67251f7000, stack_size=0xfff00, tls=0x7f67252f7640} => {parent_tid=[193]}, 88) = 193
+192   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f67251f6910, parent_tid=0x7f67251f6910, exit_signal=0, stack=0x7f67250f6000, stack_size=0xfff00, tls=0x7f67251f6640} => {parent_tid=[194]}, 88) = 194
+192   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f67250f5910, parent_tid=0x7f67250f5910, exit_signal=0, stack=0x7f6724ff5000, stack_size=0xfff00, tls=0x7f67250f5640} => {parent_tid=[195]}, 88) = 195
+192   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f6724bf0910, parent_tid=0x7f6724bf0910, exit_signal=0, stack=0x7f6724af0000, stack_size=0xfff00, tls=0x7f6724bf0640} => {parent_tid=[196]}, 88) = 196
+192   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f6724aef910, parent_tid=0x7f6724aef910, exit_signal=0, stack=0x7f67249ef000, stack_size=0xfff00, tls=0x7f6724aef640} => {parent_tid=[197]}, 88) = 197
+192   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f67248d1910, parent_tid=0x7f67248d1910, exit_signal=0, stack=0x7f67247d1000, stack_size=0xfff00, tls=0x7f67248d1640} => {parent_tid=[198]}, 88) = 198
+192   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f67247d0910, parent_tid=0x7f67247d0910, exit_signal=0, stack=0x7f67246d0000, stack_size=0xfff00, tls=0x7f67247d0640} => {parent_tid=[199]}, 88) = 199
+192   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f67243f8910, parent_tid=0x7f67243f8910, exit_signal=0, stack=0x7f67242f9000, stack_size=0xfef00, tls=0x7f67243f8640} => {parent_tid=[200]}, 88) = 200
+192   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f67242f8910, parent_tid=0x7f67242f8910, exit_signal=0, stack=0x7f67241f9000, stack_size=0xfef00, tls=0x7f67242f8640} => {parent_tid=[201]}, 88) = 201
+192   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f67241f8910, parent_tid=0x7f67241f8910, exit_signal=0, stack=0x7f67240f9000, stack_size=0xfef00, tls=0x7f67241f8640} => {parent_tid=[202]}, 88) = 202
+192   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f6716b7d910, parent_tid=0x7f6716b7d910, exit_signal=0, stack=0x7f6716a7e000, stack_size=0xfef00, tls=0x7f6716b7d640} => {parent_tid=[203]}, 88) = 203
+192   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f66fa34f910, parent_tid=0x7f66fa34f910, exit_signal=0, stack=0x7f66fa250000, stack_size=0xfef00, tls=0x7f66fa34f640} => {parent_tid=[204]}, 88) = 204
+192   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f66f81ff910, parent_tid=0x7f66f81ff910, exit_signal=0, stack=0x7f66f8100000, stack_size=0xfef00, tls=0x7f66f81ff640} => {parent_tid=[205]}, 88) = 205
+192   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f66f80ff910, parent_tid=0x7f66f80ff910, exit_signal=0, stack=0x7f66f8000000, stack_size=0xfef00, tls=0x7f66f80ff640} => {parent_tid=[206]}, 88) = 206
+192   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f66d5fff910, parent_tid=0x7f66d5fff910, exit_signal=0, stack=0x7f66d5f00000, stack_size=0xfef00, tls=0x7f66d5fff640} => {parent_tid=[207]}, 88) = 207
+192   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f66d5dc1910, parent_tid=0x7f66d5dc1910, exit_signal=0, stack=0x7f66d5cc2000, stack_size=0xfef00, tls=0x7f66d5dc1640} => {parent_tid=[208]}, 88) = 208
+206   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f66d5cc1910, parent_tid=0x7f66d5cc1910, exit_signal=0, stack=0x7f66d5bc2000, stack_size=0xfef00, tls=0x7f66d5cc1640} => {parent_tid=[209]}, 88) = 209
+192   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f66d5bc1910, parent_tid=0x7f66d5bc1910, exit_signal=0, stack=0x7f66d5ac2000, stack_size=0xfef00, tls=0x7f66d5bc1640} => {parent_tid=[210]}, 88) = 210
+192   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f66d5ac1910, parent_tid=0x7f66d5ac1910, exit_signal=0, stack=0x7f66d59c2000, stack_size=0xfef00, tls=0x7f66d5ac1640} => {parent_tid=[223]}, 88) = 223
+192   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f66d59c1910, parent_tid=0x7f66d59c1910, exit_signal=0, stack=0x7f66d58c2000, stack_size=0xfef00, tls=0x7f66d59c1640} => {parent_tid=[236]}, 88) = 236
+192   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f66d58c1910, parent_tid=0x7f66d58c1910, exit_signal=0, stack=0x7f66d57c2000, stack_size=0xfef00, tls=0x7f66d58c1640} => {parent_tid=[237]}, 88) = 237
+192   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f66d57c1910, parent_tid=0x7f66d57c1910, exit_signal=0, stack=0x7f66d56c2000, stack_size=0xfef00, tls=0x7f66d57c1640} => {parent_tid=[238]}, 88) = 238
+192   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f66d56c1910, parent_tid=0x7f66d56c1910, exit_signal=0, stack=0x7f66d55c2000, stack_size=0xfef00, tls=0x7f66d56c1640} => {parent_tid=[239]}, 88) = 239
+192   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f66d55c1910, parent_tid=0x7f66d55c1910, exit_signal=0, stack=0x7f66d54c2000, stack_size=0xfef00, tls=0x7f66d55c1640} => {parent_tid=[240]}, 88) = 240
+192   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f66d54c1910, parent_tid=0x7f66d54c1910, exit_signal=0, stack=0x7f66d53c2000, stack_size=0xfef00, tls=0x7f66d54c1640} => {parent_tid=[241]}, 88) = 241
+241   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f66d53c1910, parent_tid=0x7f66d53c1910, exit_signal=0, stack=0x7f66d52c2000, stack_size=0xfef00, tls=0x7f66d53c1640} => {parent_tid=[242]}, 88) = 242
+241   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f66d52c1910, parent_tid=0x7f66d52c1910, exit_signal=0, stack=0x7f66d51c2000, stack_size=0xfef00, tls=0x7f66d52c1640} => {parent_tid=[243]}, 88) = 243
+209   +++ exited with 0 +++
+243   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f66d5cc1910, parent_tid=0x7f66d5cc1910, exit_signal=0, stack=0x7f66d5bc2000, stack_size=0xfef00, tls=0x7f66d5cc1640} => {parent_tid=[244]}, 88) = 244
+244   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f66d51c1910, parent_tid=0x7f66d51c1910, exit_signal=0, stack=0x7f66d50c2000, stack_size=0xfef00, tls=0x7f66d51c1640} => {parent_tid=[245]}, 88) = 245
+241   +++ exited with 0 +++
+206   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f66d54c1910, parent_tid=0x7f66d54c1910, exit_signal=0, stack=0x7f66d53c2000, stack_size=0xfef00, tls=0x7f66d54c1640} => {parent_tid=[246]}, 88) = 246
+199   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f66d50c1910, parent_tid=0x7f66d50c1910, exit_signal=0, stack=0x7f66d4fc1000, stack_size=0xfff00, tls=0x7f66d50c1640} => {parent_tid=[247]}, 88) = 247
+199   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f66d4fc0910, parent_tid=0x7f66d4fc0910, exit_signal=0, stack=0x7f66d4ec0000, stack_size=0xfff00, tls=0x7f66d4fc0640} => {parent_tid=[248]}, 88) = 248
+199   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f66d4ebf910, parent_tid=0x7f66d4ebf910, exit_signal=0, stack=0x7f66d4dbf000, stack_size=0xfff00, tls=0x7f66d4ebf640} => {parent_tid=[249]}, 88) = 249
+192   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f66d4dbe910, parent_tid=0x7f66d4dbe910, exit_signal=0, stack=0x7f66d4cbf000, stack_size=0xfef00, tls=0x7f66d4dbe640} => {parent_tid=[274]}, 88) = 274
+274   +++ exited with 0 +++
+192   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f66d4dbe910, parent_tid=0x7f66d4dbe910, exit_signal=0, stack=0x7f66d4cbf000, stack_size=0xfef00, tls=0x7f66d4dbe640} => {parent_tid=[275]}, 88) = 275
+275   +++ exited with 0 +++
+192   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f66d4dbe910, parent_tid=0x7f66d4dbe910, exit_signal=0, stack=0x7f66d4cbf000, stack_size=0xfef00, tls=0x7f66d4dbe640} => {parent_tid=[276]}, 88) = 276
+192   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f66d4cbe910, parent_tid=0x7f66d4cbe910, exit_signal=0, stack=0x7f66d4bbf000, stack_size=0xfef00, tls=0x7f66d4cbe640} => {parent_tid=[277]}, 88) = 277
+192   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f66d4bbe910, parent_tid=0x7f66d4bbe910, exit_signal=0, stack=0x7f66d4abf000, stack_size=0xfef00, tls=0x7f66d4bbe640} => {parent_tid=[278]}, 88) = 278
+192   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f66d4abe910, parent_tid=0x7f66d4abe910, exit_signal=0, stack=0x7f66d49bf000, stack_size=0xfef00, tls=0x7f66d4abe640} => {parent_tid=[279]}, 88) = 279
+192   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f66d49be910, parent_tid=0x7f66d49be910, exit_signal=0, stack=0x7f66d48bf000, stack_size=0xfef00, tls=0x7f66d49be640} => {parent_tid=[292]}, 88) = 292
+192   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f66d48be910, parent_tid=0x7f66d48be910, exit_signal=0, stack=0x7f66d47bf000, stack_size=0xfef00, tls=0x7f66d48be640} => {parent_tid=[293]}, 88) = 293
+293   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f66d47be910, parent_tid=0x7f66d47be910, exit_signal=0, stack=0x7f66d46bf000, stack_size=0xfef00, tls=0x7f66d47be640} => {parent_tid=[294]}, 88) = 294
+279   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f66d46be910, parent_tid=0x7f66d46be910, exit_signal=0, stack=0x7f66d45bf000, stack_size=0xfef00, tls=0x7f66d46be640} => {parent_tid=[295]}, 88) = 295
+192   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f66d45be910, parent_tid=0x7f66d45be910, exit_signal=0, stack=0x7f66d44bf000, stack_size=0xfef00, tls=0x7f66d45be640} => {parent_tid=[296]}, 88) = 296
+296   +++ exited with 0 +++
+192   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f66d45be910, parent_tid=0x7f66d45be910, exit_signal=0, stack=0x7f66d44bf000, stack_size=0xfef00, tls=0x7f66d45be640} => {parent_tid=[309]}, 88) = 309
+192   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f66d44be910, parent_tid=0x7f66d44be910, exit_signal=0, stack=0x7f66d43bf000, stack_size=0xfef00, tls=0x7f66d44be640} => {parent_tid=[310]}, 88) = 310
+192   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f66d43be910, parent_tid=0x7f66d43be910, exit_signal=0, stack=0x7f66d42bf000, stack_size=0xfef00, tls=0x7f66d43be640} => {parent_tid=[311]}, 88) = 311
+192   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f66d42be910, parent_tid=0x7f66d42be910, exit_signal=0, stack=0x7f66d41bf000, stack_size=0xfef00, tls=0x7f66d42be640} => {parent_tid=[312]}, 88) = 312
+311   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f66d41be910, parent_tid=0x7f66d41be910, exit_signal=0, stack=0x7f66d40bf000, stack_size=0xfef00, tls=0x7f66d41be640} => {parent_tid=[313]}, 88) = 313
+246   +++ exited with 0 +++
+206   clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f66d54c1910, parent_tid=0x7f66d54c1910, exit_signal=0, stack=0x7f66d53c2000, stack_size=0xfef00, tls=0x7f66d54c1640} => {parent_tid=[326]}, 88) = 326
+326   +++ exited with 0 +++

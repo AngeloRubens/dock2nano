@@ -1,0 +1,3 @@
+AH00558: apache2: Could not reliably determine the server's fully qualified domain name, using 127.0.0.1. Set the 'ServerName' directive globally to suppress this message
+[2.092012] en1: assigned FE80::98ED:77FF:FEDB:67CA
+[3.142341] en1: assigned 192.168.33.236

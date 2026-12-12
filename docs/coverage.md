@@ -1,0 +1,338 @@
+# Coverage of docker/awesome-compose
+
+Every sample of docker/awesome-compose that has a compose file with a published or exposed HTTP or TCP port is a row of the matrix of .github/workflows/compose-up.yml. Plain rows (no flags) measure what the tool does without help. Flags appear where the project notes record a command that was needed (django, fastapi), where a Host override is set (django-host), and in the later rows that carry --short-names or --with db. The probe is strict: green means the status is 2xx or 3xx, or the TCP port is open. A 4xx or 5xx answer prints "result: SVC reached, status N is not a success" and fails the job. The probe tries up to 24 times, 10 seconds apart, and prints, for http rows, the code of every try on the line after "answer:"; when a try got an HTTP status and the last try got no HTTP response (000), the report names the last status other than 000, so "reached, status N" can come from an earlier try. The body file is removed before each try; the body of the last try that got a status other than 000 is kept in a second file and is the one printed, so a 502 page is not lost to a later no-answer try. Run 45392317073 (branch check/fixes-loop, 1f9d9ea, rows flask, django-ip and nginx-aspnet-mysql) showed this loop: flask "answer: 200", "codes of the tries: 200" on the first try, success; django-ip (with the --command row) "answer: 400", all 24 tries 400, "reached, status 400 is not a success"; nginx-aspnet-mysql "answer: 000", all 24 tries 000, no answer. That run had the first version of the loop, without the second body file.
+
+## Results
+
+| Sample (job) | Flags | Probe | Result | Run id |
+| --- | --- | --- | --- | --- |
+| django-host | --command 'web=manage.py runserver 0.0.0.0:8000 --noreload' (Host: localhost:8000) | web:8000:http | red: reached, status 500 | 45372721961 |
+| django-ip | --command 'web=manage.py runserver 0.0.0.0:8000 --noreload' | web:8000:http | red: reached, status 400 (DisallowedHost) | 45372721961 |
+| flask | - | web:8000:http | green | 45372721961 |
+| fastapi | --command 'api=uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1' | api:8000:http | green | 45372721961 |
+| angular | - | web:4200:http | red: no answer (000) | 45372721961 |
+| apache-php | - | web:80:http | red: no answer (000) | 45372721961 |
+| aspnet-mssql | - | web:80:http | red: no address | 45372721961 |
+| elasticsearch-logstash-kibana | - | elasticsearch:9200:http logstash:9600:http kibana:5601:http | red: no address (names of services in config files noted) | 45372721961 |
+| gitea-postgres | - | gitea:3000:http db:5432:tcp | red: gitea no answer, db port open | 45372721961 |
+| minecraft | - | minecraft:25565:tcp | red: no address | 45372721961 |
+| nextcloud-postgres | - | nc:80:http | red: no answer | 45372721961 |
+| nextcloud-redis-mariadb | - | nc:80:http | red: no answer | 45372721961 |
+| nginx-aspnet-mysql | - | proxy:80:http | red: proxy no answer | 45372721961 |
+| nginx-flask-mysql | - | proxy:80:http backend:8000:http | red: no answer; observation of backend: ImportError url_quote from werkzeug.urls | 45372721961 |
+| nginx-golang-mysql | - | proxy:80:http | red: proxy no answer | 45372721961 |
+| nginx-golang-postgres | - | proxy:80:http | red: proxy no answer | 45372721961 |
+| nginx-wsgi-flask | - | nginx-proxy:80:http flask-app:8000:http | red: no address; docker build failed at pip install -r requirements.txt | 45372721961 |
+| pihole-cloudflared-DoH | - | pihole:80:http | red: no answer | 45372721961 |
+| postgresql-pgadmin | - | postgres:5432:tcp pgadmin:80:http | red: no address; the postgres container stopped with status 1 during the observation | 45372721961 |
+| prometheus-grafana | - | prometheus:9090:http grafana:3000:http | red: no answer, no address | 45372721961 |
+| react-express-mysql | - | frontend:3000:http backend:80:http | red: no address, backend no answer | 45372721961 |
+| react-java-mysql | - | frontend:3000:http | red: no address | 45372721961 |
+| react-nginx | - | frontend:80:http | green | 45372721961 |
+| react-rust-postgres | - | frontend:3000:http db:5432:tcp | red: no address; docker build of backend (target development) failed | 45372721961 |
+| sparkjava | - | sparkjava:8080:http | green | 45372721961 |
+| spring-postgres | - | backend:8080:http db:5432:tcp | red: backend no answer, db open | 45372721961 |
+| vuejs | - | web:8080:http | red: no address; docker build (target development) failed | 45372721961 |
+| nginx-golang | - | proxy:80:http backend:80:http | green | 45372721961 |
+| nginx-golang-plain | --short-names | proxy:80:http backend:80:http | green | 45372721961 |
+| sparkjava-mysql | - | backend:8080:http db:3306:tcp | red: backend no answer, db open | 45372721961 |
+| sparkjava-mysql-short | --short-names | backend:8080:http db:3306:tcp | green | 45372721961 |
+| sparkjava-mysql-plain | --short-names --with db | backend:8080:http db:3306:tcp | green | 45372721961 |
+| flask-redis | - | web:8000:http redis:6379:tcp | green | 45372721961 |
+| nginx-nodejs-redis | - | nginx:80:http web1:5000:http redis:6379:tcp | green | 45372721961 |
+| react-express-mongodb | - | frontend:3000:http backend:3000:http mongo:27017:tcp | red: frontend and backend no answer, mongo open | 45372721961 |
+| nginx-flask-mongo | - | web:80:http backend:9091:http mongo:27017:tcp | green | 45372721961 |
+| nginx-flask-mongo-plain | --short-names | web:80:http backend:9091:http mongo:27017:tcp | green | 45372721961 |
+
+## Skipped samples
+
+| Sample | Reason |
+| --- | --- |
+| official-documentation-samples | no compose file at the top of the directory (subdirectories django, rails, wordpress hold the samples); the wordpress and django ones duplicate rows above |
+| plex | network_mode host: the guest has no host network, and the service needs the media paths of the host |
+| portainer | mounts the Docker socket of the host (/var/run/docker.sock): it manages a Docker daemon that a unikernel does not have |
+| traefik-golang | traefik reads the Docker socket (--providers.docker) to find backends and routes by container labels: nothing to probe without it |
+| wireguard | needs NET_ADMIN, kernel modules and a UDP port: not an HTTP or TCP probe |
+| wasmedge-kafka-mysql | images run on a WasmEdge runtime (wasm platform), not a Linux program |
+| wasmedge-mysql-nginx | the backend image is a wasm module run by WasmEdge, not a Linux program |
+
+## Probed in part
+
+- pihole-cloudflared-DoH: only the web port 80 of pihole is probed; the DNS ports (53 tcp and udp, 67 udp) and the cloudflared service are not probed. The compose file needs the variables TIMEZONE and PIHOLE_PW, which are not set in CI, and a fixed address in a network.
+- elasticsearch-logstash-kibana, postgresql-pgadmin, aspnet-mssql: database ports are probed only where listed in the Probe column.
+- Services of a row that are not in its probe list start with the rest but are not asked.
+
+Reading of run 45372721961 (2026-11-24, ops 1183538 plus f3ee91e of the fork, nightly nanos; runs before this change used ops 1183538 plus f3ee91e, later runs use ops 2177c54 without the fork commit): 12 of 37 jobs green, 25 red. The causes in the table are the first visible symptom in the log, not a diagnosis: the rows that say "no answer" or "no address" were not yet investigated one by one, and each needs its own look before a fix is claimed. The probe asks "/" with Host ip:port, so a service that rejects that Host (django-ip) counts as red under the strict probe.
+
+Run 45372721961 ran at 56f19bf, where the probe stopped at the first 4xx or 5xx, so django-host (500) and django-ip (400) were measured with a single try.
+
+Second round, 2026-11-24 (causes read from the logs of run 45372721961 and measured on the fork CI; run 45383667105 is branch check/short-names, commit 62c33e8):
+
+| sample | change | result | run id |
+|---|---|---|---|
+| nginx-golang-mysql | --short-names | green; also green with no flags and ops 2177c549 (branch check/ops-master, commit af6f942) | 45383667105, 45393646760 |
+| nginx-aspnet-mysql | --short-names | proxy answered 502 at the first try (run 45383667105, the probe did not retry); with the retry loop fixed (run 45387284406, branch check/fix-aspnet-sn at 4b7c336) 24 tries over about 5 minutes ended with the last try getting no HTTP response (000), and a 502 page of an earlier try stayed in the body file; a later run of the loop (45392317073, check/fixes-loop) got 000 on all 24 tries, with no 502 at all; not a success; the backend behind the proxy was not diagnosed | 45383667105, 45387284406, 45392317073 |
+| nginx-golang-postgres | --short-names | red, proxy no answer; the hub postgres ignores POSTGRES_DB, POSTGRES_USER and the password | 45383667105 |
+| spring-postgres | --short-names | red: the name db resolves now; the backend dies on FATAL database "example" does not exist (hub postgres creates no database) | 45383667105 |
+| gitea-postgres | --short-names | red: the program chosen is the supervisor s6-svscan (fork), the guest reboots | 45383667105 |
+| nextcloud-postgres, nextcloud-redis-mariadb | --short-names | red: apache2 prefork needs fork, nothing listens | 45383667105 |
+| angular | /proc/self/stat for node (commit e2a2a4a) | green, answer 200 | 45384816850 |
+
+Causes read from the logs, not fixed and not yet confirmed by a run (hypotheses): nginx-flask-mysql has an upstream backend that fails by itself (ImportError url_quote from werkzeug.urls, unpinned requirements); apache2 may need a one-process setting (the option -X is a guess not yet run); gitea may need the choice of the listening child instead of the supervisor (not yet run). The bare names note and the proc/self/stat file are covered by tests that fail when the change is reverted (ci runs 45384856263 and 45384954905).
+
+Run 45393646760 (2026-11-24, branch check/ops-master, commit af6f942, ops 2177c549, each job with the flags of its row): green with no flags: nginx-golang, sparkjava-mysql (backend 200, db open), nginx-golang-mysql (proxy 200), flask-redis; green with --short-names: nginx-golang-plain; red: nginx-golang-postgres, nginx-aspnet-mysql and spring-postgres.
+
+Revert checks of the machine note and the bare names note (2026-11-24, branches from 9321c5d with the change removed and the tests kept):
+
+| branch | change reverted | ci run | tests that failed |
+|---|---|---|---|
+| check/fixes-r4a | the node sentence of the machine note is printed whether or not /proc/self/stat is in the list | 45393185622 | TestMachineFilesOfThePackageAreNoted (the negative half: the node sentence was printed without /proc/self/stat). TestMachineNoteSaysTheNodeFileOnlyWhenTheListHasIt did not fail: its list has /proc/self/stat, so it passes with the sentence unconditional and is a guard of the positive half |
+| check/fixes-r4b | the bare names note is not added | 45393191478 | TestBareNamesNoteIsPrintedWithoutShortNames, TestBareNamesNoteIsAlsoPrintedWithAFindingInAFile |
+
+In the tests of this round the arm64 and existing-file cases of writeMachineFiles are guards: they pass with the change reverted and do not test a change.
+
+Revert checks of the review fixes of the start modes (2026-12-10, branches check/review-fixes4-revert-N cut from 14393e6 with the change removed, the API and the tests kept; ci runs read, all red on the tests named):
+
+| branch | change reverted | ci run | tests that failed |
+|---|---|---|---|
+| revert-1 | --manage-script-name back in keep_values of the uwsgi row | 48666762156 | TestUwsgiManageScriptNameIsAFlag, TestUwsgiRowFlagsAndValues |
+| revert-2 | ReadGunicornConf reports no unknown setting | 48666769702 | TestGunicornConfUnknownSettingWithholds, TestGunicornConfUnknownSettingNamed, TestReadGunicornConfNamesWhatItDoesNotKnow, cmd case "gunicorn with a configuration file that sets certfile and keyfile is withheld" |
+| revert-3 (re-cut from 8e5f2f4) | OnlyRunsItsArguments accepts any script | 48682832903 (first cut from 14393e6: 48666775100) | TestOnlyRunsItsArguments, TestHaproxyEntrypointOfTheUserWithTheSameName, cmd case "entrypoint script of the user that has the same name and does more" |
+| revert-4 (re-cut from 8e5f2f4) | replaceableEntrypoint allows every entrypoint of the list | 48682838334 (first cut: 48666782600) | TestHaproxyEntrypointOfTheUserWithTheSameName, cmd cases "does more", "has arguments", "not in the copy of the image" |
+| revert-5 | no check that an option is named once, or that a rename target is not dropped or set | 48666788696 | TestRewriteOptionInTwoListsIsRefused, TestRewriteRowIsChecked |
+| revert-6 | start_entrypoints and start_rewrite accepted on a start_args row | 48666793444 | TestEntrypointsOnStartArgsRowIsRefused, TestRewriteRowIsChecked |
+| revert-7 | sysrootReader reads a file up to the limit and uses the part | 48666799890 | TestGunicornConfLargerThanTheLimit, TestSysrootReaderLimit |
+| revert-8 | no plain-word check of prefix and set_values, no "replaced and kept" check | 48666806840 | TestRewriteRowIsChecked |
+| revert-9 | ByOption never set (the old stderr sentence) | 48666812102 | TestStartModeReportsTheOptionNotItsValue |
+| revert-10 | the withheld text does not name the option | 48666819093 | TestApplyUnknownNamesTheOptionNotItsValue, TestGunicornConfUnknownSettingNamed, TestStartModeReportsTheOptionNotItsValue, cmd cases "certfile" and "haproxy with an option the row does not know" |
+| revert-11 | apache2 environment not read from the image | 48666826443 | TestPrefixFrom, cmd case "apache2 with the environment read from the image" |
+| revert-12 | the call site in observe.go (head -c 256 and the rebuilt line) removed | 48666834431 | TestObserveScriptWithItsOwnProcessTitle |
+| revert-14 | the entrypoint script is not asked for (Options.ReadFiles not set by convert) | 48682843165 | cmd cases "entrypoint script of the official image" (by name and by path), "does more", TestStartModeReportsTheOptionNotItsValue |
+| revert-15 | observe does not read the files of Options.ReadFiles | 48682849787 | TestObserveReadFiles |
+| revert-13 | an explicit -c file that cannot be read is not said | 48666839822 | TestGunicornConfUnreadableIsSaid |
+
+Guard-only tests of the start modes (they pass with the change reverted; they check that nothing else changed, not a change): haproxy without -W is left alone, gunicorn with a configuration file that has a sync worker, uvicorn with one worker is left alone, the "no reader" half of TestGunicornConfigFileSettings, and the rows "ok" and "a rename to a kept option is fine" of TestRewriteRowIsChecked. The call site of observe.go has a unit test now (TestObserveScriptWithItsOwnProcessTitle).
+
+The first cut of the entrypoint check read the script from the sysroot of the observation. The acceptance run 48672745712 (check/starts4-r1, 14393e6 code) showed it is not there (the sysroot has only the files the program reached): the row haproxy went 0 of 5 (item: the script was not found, the entrypoint was not replaced, one observation only; the old code passed 5 of 5 the same day, run 48679770638 on check/starts4-6 and run 48680697037 on the feat head). The script is now read from the running container by the observation (Options.ReadFiles, Result.ImageFiles); the unit tests did not see it because their sysroot held the script.
+
+Revert checks of the review fixes, round 5 (2026-12-11, branches check/review-fixes5-revert-N cut from d819c30 with the change removed, the API and the tests kept; ci runs read, all red on the tests named). Branches 1 to 15 re-cut the earlier checks of this table from the new head.
+
+| N | change reverted | ci run | tests that failed |
+|---|---|---|---|
+| 1 | --manage-script-name in keep_values (uwsgi) | 48692089179 | TestUwsgiManageScriptNameIsAFlag, TestUwsgiRowFlagsAndValues |
+| 2 | ReadGunicornConf reports no unknown setting | 48692094697 | TestGunicornConfSettingThatEvadesTheReader, TestGunicornConfStringsAndContinuations, TestGunicornConfUnknownSettingNamed, TestGunicornConfUnknownSettingWithholds, TestReadGunicornConfNamesWhatItDoesNotKnow, cmd certfile case |
+| 3 | OnlyRunsItsArguments accepts any script | 48692099742 | TestOnlyRunsItsArguments, TestHaproxyEntrypointOfTheUserWithTheSameName, TestRelativeEntrypointWithDirectory, TestEntrypointLookedUpInThePathOfTheImage, TestReplaceableEntrypointJudgesTheFirstExisting, cmd "does more" case |
+| 4 | replaceableEntrypoint allows every entrypoint of the list | 48692104692 | the same cmd tests as 3 (not TestOnlyRunsItsArguments) |
+| 5 | an option named once, rename target not dropped or set | 48692109476 | TestRewriteOptionInTwoListsIsRefused, TestRewriteRowIsChecked |
+| 6 | start_entrypoints and start_rewrite accepted on a start_args row | 48692114856 | TestEntrypointsOnStartArgsRowIsRefused, TestRewriteRowIsChecked |
+| 7 | sysrootReader reads up to the limit and uses the part | 48692119112 | TestGunicornConfLargerThanTheLimit, TestSysrootReaderLimit |
+| 8 | no plain-word check of prefix and set_values, no "replaced and kept" check | 48692124752 | TestRewriteRowIsChecked |
+| 9 | ByOption never set | 48692129994 | TestStartModeReportsTheOptionNotItsValue |
+| 10 | the withheld text does not name the option | 48692135110 | TestApplyUnknownNamesTheOptionNotItsValue, TestGunicornConfUnknownSettingNamed, TestStartModeReportsTheOptionNotItsValue, cmd cases |
+| 11 | apache environment read from the sysroot, not from the observed container | 48692139898 | cmd cases "apache2 with the environment read from the image" and "envvars only in the sysroot" |
+| 12 | the call site in observe.go (head -c 256, rebuilt line) removed | 48692145126 | TestObserveScriptWithItsOwnProcessTitle |
+| 13 | an explicit -c file that cannot be read is not said | 48692150073 | TestGunicornConfUnreadableIsSaid |
+| 14 | convert does not ask for the files (ReadFiles not set) | 48692153912 | TestObserveOptions, TestStartModeReportsTheOptionNotItsValue, cmd cases "official script" |
+| 15 | observe does not read the files of ReadFiles | 48692158854 | TestObserveReadFiles, TestObserveReadFilesTimeout |
+| 16 | M1: the entrypoint looked up in the fixed list of directories, not as docker does | 48692163811 | TestEntrypointCandidates, TestEntrypointLookedUpInThePathOfTheImage, TestRelativeEntrypointWithDirectory, TestReplaceableEntrypointJudgesTheFirstExisting |
+| 17 | M1: every candidate is judged, the first official one wins | 48692169035 | TestEntrypointLookedUpInThePathOfTheImage, TestReplaceableEntrypointJudgesTheFirstExisting, cmd cases |
+| 18 | M2: a ; outside a string is not reported | 48692174301 | TestGunicornConfSettingThatEvadesTheReader, TestGunicornConfStringsAndContinuations, TestReadGunicornConfNamesWhatItDoesNotKnow |
+| 19 | M2: strings are not tracked (a # inside a string cuts the line) | 48692179579 | TestGunicornConfSettingThatEvadesTheReader, TestGunicornConfStringsAndContinuations |
+| 20 | m3: -e, -u, -g, --forwarded-allow-ips are dropped on the command line | 48692183710 | TestGunicornOptionsThatWithhold |
+| 21 | m1: the prefix_file is not asked for (readFilesOf) | 48692188100 | TestEntrypointCandidates, TestObserveOptions, cmd apache case |
+| 22 | m5: the exclusion "program != name" of hub.ReplacesEntrypoint | 48692193123 | TestEntrypointCandidates |
+| 23 | m6: no timeout on the read of a file | 48692197772 | TestObserveReadFilesTimeout (it ends at its own 20 s net) |
+| 24 | m6: the shell command opens a FIFO | 48692203643 (red only by a 10 minute timeout of go test: the test hung) and, re-cut from ac286f4 with the test fixed (WaitDelay), 48708226322 | TestReadFileCmdOnRealFiles (fifo: killed after 5 s, directory: exit status 1) |
+| 25 | nit: a short option of 3 or 4 characters prints its value | 48692208323 | TestApplyUnknownNamesTheOptionNotItsValue |
+| 26 | nit: unbalanced quotes accepted in a shell value | 48692213317 | TestShellVariableQuotes |
+| 27 | a docstring is an unknown statement | 48692219387 | TestGunicornConfStringsAndContinuations |
+
+Guard-only in this round: none new beyond the list above; the ci and integration run ids of 1759cff were 48685753281 (ci) and 48685753407 (integration), the other way round in the text of the report of round 4.
+
+Revert checks of the review fixes, round 6 (2026-12-11, branches check/review-fixes6-revert-N cut from 713670b with the change removed, the API and the tests kept; ci runs read, all red on the tests named).
+
+| N | change reverted | ci run | red tests |
+|---|---|---|---|
+| 1 | M1: the whole reader of the gunicorn configuration file back to the one of round 5 | 48711189239 | TestGunicornConfSettingSetByAnImport, TestGunicornConfSettingSetInsideAValue, TestGunicornConfWhitelist |
+| 2 | M1: import lines skipped again | 48711193024 | TestGunicornConfSettingSetByAnImport, TestGunicornConfWhitelist |
+| 3 | m1: the value of an assignment is not looked at | 48711197921 | TestGunicornConfSettingSetInsideAValue, TestGunicornConfWhitelist |
+| 4 | m1: a docstring is any text that starts and ends with triple quotes | 48711204019 | TestGunicornConfSettingSetInsideAValue |
+| 5 | M2: the command that asks for a file does not test the execute bit | 48711208589 | TestReadFileCmdTellsANonExecutableFile (of the reviewer, run for real) |
+| 6 | M2: the answer P (no execute bit) is not understood | 48711213941 | TestObserveReadFilesTellsAFileWithoutAnExecuteBit |
+| 7 | m2: an exec that failed is told as a timeout | 48711219285 | TestObserveReadFilesWhenTheExecFails |
+| 8 | n2: the files after one without an answer are still asked for | 48711224193 | TestObserveReadFilesWhenTheExecFails |
+| 9 | M2: replaceableEntrypoint judges a file without an execute bit | 48711228519 | TestReplaceableEntrypointSkipsAFileWithoutAnExecuteBit |
+| 10 | m2: a file with no answer is said to exist | 48711234284 | TestReplaceableEntrypointSkipsAFileWithoutAnExecuteBit |
+| 11 | n1: the paths of the candidates are cleaned | 48711238931 | TestEntrypointCandidates, TestEntrypointCandidatesAreNotCleaned, TestReplaceableEntrypointSkipsAFileWithoutAnExecuteBit |
+| 12 | M2: the item does not say that files without the bit were skipped | 48711244173 | TestReplaceableEntrypointSkipsAFileWithoutAnExecuteBit |
+| 13 | a value of a line with ; is named a second time | 48711248850 | TestReadGunicornConfNamesWhatItDoesNotKnow (a test of round 4; the change is the guard of a flaw of the first commit of this round, found by that test in ci run 48710888698) |
+
+The tests of the reviewer (TestGunicornConfSettingSetByAnImport, TestGunicornConfSettingSetInsideAValue, TestReadFileCmdTellsANonExecutableFile) were red on the base (check/review6-1, -2, -3) and are green here. Guard-only in this round: none; the ci and integration runs of 713670b are 48711060341 and 48711060547.
+
+Revert checks of the review fixes, round 7 (2026-12-11, branches check/review-fixes7-revert-N cut from the head of feat/review-fixes7 with the change removed, the tests kept; ci runs read, all red on the tests named). Branches 3, 6 and 12 were cut again after the first cut was green (the NUL test and the -c python: test did not isolate the change, and the first revert of 12 edited the wrong line): the tests were made stricter in 0d137fa, the code is the one of 752efc6, and revert 12 was cut three times: the first cut (ffe9196, ci run 48726304739) was red for a broader reason than the change (it counted the entries of other variables too), the second (f0eadc5, ci run 48726321195) did not vet (an unused variable), and the third (ac6eed0, ci run 48729032310) is the one in the table.
+
+| N | change reverted | ci run | red tests |
+|---|---|---|---|
+| 1 | M1: a carriage return alone is not a line end | 48722528985 | TestGunicornConfCarriageReturnEndsAComment (the lone CR case of TestGunicornConfReadAsPythonReads did not fail: the value of an assignment is checked too) |
+| 2 | M1: a coding declaration is not named | 48722533706 | TestGunicornConfCodingDeclaration, TestGunicornConfReadAsPythonReads |
+| 3 | M1: a NUL byte is not named | 48726294741 | TestGunicornConfReadAsPythonReads |
+| 4 | M2: an import may bind the name of a callee | 48722543760 | TestGunicornConfImportsOfModules (the test of the reviewer stays green: builtins is not on the allowlist of m2, which names it) |
+| 5 | m2: any module may be imported | 48722548514 | TestGunicornConfImportsOfModules, TestGunicornConfWhitelist |
+| 6 | M3: -c python: is not a withheld form | 48726300317 | TestGunicornConfPythonModuleWithoutAReaderWithholds (with a reader the colon rule withholds it too) |
+| 7 | M3: the file: prefix is not stripped | 48722557083 | TestGunicornConfFilePrefixIsStripped |
+| 8 | M3: an explicit -c file that cannot be read does not withhold | 48722561562 | TestGunicornConfigThatIsNotReadWithholds |
+| 9 | M3: the default file that exists and cannot be read does not withhold | 48722566082 | TestGunicornConfigThatExistsAndIsNotReadWithholds |
+| 10 | M3: sysrootReader does not tell unreadable from missing | 48722570583 | TestSysrootReaderTellsMissingFromUnreadable |
+| 11 | M4: GUNICORN_CMD_ARGS does not withhold | 48722575665 | TestGunicornCmdArgsInTheEnvironmentWithholds (of the reviewer) |
+| 12 | M4: an empty GUNICORN_CMD_ARGS withholds | 48729032310 | TestGunicornCmdArgsEmptyDoesNotWithhold |
+| 13 | m1: the execute bit is not asked for as the user of the image | 48722584617 | TestReadImageFileAsksTheUserOfTheImage |
+
+The tests of the reviewer (TestGunicornConfCarriageReturnEndsAComment, TestGunicornConfCodingDeclaration, TestGunicornConfImportRebindsACallee, TestGunicornConfigThatIsNotReadWithholds, TestGunicornCmdArgsInTheEnvironmentWithholds) were red on check/review7-1 and are green here. Guard-only: TestGunicornConfImportRebindsACallee is not red on any revert alone (the rebinding rule of M2 and the allowlist of m2 each cover its cases; revert 4 and 5 are red on the tests of this round instead).
+
+Revert checks of the review fixes, round 8 (2026-12-11, branches check/review-fixes8-revert-N cut from the code of feat/review-fixes8 with the change removed, the tests kept; ci runs read, all red on the tests named). Re-cuts: revert 2 (first cut did not vet, unused variable startMarks; ci 48736864508) is 48744130752; revert 5 (first cut did not vet, unused variable assumed; ci 48737251196) is 48746551118; revert 12 (first cut 48736921547 was green because the reader of the test returned an empty slice for a missing file; the test was fixed) is 48741655947; reverts 5 and 14 were pushed a second time because the first push started no ci run.
+
+| N | change reverted | ci run | red tests |
+|---|---|---|---|
+| 1 | M1: the form feed does not reset the indentation | 48736859080 | TestGunicornConfIndentedLineThatFollowsNoNamedStatement |
+| 2 | M1: an indented line that follows no named statement is not named | 48744130752 | TestGunicornConfIndentedLineThatFollowsNoNamedStatement |
+| 21 | M1: both of 1 and 2 | 48748098422 | TestGunicornConfFormFeedAfterIndentIsTopLevel (of the reviewer), TestGunicornConfIndentedLineThatFollowsNoNamedStatement. The test of the reviewer is red on neither 1 nor 2 alone: each of the two rules names the line |
+| 3 | M2: PORT is not read | 48736869631 | TestGunicornPortInTheEnvironment (of the reviewer), TestGunicornAssumedBindIsReported |
+| 4 | M2: a PORT that is not a port number does not withhold | 48736875778 | TestGunicornAssumedBindIsReported |
+| 5 | M2: the assumed bind is not carried into the start mode | 48746551118 | TestGunicornAssumedBindIsReported |
+| 20 | M2: gen does not print the assumed bind | 48736966076 | TestGunicornAssumedBindIsReported |
+| 6 | M2: WEB_CONCURRENCY is not said | 48736886989 | TestGunicornEnvironmentThatTheReplacementReadsOrDrops |
+| 7 | nit: UVICORN_ variables do not withhold | 48736893388 | TestGunicornEnvironmentThatTheReplacementReadsOrDrops |
+| 8 | m1: the = of -b=VALUE is kept | 48736898753 | TestGunicornShortOptionWithEquals (of the reviewer), TestGunicornAttachedShortOptionsWithEquals |
+| 9 | m2: several -b do not withhold | 48736904658 | TestGunicornBindThatIsNotHostPortWithholds |
+| 10 | m2: a bind that is not host:port is assumed to be 0.0.0.0:8000 | 48736910986 | TestGunicornBindThatIsNotHostPortWithholds, TestSingleProcess |
+| 11 | m2: a bind list of several addresses is not named | 48736916171 | TestGunicornBindThatIsNotHostPortWithholds |
+| 12 | nit: the default file of / is not looked for | 48741655947 | TestGunicornDefaultConfigOfTheRoot |
+| 13 | m4: a -c path with a : or a $ does not withhold | 48736927324 | TestGunicornConfPathWithColonOrDollarWithholds, TestGunicornConfigThatExistsAndIsNotReadWithholds |
+| 14 | m3: the working_dir of the service is not used (effectiveImage) | 48737257256 | TestEntrypointCandidatesUseTheServiceWorkingDirAndPath |
+| 15 | m3: the environment (PATH) of the service is not used | 48736938151 | TestEntrypointCandidatesUseTheServiceWorkingDirAndPath |
+| 16 | nit: imageReader gives nil for a file that exists and was not read | 48736943826 | TestFileReadersFollowTheConvention |
+| 17 | nit: sysrootReader gives nil when the copy cannot be opened | 48736949632 | TestFileReadersFollowTheConvention |
+| 18 | m3: the execute bit is asked as root, not as the user of the image as written | 48736955166 | TestReadImageFileAsksTheImageUserAsWritten |
+| 19 | m3: root is asked about twice | 48736960575 | TestReadImageFileAsksTheImageUserAsWritten |
+
+The call of effectiveImage in convertService (rs.effImg) is covered by TestEntrypointLookupUsesTheServicePathInTheWholeConversion (round 9).
+
+Round 9 (review of feat/review-fixes8 2b5d45b). Each revert branch is cut from the code head 6c25dae with one change taken out and the tests kept; the red tests were read in the ci log.
+
+| # | change under test | check branch | ci run | red tests |
+|---|---|---|---|---|
+| 1 | M1: the report says the default of gunicorn is 127.0.0.1:8000 and the command binds 0.0.0.0:8000 | check/review-fixes9-revert-1 | 48755945090 | TestGunicornDefaultBindIsLoopback, TestGunicornAssumedBindIsReported |
+| 2 | M1: a PORT that is set and empty withholds | check/review-fixes9-revert-2 | 48755951014 | TestGunicornAssumedBindIsReported |
+| 3 | M2: a read setting that is not a text is named | check/review-fixes9-revert-3 | 48755957243 | TestGunicornConfReadSettingThatIsNotATextIsNamed |
+| 4 | M3: --chdir must be the observed working directory | check/review-fixes9-revert-4 | 48755962977 | TestGunicornChdirAppliedSaysTheWorkingDirectory, TestGunicornChdirMustBeTheWorkingDirectory |
+| 5 | nit: the last entry of a duplicated variable | check/review-fixes9-revert-5 | 48755968930 | TestGunicornAssumedBindIsReported |
+| 6 | m1: observe reads the files of the image with the working_dir and PATH of the service | check/review-fixes9-revert-6 | 48755975415 | TestEntrypointLookupUsesTheServicePathInTheWholeConversion |
+| 7 | m1: the script that is judged is looked up with the PATH of the service | check/review-fixes9-revert-7 (first cut 48755981532 failed vet, an unused import; re-cut 6a95bc7) | 48757812731 | TestEntrypointLookupUsesTheServicePathInTheWholeConversion |
+
+The reviewer's own check branches check/review9-1, -2 and -3 (runs 48754124054, 48753693569, 48753699030) were red on the base for the same tests.
+
+Round 10 (review of feat/review-fixes9 cf478e4). Each revert branch is cut from the code head 660eaf8 with one change taken out and the tests kept; the red tests were read in the ci log.
+
+| # | change under test | check branch | ci run | red tests |
+|---|---|---|---|---|
+| 1 | m1: the first value of a variable given twice counts (cmd/convert.go back to the last value) | check/review-fixes10-revert-1 | 48766017402 | TestGunicornAssumedBindIsReported, TestGunicornDuplicatedVariableFirstValueCounts |
+| 2 | m2: a read setting bound by an import is named (singleproc.go) | check/review-fixes10-revert-2 | 48766022090 | TestGunicornConfReadSettingBoundByImportIsNamed |
+
+Not run: the 127.0.0.1 to 0.0.0.0 widening of the gunicorn command is covered by unit tests only, and the row gunicorn-noport is an expected reference failure (the plain docker baseline cannot be reached on a loopback-only default); the widening is a choice the user must confirm.
+
+Round 11 (candidates of the start modes, feat/start-modes-5). Each revert branch is cut from the code head with one change taken out and the tests kept; the red tests were read in the ci log. Heads: the branches 1 to 4 were cut from fe66692, branch 5 from 8169ef8.
+
+| # | change under test | check branch | ci run | red tests |
+|---|---|---|---|---|
+| 1 | python is an interpreter whose script can have a row (cmd/convert.go interpreterName) | check/start-modes5-revert-1 | 48774960893 | TestStartModeReplacesEntrypointsAndRewritesOptions: celery_worker_run_by_python_gets_the_solo_pool, celery_worker_with_a_pool_of_its_own_is_rewritten_to_solo, celery_worker_with_an_option_the_row_does_not_know_is_withheld |
+| 2 | puma carries -C and --config (hints/hub-tables.yaml) | check/start-modes5-revert-2 | 48774965865 | TestStartModeReplacesEntrypointsAndRewritesOptions: puma_with_a_configuration_file_keeps_it_and_gets_-w_0, puma_with_the_long_form_of_the_configuration_file |
+| 3 | the row celery | check/start-modes5-revert-3 | 48774970704 (first cut; the later commit of the branch only changes the plan of the acceptance run, 48775078861, which is the measurement of celery-prefork without the row, 0 of 5) | the same three celery subtests |
+| 4 | the row syncthing (the row and its two tests were removed later, because the row did not start syncthing: docs/limits.md) | check/start-modes5-revert-4 | 48774977101 | TestStartModeReplacesEntrypointsAndRewritesOptions: syncthing_the_entrypoint_script_stays_and_the_command_gets_STNORESTART, syncthing_with_an_option_the_row_does_not_know_is_withheld |
+| 5 | docker_wait of scripts/acceptance.py (the row field for a slow application) | check/start-modes5-revert-5 | 48783604419 | scripts/acceptance-test.py: ImportError cannot import name docker_wait (the test test_the_docker_control_waits_120_seconds_unless_the_row_says_more cannot run without the function) |
+
+The change of the existing test "puma with a configuration file is not rewritten" into "puma with a configuration file keeps it and gets -w 0" is the test of revert 2. The measurement rows of the run are in docs/acceptance.md (section Start modes, candidates of round 11). Not covered by a test that runs the program: the fixtures themselves (they are measured by the acceptance runs).
+
+Round 12 (review of feat/start-modes-5 d54fa57, fixes in feat/review-fixes11). Each revert branch is cut from the code head with one change taken out and the tests kept; the red tests are read in the ci log (the head of the code is 0cb6088).
+
+| # | change under test | check branch | ci run | red tests |
+|---|---|---|---|---|
+| 1 | M1: CELERY_WORKER_* of the environment withholds the celery row (cmd/convert.go) | check/review-fixes11-revert-1 | 48790547537 | TestCeleryBeatFromTheEnvironmentIsNamed, TestCeleryEnvironmentVariablesOfTheRowAreNamedWithoutTheirValue |
+| 2 | m1: the celery row rewrites only the subcommand worker (subcommand: worker in hints/hub-tables.yaml) | check/review-fixes11-revert-2 | 48790553759 | TestCeleryMultiIsNotRewritten, TestCeleryAndPumaRowsCarrySubcommandEnvAndNotes |
+| 3 | n2: the advice of gofork says what was tried for syncthing (internal/diagnose) | check/review-fixes11-revert-3 | 48790559506 | TestGoForkAdviceSaysWhatWasTriedForSyncthing |
+| 4 | n3: run_row passes wait=docker_wait(row) (scripts/acceptance.py) | check/review-fixes11-revert-4 | 48790565448 | test_run_row_gives_the_docker_control_the_wait_of_the_row (reads the source of run_row; the wiring is not run) |
+| 5 | n5: puma -C and --config notes in the report (hints/hub-tables.yaml) | check/review-fixes11-revert-5 | 48790572266 | TestPumaConfigurationFileIsSaidNotToBeRead, TestCeleryAndPumaRowsCarrySubcommandEnvAndNotes |
+
+The hub unit test TestRewriteSubcommandEnvAndNotes tests the mechanism and stays green in reverts 1, 2 and 5 (they take out table rows or the call, not the mechanism). n1 (job count) and n4 (the push trigger of acceptance.yml, a branch check/start-modes5-revert-zz at 0cb6088 started ci, integration and top30 but no acceptance run) are not covered by a test.
+
+Round 13 (review of feat/review-fixes11 11437e9, fixes in feat/review-fixes12). Each revert branch is cut from the code head 31dfbd8 with one change taken out and the tests kept; the red tests are read in the ci log.
+
+| # | change under test | check branch | ci run | red tests |
+|---|---|---|---|---|
+| 1 | m1: the word of a command line that is not the subcommand is not told (internal/hub/rewrite.go) | check/review-fixes12-revert-1 | 48795054225 | TestSubcommandWordIsNotTold, TestRewriteSubcommandEnvAndNotes |
+| 2 | n1: own withheld texts for environment and subcommand (trace.WithheldEnv, trace.WithheldSubcommand, cmd/convert.go) | check/review-fixes12-revert-2 | 48795060341 | TestCeleryEnvironmentVariablesOfTheRowAreNamedWithoutTheirValue, TestSubcommandWordIsNotTold |
+| 3 | n2: the named cases check that the value alone is absent (code changed to tell the value after the name, NAME=VALUE not present) | check/review-fixes12-revert-3 | 48798349263 | TestCeleryEnvironmentVariablesOfTheRowAreNamedWithoutTheirValue |
+| 4 | n3: run_row is read with ast and every docker functional_check needs wait (scripts/acceptance.py line 359 without wait) | check/review-fixes12-revert-4 | 48795074521 | test_run_row_gives_the_docker_control_the_wait_of_the_row |
+
+The test of revert 3 is a mutation of the code, because n2 changes only the test. The wiring of wait is not run, only read from the source.
+
+Corpus fixes (branch feat/corpus-fixes, code head 82220fd, from the findings of docs/corpus-results-v3.md). Each revert branch is cut from 82220fd with one change taken out and the tests kept (each compiles and passes vet; the ci job fails in go test); the red tests are read in the ci log. The head 82220fd has ci run 48851771822 and integration run 48851771718, both success.
+
+| # | change under test | check branch | ci run | red tests |
+|---|---|---|---|---|
+| 1 | twin rule: a FROM ${ARG} or FROM alias that names an earlier stage inherits its decision (internal/twin/stages.go, root through baseIndex with the ARG values put in) | check/corpus-fixes-revert-1 | 48851793473 | TestApkInStageThatInheritsThroughAnArg, TestInheritanceThroughABuildArgument, TestInheritanceThroughAnArgAndAnAlias |
+| 2 | twin rule: a FROM whose variable cannot be expanded keeps the alias stages that no COPY --from uses, and says why | check/corpus-fixes-revert-2 | 48851839211 | TestUnresolvedFromKeepsAliasStage |
+| 3 | convert: the hint after a failed build of a swapped Dockerfile names the swap as a possible cause (cmd/convert.go, cmd/libctwin.go) | check/corpus-fixes-revert-3 | 48851806266 | TestLibcTwinBuildFailureHint |
+| 4 | diagnose: eight new kinds in the catalog (pagefill, coreclr, jvmerror, erlchild, usermissing, openfailed, nofeatures, kernelassert) | check/corpus-fixes-revert-4 | 48851871035 | TestRulesOnCorpusV3Consoles (nine subtests), TestJVMErrorAdviceByClass, TestNginxLogAndUserAreTwoFindings, TestDotnetMemoryNeedsTheMessage |
+| 5 | diagnose: configmissing reads msg="open /path: no such file or directory" (quay-web) | check/corpus-fixes-revert-5 | 48851877036 | TestRulesOnCorpusV3Consoles/configmissing/configmissing_quay.txt |
+| 6 | diagnose: coreclr does not fire when "Out Of Memory" is near (dotnetmemory keeps it) | check/corpus-fixes-revert-6 | 48851884760 | TestCoreCLRDoesNotRepeatDotnetMemory, TestRulesOnRealConsoles/dotnetmemory/dotnetmemory_n9.txt, TestDotnetMemoryNeedsTheMessage |
+| 7 | diagnose: the last line says console empty, only network lines, or output with no known pattern (cmd/diagnose.go) | check/corpus-fixes-revert-7 | 48851890554 | TestDiagnoseHealthyConsole, TestDiagnoseSaysWhatTheConsoleHeld |
+| 8 | diagnose.Classify tells the three kinds of console apart (a version that answers output for every console) | check/corpus-fixes-revert-8 | 48851930192 | TestClassify, TestDiagnoseSaysWhatTheConsoleHeld |
+| 9 | build hints for a FROM image that was not found, denied, or a placeholder (cmd/buildhint.go) | check/corpus-fixes-revert-9 | 48851905978 | TestBuildHintFromErrorsOfTheCorpus |
+
+Controls that pass on the reverts by design: TestInheritanceThroughAnArgWithoutApkSwaps and TestUnresolvedFromLeavesBuilderSwapped (the swap stays), TestCorpusV3ConsolesWithoutFailure (a console of a program that started gives no finding). The first push (584a98c) had TestDotnetMemoryNeedsTheMessage failing in ci run 48851306865 because the old test expected no finding for a CoreCLR failure without the memory message; the test was changed to expect the coreclr finding (dc2c8a7). Revert 8 first used an unreachable return that failed go vet (run 48851897940); it was redone (66c62f5).
+
+Round 13 of the corpus fixes (review of feat/corpus-fixes 9f82f84, fixes in feat/corpus-fixes2, code head 29fd3bd, ci run 48858890419 success). Each revert branch is cut from 29fd3bd with one change taken out and the tests kept; the red tests are read in the ci log.
+
+| # | change under test | check branch | ci run | red tests |
+|---|---|---|---|---|
+| 1 | M1: openfailed only for [emerg] and the alert about the error log, never for a line with client: or request: (internal/diagnose) | check/cfix2-revert-1 | 48858916386 | TestOpenFailedIgnoresRequestErrors |
+| 2 | m2: the Maven hint only for a name with @placeholder@; other bad names get the ARG and lower case hint (cmd/buildhint.go) | check/cfix2-revert-2 | 48858920908 | TestBadReferenceIsNotAlwaysMaven |
+| 3 | m3: HRESULT 0x8007000E is read as out of memory (coreclr) | check/cfix2-revert-3 | 48858927791 | TestCoreCLROutOfMemoryHResult |
+| 4 | m4: an undeclared variable is unset for :-, -, :+ and + (internal/twin/stages.go); TestArgForms changed to expect it | check/cfix2-revert-4 | 48858933757 | TestUndeclaredDefaultNamesAStage, TestArgForms |
+| 5 | n5, n6: usermissing is a reading; jvmerror does not blame the image | check/cfix2-revert-5 | 48858939864 | TestUserMissingMeaningIsAReading, TestJVMErrorMeaningDoesNotBlameTheImage |
+| 6 | n7: coreclr is skipped when dotnetmemory fired, at any distance | check/cfix2-revert-6 | 48858946061 | TestCoreCLRSkippedWhenDotnetMemoryFired (the gap of 5 lines) |
+
+TestBadReferenceWithPlaceholderIsMaven is a control that passes on revert 2 by design. The case of the CoreLib line with the memory line 4 lines later and CoreCLR 5 lines after passes on the old code too (the old window of 4 lines before covers it); the test has a second case with CoreCLR further away, which is the red one.
+
+Round 14 of the corpus fixes (review of feat/corpus-fixes2 38339e4, fixes in feat/corpus-fixes3). Each revert branch is cut from the code head with one change taken out and the tests kept; the red tests are read in the ci log.
+
+| # | change under test | check branch | ci run | red tests |
+|---|---|---|---|---|
+| 1 | m1: BuildKit platform arguments (TARGETARCH, BUILDPLATFORM and the others) without an ARG are kept as written for every form, and the note does not ask for an ARG default (internal/twin/stages.go) | check/cfix3-revert-1 | 48863488325 | TestBuiltinPlatformArg, TestBuiltinPlatformNote |
+| 2 | m2: coreclr 0x8007000E gets the memory advice and the meaning does not state the cause (internal/diagnose) | check/cfix3-revert-2 | 48863493615 | TestCoreCLRMemoryAdvice |
+| 3 | m3: coreclr with Out Of Memory near gets the memory advice (the near branch) | check/cfix3-revert-3 | 48863499929 | TestCoreCLRMemoryAdvice (second case) |
+| 4 | n4: the word of a default is expanded, with matched braces (internal/twin/stages.go) | check/cfix3-revert-4 | 48863505996 | TestNestedWord |
+| 5 | n5: the client:/request: guard of openFailedAtStart | check/cfix3-revert-5 | 48863512343 | TestOpenFailedEmergInURI |
+
+Image interpolation (branch feat/compose-image-interp, code head 9b1619d (feat/compose-image-interp2), ci run 48953724306 and integration run 48953724354 success; from the compose rows ditto-compose and apisix-compose of docs/corpus-results-v4.md). Each revert branch is cut from the code head with one change taken out and the tests kept; the red tests are read in the ci log.
+
+| # | change under test | check branch | ci run | red tests |
+|---|---|---|---|---|
+| 1 | the variables of image: are expanded (cmd/buildinterp.go interpolateImages, called in cmd/convert.go) | check/cimg-revert-1 | 48952354018 (on the tests of 9407bc5; the tests of this branch also fail on check/cimg2-revert-4, 48953744524) | TestImageDefaultIsExpanded, TestImageEnvironmentWinsOverDotEnv, TestImageDotEnvEntrySeesEarlierEntry, TestImageOtherForms, TestImageRequiredVariableFailsWithMessage, TestImageUnsetVariableIsNamed, TestImageUnsetMessageHidesSetValues, TestImageUnsetVariableValidNameIsWarned |
+| 2 | a variable of image: that is not set and has no default is named, with how to give it, when the name is left unreadable (imageUnset, imageUnsetError, badImageRef) | check/cimg-revert-2 | 48952356864 (on the tests of 9407bc5) | TestImageUnsetVariableIsNamed, TestImageUnsetMessageHidesSetValues |
+| 3 | an unset image variable stops only a service that is converted, not one with profiles, outside --service or with 0 replicas (cmd/buildinterp.go interpolateImages no longer returns the error; cmd/convert.go) | check/cimg2-revert-1 | 48953727590 | TestUnsetImageOfProfileServiceDoesNotStop, TestUnsetImageOfUnselectedServiceDoesNotStop |
+| 4 | badImageRef follows the reference grammar (leading / : @ . -, //, tag start) | check/cimg2-revert-2 | 48953738915 | TestUnsetLeavesBadRefStops (${REGISTRY}/apisix:3.9, myreg.io/${ORG}/app:1, nginx:${TAG}-alpine) |
+| 5 | a converted service whose image is only unset variables stops with the message (cmd/convert.go) | check/cimg2-revert-3 | 48953741643 | TestUnsetImageOfConvertedServiceStops |
+| 6 | the image is expanded and the expanded name is printed (interpolateImages off) | check/cimg2-revert-4 | 48953744524 | TestExpandedImageNameIsPrinted, TestUnsetImageOfConvertedServiceStops, TestUnsetImageOfProfileServiceDoesNotStop, TestUnsetLeavesBadRefStops and the 8 TestImage* tests of rows 1 and 2 |
+
+TestImageUnsetVariableValidNameIsWarned passes on revert 2 by design (the warning stays; only the error for an unreadable name is taken out). The first version of TestImageUnsetMessageHidesSetValues passed on revert 1 because the name of the variable is in the "pulling" line; it now looks for the sentence "variable APISIX_DOCKER_TAG, which is not set". The tests use the fake docker; they do not run docker.
+
+Round 16 of the image interpolation (branch feat/compose-image-interp3). Each revert branch is cut from the code head with one change taken out and the tests kept; the red tests are read in the ci log.
+
+| # | change under test | check branch | ci run | red tests |
+|---|---|---|---|---|
+| 1 | m1: a tag may end in - . or _ (badImageRef checks the trailing separator only in the repository path) | check/cimg3-revert-1 | 48956005060 | TestValidTagEndingInSeparatorIsNotStopped |
+| 2 | m2: an empty port (:/) stops with the not set message | check/cimg3-revert-2 | 48956008448 | TestEmptyPortStopsWithNotSet |
+| 3 | n1: the expanded name is printed and compose.yaml does not hold it (interpolateImages off) | check/cimg3-revert-3 | 48956011550 (interpolateImages off: the 14 tests of the other rows fail too, and TestPortSetPasses) | TestExpandedNameNotInComposeYaml |
+
+TestPortSetPasses is a control that passes on every revert by design.

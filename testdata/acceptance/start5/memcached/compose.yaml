@@ -1,0 +1,9 @@
+services:
+  web:
+    build: ./web
+    ports:
+      - "8080"
+    depends_on:
+      - cache
+  cache:
+    image: memcached:1.6

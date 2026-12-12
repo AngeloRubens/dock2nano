@@ -1,0 +1,223 @@
+name: verify-example
+# Runs scripts/verify.sh (the loop of examples/ci) on examples/two-services: a row that answers, and a row with a
+# wrong probe port that must end in "VERIFY result=fail" with a status other than 0. shellcheck runs on the scripts,
+# the job stubs tests the retry and repair branches with stub executables, and the job template runs the fetch step
+# and the convert step of examples/ci/github-actions.yml. It runs on a push to feat/ci-example, to main and to
+# mut/ci-** branches (the rows with ops and kvm only on feat/ci-example, main, mut/ci-rows-* branches, which are
+# the mutation tests of the rows, and by hand) when one of the paths below changes, and by hand.
+on:
+  push:
+    branches: ['feat/ci-example', 'main', 'mut/ci-**']
+    paths:
+      - 'scripts/verify.sh'
+      - 'scripts/test-verify.sh'
+      - 'examples/ci/**'
+      - 'cmd/diagnose.go'
+      - 'internal/diagnose/**'
+      - '.github/workflows/verify-example.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  shellcheck:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck >/dev/null
+      - name: shellcheck
+        run: |
+          shellcheck --version
+          shellcheck -s bash scripts/verify.sh scripts/test-verify.sh
+          echo "shellcheck clean"
+  stubs:
+    # no ops, no kvm: stub ops, dock2nano and curl in PATH; tests the retry and repair branches of verify.sh
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: test-verify
+        run: ./scripts/test-verify.sh
+  template:
+    # the fetch step and the convert step of the template, run as they are written in it
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: steps of the template
+        env:
+          D2N_REPO: ${{ github.repository }}
+          D2N_REF: ${{ github.sha }}
+          VERIFY_SH: /usr/local/bin/verify.sh
+        run: |
+          python3 -c 'import yaml' 2>/dev/null || sudo apt-get install -y -qq python3-yaml >/dev/null
+          python3 - <<'PY'
+          import yaml
+          d = yaml.safe_load(open("examples/ci/github-actions.yml"))
+          for s in d["jobs"]["verify"]["steps"]:
+              if s.get("name") == "verify script":
+                  open("/tmp/template-fetch.sh", "w").write(s["run"])
+              if s.get("name") == "convert":
+                  open("/tmp/template-convert.sh", "w").write(s["run"])
+              if s.get("name") == "check D2N_REF":
+                  open("/tmp/template-check.sh", "w").write(s["run"])
+              if s.get("name") == "dock2nano":
+                  open("/tmp/template-install.sh", "w").write(s["run"])
+          PY
+          echo "--- the fetch step of the template"; cat /tmp/template-fetch.sh
+          # the ref check: a sha passes; a branch, a tag-like name and the placeholder stop with the message
+          D2N_REF=$GITHUB_SHA bash -e /tmp/template-check.sh || { echo "ASSERT FAILED: template check D2N_REF: the sha $GITHUB_SHA was rejected"; exit 1; }
+          echo "ASSERT ok: template check D2N_REF: a sha is accepted"
+          for bad in main v1.0.0 REPLACE_WITH_A_COMMIT_SHA "${GITHUB_SHA:0:12}" ABCDEF0123456789ABCDEF0123456789ABCDEF01; do
+            rc=0
+            out=$(D2N_REF=$bad bash -e /tmp/template-check.sh 2>&1) || rc=$?
+            if [ "$rc" != 0 ] && printf '%s' "$out" | grep -q 'D2N_REF must be a full 40-character lowercase hex commit sha'; then
+              echo "ASSERT ok: template check D2N_REF: rejected $bad with the message"
+            else
+              echo "ASSERT FAILED: template check D2N_REF: $bad was not rejected (exit $rc)"; exit 1
+            fi
+          done
+          # the install step as written (go install of the module path at the commit); a repository whose
+          # name is not the module path cannot use it, and then the checkout is built (said in the log)
+          if [ "$(go list -m)" = "github.com/$GITHUB_REPOSITORY" ]; then
+            echo "TEMPLATE install: go install of github.com/$GITHUB_REPOSITORY@$GITHUB_SHA, the step as written"
+            D2N_REPO=$GITHUB_REPOSITORY D2N_REF=$GITHUB_SHA D2N=/usr/local/bin/dock2nano bash -e /tmp/template-install.sh
+          else
+            echo "TEMPLATE install: the repository $GITHUB_REPOSITORY is not the module path $(go list -m): go build of the checkout instead of go install"
+            mkdir -p /tmp/d2n-bin && go build -o /tmp/d2n-bin/dock2nano . && sudo install /tmp/d2n-bin/dock2nano /usr/local/bin/dock2nano
+          fi
+          test -x /usr/local/bin/dock2nano || { echo "ASSERT FAILED: template install: dock2nano is not installed"; exit 1; }
+          echo "TEMPLATE install: dock2nano is installed"
+          # the commit under test is on the fork when this job runs (a push)
+          bash -e /tmp/template-fetch.sh
+          cmp /usr/local/bin/verify.sh scripts/verify.sh || { echo "ASSERT FAILED: template fetch: the fetched verify.sh is not the file of this commit"; exit 1; }
+          echo "TEMPLATE fetched verify.sh is the file of this commit"
+          # the fetched copy runs the stub tests
+          VERIFY_SH=/usr/local/bin/verify.sh ./scripts/test-verify.sh
+          # the convert step must fail when dock2nano fails (pipefail, the shell of a step is bash -e)
+          printf '#!/bin/bash\necho converting\nexit 1\n' | sudo tee /usr/local/bin/dock2nano-stub >/dev/null
+          sudo chmod 755 /usr/local/bin/dock2nano-stub
+          rc=0
+          D2N=/usr/local/bin/dock2nano-stub OPS_HOME=/tmp bash -e /tmp/template-convert.sh || rc=$?
+          echo "TEMPLATE convert step exit status with a failing convert: $rc"
+          [ "$rc" != 0 ] || { echo "ASSERT FAILED: template convert: a failing convert did not fail the step"; exit 1; }
+          echo "ASSERT ok: template convert: a failing convert fails the step"
+  row:
+    if: github.ref == 'refs/heads/feat/ci-example' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/mut/ci-rows') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      OPS_HOME: /home/runner
+      D2N: /tmp/d2n
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: ok, port: "8080", tries: "3", wait: "90", expect: ok, instance: web}
+          - {name: wrongport, port: "8099", tries: "1", wait: "20", expect: fail, instance: web}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: the tool
+        run: for i in 1 2 3; do go build -o "$D2N" . && break; sleep 20; done; test -x "$D2N"
+      - name: kvm
+        run: |
+          echo "kvm before: $(ls -l /dev/kvm 2>&1)"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sleep 2
+          sudo tee /usr/local/bin/qemu-system-x86_64 >/dev/null <<'WRAP'
+          #!/bin/bash
+          args=(); prev=""
+          for a in "$@"; do
+            if [ "$prev" = -machine ] && [ "$a" = q35 ]; then a="q35,accel=kvm"; fi
+            if [ "$prev" = -cpu ] && [ "$a" = max ]; then a="host"; fi
+            args+=("$a"); prev="$a"
+          done
+          echo "$(date +%T) qemu ${args[*]}" >> /tmp/qemu-wrapper.log
+          exec /usr/bin/qemu-system-x86_64 "${args[@]}"
+          WRAP
+          sudo chmod 755 /usr/local/bin/qemu-system-x86_64
+          echo "kvm after: $(ls -l /dev/kvm 2>&1)"
+      - name: qemu
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 qemu-utils iproute2 dnsutils dnsmasq >/dev/null
+      - name: ops from source (nanovms/ops master 2177c549)
+        run: |
+          git clone https://github.com/nanovms/ops /tmp/ops-src
+          git -C /tmp/ops-src checkout 2177c549df3fab2662d6386042c74bec859275bd
+          cd /tmp/ops-src
+          for i in 1 2 3; do go build -o /tmp/ops . && break; echo "go build of ops failed, try $i"; sleep 20; done
+          test -x /tmp/ops && sudo install /tmp/ops /usr/local/bin/ops
+      - name: nanos kernel (nightly)
+        run: |
+          ops update 2>&1 | tail -3
+          mkdir -p /tmp/nightly
+          curl -fsSL https://storage.googleapis.com/nanos/release/nightly/nanos-nightly-linux.tar.gz | tar xz -C /tmp/nightly
+          rel="$OPS_HOME/.ops/$(cat "$OPS_HOME/.ops/latest.txt")"
+          for f in kernel.img boot.img; do
+            src=$(find /tmp/nightly -name "$f" | head -1)
+            [ -n "$src" ] && cp -f "$src" "$rel/$f" && echo "replaced $f"
+          done
+          ops pkg get eyberg/ops-dns:0.0.1
+      - name: convert
+        run: |
+          set -o pipefail
+          mkdir -p /tmp/out
+          "$D2N" convert -f examples/two-services/docker-compose.yml --ops-home "$OPS_HOME" -o /tmp/out --pull --seconds 20 | tee /tmp/out/report.txt
+      - name: verify
+        env:
+          VERIFY_INSTANCE: ${{ matrix.instance }}
+          PORT: ${{ matrix.port }}
+          EXPECT: ${{ matrix.expect }}
+          TRIES: ${{ matrix.tries }}
+          WAIT: ${{ matrix.wait }}
+        run: |
+          # The row with the wrong port proves that the port was probed: the last answer must be the HTTP code
+          # 000 (connection refused) and ops compose up must have been ok. "noaddress" (the guest had no
+          # address, for example an ip timeout of ops) is never accepted as that proof; the row is tried
+          # again once, from a clean state, and the second try is the last.
+          n=0
+          while :; do
+            n=$((n+1)); rc=0
+            VERIFY_OUT=/tmp/verify-out-$n ./scripts/verify.sh /tmp/out "http://@ip@:$PORT/" "$TRIES" "$WAIT" > /tmp/verify-$n.log 2>&1 || rc=$?
+            cat /tmp/verify-$n.log
+            last=$(tail -1 /tmp/verify-$n.log)
+            echo "ROWCHECK try $n: exit status $rc, last line: $last"
+            good=no
+            if [ "$EXPECT" = ok ]; then
+              if [ "$rc" = 0 ] && case "$last" in "VERIFY result=ok "*) true ;; *) false ;; esac; then good=yes; fi
+            else
+              if [ "$rc" != 0 ] && grep -q '^VERIFY result=fail tries=1 .* last=000$' /tmp/verify-$n.log \
+                 && grep -q '^VERIFY ops compose up: ok$' /tmp/verify-$n.log; then good=yes; fi
+            fi
+            if [ "$good" = yes ]; then echo "ROWCHECK accepted on try $n"; exit 0; fi
+            echo "ROWCHECK not accepted on try $n"
+            # only a try that did not reach the probe is tried again: the last answer was noaddress or ops
+            # compose up failed (ip timeout). A try that ended ok (the wrong port answered), or reached the
+            # probe and got another answer than 000, is a result and fails the row at once.
+            retry=no
+            if [ "$EXPECT" != ok ] && [ "$n" -lt 2 ]; then
+              if grep -q 'last=noaddress$' /tmp/verify-$n.log || grep -q '^VERIFY ops compose up: failed$' /tmp/verify-$n.log; then retry=yes; fi
+            fi
+            if [ "$retry" != yes ]; then
+              echo "ASSERT FAILED: row $EXPECT: the probe result is not the expected one and it is not a try that failed before the probe"; exit 1
+            fi
+            echo "ROWCHECK second try after ops compose down"
+            (cd /tmp/out && sudo env OPS_HOME="$OPS_HOME" PATH="$PATH" ops compose down) >/dev/null 2>&1 || true
+            sleep 10
+          done
+      - name: down
+        if: always()
+        run: cd /tmp/out && sudo env OPS_HOME="$OPS_HOME" ops compose down 2>&1 | tail -3 || true
+      - name: artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-${{ matrix.name }}
+          path: |
+            /tmp/verify-out-*
+            /tmp/verify-*.log
+          if-no-files-found: ignore
