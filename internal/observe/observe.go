@@ -2066,7 +2066,7 @@ func (r *run) watch(ctx context.Context, id string, tracerDir string, exposed []
 		r.notAsked = r.notAsked[:0]
 		for port := range unasked {
 			if !asked[port] {
-				r.notAsked = append(r.notAsked, port)
+				_ = port
 			}
 		}
 		sort.Ints(r.notAsked)
