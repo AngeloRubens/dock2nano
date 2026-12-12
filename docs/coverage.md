@@ -349,7 +349,7 @@ Round 18 (review of feat/nonanswer2 c360b75, fixes in feat/nonanswer3, code head
 | 4 | a logged usage needs a placeholder, an option or two plain words (m2) | check/nonans3-revert-4 | 48976796916 | TestLoggedMetricWithAWordIsNotAUsageText |
 | 5 | more cause words in causeLine (m3) | check/nonans3-revert-5 | 48976800565 | TestDigestKeepsCausesWithoutTheListedWords (postgres-initdb, cannot-open-second-line, segfault, python-traceback, permission-denied, gcc-style-failed) |
 | 6 | stackFrameLine does not take "at least ..." for a frame (m3) | check/nonans3-revert-6 | 48976803410 | TestDigestKeepsCausesWithoutTheListedWords/at-least-message, TestStackFrameLine |
-| 7 | the line after "Description:" is kept (m3) | check/nonans3-revert-7 | 48978475053 | see the note below |
+| 7 | the line after "Description:" is kept (m3) | check/nonans3-revert-7 | 48978475053 | TestDigestKeepsCausesWithoutTheListedWords/spring-boot-failure-analysis |
 | 8 | the digest is shortened to 1 KiB and keeps the cause line (m3) | check/nonans3-revert-8 | 48976810178 | TestLogDigestIsShortenedAndKeepsTheCause |
 | 9 | a log of frames only is not a marker alone (M1) | check/nonans3-revert-9 | 48976813174 | TestLogDigestOfFramesOnlyIsNotAMarker |
 | 10 | gen says "(the time of the observation was up)" only (n1) | check/nonans3-revert-10 | 48976815833 | TestPortsNotAskedAreNotSaidToHaveNotAnswered |
