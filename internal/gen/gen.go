@@ -980,8 +980,8 @@ func (g *generator) observed(s *compose.Service, obs *observe.Result, pkg string
 		// the warning of the stop holds the digest of the log, which the item of the observation
 		// above holds already: one copy is enough in the report
 		// (exactly that entry: the warnings of the hub that begin with the same words stay)
-		if obs.StoppedEarly && obs.StopWarning != "" && w == obs.StopWarning && observe.LogDigest(obs.StoppedLog) != "" {
-			if obs.StoppedUsage {
+		if obs.StoppedEarly && obs.StopWarning != "" && observe.LogDigest(obs.StoppedLog) != "" && strings.HasPrefix(w, "the container stopped with status") {
+			if strings.Contains(w, observe.UsageNote) {
 				g.add(s.Name, plan.Note, "observe", observe.UsageNote)
 			}
 			continue
