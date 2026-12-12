@@ -234,7 +234,8 @@ func TestStoppedLogKeepsTheLastKiBAsItIs(t *testing.T) {
 	if !strings.Contains(res.StoppedLog, "missing DB_URL") || len(res.StoppedLog) > 2048 {
 		t.Errorf("kept log of %d bytes: %q", len(res.StoppedLog), res.StoppedLog)
 	}
-	if strings.Contains(res.StoppedLog[:len(res.StoppedLog)-stoppedLogBytes], "AbstractBeanFactory") {
+	// the line that the cut falls in is whole, so one frame may be before the last KiB
+	if strings.Count(res.StoppedLog[:len(res.StoppedLog)-stoppedLogBytes], "AbstractBeanFactory") > 1 {
 		t.Errorf("frames before the last KiB are kept: %q", res.StoppedLog)
 	}
 }
