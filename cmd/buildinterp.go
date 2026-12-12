@@ -157,12 +157,6 @@ func (a *App) interpolateImages(p *compose.Project) error {
 		for _, u := range unset {
 			fmt.Fprintf(a.Stderr, "%s: warning: image uses the variable %s, which is not set; it is replaced by an empty string\n", s.Name, u)
 		}
-		if len(unset) > 0 {
-			a.imageUnset[s.Name] = unset
-			if v == "" && s.Build == nil {
-				return fmt.Errorf("service %s: %w", s.Name, a.imageUnsetError(s.Name))
-			}
-		}
 		s.Image = v
 	}
 	return nil

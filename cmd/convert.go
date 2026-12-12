@@ -817,9 +817,6 @@ func (a *App) prepare(ctx context.Context, o *options, p *compose.Project, dir s
 				return si, err
 			}
 		} else {
-			if len(a.imageUnset[s.Name]) > 0 && badImageRef(image) {
-				return si, a.imageUnsetError(s.Name)
-			}
 			if !o.noLibcSwap {
 				var err error
 				if image, err = a.libcImage(ctx, s, rs); err != nil {
