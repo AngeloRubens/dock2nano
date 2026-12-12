@@ -180,19 +180,7 @@ func badImageRef(ref string) bool {
 	case ':', '@', '/', '-', '.', '_':
 		return true
 	}
-	switch ref[0] {
-	case '/', ':', '@', '.', '-':
-		return true
-	}
-	if strings.Contains(ref, "//") || strings.Contains(ref, ":@") || strings.Contains(ref, "::") {
-		return true
-	}
-	// a tag starts with a letter, a digit or an underscore (distribution reference grammar)
-	name, _, _ := strings.Cut(ref, "@")
-	if i := strings.LastIndex(name, ":"); i > strings.LastIndex(name, "/") && !imageTagStart.MatchString(name[i+1:]) {
-		return true
-	}
-	return false
+	return strings.Contains(ref, ":@") || strings.Contains(ref, "::")
 }
 
 var imageTagStart = regexp.MustCompile(`^[A-Za-z0-9_]`)
