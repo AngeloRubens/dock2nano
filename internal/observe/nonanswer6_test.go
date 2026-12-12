@@ -246,3 +246,26 @@ func TestKeptLogOfOneLongLineIsNotBlank(t *testing.T) {
 		t.Errorf("tail = %q", got[len(got)-20:])
 	}
 }
+
+// containsItems finds a run of whole items, not a text that is spread over items or inside one.
+func TestContainsItems(t *testing.T) {
+	for _, c := range []struct {
+		d, join string
+		want    bool
+	}{
+		{"a | b | c", "a | b", true},
+		{"x | a | b", "a | b", true},
+		{"a | b", "a | b", true},
+		{"a | (1 line not shown) | b", "a | b", false},
+		{"a | x | b", "a | b", false},
+		{"xa | b", "a | b", false},
+		{"a | bx", "a | b", false},
+		{"b | a", "a | b", false},
+		{"a | b", "a | b | c", false},
+		{"xa | b | a | b", "a | b", true},
+	} {
+		if got := containsItems(c.d, c.join); got != c.want {
+			t.Errorf("containsItems(%q, %q) = %v", c.d, c.join, got)
+		}
+	}
+}
