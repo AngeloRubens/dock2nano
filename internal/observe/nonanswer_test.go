@@ -108,7 +108,7 @@ func TestLogDigestKeepsTheEndOfALongLog(t *testing.T) {
 		"\n" +
 		"  the node could not start  \n" +
 		"exit 1\n"
-	want := "[WARN  tini (9)] Tini is not running as PID 1 and isn't registered as a child subreaper. | (2 lines not shown) | the node could not start | exit 1"
+	want := "[WARN  tini (9)] Tini is not running as PID 1 and isn't registered as a child subreaper. | Zombie processes will not be re-parented to Tini, so zombie reaping won't work. | To fix the problem, use the -s option or set the environment variable TINI_SUBREAPER to register Tini as a child subreaper, or run Tini as PID 1. | the node could not start | exit 1"
 	equal(t, "digest", LogDigest(log), want)
 }
 
@@ -191,8 +191,10 @@ func TestLogDigestOfCorpusLogs(t *testing.T) {
 				"       \"-e COUCHDB_USER=admin -e COUCHDB_PASSWORD=password\"",
 				"       to set it via \"docker run\".",
 				"*************************************************************"),
-			"[WARN  tini (9)] Tini is not running as PID 1 and isn't registered as a child subreaper. | (3 lines not shown) | " +
-				"ERROR: CouchDB 3.0+ will no longer run in \"Admin Party\" | (5 lines not shown) | " +
+			"[WARN  tini (9)] Tini is not running as PID 1 and isn't registered as a child subreaper. | " +
+				"Zombie processes will not be re-parented to Tini, so zombie reaping won't work. | " +
+				"To fix the problem, use the -s option or set the environment variable TINI_SUBREAPER to register Tini as a child subreaper, or run Tini as PID 1. | " +
+				"(1 line not shown) | ERROR: CouchDB 3.0+ will no longer run in \"Admin Party\" | (5 lines not shown) | " +
 				"to set it via \"docker run\". | *************************************************************",
 		},
 		{
@@ -201,7 +203,7 @@ func TestLogDigestOfCorpusLogs(t *testing.T) {
 			"quay-web",
 			lines("__   __", "\\ \\ / /", " \\ V /", "  | |", "Validating Configuration",
 				"time=\"2026-12-12T09:11:43Z\" level=fatal msg=\"open /quay-registry/conf/stack/config.yaml: no such file or directory\""),
-			"__   __ | (3 lines not shown) | Validating Configuration | " +
+			"__   __ | \\ \\ / / | \\ V / | (1 line not shown) | Validating Configuration | " +
 				"time=\"2026-12-12T09:11:43Z\" level=fatal msg=\"open /quay-registry/conf/stack/config.yaml: no such file or directory\"",
 		},
 		{
@@ -213,7 +215,9 @@ func TestLogDigestOfCorpusLogs(t *testing.T) {
 				"/docker-entrypoint.sh: Launching /docker-entrypoint.d/10-listen-on-ipv6-by-default.sh",
 				"nginx: [alert] could not open error log file: open() \"/var/log/nginx/error.log\" failed (13: Permission denied)",
 				"2026/12/12 09:07:02 [emerg] 9#9: open() \"/var/log/nginx/error.log\" failed (13: Permission denied)"),
-			"/docker-entrypoint.sh: /docker-entrypoint.d/ is not empty, will attempt to perform configuration | (2 lines not shown) | " +
+			"/docker-entrypoint.sh: /docker-entrypoint.d/ is not empty, will attempt to perform configuration | " +
+				"/docker-entrypoint.sh: Looking for shell scripts in /docker-entrypoint.d/ | " +
+				"/docker-entrypoint.sh: Launching /docker-entrypoint.d/10-listen-on-ipv6-by-default.sh | " +
 				"nginx: [alert] could not open error log file: open() \"/var/log/nginx/error.log\" failed (13: Permission denied) | " +
 				"2026/12/12 09:07:02 [emerg] 9#9: open() \"/var/log/nginx/error.log\" failed (13: Permission denied)",
 		},
@@ -234,7 +238,9 @@ func TestLogDigestOfCorpusLogs(t *testing.T) {
 				"2026/12/12 09:24:59.799 INFO [PinotAdministrator] [main] \tVersion",
 				"NOTE: Picked up JDK_JAVA_OPTIONS: --add-modules=jdk.incubator.vector",
 				"WARNING: Using incubator modules: jdk.incubator.vector"),
-			"2026/12/12 09:24:59.798 INFO [PinotAdministrator] [main] \tOperateClusterConfig\t<Operate Pinot Cluster Config.> | (2 lines not shown) | " +
+			"2026/12/12 09:24:59.798 INFO [PinotAdministrator] [main] \tOperateClusterConfig\t<Operate Pinot Cluster Config.> | " +
+				"2026/12/12 09:24:59.799 INFO [PinotAdministrator] [main] \tStartZookeeper | " +
+				"2026/12/12 09:24:59.799 INFO [PinotAdministrator] [main] \tVersion | " +
 				"NOTE: Picked up JDK_JAVA_OPTIONS: --add-modules=jdk.incubator.vector | WARNING: Using incubator modules: jdk.incubator.vector",
 		},
 	} {
@@ -265,7 +271,7 @@ func TestLogDigestDropsFramesAndKeepsTheCauses(t *testing.T) {
 // kept tail (1 KiB of the log) stays short and valid UTF-8.
 func TestLogDigestKeepsTheFirstAndLastOfManyCauses(t *testing.T) {
 	log := "s\nCaused by: one\nCaused by: two\nCaused by: three\nx\ny\n"
-	equal(t, "digest", LogDigest(log), "s | Caused by: one | (1 line not shown) | Caused by: three | x | y")
+	equal(t, "digest", LogDigest(log), "s | Caused by: one | Caused by: two | Caused by: three | x | y")
 	long := strings.Repeat("\xc3\xa9", 400) + "\n" + strings.Repeat("Error \xc3\xa9\n", 100)
 	if d := LogDigest(long); len(d) > 4*len(strings.Repeat("\xc3\xa9", 400)) || !utf8.ValidString(d) {
 		t.Errorf("digest of %d bytes, valid = %v", len(d), utf8.ValidString(d))

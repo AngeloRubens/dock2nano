@@ -1865,15 +1865,22 @@ func userSource(s *compose.Service) string {
 // package or in the compose file: the ports are the program's own (devfile-springboot of the
 // corpus: EXPOSE 8080, 8081 and 8443, "Tomcat started on port(s): 8081", only 8081 answered).
 func (g *generator) answeredPortsNote(s *compose.Service, obs *observe.Result) {
-	if len(obs.AnsweredPorts) == 0 || slices.Equal(obs.AnsweredPorts, obs.ExposedPorts) {
-		return
-	}
 	ports := func(list []int) string {
 		names := make([]string, len(list))
 		for i, p := range list {
 			names[i] = strconv.Itoa(p)
 		}
 		return listed(names)
+	}
+	if len(obs.AnsweredPorts) == 0 {
+		// nothing answered: the ports that were not asked are the only thing to say
+		if len(obs.NotAskedPorts) > 0 {
+			g.add(s.Name, plan.Note, "listening", "no port answered while the program was observed; not asked: "+ports(obs.NotAskedPorts)+" (the time of the observation was up, raise --seconds). The ports are not changed")
+		}
+		return
+	}
+	if slices.Equal(obs.AnsweredPorts, obs.ExposedPorts) {
+		return
 	}
 	msg := "while the program was observed it answered on port " + ports(obs.AnsweredPorts)
 	if len(obs.AnsweredPorts) > 1 {

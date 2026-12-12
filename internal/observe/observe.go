@@ -386,8 +386,11 @@ type Result struct {
 	// status could not be read.
 	ExitCode int
 
-	// StoppedLog is the end of the output of the container (at most 1 KiB, secrets hidden); set
-	// when StoppedEarly.
+	// StoppedLog is the end of the output of the container (at most 2 KiB, secrets hidden); set
+	// when StoppedEarly. Its last KiB is the end of the output as it is (the stack frames in it
+	// are not removed: LogDigest reads the first three lines of that KiB); before it the lines
+	// that are unambiguously frames of a stack (JVM, Node, Go, Ruby) are removed, so that the
+	// header of a long stack is still in it.
 	StoppedLog string
 
 	// Warnings are things that did not stop the run: files that could not be carried, cleanup
@@ -405,8 +408,15 @@ const (
 	logTail        = 2048
 	// logLines is how many lines of the output of a container are asked for.
 	logLines = 100
-	// stoppedLogBytes is the size of Result.StoppedLog.
+	// stoppedLogBytes is the size of the end of the log that the digest reads its first three
+	// lines from: the first three lines of the last KiB of the output are always shown.
 	stoppedLogBytes = 1024
+	// stoppedKeptBytes is the most that Result.StoppedLog holds: the last KiB of the output as it
+	// is, and before it what is left of the lines of the output once the unambiguous frames of a
+	// stack are removed.
+	stoppedKeptBytes = 2048
+	// digestBytes is the size that LogDigest stays within.
+	digestBytes = 2048
 	// passwdLimit is the most that is read of /etc/passwd of an image.
 	passwdLimit = 1 << 20
 	// ProbeBodyHead is how much of the body of an answer a Prober gives back.
@@ -484,7 +494,8 @@ type run struct {
 	stoppedUsage bool
 	// answered are the ports that answered the question for / while the container was watched, sorted.
 	answered []int
-	// notAsked are the ports that were not asked for lack of time or of an address, sorted.
+	// notAsked are the ports that were not asked because the time of the observation was up, sorted
+	// (a port that has no address to be asked at is in failed of watch, not here).
 	notAsked []int
 }
 
@@ -1803,17 +1814,7 @@ func (r *run) noteStopped(ctx context.Context, id string) error {
 		// the output of the program is not trusted: a control character (an escape sequence, a
 		// carriage return) would change what a terminal shows of the warning
 		text = textclean.Clean(text, true)
-		// the frames of a stack are removed before the cut to the last KiB: a stack of 20 frames
-		// would push the header of the exception out of it
-		text = withoutFrames(text)
-		if len(text) > stoppedLogBytes {
-			text = text[len(text)-stoppedLogBytes:]
-			// the cut can fall inside a line: that line is dropped
-			if i := strings.Index(text, "\n"); i >= 0 && i < len(text)-1 {
-				text = text[i+1:]
-			}
-			text = strings.ToValidUTF8(text, "")
-		}
+		text = keptLog(text)
 		r.stoppedLog = text
 	}
 	text := fmt.Sprintf("the container stopped with status %s before the end of the observation; the program chosen is the last one it started, not necessarily a server", status)
@@ -1828,61 +1829,115 @@ func (r *run) noteStopped(ctx context.Context, id string) error {
 }
 
 // LogDigest is the part of the end of a log that the warning and the report show: its non-empty
-// lines, trimmed and joined by " | ". The lines of a stack ("at ..." and "... N more") are not
-// shown. When more than 3 lines are left it gives the first line, the lines that name a cause (an
-// exception header, "Caused by:", an error, fatal, panic, [emerg] and [alert] line; at most the first
-// and the last of them), and the last two lines, with "(N lines not shown)" where lines were left out.
-// What a program that stops says about why is at the end of its log or in a line that names the
-// cause: the first lines of the tail are often the notes of an entrypoint script, a banner or a
-// warning of the init process, and the last ones the frames of a stack or the border of a box
-// (corpus rows couchdb-335, quay-web, nginx-unprivileged-debian, haproxy-alpine, pinot).
+// lines, trimmed and joined by " | ", with "(N lines not shown)" where lines were left out.
+//
+// It always shows what the first version of the digest showed: the first three lines of the last
+// KiB of the log (stoppedLogBytes). A cause that was in them is never lost, whatever words it is
+// written with. Only the lines that are unambiguously frames of a stack (see frameMask) are not
+// shown, and a log of frames only is shown as it is. On top of those lines it shows the last two
+// lines of the log, the lines that name a cause (an exception header, "Caused by:", an error,
+// fatal, panic, [emerg] and [alert] line; at most the first and the last of those that are not
+// shown already) and the line after the last "Description:" (the failure analysis of Spring Boot).
+// The first lines of a tail are often the notes of an entrypoint script, a banner or a warning of
+// the init process, and what a program says about why it stops is at the end of its log or in a line
+// that names the cause (corpus rows couchdb-335, quay-web, nginx-unprivileged-debian,
+// haproxy-alpine, pinot).
+//
+// The digest stays within digestBytes: when it does not, the lines that were added are shortened in
+// stages (the last two lines and the causes), never the first three.
 func LogDigest(log string) string {
+	log = strings.TrimSpace(log)
 	var lines []string
 	for _, line := range strings.Split(log, "\n") {
 		if line = strings.TrimSpace(line); line != "" {
 			lines = append(lines, line)
 		}
 	}
-	// the indexes of the lines that are not stack frames
-	var kept []int
-	for i, line := range lines {
-		if !stackFrameLine.MatchString(line) {
-			kept = append(kept, i)
+	if len(lines) == 0 {
+		return ""
+	}
+	// the end of the log that the first version showed the first three lines of
+	tail := log
+	if len(tail) > stoppedLogBytes {
+		tail = tail[len(tail)-stoppedLogBytes:]
+		if i := strings.Index(tail, "\n"); i >= 0 && i < len(tail)-1 {
+			tail = tail[i+1:]
+		}
+		tail = strings.ToValidUTF8(tail, "")
+	}
+	var tailLines []string
+	for _, line := range strings.Split(tail, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			tailLines = append(tailLines, line)
 		}
 	}
-	if len(kept) == 0 {
+	first := len(lines) - len(tailLines)
+	if first < 0 {
+		first = 0
+	}
+	var head []int
+	for k := 0; k < 3 && k < len(tailLines) && first+k < len(lines); k++ {
+		lines[first+k] = tailLines[k]
+		head = append(head, first+k)
+	}
+
+	frame := frameMask(lines)
+	if !slices.Contains(frame, false) {
 		// a log of frames only: they are all there is to show, a marker alone says nothing
-		for i := range lines {
-			kept = append(kept, i)
+		frame = make([]bool, len(lines))
+	}
+	var visible []int
+	for i := range lines {
+		if !frame[i] {
+			visible = append(visible, i)
 		}
 	}
-	show := kept
-	// the lines of show that name a cause: they are shortened last
-	var middle []int
-	if len(kept) > 3 {
-		show = []int{kept[0]}
-		last := kept[len(kept)-2:]
-		var causes []int
-		for _, i := range kept[1 : len(kept)-2] {
-			if causeLine.MatchString(lines[i]) {
-				causes = append(causes, i)
-			}
-		}
-		if len(causes) > 2 {
-			causes = []int{causes[0], causes[len(causes)-1]}
-		}
-		// the failure analysis of Spring Boot names its cause in the line after "Description:",
-		// between a banner that is a cause line of its own and the "Reason:" line
-		for n, i := range kept[1 : len(kept)-3] {
-			if lines[i] == "Description:" && !slices.Contains(causes, kept[n+2]) {
-				causes = append(causes, kept[n+2])
-				sort.Ints(causes)
-			}
-		}
-		middle = causes
-		show = append(append(show, causes...), last...)
+	shown := map[int]bool{}
+	for _, i := range head {
+		shown[i] = true
 	}
-	build := func(max, maxCause int) string {
+	// the last two lines
+	for _, i := range visible[max(0, len(visible)-2):] {
+		shown[i] = true
+	}
+	// the lines that name a cause, the first and the last of those not shown already
+	var causes []int
+	for _, i := range visible {
+		if !shown[i] && causeLine.MatchString(lines[i]) {
+			causes = append(causes, i)
+		}
+	}
+	if len(causes) > 2 {
+		causes = []int{causes[0], causes[len(causes)-1]}
+	}
+	// the failure analysis of Spring Boot names its cause in the line after the last
+	// "Description:", between a banner that is a cause line of its own and the "Reason:" line
+	for n := len(visible) - 2; n >= 0; n-- {
+		if lines[visible[n]] == "Description:" {
+			if next := visible[n+1]; !shown[next] && !slices.Contains(causes, next) {
+				causes = append(causes, next)
+			}
+			break
+		}
+	}
+	added := map[int]bool{}
+	for _, i := range causes {
+		shown[i], added[i] = true, true
+	}
+	for _, i := range visible[max(0, len(visible)-2):] {
+		if !slices.Contains(head, i) {
+			added[i] = true
+		}
+	}
+	var show []int
+	for i := range shown {
+		if !frame[i] {
+			show = append(show, i)
+		}
+	}
+	sort.Ints(show)
+
+	build := func(maxAdded int) string {
 		var out []string
 		next := 0
 		gap := func(to int) {
@@ -1897,12 +1952,8 @@ func LogDigest(log string) string {
 		for _, i := range show {
 			gap(i)
 			l := lines[i]
-			m := max
-			if slices.Contains(middle, i) {
-				m = maxCause
-			}
-			if m > 0 && len(l) > m {
-				l = strings.ToValidUTF8(l[:m], "") + "..."
+			if added[i] && maxAdded > 0 && len(l) > maxAdded {
+				l = strings.ToValidUTF8(l[:maxAdded], "") + "..."
 			}
 			out = append(out, l)
 			next = i + 1
@@ -1910,39 +1961,104 @@ func LogDigest(log string) string {
 		gap(len(lines))
 		return strings.Join(out, " | ")
 	}
-	d := build(0, 0)
-	// the digest stays within the size of a log that is kept: the lines are shortened, the first
-	// and the last ones before the lines that name a cause, and none is dropped
-	for _, m := range [][2]int{{200, 0}, {80, 0}, {80, 400}, {40, 200}, {16, 100}} {
-		if len(d) <= stoppedLogBytes {
+	d := build(0)
+	for _, m := range []int{400, 200, 100, 40, 16} {
+		if len(d) <= digestBytes {
 			break
 		}
-		d = build(m[0], m[1])
+		d = build(m)
 	}
 	return d
 }
 
-// withoutFrames is the log without the lines of a stack trace; a log of frames only is kept as it is.
+// keptLog is the text that Result.StoppedLog holds for the output of a container (cleaned and
+// trimmed): at most stoppedKeptBytes, cut at a whole line. The last KiB of the output is kept as
+// it is, because LogDigest shows the first three lines of it; before it the lines that are
+// unambiguously frames of a stack are removed, so that the header of a stack of 20 frames is still
+// in the text when the frames take more than the KiB.
+func keptLog(text string) string {
+	if len(text) <= stoppedLogBytes {
+		return text
+	}
+	pre, tail := text[:len(text)-stoppedLogBytes], text[len(text)-stoppedLogBytes:]
+	// the line that the cut falls in is not changed
+	frag := ""
+	if i := strings.LastIndex(pre, "\n"); i >= 0 {
+		pre, frag = pre[:i+1], pre[i+1:]
+	} else {
+		pre, frag = "", pre
+	}
+	text = withoutFrames(pre) + frag + tail
+	if len(text) > stoppedKeptBytes {
+		text = text[len(text)-stoppedKeptBytes:]
+		// the cut can fall inside a line: that line is dropped
+		if i := strings.Index(text, "\n"); i >= 0 && i < len(text)-1 {
+			text = text[i+1:]
+		}
+		text = strings.ToValidUTF8(text, "")
+	}
+	return text
+}
+
+// withoutFrames is the log without the lines that frameMask says are frames of a stack.
 func withoutFrames(log string) string {
-	var keep []string
 	all := strings.Split(log, "\n")
-	for _, l := range all {
-		if !stackFrameLine.MatchString(strings.TrimSpace(l)) {
+	frame := frameMask(all)
+	var keep []string
+	for i, l := range all {
+		if !frame[i] {
 			keep = append(keep, l)
 		}
-	}
-	if len(keep) == 0 {
-		return log
 	}
 	return strings.Join(keep, "\n")
 }
 
-// stackFrameLine is a frame of a stack trace of a JVM ("at pkg.Class.method(File.java:10)") or the
-// line that counts the frames left out ("... 12 more", "... 3 common frames omitted").
-var stackFrameLine = regexp.MustCompile(`^(at [\w$.<>/-]+[.(:]|at [^()]+ \(|\.\.\. \d+ (more|common frames omitted))`)
+// frameMask says which of the lines are unambiguously frames of a stack trace: a JVM or Node frame
+// (stackFrameLine), a Go frame (the line of the function and the line of its file after
+// "goroutine N [state]:"), a Ruby frame ("from file:N:in"). A message that only starts like one
+// ("at least 2 CPUs are required (found 1)") is not a frame.
+func frameMask(lines []string) []bool {
+	mask := make([]bool, len(lines))
+	inGo := false
+	for i, l := range lines {
+		t := strings.TrimSpace(l)
+		switch {
+		case goroutineHeader.MatchString(t):
+			inGo = true
+		case stackFrameLine.MatchString(t):
+			mask[i] = true
+		case inGo && goFilePath.MatchString(t):
+			mask[i] = true
+			if i > 0 && !mask[i-1] && goFunction.MatchString(strings.TrimSpace(lines[i-1])) {
+				mask[i-1] = true
+			}
+		}
+	}
+	return mask
+}
+
+// stackFrameLine is a frame of a stack trace of a JVM ("at pkg.Class.method(File.java:10)"), of
+// Node ("at fn (/app/x.js:1:2)", "at /app/x.js:1:2", "at <anonymous>"), of Ruby ("from /app/x.rb:12:in
+// `m'") or the line that counts the frames left out ("... 12 more", "... 3 common frames omitted").
+var stackFrameLine = regexp.MustCompile(`^(` +
+	`at [\w$.<>/@-]+\([^)]*\)( ~?\[[^\]]*\])?` +
+	`|at .+ \((node:|/|file:|<anonymous>|index \d+).*\)` +
+	`|at (node:|/|file:)\S+:\d+:\d+` +
+	`|at <anonymous>` +
+	`|from \S+:\d+:in .*` +
+	`|\.\.\. \d+ (more|common frames omitted)` +
+	`)$`)
+
+// the lines of the trace of a goroutine of Go: "goroutine 1 [running]:", then the line of a
+// function and the line of its file ("\t/src/main.go:8 +0x17")
+var (
+	goroutineHeader = regexp.MustCompile(`^goroutine \d+ \[[^\]]*\]:$`)
+	goFilePath      = regexp.MustCompile(`^/\S+\.go:\d+( \+0x[0-9a-f]+)?$`)
+	goFunction      = regexp.MustCompile(`^(created by \S.*|\S+\(.*\))$`)
+)
 
 // causeLine is a line that names the cause of a stop.
-var causeLine = regexp.MustCompile(`Exception in thread|Caused by:|Error|ERROR|\berror:|FATAL|[Ff]atal|[Ff]ailed|FAILED|[Cc]annot|denied|not found|No such file|Segmentation fault|Traceback|panic:|\[(emerg|alert|ALERT|crit)\]`)
+var causeLine = regexp.MustCompile(`Exception in thread|Caused by:|Error|ERROR|\berror:|FATAL|[Ff]atal|[Ff]ailed|FAILED|[Cc]annot|[Cc]an't|[Cc]ould not|[Uu]nable to|denied|[Nn]ot found|[Nn]o such (file|host)|[Cc]onnection refused|[Aa]ddress already in use|[Ee]xec format error|Segmentation fault|Traceback|panic:|\[(emerg|alert|ALERT|crit)\]`)
 
 // usageNote is said when the program that stopped printed its usage text.
 const usageNote = "The program printed its usage and stopped: it needs a subcommand or arguments, and the command that was run did not give them " +
@@ -2140,6 +2256,13 @@ func (r *run) watch(ctx context.Context, id string, tracerDir string, exposed []
 			}
 		}
 		sort.Ints(r.notAsked)
+		if len(asked) == 0 {
+			// nothing answered, so the report has no note of the ports that answered, which is where
+			// the ports that were not asked are named: they are said here
+			for _, port := range r.notAsked {
+				r.warnOnce(fmt.Sprintf("port %d was not asked for /: the time of the observation was up; raise --seconds", port))
+			}
+		}
 		var left []int
 		for port := range failed {
 			if !asked[port] {

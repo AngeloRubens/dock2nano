@@ -208,7 +208,7 @@ func TestLogDigestIsShortenedAndKeepsTheCause(t *testing.T) {
 	long := strings.Repeat("\xc3\xa9", 340)
 	cause := "ERROR: the broker cannot start: no listener is configured"
 	d := LogDigest(long + "\nmiddle\n" + cause + "\nmiddle2\n" + long + "\n" + long + "\n")
-	if len(d) > 1024 || !utf8.ValidString(d) || !strings.Contains(d, cause) {
+	if len(d) > digestBytes || !utf8.ValidString(d) || !strings.Contains(d, cause) {
 		t.Errorf("digest of %d bytes, valid %v: %q", len(d), utf8.ValidString(d), d)
 	}
 }
@@ -239,9 +239,10 @@ func TestProbeEndedByTheDeadlineIsNotAsked(t *testing.T) {
 	}
 }
 
-// The threshold of the digest: a log of four lines is cut (first, two last, one marker for the
-// line between); a log of three is shown whole.
+// The digest: the first three lines and the last two; a log of five lines or fewer is shown whole.
 func TestLogDigestThresholdIsThreeLines(t *testing.T) {
-	equal(t, "four lines", LogDigest("a\nb\nc\nd"), "a | (1 line not shown) | c | d")
+	equal(t, "four lines", LogDigest("a\nb\nc\nd"), "a | b | c | d")
+	equal(t, "five lines", LogDigest("a\nb\nc\nd\ne"), "a | b | c | d | e")
+	equal(t, "six lines", LogDigest("a\nb\nc\nd\ne\nf"), "a | b | c | (1 line not shown) | e | f")
 	equal(t, "three lines", LogDigest("a\nb\nc"), "a | b | c")
 }

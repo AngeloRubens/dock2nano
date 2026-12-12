@@ -2067,7 +2067,7 @@ func TestObserveStoppedEarlyIsReported(t *testing.T) {
 	}
 	equal(t, "stopped log", res.StoppedLog, "first\nsecond\nthird\nfourth ***")
 	equal(t, "log lines asked for", s.d.tailLines, []int{100})
-	want := "the container stopped with status 3 before the end of the observation; the program chosen is the last one it started, not necessarily a server: first | (1 line not shown) | third | fourth ***"
+	want := "the container stopped with status 3 before the end of the observation; the program chosen is the last one it started, not necessarily a server: first | second | third | fourth ***"
 	if len(res.Warnings) == 0 || res.Warnings[0] != want {
 		t.Errorf("warnings = %q, want the first to be %q", res.Warnings, want)
 	}
@@ -2081,7 +2081,7 @@ func TestObserveStoppedLogIsTheLastKiB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.StoppedLog) > 1024 || len(res.StoppedLog) < 900 || strings.HasPrefix(res.StoppedLog, "\n") {
+	if len(res.StoppedLog) > 2048 || len(res.StoppedLog) < 1900 || strings.HasPrefix(res.StoppedLog, "\n") {
 		t.Errorf("stopped log has %d bytes", len(res.StoppedLog))
 	}
 	if strings.Trim(res.StoppedLog, "x\n") != "" {
@@ -2844,11 +2844,11 @@ func TestObserveStoppedLogIsCutAtAWholeLine(t *testing.T) {
 	for i := 0; i < 30; i++ {
 		line := fmt.Sprintf("L%02d", i) + strings.Repeat("x", 96)
 		lines = append(lines, line)
-		if i >= 20 {
+		if i >= 10 {
 			want = append(want, line)
 		}
 	}
-	// 2999 bytes once trimmed: the last 1024 start inside line 19, which is dropped
+	// 2999 bytes once trimmed: the last 2048 start inside line 9, which is dropped
 	s.d.logs = strings.Join(lines, "\n") + "\n"
 	res, err := s.observe(t, context.Background())
 	if err != nil {
@@ -2860,13 +2860,13 @@ func TestObserveStoppedLogIsCutAtAWholeLine(t *testing.T) {
 func TestObserveStoppedLogDropsABrokenCharacter(t *testing.T) {
 	s := newScene(t)
 	s.d.notRunning = true
-	// 3001 bytes: the last 1024 start in the middle of a two-byte character
+	// 3001 bytes: the last 2048 start in the middle of a two-byte character
 	s.d.logs = strings.Repeat("\u00e9", 1500) + "b"
 	res, err := s.observe(t, context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	equal(t, "stopped log", res.StoppedLog, strings.Repeat("\u00e9", 511)+"b")
+	equal(t, "stopped log", res.StoppedLog, strings.Repeat("\u00e9", 1023)+"b")
 }
 
 func TestStartLogTailDropsABrokenCharacter(t *testing.T) {

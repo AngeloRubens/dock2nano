@@ -997,8 +997,8 @@ func TestStoppedEarlyIsReported(t *testing.T) {
 	p := mustGen(t, in)
 	want1(t, p, "web", plan.Unsupported, "observation", "stopped with status 3 before the end of the observation")
 	it := itemsOf(p, "web", plan.Unsupported, "observation")[0]
-	if !strings.Contains(it.Message, "Log: first line | (1 line not shown) | third line | fourth line") || strings.Contains(it.Message, "second") {
-		t.Errorf("message = %q, want the first line and the last 2 lines of the log", it.Message)
+	if !strings.Contains(it.Message, "Log: first line | second line | third line | fourth line") {
+		t.Errorf("message = %q, want the first three lines and the last 2 lines of the log", it.Message)
 	}
 	if !strings.Contains(it.Message, "the program chosen is the last one it started") {
 		t.Errorf("message = %q", it.Message)

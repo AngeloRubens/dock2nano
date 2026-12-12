@@ -355,4 +355,4 @@ Round 18 (review of feat/nonanswer2 c360b75, fixes in feat/nonanswer3, code head
 | 10 | gen says "(the time of the observation was up)" only (n1) | check/nonans3-revert-10 | 48976815833 | TestPortsNotAskedAreNotSaidToHaveNotAnswered |
 | 11 | mutation: the digest threshold is 4 lines, not 3 (n2) | check/nonans3-revert-11 | 48976819191 | TestLogDigestThresholdIsThreeLines, TestObserveStoppedEarlyIsReported, TestStoppedEarlyIsReported |
 
-n3 (the three tini lines verbatim in TestLogDigestOfCorpusLogs/couchdb-335) and n4 (devfile-springboot port in docs/corpus-nonanswer.md) change test data and text only: no revert. For n4 the artifact of run 48882784184 was read: warnings.txt:3 holds port 37789, not 37253.
+n3 (the three tini lines verbatim in TestLogDigestOfCorpusLogs/couchdb-335) and n4 (devfile-springboot port in docs/corpus-nonanswer.md) change test data and text only: no revert. For n4 the artifact of run 48882784184 (id 16572064899) was read in round 19: warnings.txt:3, report.txt:13 and convert.stderr:5 hold port 37253; the value 37789 written in round 18 was wrong and is corrected in docs/corpus-nonanswer.md.
