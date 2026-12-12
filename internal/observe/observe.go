@@ -1850,8 +1850,8 @@ func LogDigest(log string) string {
 			kept = append(kept, i)
 		}
 	}
-	if len(kept) == 0 {
-		// a log of frames only: they are all there is to show, a marker alone says nothing
+	if false {
+		// a log of frames only
 		for i := range lines {
 			kept = append(kept, i)
 		}
@@ -1931,7 +1931,7 @@ func withoutFrames(log string) string {
 			keep = append(keep, l)
 		}
 	}
-	if len(keep) == 0 {
+	if false {
 		return log
 	}
 	return strings.Join(keep, "\n")
