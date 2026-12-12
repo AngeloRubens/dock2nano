@@ -1363,7 +1363,6 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 		ExitCode:           r.exitCode,
 		StoppedLog:         r.stoppedLog,
 		StopStatus:         r.stopStatus,
-		StopWarning:        r.stopWarning,
 		StoppedUsage:       r.stoppedUsage,
 		Warnings:           r.warn,
 	}, nil
