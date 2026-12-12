@@ -553,6 +553,9 @@ func (a *App) load(o *options, wd string) (*compose.Project, string, error) {
 	if err := a.interpolateBuilds(project); err != nil {
 		return nil, "", err
 	}
+	if err := a.interpolateImages(project); err != nil {
+		return nil, "", err
+	}
 	return project, filepath.Dir(path), nil
 }
 
@@ -572,6 +575,7 @@ func (a *App) dockerfileProject(o *options, wd string) (*compose.Project, string
 		}
 	}
 	a.composeEnv = nil
+	a.imageUnset = nil
 	b := &compose.Build{Context: ctxDir, Dockerfile: df}
 	for _, ba := range o.buildArgs {
 		// the value is given as it is: $ is escaped so that it is not read as a variable
@@ -813,6 +817,9 @@ func (a *App) prepare(ctx context.Context, o *options, p *compose.Project, dir s
 				return si, err
 			}
 		} else {
+			if len(a.imageUnset[s.Name]) > 0 && badImageRef(image) {
+				return si, a.imageUnsetError(s.Name)
+			}
 			if !o.noLibcSwap {
 				var err error
 				if image, err = a.libcImage(ctx, s, rs); err != nil {

@@ -135,3 +135,57 @@ func (a *App) interpolateBuilds(p *compose.Project) error {
 	}
 	return nil
 }
+
+// interpolateImages expands the variables in the image of every service, as
+// docker compose does (ditto: image: docker.io/eclipse/ditto-policies:${DITTO_VERSION:-latest}).
+// Every later reader of Service.Image (pull, observe, report, package names)
+// gets the expanded value. A variable that is not set and has no default is
+// named in a warning; docker compose leaves it empty too. When that leaves a
+// reference that docker cannot read (apache/apisix:${APISIX_DOCKER_TAG} gives
+// "apache/apisix:"), prepare stops with imageUnsetError. ${V:?msg} fails with
+// the message. Values of variables are never printed.
+func (a *App) interpolateImages(p *compose.Project) error {
+	a.imageUnset = map[string][]string{}
+	for _, s := range p.Services {
+		if !strings.Contains(s.Image, "$") {
+			continue
+		}
+		v, unset, err := interp.Expand(s.Image, a.composeEnv)
+		if err != nil {
+			return fmt.Errorf("service %s: image: %w", s.Name, err)
+		}
+		for _, u := range unset {
+			fmt.Fprintf(a.Stderr, "%s: warning: image uses the variable %s, which is not set; it is replaced by an empty string
+", s.Name, u)
+		}
+		if len(unset) > 0 {
+			a.imageUnset[s.Name] = unset
+			if v == "" && s.Build == nil {
+				return a.imageUnsetError(s.Name)
+			}
+		}
+		s.Image = v
+	}
+	return nil
+}
+
+// badImageRef reports whether ref is surely not a reference docker accepts:
+// empty, with a blank, or ending in a separator (what an empty tag leaves).
+func badImageRef(ref string) bool {
+	if ref == "" || strings.ContainsAny(ref, " 	
+") {
+		return true
+	}
+	switch ref[len(ref)-1] {
+	case ':', '@', '/', '-', '.', '_':
+		return true
+	}
+	return strings.Contains(ref, ":@") || strings.Contains(ref, "::")
+}
+
+// imageUnsetError is the message for a service whose image uses a variable
+// that is not set and has no default.
+func (a *App) imageUnsetError(service string) error {
+	names := strings.Join(a.imageUnset[service], ", ")
+	return fmt.Errorf("service %s: the image uses the variable %s, which is not set and has no default, so the image name is empty or incomplete; docker compose would leave it empty too. Set it in the environment of the tool, or in a .env file next to the compose file (%s=value)", service, names, a.imageUnset[service][0])
+}
