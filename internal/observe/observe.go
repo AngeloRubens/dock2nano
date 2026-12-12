@@ -1939,7 +1939,7 @@ func withoutFrames(log string) string {
 
 // stackFrameLine is a frame of a stack trace of a JVM ("at pkg.Class.method(File.java:10)") or the
 // line that counts the frames left out ("... 12 more", "... 3 common frames omitted").
-var stackFrameLine = regexp.MustCompile(`^(at [\w$.<>/-]+[.(:]|at [^()]+ \(|\.\.\. \d+ (more|common frames omitted))`)
+var stackFrameLine = regexp.MustCompile(`^(at \S|\.\.\. \d+ (more|common frames omitted))`)
 
 // causeLine is a line that names the cause of a stop.
 var causeLine = regexp.MustCompile(`Exception in thread|Caused by:|Error|ERROR|\berror:|FATAL|[Ff]atal|[Ff]ailed|FAILED|[Cc]annot|denied|not found|No such file|Segmentation fault|Traceback|panic:|\[(emerg|alert|ALERT|crit)\]`)
