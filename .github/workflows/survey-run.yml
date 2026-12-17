@@ -20,8 +20,9 @@ jobs:
         include:
           # programs that do not fork: Go, JVM, or threads in C or C++
           # programs that fork by default, with the setting that Ian uses in his packages
-          - {image: "camelbee/camelbee-generator:4.2.1", port: 8090, kind: http, nonightly: "yes"}
-          - {image: "tomcat:10.1-jre17", port: 8080, kind: http}
+          - {image: "eclipse-temurin:21-jdk", port: 8080, kind: http, cmd: "jwebserver -b 0.0.0.0 -p 8080 -d /tmp"}
+          - {image: "eclipse-temurin:21.0.5_11-jdk", port: 8080, kind: http, cmd: "jwebserver -b 0.0.0.0 -p 8080 -d /tmp"}
+          - {image: "eclipse-temurin:17-jdk", port: 8080, kind: http, cmd: "jwebserver -b 0.0.0.0 -p 8080 -d /tmp"}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
