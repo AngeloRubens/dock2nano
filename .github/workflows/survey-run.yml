@@ -187,7 +187,7 @@ jobs:
           variant version "" "$memarg" version
           variant nouid "" "$memarg" nouid
           variant nocwd "" "$memarg" nocwd
-          variant xlog "-Xlog:all=info:stdout -Xlog:disable" "$memarg"
+          variant xlog "-Xlog:disable -Xlog:all=info:stdout" "$memarg"
           pre
           cp /tmp/out/inv/manifest.orig "$M"
           cat /tmp/out/inv/info.txt /tmp/out/inv/summary.txt >> "$GITHUB_STEP_SUMMARY"
