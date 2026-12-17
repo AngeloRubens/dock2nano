@@ -20,7 +20,8 @@ jobs:
         include:
           # programs that do not fork: Go, JVM, or threads in C or C++
           # programs that fork by default, with the setting that Ian uses in his packages
-          - {image: "camelbee/camelbee-generator:4.2.1", port: 8090, kind: none}
+          - {image: "camelbee/camelbee-generator:4.2.1", port: 8090, kind: http, nonightly: "yes"}
+          - {image: "tomcat:10.1-jre17", port: 8080, kind: http}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -35,6 +36,7 @@ jobs:
           git -C /tmp/ops-src checkout a52795e38ba33a006f0ba740fee0f18fec58fbbb
           cd /tmp/ops-src && go build -o /tmp/ops . && sudo install /tmp/ops /usr/local/bin/ops
       - name: nanos kernel (nightly, it reads uid and gid from the manifest)
+        if: matrix.nonightly != 'yes'
         run: |
           ops update 2>&1 | tail -3
           mkdir -p /tmp/nightly
@@ -132,7 +134,6 @@ jobs:
           echo "== ops pkg load help" >> /tmp/out/inv/info.txt
           ops pkg load --help 2>&1 | head -60 >> /tmp/out/inv/info.txt
           echo "== docker reference" >> /tmp/out/inv/info.txt
-          docker run -d --name ref -p 18090:8090 "$IMAGE" >/dev/null || true
           if false; then
           ok=no
           for i in $(seq 1 24); do
@@ -205,11 +206,6 @@ jobs:
           }
           memarg=""
           [ -n "$MEM" ] && memarg="$MEM 2g"
-          variant f_envmin "" "$memarg" v+envmin
-          variant g_nomc "" "$memarg" v+nomc
-          variant h_noloc "" "$memarg" v+noloc
-          variant i_nopath "" "$memarg" v+nopath
-          variant j_all "" "$memarg" v+envmin+root
           pre
           cp /tmp/out/inv/manifest.orig "$M"
           cat /tmp/out/inv/info.txt /tmp/out/inv/summary.txt >> "$GITHUB_STEP_SUMMARY"
