@@ -20,7 +20,7 @@ jobs:
         include:
           # programs that do not fork: Go, JVM, or threads in C or C++
           # programs that fork by default, with the setting that Ian uses in his packages
-          - {image: "camelbee/camelbee-generator:4.2.1", port: 8090, kind: http}
+          - {image: "camelbee/camelbee-generator:4.2.1", port: 8090, kind: none}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -146,7 +146,7 @@ jobs:
           cp "$M" /tmp/out/inv/manifest.orig
           MEM=$(ops pkg load --help 2>&1 | grep -oE -- '--(memory|mem)\b' | head -1)
           echo "memflag=$MEM" >> /tmp/out/inv/info.txt
-          pre() { pkill -f 'qemu-system' 2>/dev/null; sudo pkill -f 'qemu-system' 2>/dev/null; sleep 3; }
+          pre() { sudo pkill -f 'qemu-system' 2>/dev/null || true; sleep 3; }
           variant() {
             name=$1; extra=$2; memarg=$3
             pre
