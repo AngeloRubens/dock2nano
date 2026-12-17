@@ -21,7 +21,6 @@ jobs:
           # programs that do not fork: Go, JVM, or threads in C or C++
           # programs that fork by default, with the setting that Ian uses in his packages
           - {image: "camelbee/camelbee-generator:4.2.1", port: 8090, kind: none}
-          - {image: "tomcat:10.1-jre17", port: 8080, kind: none}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -169,6 +168,19 @@ jobs:
               a0[0] = "/opt/java/openjdk/bin/java"
               if sys.argv[4] == "absver":
                   m["Args"] = [a0[0], "-version"]
+          for mode in sys.argv[4].split("+"):
+              if mode == "v":
+                  m["Args"] = ["/opt/java/openjdk/bin/java", "-version"]
+              if mode == "envmin":
+                  m["Env"] = {k: v for k, v in m["Env"].items() if k in ("JAVA_HOME", "PATH")}
+              if mode == "nomc":
+                  m["Env"] = {k: v for k, v in m["Env"].items() if not k.startswith(("MAVEN", "CAMELBEE", "CAMELBEE_"))}
+              if mode == "noloc":
+                  m["Env"] = {k: v for k, v in m["Env"].items() if k not in ("LANG", "LANGUAGE", "LC_ALL")}
+              if mode == "nopath":
+                  m["Env"]["PATH"] = "/opt/java/openjdk/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+              if mode == "root":
+                  m["ManifestPassthrough"].pop("uid", None); m["ManifestPassthrough"].pop("gid", None); m["ManifestPassthrough"].pop("cwd", None)
           if sys.argv[4] == "nouid":
               m["ManifestPassthrough"].pop("uid", None); m["ManifestPassthrough"].pop("gid", None)
           if sys.argv[4] == "nocwd":
@@ -193,6 +205,11 @@ jobs:
           }
           memarg=""
           [ -n "$MEM" ] && memarg="$MEM 2g"
+          variant f_envmin "" "$memarg" v+envmin
+          variant g_nomc "" "$memarg" v+nomc
+          variant h_noloc "" "$memarg" v+noloc
+          variant i_nopath "" "$memarg" v+nopath
+          variant j_all "" "$memarg" v+envmin+root
           pre
           cp /tmp/out/inv/manifest.orig "$M"
           cat /tmp/out/inv/info.txt /tmp/out/inv/summary.txt >> "$GITHUB_STEP_SUMMARY"
