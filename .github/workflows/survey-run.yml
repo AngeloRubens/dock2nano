@@ -181,12 +181,11 @@ jobs:
             done
             ls -la "$OPS_HOME/.ops/images" >> /tmp/out/inv/summary.txt 2>&1; md5sum "$OPS_HOME/.ops/images/"inv_* 2>/dev/null | tail -3 >> /tmp/out/inv/summary.txt
             echo "variant $name [$extra] [$memarg]: $res" | tee -a /tmp/out/inv/summary.txt
-            tail -c 2500 /tmp/out/inv/$name.log | tr -d '\000' >> /tmp/out/inv/summary.txt; echo >> /tmp/out/inv/summary.txt
+            head -c 6000 /tmp/out/inv/$name.log | tail -c 3500 | tr -d '\000' >> /tmp/out/inv/summary.txt; echo >> /tmp/out/inv/summary.txt
           }
           memarg=""
           [ -n "$MEM" ] && memarg="$MEM 2g"
-          variant a_orig "" "$memarg" none
-          variant b_version "" "$memarg" version
+          variant c_trace "" "$memarg --trace" version
           pre
           cp /tmp/out/inv/manifest.orig "$M"
           cat /tmp/out/inv/info.txt /tmp/out/inv/summary.txt >> "$GITHUB_STEP_SUMMARY"
