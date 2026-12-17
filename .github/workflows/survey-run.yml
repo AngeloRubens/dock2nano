@@ -161,6 +161,11 @@ jobs:
           m["Args"] = a[:i] + extra + a[i:]
           if sys.argv[4] == "version":
               m["Args"] = ["java", "-version"]
+          if sys.argv[4] in ("abs", "absver"):
+              a0 = m["Args"]
+              a0[0] = "/opt/java/openjdk/bin/java"
+              if sys.argv[4] == "absver":
+                  m["Args"] = [a0[0], "-version"]
           if sys.argv[4] == "nouid":
               m["ManifestPassthrough"].pop("uid", None); m["ManifestPassthrough"].pop("gid", None)
           if sys.argv[4] == "nocwd":
@@ -185,7 +190,8 @@ jobs:
           }
           memarg=""
           [ -n "$MEM" ] && memarg="$MEM 2g"
-          variant c_trace "" "$memarg --trace" version
+          variant d_absver "" "$memarg" absver
+          variant e_abs "" "$memarg" abs
           pre
           cp /tmp/out/inv/manifest.orig "$M"
           cat /tmp/out/inv/info.txt /tmp/out/inv/summary.txt >> "$GITHUB_STEP_SUMMARY"
