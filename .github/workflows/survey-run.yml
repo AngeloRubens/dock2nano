@@ -159,6 +159,12 @@ jobs:
           a = [x for x in a if not (x.startswith("-Xmx") and "-Xmx" in sys.argv[3])]
           i = a.index("-jar") if "-jar" in a else len(a)
           m["Args"] = a[:i] + extra + a[i:]
+          if sys.argv[4] == "version":
+              m["Args"] = ["java", "-version"]
+          if sys.argv[4] == "nouid":
+              m["ManifestPassthrough"].pop("uid", None); m["ManifestPassthrough"].pop("gid", None)
+          if sys.argv[4] == "nocwd":
+              m["ManifestPassthrough"].pop("cwd", None)
           if sys.argv[4] == "dropld":
               m["Env"].pop("LD_LIBRARY_PATH", None)
           if sys.argv[4] == "cleanld":
@@ -178,8 +184,10 @@ jobs:
           }
           memarg=""
           [ -n "$MEM" ] && memarg="$MEM 2g"
-          variant dropld "" "$memarg" dropld
-          variant cleanld "" "$memarg" cleanld
+          variant version "" "$memarg" version
+          variant nouid "" "$memarg" nouid
+          variant nocwd "" "$memarg" nocwd
+          variant xlog "-Xlog:all=info:stdout -Xlog:disable" "$memarg"
           pre
           cp /tmp/out/inv/manifest.orig "$M"
           cat /tmp/out/inv/info.txt /tmp/out/inv/summary.txt >> "$GITHUB_STEP_SUMMARY"
