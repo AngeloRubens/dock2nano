@@ -21,6 +21,7 @@ jobs:
           # programs that do not fork: Go, JVM, or threads in C or C++
           # programs that fork by default, with the setting that Ian uses in his packages
           - {image: "camelbee/camelbee-generator:4.2.1", port: 8090, kind: none}
+          - {image: "tomcat:10.1-jre17", port: 8080, kind: none}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -132,7 +133,8 @@ jobs:
           echo "== ops pkg load help" >> /tmp/out/inv/info.txt
           ops pkg load --help 2>&1 | head -60 >> /tmp/out/inv/info.txt
           echo "== docker reference" >> /tmp/out/inv/info.txt
-          docker run -d --name ref -p 18090:8090 "$IMAGE" >/dev/null
+          docker run -d --name ref -p 18090:8090 "$IMAGE" >/dev/null || true
+          if false; then
           ok=no
           for i in $(seq 1 24); do
             c=$(curl -s -m 3 -o /dev/null -w '%{http_code}' http://localhost:18090/ || true)
@@ -142,7 +144,8 @@ jobs:
           echo "docker: $ok" >> /tmp/out/inv/info.txt
           docker logs ref 2>&1 | tail -30 | cut -c1-250 >> /tmp/out/inv/info.txt
           docker exec ref sh -c 'ss -ltnp 2>/dev/null || netstat -ltn 2>/dev/null; id; nproc; free -m' >> /tmp/out/inv/info.txt 2>&1 || true
-          docker rm -f ref >/dev/null
+          fi
+          docker rm -f ref >/dev/null 2>&1 || true
           cp "$M" /tmp/out/inv/manifest.orig
           MEM=$(ops pkg load --help 2>&1 | grep -oE -- '--(memory|mem)\b' | head -1)
           echo "memflag=$MEM" >> /tmp/out/inv/info.txt
@@ -190,8 +193,6 @@ jobs:
           }
           memarg=""
           [ -n "$MEM" ] && memarg="$MEM 2g"
-          variant d_absver "" "$memarg" absver
-          variant e_abs "" "$memarg" abs
           pre
           cp /tmp/out/inv/manifest.orig "$M"
           cat /tmp/out/inv/info.txt /tmp/out/inv/summary.txt >> "$GITHUB_STEP_SUMMARY"
