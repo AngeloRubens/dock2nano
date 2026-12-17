@@ -20,9 +20,8 @@ jobs:
         include:
           # programs that do not fork: Go, JVM, or threads in C or C++
           # programs that fork by default, with the setting that Ian uses in his packages
-          - {image: "eclipse-temurin:21-jdk", port: 8080, kind: http, cmd: "jwebserver -b 0.0.0.0 -p 8080 -d /tmp"}
-          - {image: "eclipse-temurin:21.0.5_11-jdk", port: 8080, kind: http, cmd: "jwebserver -b 0.0.0.0 -p 8080 -d /tmp"}
-          - {image: "eclipse-temurin:17-jdk", port: 8080, kind: http, cmd: "jwebserver -b 0.0.0.0 -p 8080 -d /tmp"}
+          - {image: "camelbee/camelbee-generator:4.2.1", port: 8090, kind: none}
+          - {image: "eclipse-temurin:21-jdk", port: 8080, kind: none, cmd: "jwebserver -b 0.0.0.0 -p 8080 -d /tmp"}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -115,6 +114,28 @@ jobs:
             tail -15 /tmp/out/boot.log 2>/dev/null | cut -c1-220
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: pkgdump
+        if: always()
+        run: |
+          pkg=$(ls "$OPS_HOME/.ops/local_packages/amd64" | head -1)
+          R="$OPS_HOME/.ops/local_packages/amd64/$pkg/sysroot"
+          mkdir -p /tmp/out/dump
+          {
+            echo "== sysroot top"; ls -la "$R"
+            echo "== etc"; ls -la "$R/etc" 2>&1 | head -40
+            echo "== lib dirs"; ls -la "$R/lib" "$R/lib64" "$R/lib/x86_64-linux-gnu" 2>&1 | head -60
+            J="$R/opt/java/openjdk"
+            echo "== java"; ls -la "$J" "$J/bin" "$J/lib" 2>&1 | head -80
+            echo "== needed"; readelf -d "$J/bin/java" 2>&1 | grep -E "NEEDED|RPATH|RUNPATH"
+            readelf -l "$J/bin/java" 2>&1 | grep -E "interpreter|Requesting"
+            for l in $(readelf -d "$J/bin/java" | grep -oE 'Shared library: \[[^]]*\]' | sed 's/.*\[\(.*\)\]/\1/'); do
+              f=$(find "$R" -name "$l" 2>/dev/null | head -1); echo "$l -> ${f:-MISSING}"
+            done
+            echo "== jvm"; ls -la "$J/lib/server" "$J/lib/modules" 2>&1
+            readelf -d "$J/lib/server/libjvm.so" 2>&1 | grep -E "NEEDED|RUNPATH"
+            echo "== sizes"; du -sh "$R" "$R"/* 2>/dev/null | sort -h | tail -12
+          } > /tmp/out/dump/pkg.txt 2>&1
+          cat /tmp/out/dump/pkg.txt | head -150
       - name: investigate
         if: always()
         env:
