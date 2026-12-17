@@ -171,7 +171,7 @@ jobs:
               m["Env"]["LD_LIBRARY_PATH"] = "/opt/java/openjdk/lib/server:/opt/java/openjdk/lib"
           json.dump(m, open(sys.argv[1], "w"))
           PY
-            sudo env OPS_HOME="$OPS_HOME" PATH="$PATH" ops pkg load -l "$pkg" -p 8090 $memarg > /tmp/out/inv/$name.log 2>&1 &
+            sudo env OPS_HOME="$OPS_HOME" PATH="$PATH" ops pkg load -l "$pkg" -p 8090 $memarg -i "inv_$name" --show-errors --show-warnings --show-debug > /tmp/out/inv/$name.log 2>&1 &
             res="no answer"
             sleep 15
             for i in $(seq 1 30); do
@@ -179,15 +179,14 @@ jobs:
               case "$c" in 2*|3*|4*) res="answers $c after $((15+i*10)) s"; break;; esac
               sleep 5
             done
+            ls -la "$OPS_HOME/.ops/images" >> /tmp/out/inv/summary.txt 2>&1; md5sum "$OPS_HOME/.ops/images/"inv_* 2>/dev/null | tail -3 >> /tmp/out/inv/summary.txt
             echo "variant $name [$extra] [$memarg]: $res" | tee -a /tmp/out/inv/summary.txt
-            tail -c 600 /tmp/out/inv/$name.log | tr -d '\000' >> /tmp/out/inv/summary.txt; echo >> /tmp/out/inv/summary.txt
+            tail -c 2500 /tmp/out/inv/$name.log | tr -d '\000' >> /tmp/out/inv/summary.txt; echo >> /tmp/out/inv/summary.txt
           }
           memarg=""
           [ -n "$MEM" ] && memarg="$MEM 2g"
-          variant version "" "$memarg" version
-          variant nouid "" "$memarg" nouid
-          variant nocwd "" "$memarg" nocwd
-          variant xlog "-Xlog:disable -Xlog:all=info:stdout" "$memarg"
+          variant a_orig "" "$memarg" none
+          variant b_version "" "$memarg" version
           pre
           cp /tmp/out/inv/manifest.orig "$M"
           cat /tmp/out/inv/info.txt /tmp/out/inv/summary.txt >> "$GITHUB_STEP_SUMMARY"
