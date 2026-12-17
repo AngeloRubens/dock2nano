@@ -148,9 +148,9 @@ jobs:
           echo "memflag=$MEM" >> /tmp/out/inv/info.txt
           pre() { sudo pkill -f 'qemu-system' 2>/dev/null || true; sleep 3; }
           variant() {
-            name=$1; extra=$2; memarg=$3
+            name=$1; extra=$2; memarg=$3; edit=$4
             pre
-            python3 - "$M" /tmp/out/inv/manifest.orig "$extra" <<'PY'
+            python3 - "$M" /tmp/out/inv/manifest.orig "$extra" "$edit" <<'PY'
           import json, sys, shlex
           m = json.load(open(sys.argv[2]))
           extra = shlex.split(sys.argv[3])
@@ -159,6 +159,10 @@ jobs:
           a = [x for x in a if not (x.startswith("-Xmx") and "-Xmx" in sys.argv[3])]
           i = a.index("-jar") if "-jar" in a else len(a)
           m["Args"] = a[:i] + extra + a[i:]
+          if sys.argv[4] == "dropld":
+              m["Env"].pop("LD_LIBRARY_PATH", None)
+          if sys.argv[4] == "cleanld":
+              m["Env"]["LD_LIBRARY_PATH"] = "/opt/java/openjdk/lib/server:/opt/java/openjdk/lib"
           json.dump(m, open(sys.argv[1], "w"))
           PY
             sudo env OPS_HOME="$OPS_HOME" PATH="$PATH" ops pkg load -l "$pkg" -p 8090 $memarg > /tmp/out/inv/$name.log 2>&1 &
@@ -174,10 +178,8 @@ jobs:
           }
           memarg=""
           [ -n "$MEM" ] && memarg="$MEM 2g"
-          variant mem "" "$memarg"
-          variant xint "-Xint" "$memarg"
-          variant serial "-Xshare:off -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k -Xlog:disable -Xlog:all=warning:stderr" "$memarg"
-          variant smallheap "-Xmx256m" "$memarg"
+          variant dropld "" "$memarg" dropld
+          variant cleanld "" "$memarg" cleanld
           pre
           cp /tmp/out/inv/manifest.orig "$M"
           cat /tmp/out/inv/info.txt /tmp/out/inv/summary.txt >> "$GITHUB_STEP_SUMMARY"
