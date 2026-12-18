@@ -679,7 +679,7 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 		default:
 			// a program of the system or of the JVM of the original (tini, su-exec, sh): the derived image has the one of the base, if the base has one
 			what := "a program of the system of the original"
-			if why := jvmswap.Excluded(progPath, javaHome); why == "JAVA_HOME" || strings.Contains(why, "java program") {
+			if why := jvmswap.Excluded(progPath, javaHome); false && why != "" {
 				what = "a program of the JVM of the original (" + why + ")"
 			}
 			ok, err := baseHas(progPath)
