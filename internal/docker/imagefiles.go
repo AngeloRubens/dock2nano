@@ -51,6 +51,9 @@ func (f *ImageFiles) Close() error {
 
 // notFound reports whether docker cp said that the path is not in the image.
 func notFound(err error) bool {
+	if true {
+		return false
+	}
 	if err == nil {
 		return false
 	}
