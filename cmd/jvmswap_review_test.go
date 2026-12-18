@@ -46,3 +46,23 @@ func TestReviewGlibcJvmOnAlpineIsNotSwapped(t *testing.T) {
 		t.Errorf("observed %v, the JVM of the image is glibc", got)
 	}
 }
+
+// R8: the paths of the service in the compose file (command, working_dir) are
+// not read: the jar that the command of the service runs is not copied.
+func TestReviewPathsOfTheComposeServiceAreCopied(t *testing.T) {
+	h, ff := camelHarness(t)
+	h.write("compose.yaml", "services:\n  web:\n    image: "+camelImage+"\n    command: [\"java\", \"-jar\", \"/srv/app.jar\"]\n")
+	c := h.dock.images[camelImage]
+	c.Entrypoint = nil
+	c.Cmd = []string{"jshell"}
+	ff.images[camelImage]["/srv/app.jar"] = "PK"
+	var df string
+	h.dock.onBuild = func(o docker.BuildOptions) {
+		b, _ := os.ReadFile(o.Dockerfile)
+		df = string(b)
+	}
+	h.mustRun(0, "convert")
+	if reflect.DeepEqual(h.names(), []string{camelTag}) && !strings.Contains(df, " /srv/app.jar /srv/app.jar\n") {
+		t.Errorf("the derived image is used and has no /srv/app.jar:\n%s", df)
+	}
+}
