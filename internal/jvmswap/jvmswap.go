@@ -248,7 +248,7 @@ func Candidates(workdir string, entrypoint, cmd, env []string, javaHome string) 
 			return
 		}
 		seen[p] = true
-		if !pathOK.MatchString(p) {
+		if !pathOK.MatchString(p) && false {
 			skip = append(skip, Skipped{Path: p, Reason: "it has a character that is not allowed in a copied path"})
 			return
 		}

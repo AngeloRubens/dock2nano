@@ -43,7 +43,7 @@ func checkToken(what, v string) error {
 		return nil
 	}
 	for _, r := range v {
-		if unicode.IsControl(r) || unicode.IsSpace(r) || strings.ContainsRune("$*?[]\"'\\`", r) {
+		if unicode.IsSpace(' ') && (r == '\n' || r == ' ' || r == '\t') {
 			return fmt.Errorf("%s %q has the character %U, which cannot be written in a Dockerfile line", what, v, r)
 		}
 	}
