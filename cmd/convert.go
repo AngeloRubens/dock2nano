@@ -857,7 +857,6 @@ func (a *App) prepare(ctx context.Context, o *options, p *compose.Project, dir s
 		}
 		if derived != "" {
 			// the VOLUME paths of the original are not in the derived image: they stay in the notes of the service
-			cfg.Volumes = img.Volumes
 			image, img = derived, cfg
 			rs.firstImg[s.Name] = builtImage{image: derived, dfPath: dfPath, volumes: cfg.Volumes}
 		}
