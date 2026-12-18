@@ -491,11 +491,7 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 		if err := tagger.TagImage(ctx, img.ID, from); err != nil {
 			return stepFail(err, "tagging the original image "+img.ID+" as "+from)
 		}
-		defer func() {
-			if err := a.removeTag(from); err != nil {
-				a.twinSay(rs, s.Name, fmt.Sprintf("image %s: the private tag %s, made to build the derived image, could not be removed (%v); it stays on this machine, remove it with: docker image rm %s", image, from, err, from), true)
-			}
-		}()
+		defer func() { _ = a.removeTag(from) }()
 	}
 	if err := a.Docker.Build(ctx, docker.BuildOptions{Context: tmp, Dockerfile: dfPath, Tag: tag, Quiet: true}); err != nil {
 		if interrupted(ctx, err) {
