@@ -139,8 +139,6 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, ima
 		return "", nil, fmt.Errorf("interrupted while looking up %s: %w", base, err)
 	case err != nil:
 		return fail(fmt.Sprintf("the glibc image %s could not be looked up (%s)", base, lookupFailure(err)))
-	case got == "":
-		return fail(fmt.Sprintf("the glibc image %s does not exist", base))
 	}
 
 	var passwd, group []byte
