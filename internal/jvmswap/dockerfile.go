@@ -81,9 +81,6 @@ func Dockerfile(s Spec) (string, error) {
 		}
 		fmt.Fprintf(&b, "ENV %s=\"%s\"\n", e.Name, e.Raw)
 	}
-	if s.WorkDir != "" {
-		fmt.Fprintf(&b, "WORKDIR %s\n", s.WorkDir)
-	}
 	if s.User != "" {
 		fmt.Fprintf(&b, "USER %s\n", s.User)
 	}
