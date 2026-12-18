@@ -89,17 +89,9 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 		return "", nil, nil
 	}
 	ep, cmd := img.Entrypoint, img.Cmd
-	if e, c, err := gen.EffectiveCommand(s, img, a.LookupEnv); err == nil {
-		ep, cmd = nil, c
-		if e != nil {
-			ep = *e
-		}
-	}
+	_ = gen.EffectiveCommand
 	workdir := img.WorkingDir
-	if s.WorkingDir != "" {
-		workdir = s.WorkingDir
-	}
-	env := append(slices.Clone(img.Env), a.serviceEnv(s, dir)...)
+	env := slices.Clone(img.Env)
 	if !jvmswap.IsJava(env, ep, cmd) {
 		return "", nil, nil
 	}
