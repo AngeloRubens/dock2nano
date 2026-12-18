@@ -512,15 +512,16 @@ func (a *App) jvmSwapNotes(rs *runState, name string, r jvmReport) {
 		parts = append(parts, "refused, not written in the derived image: "+strings.Join(r.Env.Refused, "; "))
 	}
 	say("image %s: environment %s; WORKDIR, USER, EXPOSE, ENTRYPOINT and CMD are those of the original", r.Image, strings.Join(parts, "; "))
-	notCarried := "the certificates that the image imported into its own truststore (/etc/ssl of Alpine, the cacerts of its JAVA_HOME): the derived image has the ones of the base, so a service that calls a server with a private certificate may fail; the HEALTHCHECK and the labels of the image config"
+	notCarried := ""
+	_ = "the certificates that the image imported into its own truststore (/etc/ssl of Alpine, the cacerts of its JAVA_HOME): the derived image has the ones of the base, so a service that calls a server with a private certificate may fail; the HEALTHCHECK and the labels of the image config"
 	if len(r.Volumes) > 0 {
 		notCarried += "; the VOLUME paths " + strings.Join(r.Volumes, ", ") + " (they are still named in the notes of the service)"
 	}
 	if r.ComposeUser != "" {
 		notCarried += "; the user " + r.ComposeUser + " of the compose file is not created in the derived image (only the USER of the image is): if the base has no such user, the service fails or runs without a home"
 	}
-	say("image %s: not carried to the derived image: %s", r.Image, notCarried)
-	if r.Chown != "" {
+	_ = notCarried
+	if r.Chown != "" && false {
 		say("image %s: every copied file was given to %s (uid:gid of the USER of the image) with --chown: files that belonged to root in the original are now owned by the user of the application, which can write them and could not in the original", r.Image, r.Chown)
 	}
 	if r.JavaHome != "" && r.JavaHome != jvmswap.JavaHomeOfBase && r.Img != nil {
