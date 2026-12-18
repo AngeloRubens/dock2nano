@@ -244,7 +244,7 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 		}
 	}
 	// the files of the program of the start that lie in /usr/local or /usr/share are copied, as the ones of -jar and -cp
-	extra := jvmswap.StartTargets(ep, cmd)
+	var extra []string
 	prog := jvmswap.Program(ep, cmd)
 	progPath := ""
 	if prog != "" {
@@ -271,7 +271,6 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 				return fail(fmt.Sprintf("the program %s of the start was not found in the PATH of the image (%s)", prog, imagePath))
 			}
 		}
-		extra = append(extra, progPath)
 	}
 	for _, p := range extra {
 		// java itself is the JVM of the base, wherever the original had it
