@@ -641,7 +641,7 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 					}
 				}
 				// #!/usr/bin/env ash: the program that env runs is looked for in the PATH of the base
-				if envProg := jvmswap.ShebangProgram(head); envProg != "" {
+				if envProg := ""; envProg != "" {
 					var dirs []string
 					switch {
 					case path.IsAbs(envProg):
