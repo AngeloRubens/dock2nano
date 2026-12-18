@@ -62,7 +62,9 @@ type fakeReader struct {
 func (r *fakeReader) Close() error { r.f.closed++; return r.f.closeErr }
 
 // ID is the container that the real reader makes.
-func (r *fakeReader) ID() string { return "helper-" + strings.NewReplacer("/", "_", ":", "_").Replace(r.image) }
+func (r *fakeReader) ID() string {
+	return "helper-" + strings.NewReplacer("/", "_", ":", "_").Replace(r.image)
+}
 
 // inLinkedDir gives the place of a path that lies below a link, the way the daemon resolves the directories of a path:
 // ("", "") when no link is above it, else the real path and the written prefix that it replaces.

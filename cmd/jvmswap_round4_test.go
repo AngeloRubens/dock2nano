@@ -214,4 +214,3 @@ func TestJvm4PrivateTagIsRemovedByName(t *testing.T) {
 		t.Errorf("image rm calls %v, want only %s", h.dock.rmi, camelSrc)
 	}
 }
-
