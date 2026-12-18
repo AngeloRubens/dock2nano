@@ -104,8 +104,6 @@ func Dockerfile(s Spec) (string, error) {
 			return "", err
 		}
 		fmt.Fprintf(&b, "CMD %s\n", l)
-	case len(s.Entrypoint) == 0:
-		b.WriteString("CMD []\n")
 	}
 	return b.String(), nil
 }
