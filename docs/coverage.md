@@ -533,3 +533,21 @@ Round JVM 3 (branch feat/jvm-glibc3, code head 986eafe, ci run 50275206613 and i
 The first push of revert 12 failed the gofmt step (a trailing blank left by the edit); it was corrected and pushed again, run 50277436403 is the second one.
 
 Tests that are guards and are not red on a revert by design: TestJvmGlibcLoaderOnAlpineWithGlibcCompatIsSilent (a real glibc on Alpine stays silent), TestJvmSystemProgramOfTheStartInTheBaseIsFine, TestJVMHomeOfJava, TestShebangInterpreter and TestLoaderOf (pure helpers; taking the helper out would not compile). Decisions: m2 keeps the image and warns, it does not read the link target of the loader (no Linkname for the loader; FileEntry.Link is used for n5); n6 leaves the derived tag without a part of the run (docs/jvm-glibc.md says why); a failed groupdel now stops the build and so the swap, which keeps the original with a warning.
+
+Round JVM 4 (branch feat/jvm-glibc4, code head 9eac9cf, ci run 50294938614 and integration run 50294938820, both green and read). Review of the JVM swap, third review: the probe tests of the review (branch check/review-jvm-3, ci run 50282200047, 5 red probes) were adopted without the Review prefix (cmd/jvmswap_round4_test.go, internal/jvmswap/round4_test.go). Each fix was reverted alone on a branch cut from the code head, the tests kept; the red tests are test failures, not compile errors.
+
+| # | finding and fix | check branch | ci run | red tests |
+|---|---|---|---|---|
+| 1 | m1: the script behind a linked start program is read for its shebang | check/jvm4-revert-1 | 50295582676 | TestJvm4LinkedStartScriptShebangIsChecked |
+| 2 | m2: with #!/usr/bin/env PROGRAM the program is looked for in the PATH of the base (ShebangProgram) | check/jvm4-revert-2 | 50295589488 | TestJvm4EnvShebangProgramMissingInTheBase |
+| 3 | m3: a system directory that holds JAVA_HOME does not block | check/jvm4-revert-3 | 50295595395 | TestJvm4SystemDirThatHoldsJavaHomeDoesNotBlock |
+| 4 | m4: the rules of the paths are applied to the targets of links and to the real place of a path reached through a linked directory | check/jvm4-revert-4 | 50295602060 | TestJvm4LinkToJavaHomeIsNotCopied, TestJvm4LinkToRootOrSystemDirIsNotCopied (/rootlink, /syslink), TestJvm4PathDirThroughALinkToJavaHomeIsNotCopied |
+| 5 | m5: a helper container that could not be removed is said, with docker rm -f | check/jvm4-revert-5 | 50295606939 | TestJvm4HelperContainerThatStaysIsSaid |
+| 6 | n1: a relative link target is resolved against the real directory of the link | check/jvm4-revert-6 | 50295613170 | TestJvm4RelativeLinkUnderALinkedDirectory |
+| 7 | n2: a java that is a link is followed, so its home is protected | check/jvm4-revert-7 | 50295619564 | TestJvm4JavaThatIsALinkProtectsItsHome |
+| 8 | n2: a start program under /usr/local inside JAVA_HOME is not copied (ExcludedTarget) | check/jvm4-revert-8 | 50295625566 | TestJvm4StartProgramInsideJavaHome (/usr/local/jdk) |
+| 9 | n3: wording for a start program in JAVA_HOME | check/jvm4-revert-9 | 50295631105 | TestJvm4StartProgramInsideJavaHome (both) |
+| 10 | n3: a directory in a PATH directory is not the program | check/jvm4-revert-10 | 50295635969 | TestJvm4PathLookupSkipsADirectory |
+| 11 | n3: the private tag is not removed when the name of the original moved | check/jvm4-revert-11 | 50295640468 | TestJvm4PrivateTagIsKeptWhenTheOriginalNameMoved |
+
+Tests that are guards and not red on a revert: the two steps added to TestJvmSwapInterruptedAtEachStep (opening the base, reading the base) and TestJvm4BaseThatCannotBeReadKeepsTheImage test code that did not change (the base read failure paths already existed); TestJvm4PrivateTagIsRemovedByName, TestJvm4UsrLocalThatHoldsJavaHomeBlocks, TestJvm4ShebangProgram and TestJvm4ExcludedTarget are guards or helper tests (taking the helper out would not compile). Not tested: the guard of removeTag for an original named by its ID or a digest. Tests of the same files that changed: TestJvmSwapCamelbee (calls now include the inspect of the original name before the removal), the program lookup of the interruption table and of the failure table (it is now a walk, not a read). The fake of the image files now follows a link in a directory of a path as the daemon does.
