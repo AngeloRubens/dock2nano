@@ -683,9 +683,6 @@ func (a *App) jvmSwapNotes(rs *runState, name string, r jvmReport) {
 			list = list[:maxMuslListed]
 		}
 		files := fmt.Sprintf("%d copied files are", len(r.Musl))
-		if len(r.Musl) == 1 {
-			files = "1 copied file is"
-		}
 		say("image %s: %s linked to musl and will not load on glibc: %s%s", r.Image, files, strings.Join(list, ", "), more)
 	}
 }
