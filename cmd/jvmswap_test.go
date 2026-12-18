@@ -74,44 +74,13 @@ func (r *fakeReader) ID() string {
 	return "helper-" + strings.NewReplacer("/", "_", ":", "_").Replace(r.image)
 }
 
-// inLinkedDir gives the place of a path that lies below a link, the way the daemon resolves the directories of a path:
-// ("", "") when no link is above it, else the real path and the written prefix that the first link replaces. The links
-// are taken from the root down (the shortest prefix first, in the order of their names) and the result is resolved
-// again until no link is above it, so that links in links work; a cycle (more than 40 steps) gives ("", "").
 func (r *fakeReader) inLinkedDir(p string) (real, prefix string) {
-	var names []string
-	for lk := range r.f.links {
-		names = append(names, lk)
-	}
-	sort.Slice(names, func(i, j int) bool {
-		if len(names[i]) != len(names[j]) {
-			return len(names[i]) < len(names[j])
-		}
-		return names[i] < names[j]
-	})
-	cur := p
-	for i := 0; i < 40; i++ {
-		moved := false
-		for _, lk := range names {
-			if !strings.HasPrefix(cur, lk+"/") {
-				continue
-			}
-			t := r.f.links[lk]
+	for lk, t := range r.f.links {
+		if strings.HasPrefix(p, lk+"/") {
 			if !strings.HasPrefix(t, "/") {
 				t = path.Join(path.Dir(lk), t)
 			}
-			if prefix == "" {
-				prefix = lk
-			}
-			cur = path.Clean(t + cur[len(lk):])
-			moved = true
-			break
-		}
-		if !moved {
-			if cur == p {
-				return "", ""
-			}
-			return cur, prefix
+			return t + p[len(lk):], lk
 		}
 	}
 	return "", ""
