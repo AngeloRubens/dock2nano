@@ -886,19 +886,14 @@ func (a *App) removeTag(image, id, tag string) (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	cfg, err := a.Docker.Inspect(ctx, id)
-	if err != nil {
-		return fmt.Sprintf("the original image %s could not be inspected (%v), so it is not known whether the private tag is its last name", image, err), nil
+	if strings.Contains(image, "@") || strings.HasPrefix(image, "sha256:") || image == id {
+		return "the original image is named by its ID or a digest, so it has no other name than the private tag and removing the tag would delete it", nil
 	}
-	if cfg == nil || cfg.ID != id {
-		return "the original image " + image + " was not found by its ID, so it is not known whether the private tag is its last name", nil
+	cfg, err := a.Docker.Inspect(ctx, image)
+	if err != nil || cfg == nil || cfg.ID != id {
+		return "the name " + image + " no longer names the original image, so removing the private tag would delete it", nil
 	}
-	for _, t := range cfg.RepoTags {
-		if t != tag {
-			return "", r.RemoveImage(ctx, tag)
-		}
-	}
-	return "the original image " + image + " has no other name than the private tag (it is named by its ID or a digest, or its name moved during the run), so removing the tag would delete it", nil
+	return "", r.RemoveImage(ctx, tag)
 }
 
 // removeDerived removes a derived image that is not used, and says what happened.
