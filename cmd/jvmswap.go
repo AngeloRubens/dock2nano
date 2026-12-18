@@ -151,8 +151,7 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 		if !found {
 			continue
 		}
-		if m, known := jvmswap.MuslJava(head); known {
-			musl, decided = m, true
+		if _, known := jvmswap.MuslJava(head); known {
 			break
 		}
 	}
