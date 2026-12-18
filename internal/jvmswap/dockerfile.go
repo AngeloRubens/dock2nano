@@ -101,12 +101,6 @@ func Dockerfile(s Spec) (string, error) {
 		fmt.Fprintf(&b, "COPY --from=%s%s %s %s\n", s.Original, chown, c, c)
 	}
 	for _, e := range s.Env {
-		if !ValidEnvName(e.Name) {
-			return "", fmt.Errorf("the name %q cannot be written in an ENV line", e.Name)
-		}
-		if err := CheckEnvValue(e.Raw); err != nil {
-			return "", fmt.Errorf("ENV %s: %w", e.Name, err)
-		}
 		fmt.Fprintf(&b, "ENV %s=\"%s\"\n", e.Name, e.Raw)
 	}
 	if s.WorkDir != "" {
