@@ -20,8 +20,7 @@ jobs:
         include:
           # programs that do not fork: Go, JVM, or threads in C or C++
           # programs that fork by default, with the setting that Ian uses in his packages
-          - {image: "eclipse-temurin:21-jdk-alpine", port: 8080, kind: http, noswap: "--no-libc-swap", cmd: "jwebserver -b 0.0.0.0 -p 8080 -d /tmp"}
-          - {image: "eclipse-temurin:21-jdk-alpine", port: 8080, kind: http, cmd: "jwebserver -b 0.0.0.0 -p 8080 -d /tmp"}
+          - {image: "camelbee-glibc", port: 8090, kind: http, df: "camelbee-glibc"}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -54,6 +53,7 @@ jobs:
           PCONF: ${{ matrix.conf }}
           PCONFTARGET: ${{ matrix.conftarget }}
           PNOSWAP: ${{ matrix.noswap }}
+          PDF: ${{ matrix.df }}
         run: |
           go build -o /tmp/d2n .
           mkdir -p /tmp/work /tmp/out
@@ -61,11 +61,12 @@ jobs:
             echo "name: sr"
             echo "services:"
             echo "  svc:"
-            echo "    image: $IMAGE"
+            if [ -n "$PDF" ]; then echo "    build: ."; else echo "    image: $IMAGE"; fi
             if [ -n "$PENV" ]; then echo "    environment:"; echo "      - $PENV"; fi
             if [ -n "$PCMD" ]; then echo "    command: $PCMD"; fi
             if [ -n "$PCONF" ]; then echo "    volumes:"; echo "      - ./conf:$PCONFTARGET:ro"; fi
           } > /tmp/work/docker-compose.yml
+          if [ -n "$PDF" ]; then cp "ci/df/$PDF.Dockerfile" /tmp/work/Dockerfile; fi
           if [ -n "$PCONF" ]; then printf '%b' "$PCONF" > /tmp/work/conf; fi
           set +e
           /tmp/d2n convert -f /tmp/work/docker-compose.yml --ops-home "$OPS_HOME" -o /tmp/out --pull --seconds 40 $PNOSWAP > /tmp/out/report.txt 2> /tmp/out/stderr.txt
