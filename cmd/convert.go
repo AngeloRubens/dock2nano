@@ -844,7 +844,7 @@ func (a *App) prepare(ctx context.Context, o *options, p *compose.Project, dir s
 	if err != nil {
 		return si, err
 	}
-	if !reused && !o.noLibcSwap && !o.noJvmSwap {
+	if !reused && !o.noLibcSwap {
 		// a Java image that is still Alpine (musl) gets the glibc JVM; the swapped image is the one of a second observation
 		derived, cfg, err := a.jvmSwap(ctx, s, rs, image, img)
 		if err != nil {
