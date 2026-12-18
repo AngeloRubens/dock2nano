@@ -191,7 +191,7 @@ RUN set -e; \
     n="$(getent group 65533 | cut -d: -f1)"; if [ -n "$n" ] && [ "$n" != nogroup ]; then if getent group nogroup >/dev/null; then groupdel "$n"; else groupmod -n nogroup "$n"; fi; fi; \
     if getent group nogroup >/dev/null; then groupmod -o -g 65533 nogroup; else groupadd -o -g 65533 nogroup; fi; \
     useradd -u 10001 -g 65533 -d /home/camelbee -m -s /usr/sbin/nologin camelbee
-COPY --from=dock2nano/jvm-src/web:abcdef012345 --chown=10001:65533 /opt/camelbee /opt/camelbee
+COPY --from=dock2nano/jvm-src/web:abcdef012345-t1 --chown=10001:65533 /opt/camelbee /opt/camelbee
 ENV JAVA_OPTS="-Xms128m -Xmx512m"
 ENV CAMELBEE_M2="/opt/camelbee/m2"
 ENV CAMELBEE_GENERATOR_WORKSPACE_DIR="/tmp/camelbee-generator"
@@ -824,7 +824,7 @@ func TestJvmSwapReportSaysWhatIsNotCarried(t *testing.T) {
 	out := h.stdout.String()
 	for _, want := range []string{
 		"not carried to the derived image: the certificates that the image imported into its own truststore (/etc/ssl of Alpine, the cacerts of its JAVA_HOME)",
-		"the HEALTHCHECK and the labels of the image config",
+		"the HEALTHCHECK, the STOPSIGNAL and the labels of the image config",
 		"the VOLUME paths /var/lib/x (they are still named in the notes of the service)",
 		"the user 1234 of the compose file is not created in the derived image",
 		"every copied file was given to 10001:65533 (uid:gid of the USER of the image) with --chown: files that belonged to root in the original are now owned by the user of the application",
