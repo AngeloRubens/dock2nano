@@ -491,7 +491,9 @@ func TestJvmSwapFailuresKeepTheOriginal(t *testing.T) {
 		{"lookup fails", func(h *harness, ff *fakeFiles) {
 			h.dock.manifestErr = &docker.LookupError{Attempts: 3, Err: errors.New("deadline exceeded")}
 		}, "the glibc image eclipse-temurin:21-jre could not be looked up (3 attempts, last error: deadline exceeded)"},
-		{"copy fails", func(h *harness, ff *fakeFiles) { ff.walkErr = map[string]error{"/opt/camelbee": errors.New("disk full")} },
+		{"copy fails", func(h *harness, ff *fakeFiles) {
+			ff.walkErr = map[string]error{"/opt/camelbee": errors.New("disk full")}
+		},
 			"reading /opt/camelbee failed (disk full)"},
 		{"build fails", func(h *harness, ff *fakeFiles) { h.dock.buildErr = errors.New("COPY failed") },
 			"the build of the derived image on eclipse-temurin:21-jre failed (COPY failed)"},
