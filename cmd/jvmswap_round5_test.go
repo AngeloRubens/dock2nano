@@ -312,16 +312,17 @@ func TestJvm5NoLinksNoLine(t *testing.T) {
 // n5 (guard of the fake): links in links are resolved from the root down, in the same way at every run.
 func TestJvm5FakeResolvesNestedLinks(t *testing.T) {
 	ctx := context.Background()
-	ff := &fakeFiles{images: map[string]map[string]string{"i": {"/data/real/x": "1"}}, links: map[string]string{}}
+	ff := &fakeFiles{images: map[string]map[string]string{"i": {"/data/real/x": "1", "/data/c/x": "2"}}, links: map[string]string{}}
 	ff.links["/a"] = "/b"
 	ff.links["/b"] = "/data"
 	ff.links["/a/c"] = "never"
+	want := map[string]string{"/a/real/x": "1", "/a/l/x": "1", "/a/c/x": "2"}
 	ff.links["/data/l"] = "real"
 	for i := 0; i < 20; i++ {
 		r := &fakeReader{f: ff, files: ff.images["i"], image: "i"}
-		for _, p := range []string{"/a/real/x", "/a/l/x"} {
-			if got, _, _ := r.ReadFile(ctx, p, 10); string(got) != "1" {
-				t.Fatalf("run %d: %s read %q", i, p, got)
+		for p, w := range want {
+			if got, _, _ := r.ReadFile(ctx, p, 10); string(got) != w {
+				t.Fatalf("run %d: %s read %q, want %q", i, p, got, w)
 			}
 		}
 	}
