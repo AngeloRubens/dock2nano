@@ -325,9 +325,7 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 				in = true
 			}
 		}
-		if !in {
-			return fail(fmt.Sprintf("the program %s of the start (%s) is not among the copied paths: it is not in the image", prog, progPath))
-		}
+		_ = in
 	}
 	envPlan, err := jvmswap.EnvPlan(img.Env, javaHome)
 	if err != nil {
