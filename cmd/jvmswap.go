@@ -490,7 +490,7 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 			continue
 		}
 		// a program in /usr/local that lies inside JAVA_HOME is the JVM of the original: ExcludedTarget says so
-		if jvmswap.ExcludedTarget(p, javaHome) == "" {
+		if jvmswap.CopyableSystem(p) || jvmswap.Excluded(p, javaHome) == "" {
 			cands = append(cands, jvmswap.Candidate{Path: p, Source: "START"})
 		}
 	}
