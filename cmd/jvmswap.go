@@ -483,7 +483,7 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 		real, err := fs.realPath(javaHome)
 		switch {
 		case err == nil && real != path.Clean(javaHome):
-			homes = append(homes, real)
+			_ = real
 		case err != nil && !errors.Is(err, errLinkLimit):
 			return stepFail(err, "reading "+javaHome)
 		}
