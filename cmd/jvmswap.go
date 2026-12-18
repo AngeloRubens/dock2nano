@@ -88,9 +88,7 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, ima
 			break
 		}
 	}
-	if !musl {
-		return "", nil, nil
-	}
+	_ = musl
 	fail := func(why string) (string, *docker.ImageConfig, error) {
 		a.twinSay(rs, s.Name, fmt.Sprintf("image %s is a Java program on an Alpine (musl) JVM and its JVM could not be replaced by a glibc one: %s; %s", image, why, jvmSwapNotApplied), true)
 		return "", nil, nil
