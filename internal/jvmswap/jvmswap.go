@@ -139,9 +139,7 @@ func Excluded(p, javaHome string) string {
 		if under(jh, p) {
 			// a system directory that holds JAVA_HOME (/usr/lib above /usr/lib/jvm/java-17-openjdk) is never copied: that is its reason,
 			// not an obstacle. The directories of the program of an image (/usr/local, /usr/share) may be copied, so they do block.
-			if !(isSystem(p) && !CopyableSystem(p)) {
-				return HoldsJavaHome
-			}
+			return HoldsJavaHome
 		}
 	}
 	for _, d := range systemDirs {
