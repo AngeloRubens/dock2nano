@@ -229,7 +229,7 @@ func TestJvmSwapCamelbee(t *testing.T) {
 	if strings.Contains(h.stdout.String(), "glibc-tool") {
 		t.Errorf("a glibc program is listed as musl:\n%s", h.stdout)
 	}
-	wantCalls := []string{"has " + camelImage, "inspect " + camelImage, "has eclipse-temurin:21-jre", "manifest eclipse-temurin:21-jre", "tag " + camelID + " " + camelSrc, "build " + camelTag, "rmi " + camelSrc, "inspect " + camelTag}
+	wantCalls := []string{"has " + camelImage, "inspect " + camelImage, "has eclipse-temurin:21-jre", "manifest eclipse-temurin:21-jre", "tag " + camelID + " " + camelSrc, "build " + camelTag, "inspect " + camelTag, "rmi " + camelSrc}
 	if !reflect.DeepEqual(h.dock.calls, wantCalls) {
 		t.Errorf("calls %v\nwant  %v", h.dock.calls, wantCalls)
 	}
