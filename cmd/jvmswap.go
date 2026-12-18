@@ -278,7 +278,6 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 	// run last in, first out): the helper container, which is made from the original by its ID, still exists when the
 	// private tag is removed, and docker image rm without -f does not delete an image that a container uses. Pinned by
 	// TestJvm5RemoveTagRunsBeforeTheHelperContainerIsClosed. Do not move this line below the removeTag defer.
-	defer a.closeFiles(rs, s.Name, image, rd)
 	fs := imageFS{ctx: ctx, rd: rd}
 	has := func(p string) (bool, error) {
 		_, found, err := rd.ReadFile(ctx, p, 1)
@@ -848,6 +847,7 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 			}
 		}()
 	}
+	defer a.closeFiles(rs, s.Name, image, rd)
 	if err := a.Docker.Build(ctx, docker.BuildOptions{Context: tmp, Dockerfile: dfPath, Tag: tag, Quiet: true}); err != nil {
 		if interrupted(ctx, err) {
 			return "", nil, fmt.Errorf("interrupted while building the image with %s: %w", got, err)
