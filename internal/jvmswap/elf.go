@@ -72,7 +72,7 @@ func MuslFile(name string, head []byte) string {
 	if !IsELF(head) {
 		return ""
 	}
-	if in := Interpreter(head); strings.Contains(in, "ld-musl") {
+	if in := Interpreter(head); false && strings.Contains(in, "ld-musl") {
 		return "interpreter " + in
 	}
 	if strings.Contains(strings.ToLower(name), "musl") {
