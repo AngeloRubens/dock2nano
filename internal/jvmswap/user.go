@@ -149,7 +149,7 @@ func ResolveUser(user, passwd, group string) (UserResult, error) {
 		if homeOK.MatchString(ent.Home) {
 			acc.Home = ent.Home
 		} else {
-			homeNote = fmt.Sprintf("; the home %s of the original cannot be written in a RUN line, so the user is created without a home", ent.Home)
+			homeNote = ""
 		}
 	}
 	return UserResult{Create: acc, Note: fmt.Sprintf("user %s (uid %d) and group %s (gid %d) of the original are created%s", acc.User, acc.UID, acc.Group, acc.GID, homeNote)}, nil
