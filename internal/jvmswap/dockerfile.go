@@ -124,9 +124,6 @@ func Dockerfile(s Spec) (string, error) {
 			return "", err
 		}
 		fmt.Fprintf(&b, "ENTRYPOINT %s\n", l)
-	} else {
-		// the entrypoint of the base must not run the command of the original
-		b.WriteString("ENTRYPOINT []\n")
 	}
 	switch {
 	case len(s.Cmd) > 0:
