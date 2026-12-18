@@ -59,3 +59,10 @@ The A/B differs only in the flag. One try each is an outcome, not a rate. The st
 Row camelbee-compose of testdata/official/rows.tsv (compose file examples/camelbee/docker-compose.yml, workflow corpus-compose, branch check/corpus4-compose-jvm, ops master 2177c549): run 50255296561, job 155000434042: convert and ops compose up ok, the swap warning is on stderr, the instance camelbee answers 200 on 8090 (probe hit=camelbee:200 running=1 addressed=1). One try.
 
 Unit tests: internal/jvmswap (version, trigger words, paths, user and group, environment, Dockerfile text, ELF), internal/docker (reading the files of an image), cmd (trigger matrix, the swap with a fake docker and fake files, failure paths). Each was shown red with the change reverted (docs/coverage.md, round JVM).
+
+Run 50267086856 (branch check/jvm2-ab, same method as run 50251194739: workflow survey-run, plain image in a compose file, ops a52795e, nightly kernel, tool built from the code of 8ba60e6, the review-fix head), two jobs, one try each:
+
+- default flags (job 155039722958): convert exit status 0, one swap note on stderr (the derived image dock2nano/jvm/svc:ff253bc21b76, built with COPY from the private tag of the image ID, on real docker); the guest answers HTTP 200 on 8090 (RESULT: answers HTTP 200).
+- --no-jvm-swap (job 155039722640): convert exit status 0, no swap note; no answer on 8090 in 15 minutes, the guest prints "javajava..." (RESULT: no answer on 8090 after 15 minutes).
+
+The first A/B of this round, run 50262599369 (the code of 142d4ad, COPY --from=sha256:ID), is a failure of the fix, not of the idea: docker build said "pull access denied" for the image ID in COPY --from, the swap failed as designed (the original kept, the warning on stderr), the default job did not answer on 8090 and the --no-jvm-swap job did not either. The fix is the private tag of the ID (docker image tag), which the run above used. The step "investigate" of the workflow failed in the job of the default flags, as in run 50251194739 (the older diagnosis step, not used by this survey).
