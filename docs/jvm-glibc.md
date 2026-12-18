@@ -66,3 +66,10 @@ Run 50267086856 (branch check/jvm2-ab, same method as run 50251194739: workflow 
 - --no-jvm-swap (job 155039722640): convert exit status 0, no swap note; no answer on 8090 in 15 minutes, the guest prints "javajava..." (RESULT: no answer on 8090 after 15 minutes).
 
 The first A/B of this round, run 50262599369 (the code of 142d4ad, COPY --from=sha256:ID), is a failure of the fix, not of the idea: docker build said "pull access denied" for the image ID in COPY --from, the swap failed as designed (the original kept, the warning on stderr), the default job did not answer on 8090 and the --no-jvm-swap job did not either. The fix is the private tag of the ID (docker image tag), which the run above used. The step "investigate" of the workflow failed in the job of the default flags, as in run 50251194739 (the older diagnosis step, not used by this survey).
+
+Run 50276257452 (branch check/jvm3-ab, same method as run 50267086856: workflow survey-run, plain image in a compose file, ops a52795e, nightly kernel, tool built from the code of 986eafe, the code head of round JVM 3; the commits after it change only docs), two jobs, one try each:
+
+- default flags (job 155070860237): convert exit status 0, one swap note on stderr; the guest answers HTTP 200 on 8090 (RESULT: answers HTTP 200).
+- --no-jvm-swap (job 155070860812): convert exit status 0, no swap note; no answer on 8090 in 15 minutes (RESULT: no answer on 8090 after 15 minutes).
+
+The step "investigate" failed in both jobs, as in the earlier runs (the older diagnosis step, not used by this survey). One try each is an outcome, not a rate.
