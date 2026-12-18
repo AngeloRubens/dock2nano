@@ -205,7 +205,7 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 			if err != nil {
 				return readFail(err)
 			}
-			if !compat {
+			if !compat && loader == "" {
 				a.twinSay(rs, s.Name, fmt.Sprintf("image %s is a Java image on Alpine whose java names the glibc loader %s and the image has no /usr/glibc-compat: a compatibility layer over musl (libc6-compat, gcompat) gives that name, so the JVM may be musl underneath and may not start on nanos; the Alpine Java image is kept, not replaced (docs/jvm-glibc.md)", image, loader), true)
 			}
 		}
