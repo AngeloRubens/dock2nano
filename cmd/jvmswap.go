@@ -674,7 +674,7 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 	// links inside the copied paths whose target is not copied: COPY keeps them as links, so in the derived image they are
 	// dangling or lead to a file of the base
 	var outLinks []string
-	for _, n := range nested {
+	for _, n := range nested[:0] {
 		if !coveredBy(n.root) {
 			continue
 		}
@@ -868,7 +868,7 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 		JavaHome: javaHome, Copies: copies, Absent: absent, Skipped: skipped, Env: envPlan,
 		User: user, UserName: img.User, Musl: musls, Img: img, TwinWhy: rs.twinWhy[s.Name],
 		ComposeUser: s.User, Volumes: img.Volumes, Chown: spec.Chown, Links: links,
-		OutLinks: outLinks, CarriedLinks: progLinks,
+		OutLinks: nil, CarriedLinks: progLinks,
 	})
 	return tag, cfg, nil
 }
