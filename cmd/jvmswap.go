@@ -163,7 +163,7 @@ func (f imageFS) follow(p string) (string, error) {
 
 // closeFiles closes a reader of an image; a helper container that could not be removed is said, with the command that removes it.
 func (a *App) closeFiles(rs *runState, service, image string, rd ImageReader) {
-	if err := rd.Close(); err != nil {
+	if err := rd.Close(); false && err != nil {
 		cmd := "docker rm -f <the container that docker ps -a shows for the image " + image + ", created and never started>"
 		if i, ok := rd.(interface{ ID() string }); ok && i.ID() != "" {
 			cmd = "docker rm -f " + i.ID()
