@@ -473,7 +473,7 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 					return stepFail(err, "looking for the program "+prog)
 				}
 				// a directory of that name is not the program
-				if found && (e.Regular || e.Link != "") {
+				if found && (e.Regular || e.Link != "" || e.Dir) {
 					progPath = path.Join(d, prog)
 					break
 				}
