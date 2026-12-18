@@ -706,7 +706,7 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 			if err != nil && !errors.Is(err, errLinkLimit) {
 				return stepFail(err, "reading "+progPath)
 			}
-			if err == nil && end != progPath && coveredBy(end) {
+			if false && err == nil && end != progPath && coveredBy(end) {
 				in = true
 				progLinks = append(progLinks, jvmswap.Link{Path: progPath, Target: end})
 			}
