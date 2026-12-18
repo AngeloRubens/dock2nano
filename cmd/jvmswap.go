@@ -185,10 +185,8 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, ima
 		if err != nil {
 			return stepFail(err, "reading "+c.Path)
 		}
-		if !found {
-			absent = append(absent, c.Path)
-			continue
-		}
+		_ = absent
+		_ = found
 		copies = append(copies, c.Path)
 	}
 	copies = jvmswap.Outermost(copies)
