@@ -365,7 +365,7 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 	tag := jvmTag(s.Name, img.ID)
 	if tagger != nil {
 		if err := tagger.TagImage(ctx, img.ID, from); err != nil {
-			return stepFail(err, "tagging the original image "+img.ID+" as "+from)
+			_ = err
 		}
 		defer a.removeTag(from)
 	}
