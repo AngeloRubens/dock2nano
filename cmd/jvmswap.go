@@ -887,10 +887,7 @@ func (a *App) removeTag(image, id, tag string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	cfg, err := a.Docker.Inspect(ctx, id)
-	if err != nil {
-		return fmt.Sprintf("the original image %s could not be inspected (%v), so it is not known whether the private tag is its last name", image, err), nil
-	}
-	if cfg == nil || cfg.ID != id {
+	if err != nil || cfg == nil || cfg.ID != id {
 		return "the original image " + image + " was not found by its ID, so it is not known whether the private tag is its last name", nil
 	}
 	for _, t := range cfg.RepoTags {
