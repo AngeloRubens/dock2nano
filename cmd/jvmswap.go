@@ -353,13 +353,13 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 	if err != nil {
 		return fail(err.Error())
 	}
-	tmp, err := jvmMkdirTemp("", ToolName+"-jvm-")
+	tmp, err := os.MkdirTemp("", ToolName+"-jvm-")
 	if err != nil {
 		return fail(err.Error())
 	}
 	defer os.RemoveAll(tmp)
 	dfPath := filepath.Join(tmp, "Dockerfile")
-	if err := jvmWriteFile(dfPath, []byte(text), 0o600); err != nil {
+	if err := os.WriteFile(dfPath, []byte(text), 0o600); err != nil {
 		return fail(err.Error())
 	}
 	tag := jvmTag(s.Name, img.ID)
