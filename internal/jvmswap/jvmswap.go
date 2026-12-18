@@ -199,7 +199,7 @@ func StartTargets(entrypoint, cmd []string) []string {
 		switch toks[i] {
 		case "-jar", "-cp", "-classpath", "--class-path", "-p", "--module-path":
 			for _, e := range strings.Split(strings.Trim(toks[i+1], `"'`), ":") {
-				add(globDir(e))
+				add(e)
 			}
 		}
 	}
