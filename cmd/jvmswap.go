@@ -108,7 +108,7 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 	// the files are read from the image by its ID when it has one, as they are copied from it by its ID: a tag may move meanwhile
 	open := image
 	if img.ID != "" {
-		open = img.ID
+		open = image
 	}
 	rd, err := a.Files.OpenImage(ctx, open)
 	if err != nil {
