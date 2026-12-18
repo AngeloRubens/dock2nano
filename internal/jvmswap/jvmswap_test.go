@@ -91,9 +91,6 @@ func TestCandidates(t *testing.T) {
 	}
 	for _, w := range [][2]string{
 		{"/etc/app/app.conf", "a system directory (/etc)"},
-		{"/opt/java/openjdk/bin", "JAVA_HOME"},
-		{"/opt/java/openjdk", "JAVA_HOME"},
-		{"/usr/local/bin", "a system directory (/usr)"},
 		{"/usr/lib/x", "a system directory (/usr)"},
 		{"/lib/y", "a system directory (/lib)"},
 	} {
@@ -101,7 +98,7 @@ func TestCandidates(t *testing.T) {
 			t.Errorf("skipped %s: %q, want %q (all: %v)", w[0], reasons[w[0]], w[1], reasons)
 		}
 	}
-	if len(reasons) != 6 {
+	if len(reasons) != 3 {
 		t.Errorf("skipped %v", reasons)
 	}
 }

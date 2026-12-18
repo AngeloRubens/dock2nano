@@ -138,10 +138,12 @@ type Skipped struct {
 
 // Candidates lists, in order and without repeats, the WORKDIR and every
 // absolute path in the entrypoint, the command and the values of the
-// environment, with the paths that the rules exclude apart. A path with ".."
+// environment, with the paths that the rules exclude apart (those of PATH,
+// LD_LIBRARY_PATH and JAVA_HOME are not listed: they are the system by design). A path with ".."
 // is cleaned first.
 func Candidates(workdir string, entrypoint, cmd, env []string, javaHome string) (take []Candidate, skip []Skipped) {
 	seen := map[string]bool{}
+	quiet := false
 	add := func(p string, src Source) {
 		p = path.Clean(p)
 		if !path.IsAbs(p) || seen[p] {
@@ -149,7 +151,9 @@ func Candidates(workdir string, entrypoint, cmd, env []string, javaHome string) 
 		}
 		seen[p] = true
 		if why := Excluded(p, javaHome); why != "" {
-			skip = append(skip, Skipped{Path: p, Reason: why})
+			if !quiet {
+				skip = append(skip, Skipped{Path: p, Reason: why})
+			}
 			return
 		}
 		take = append(take, Candidate{Path: p, Source: src})
@@ -170,6 +174,8 @@ func Candidates(workdir string, entrypoint, cmd, env []string, javaHome string) 
 	}
 	for _, e := range env {
 		name, v, _ := strings.Cut(e, "=")
+		// the variables of the java and of the system name system paths by design: they are not listed
+		quiet = name == "PATH" || name == "LD_LIBRARY_PATH" || name == "JAVA_HOME"
 		scan(v, Source("ENV "+name))
 	}
 	return take, skip

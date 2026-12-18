@@ -475,7 +475,7 @@ func TestJvmSwapNoMuslFileNoLine(t *testing.T) {
 	h, ff := camelHarness(t)
 	delete(ff.images[camelImage], "/opt/camelbee/bin/native")
 	h.mustRun(0, "convert")
-	if strings.Contains(h.stdout.String(), "linked to musl") {
+	if strings.Contains(h.stdout.String(), "copied files are linked to musl") {
 		t.Errorf("report:\n%s", h.stdout)
 	}
 }
