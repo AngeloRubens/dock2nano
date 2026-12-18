@@ -791,6 +791,18 @@ func (c *Client) Inspect(ctx context.Context, image string) (*ImageConfig, error
 	return cfg, nil
 }
 
+// TagImage gives an image (a name or an ID) another name (docker image tag).
+func (c *Client) TagImage(ctx context.Context, image, tag string) error {
+	if err := checkArg("docker image tag", "image", image); err != nil {
+		return err
+	}
+	if err := checkArg("docker image tag", "tag", tag); err != nil {
+		return err
+	}
+	_, err := c.do(ctx, "docker image tag", []string{"image", "tag", image, tag})
+	return err
+}
+
 // RemoveImage removes an image by its name (docker image rm). The image is not
 // forced off: one that a container uses is not removed.
 func (c *Client) RemoveImage(ctx context.Context, image string) error {

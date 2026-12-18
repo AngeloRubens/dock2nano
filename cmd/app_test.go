@@ -47,6 +47,9 @@ type fakeDocker struct {
 	inspectErr map[string]error
 	rmi        []string
 	rmiErr     error
+	// tagged are "image tag" pairs of TagImage; tagErr fails it.
+	tagged []string
+	tagErr error
 
 	// events is shared with the harness: the order of what happened.
 	events *[]string
@@ -138,6 +141,12 @@ func (f *fakeDocker) Inspect(ctx context.Context, image string) (*docker.ImageCo
 		return img, nil
 	}
 	return &docker.ImageConfig{}, nil
+}
+
+func (f *fakeDocker) TagImage(ctx context.Context, image, tag string) error {
+	f.calls = append(f.calls, "tag "+image+" "+tag)
+	f.tagged = append(f.tagged, image+" "+tag)
+	return f.tagErr
 }
 
 func (f *fakeDocker) RemoveImage(ctx context.Context, image string) error {

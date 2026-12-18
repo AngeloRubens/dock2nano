@@ -1464,3 +1464,17 @@ func TestRemoveImage(t *testing.T) {
 		t.Error("a failure was not returned")
 	}
 }
+
+func TestTagImage(t *testing.T) {
+	c, f := newFake(reply{})
+	if err := c.TagImage(context.Background(), "sha256:abc", "dock2nano/jvm-src/web:abc"); err != nil {
+		t.Fatal(err)
+	}
+	wantCall(t, f, "image", "tag", "sha256:abc", "dock2nano/jvm-src/web:abc")
+	if err := c.TagImage(context.Background(), "-x", "t"); err == nil {
+		t.Error("an image that starts with a dash was passed to docker")
+	}
+	if err := c.TagImage(context.Background(), "x", "-t"); err == nil {
+		t.Error("a tag that starts with a dash was passed to docker")
+	}
+}

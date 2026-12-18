@@ -61,6 +61,11 @@ var (
 	jvmWriteFile = os.WriteFile
 )
 
+// imageTagger is a Docker that can give an image another name.
+type imageTagger interface {
+	TagImage(ctx context.Context, image, tag string) error
+}
+
 // imageRemover is a Docker that can remove an image.
 type imageRemover interface {
 	RemoveImage(ctx context.Context, image string) error
@@ -328,10 +333,13 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 	if err != nil {
 		return fail(err.Error())
 	}
-	// the files are copied from the image by its ID, not by its tag, which may move while the build runs
+	// the files are copied from the image by its ID, not by its tag, which may move while the build runs:
+	// docker build cannot name an image by its ID in COPY --from, so the ID gets a private tag for the build
 	from := image
-	if img.ID != "" {
-		from = img.ID
+	var tagger imageTagger
+	if t, ok := a.Docker.(imageTagger); ok && img.ID != "" {
+		tagger = t
+		from = jvmSrcTag(s.Name, img.ID)
 	}
 	spec := jvmswap.Spec{
 		Base: got, Original: from, Account: user.Create, Copies: copies,
@@ -355,6 +363,12 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 		return fail(err.Error())
 	}
 	tag := jvmTag(s.Name, img.ID)
+	if tagger != nil {
+		if err := tagger.TagImage(ctx, img.ID, from); err != nil {
+			return stepFail(err, "tagging the original image "+img.ID+" as "+from)
+		}
+		defer a.removeTag(from)
+	}
 	if err := a.Docker.Build(ctx, docker.BuildOptions{Context: tmp, Dockerfile: dfPath, Tag: tag, Quiet: true}); err != nil {
 		if interrupted(ctx, err) {
 			return "", nil, fmt.Errorf("interrupted while building the image with %s: %w", got, err)
@@ -379,6 +393,17 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 	return tag, cfg, nil
 }
 
+// removeTag removes a private tag that was made for the build; the image stays under its own names.
+func (a *App) removeTag(tag string) {
+	r, ok := a.Docker.(imageRemover)
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	_ = r.RemoveImage(ctx, tag)
+}
+
 // removeDerived removes a derived image that is not used, and says what happened.
 func (a *App) removeDerived(tag string) string {
 	r, ok := a.Docker.(imageRemover)
@@ -399,6 +424,11 @@ func envOf(c *docker.ImageConfig, name string) string {
 	}
 	v, _ := jvmswap.EnvValue(c.Env, name)
 	return v
+}
+
+// jvmSrcTag is the private tag under which the original image is copied from during the build.
+func jvmSrcTag(service, id string) string {
+	return strings.Replace(jvmTag(service, id), "/jvm/", "/jvm-src/", 1)
 }
 
 // jvmTag names the derived image of a service: one per service and per

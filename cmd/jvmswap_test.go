@@ -114,6 +114,7 @@ const (
 	camelImage = "camelbee/camelbee-generator:4.2.1"
 	camelID    = "sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
 	camelTag   = "dock2nano/jvm/web:abcdef012345"
+	camelSrc   = "dock2nano/jvm-src/web:abcdef012345"
 )
 
 const camelEntry = "exec java $JAVA_OPTS -Dquarkus.http.host=0.0.0.0 -jar /opt/camelbee/app/quarkus-run.jar"
@@ -170,7 +171,7 @@ RUN set -e; \
     n="$(getent group 65533 | cut -d: -f1)"; if [ -n "$n" ] && [ "$n" != nogroup ]; then groupdel "$n" || true; fi; \
     if getent group nogroup >/dev/null; then groupmod -o -g 65533 nogroup; else groupadd -o -g 65533 nogroup; fi; \
     useradd -u 10001 -g 65533 -d /home/camelbee -m -s /usr/sbin/nologin camelbee
-COPY --from=sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789 --chown=10001:65533 /opt/camelbee /opt/camelbee
+COPY --from=dock2nano/jvm-src/web:abcdef012345 --chown=10001:65533 /opt/camelbee /opt/camelbee
 ENV JAVA_OPTS="-Xms128m -Xmx512m"
 ENV CAMELBEE_M2="/opt/camelbee/m2"
 ENV CAMELBEE_GENERATOR_WORKSPACE_DIR="/tmp/camelbee-generator"
@@ -228,7 +229,7 @@ func TestJvmSwapCamelbee(t *testing.T) {
 	if strings.Contains(h.stdout.String(), "glibc-tool") {
 		t.Errorf("a glibc program is listed as musl:\n%s", h.stdout)
 	}
-	wantCalls := []string{"has " + camelImage, "inspect " + camelImage, "has eclipse-temurin:21-jre", "manifest eclipse-temurin:21-jre", "build " + camelTag, "inspect " + camelTag}
+	wantCalls := []string{"has " + camelImage, "inspect " + camelImage, "has eclipse-temurin:21-jre", "manifest eclipse-temurin:21-jre", "tag " + camelID + " " + camelSrc, "build " + camelTag, "rmi " + camelSrc, "inspect " + camelTag}
 	if !reflect.DeepEqual(h.dock.calls, wantCalls) {
 		t.Errorf("calls %v\nwant  %v", h.dock.calls, wantCalls)
 	}
@@ -403,9 +404,9 @@ func TestJvmSwapCopiedPaths(t *testing.T) {
 		}
 	}
 	want := []string{
-		"COPY --from=" + camelID + " --chown=10001:65533 /app /app",
-		"COPY --from=" + camelID + " --chown=10001:65533 /srv/app.jar /srv/app.jar",
-		"COPY --from=" + camelID + " --chown=10001:65533 /data/in /data/in",
+		"COPY --from=" + camelSrc + " --chown=10001:65533 /app /app",
+		"COPY --from=" + camelSrc + " --chown=10001:65533 /srv/app.jar /srv/app.jar",
+		"COPY --from=" + camelSrc + " --chown=10001:65533 /data/in /data/in",
 	}
 	if !reflect.DeepEqual(copies, want) {
 		t.Errorf("copies:\n%s\nwant:\n%s", strings.Join(copies, "\n"), strings.Join(want, "\n"))
@@ -631,6 +632,17 @@ func TestJvmSwapOldJavaHomeNamedByTheStartIsWarned(t *testing.T) {
 	if !strings.Contains(h.stdout.String(), "its JAVA_HOME was /usr/lib/jvm/java-17-openjdk and the base has /opt/java/openjdk") {
 		t.Errorf("report:\n%s", h.stdout)
 	}
+}
+
+// derivedRemoved are the images removed other than the private tag of the original.
+func derivedRemoved(h *harness) []string {
+	var out []string
+	for _, i := range h.dock.rmi {
+		if i != camelSrc {
+			out = append(out, i)
+		}
+	}
+	return out
 }
 
 // builtDockerfile makes the harness keep the Dockerfile of the derived image.
@@ -924,8 +936,8 @@ func TestJvmSwapStepsThatFailKeepTheOriginalWithAWarning(t *testing.T) {
 			if !strings.Contains(h.stderr.String(), tc.want) || !strings.Contains(h.stderr.String(), "warning") {
 				t.Errorf("missing %q in:\n%s", tc.want, h.stderr)
 			}
-			if tc.removed != reflect.DeepEqual(h.dock.rmi, []string{camelTag}) {
-				t.Errorf("images removed %v, want removal %v", h.dock.rmi, tc.removed)
+			if got := derivedRemoved(h); tc.removed != reflect.DeepEqual(got, []string{camelTag}) {
+				t.Errorf("derived images removed %v, want removal %v", got, tc.removed)
 			}
 			if ff.closed != 1 {
 				t.Errorf("the image was closed %d times", ff.closed)
@@ -975,6 +987,7 @@ func TestJvmSwapInterruptedAtEachStep(t *testing.T) {
 		{"walk", func(h *harness, ff *fakeFiles) {
 			ff.walkErr = map[string]error{"/opt/camelbee": cancelled}
 		}, "interrupted while replacing the JVM"},
+		{"tag", func(h *harness, ff *fakeFiles) { h.dock.tagErr = cancelled }, "interrupted while replacing the JVM"},
 		{"build", func(h *harness, ff *fakeFiles) { h.dock.buildErr = cancelled }, "interrupted while building the image with eclipse-temurin:21-jre"},
 		{"inspect", func(h *harness, ff *fakeFiles) {
 			h.dock.inspectErr = map[string]error{camelTag: cancelled}
@@ -992,7 +1005,7 @@ func TestJvmSwapInterruptedAtEachStep(t *testing.T) {
 			if len(h.observed) != 0 {
 				t.Errorf("observed %v after an interruption", h.names())
 			}
-			if tc.name == "inspect" && !reflect.DeepEqual(h.dock.rmi, []string{camelTag}) {
+			if got := derivedRemoved(h); tc.name == "inspect" && !reflect.DeepEqual(got, []string{camelTag}) {
 				t.Errorf("the derived image was not removed: %v", h.dock.rmi)
 			}
 		})
@@ -1057,5 +1070,34 @@ func TestJvmSwapOpenjdkPackageOfAlpineWithoutJavaHome(t *testing.T) {
 	h.mustRun(0, "convert")
 	if got := h.names(); !reflect.DeepEqual(got, []string{camelImage}) || !strings.Contains(h.stderr.String(), "the JVM of this image is not supported") {
 		t.Errorf("observed %v\n%s", got, h.stderr)
+	}
+}
+
+// the files are copied from the ID of the image that was read, through a private tag: docker build
+// cannot name an image by its ID in COPY --from (run 50262599369: pull access denied for sha256:...)
+func TestJvmSwapCopiesFromAPrivateTagOfTheImageID(t *testing.T) {
+	h, _ := camelHarness(t)
+	df := builtDockerfile(h)
+	h.mustRun(0, "convert")
+	if want := []string{camelID + " " + camelSrc}; !reflect.DeepEqual(h.dock.tagged, want) {
+		t.Errorf("tagged %v, want %v", h.dock.tagged, want)
+	}
+	if !strings.Contains(*df, "COPY --from="+camelSrc+" ") || strings.Contains(*df, camelImage) {
+		t.Errorf("the copies are not from the private tag:\n%s", *df)
+	}
+	if !reflect.DeepEqual(h.dock.rmi, []string{camelSrc}) {
+		t.Errorf("the private tag was not removed: %v", h.dock.rmi)
+	}
+}
+
+func TestJvmSwapTagFailureKeepsTheOriginal(t *testing.T) {
+	h, _ := camelHarness(t)
+	h.dock.tagErr = errors.New("boom")
+	h.mustRun(0, "convert")
+	if got := h.names(); !reflect.DeepEqual(got, []string{camelImage}) || len(h.dock.builds) != 0 {
+		t.Errorf("observed %v, builds %v", got, h.dock.builds)
+	}
+	if !strings.Contains(h.stderr.String(), "tagging the original image "+camelID+" as "+camelSrc+" failed (boom)") {
+		t.Errorf("stderr:\n%s", h.stderr)
 	}
 }
