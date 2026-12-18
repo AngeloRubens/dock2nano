@@ -70,8 +70,8 @@ type imageRemover interface {
 // image has no JAVA_HOME (java is /usr/bin/java, a link into it).
 const defaultJVMDir = "/usr/lib/jvm/default-jvm"
 
-// defaultPath is the PATH of an image that has none.
-const defaultPath = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+// jvmDefaultPath is the PATH of an image that has none.
+const jvmDefaultPath = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
 // jvmSwap applies the second strategy to the image of a service, whose
 // configuration is img. It returns the derived image and its configuration, or
@@ -111,7 +111,7 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 		_, found, err := rd.ReadFile(ctx, p, 1)
 		return found, err
 	}
-	imagePath := defaultPath
+	imagePath := jvmDefaultPath
 	if v, ok := jvmswap.EnvValue(env, "PATH"); ok {
 		imagePath = v
 	}
