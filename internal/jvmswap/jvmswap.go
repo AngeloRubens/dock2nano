@@ -122,9 +122,6 @@ func isSystem(p string) bool {
 func ExcludedTarget(p string, javaHomes ...string) string {
 	why := Excluded(p, javaHomes...)
 	if strings.HasPrefix(why, "a system directory") && CopyableSystem(p) {
-		if strings.HasSuffix(p, "/bin/java") {
-			return javaProgramWhy
-		}
 		return ""
 	}
 	return why
