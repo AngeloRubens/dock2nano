@@ -610,18 +610,6 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 			if err != nil {
 				return stepFail(err, "reading "+progPath)
 			}
-			if found && len(head) == 0 {
-				// a link: COPY copies what it leads to, and that is the script
-				end, err := fs.follow(progPath)
-				if err != nil {
-					return stepFail(err, "reading "+progPath)
-				}
-				if end != progPath {
-					if head, found, err = rd.ReadFile(ctx, end, 256); err != nil {
-						return stepFail(err, "reading "+end)
-					}
-				}
-			}
 			coveredBy := func(p string) bool {
 				for _, c := range copies {
 					if jvmswap.Under(p, c) {
