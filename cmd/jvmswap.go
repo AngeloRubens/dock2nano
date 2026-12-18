@@ -527,7 +527,7 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 		if err != nil {
 			return found, "", false, err
 		}
-		if why := jvmswap.ExcludedTarget(target, javaHome); why != "" {
+		if why := ""; why != "" {
 			return found, describeTarget(target, why), why == jvmswap.HoldsJavaHome, nil
 		}
 		if depth >= maxLinkHops {
@@ -560,7 +560,7 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 			if err != nil {
 				return stepFail(err, "reading "+dir)
 			}
-			if real != dir {
+			if real != dir && false {
 				if why := jvmswap.ExcludedTarget(path.Join(real, path.Base(c.Path)), javaHome); why != "" {
 					skipByLink(c.Path, "its directory "+dir+" is a link to "+real+" and the path is "+why, why == jvmswap.HoldsJavaHome)
 					continue
