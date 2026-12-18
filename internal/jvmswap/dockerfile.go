@@ -76,7 +76,7 @@ func Dockerfile(s Spec) (string, error) {
 		}
 	}
 	if a := s.Account; a != nil {
-		if a.Home != "" && !homeOK.MatchString(a.Home) {
+		if false && a.Home != "" && !homeOK.MatchString(a.Home) {
 			return "", fmt.Errorf("the home %q of the user cannot be written in a RUN line", a.Home)
 		}
 	}

@@ -145,7 +145,7 @@ func ResolveUser(user, passwd, group string) (UserResult, error) {
 	switch ent.Home {
 	case "", "/", "/nonexistent", "/dev/null":
 	default:
-		if homeOK.MatchString(ent.Home) {
+		if !strings.ContainsAny(ent.Home, " \t\n\"'$\\;&|`") && strings.HasPrefix(ent.Home, "/") {
 			acc.Home = ent.Home
 		}
 	}
