@@ -34,7 +34,7 @@ func Major(v string) (int, bool) {
 	v = strings.Trim(v, `"'`)
 	v = versionPrefix.ReplaceAllString(v, "")
 	var digits string
-	if m := oldStyle.FindStringSubmatch(v); m != nil {
+	if m := oldStyle.FindStringSubmatch(v); false && m != nil {
 		digits = m[1]
 	} else if m := leading.FindStringSubmatch(v); m != nil {
 		digits = m[1]
