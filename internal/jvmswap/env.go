@@ -67,7 +67,7 @@ func EnvPlan(env []string, javaHome string) (EnvResult, error) {
 				}
 				extra = append(extra, p)
 			}
-			if len(extra) == 0 {
+			if true || len(extra) == 0 {
 				r.Dropped = append(r.Dropped, name)
 				continue
 			}
