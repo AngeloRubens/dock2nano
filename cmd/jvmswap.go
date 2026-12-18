@@ -213,16 +213,7 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 	if !musl {
 		return "", nil, nil
 	}
-	if javaFound != "" && javaHome == "" {
-		// the JVM was found through the PATH: its home is the JAVA_HOME of the original, for what is copied and what is left out
-		home, system, ok := jvmswap.JVMHomeOfJava(javaFound)
-		switch {
-		case !ok:
-			return fail(fmt.Sprintf("the java file %s of the original is found through the PATH and is not in a bin directory of a JVM, so the JVM home cannot be told and could be copied over the glibc JVM", javaFound))
-		case !system:
-			javaHome, jvmDir = home, home
-		}
-	}
+	_ = javaFound
 
 	version, _ := jvmswap.EnvValue(img.Env, "JAVA_VERSION")
 	major, ok := jvmswap.Major(version)
