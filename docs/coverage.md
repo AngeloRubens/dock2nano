@@ -453,3 +453,32 @@ Round 16 of the image interpolation (branch feat/compose-image-interp3). Each re
 | 3 | n1: the expanded name is printed and compose.yaml does not hold it (interpolateImages off) | check/cimg3-revert-3 | 48956011550 (interpolateImages off: the 14 tests of the other rows fail too, and TestPortSetPasses) | TestExpandedNameNotInComposeYaml |
 
 TestPortSetPasses is a control that passes on every revert by design.
+
+Round JVM (branch feat/jvm-glibc, code head e5523b7, ci run 50250678144 and integration run 50250678115 success). A glibc JVM for a Java image on Alpine that has no glibc twin (docs/jvm-glibc.md). Each revert branch is cut from e5523b7 with one change taken out and the tests kept; it compiles and passes gofmt and vet; the red tests were read in the ci log. The integration and top30 runs of the check branches were cancelled.
+
+| # | change under test | check branch | ci run | red tests |
+|---|---|---|---|---|
+| 1 | the image must be musl before the swap | check/jvm-revert-1 | 50251364883 | TestJvmSwapTriggerMatrix (java on glibc) |
+| 2 | --no-jvm-swap turns the swap off | check/jvm-revert-2 | 50251369430 | TestJvmSwapTriggerMatrix (java on alpine, flag off) |
+| 3 | --no-libc-swap turns the swap off too | check/jvm-revert-3 | 50251374855 | TestJvmSwapTriggerMatrix (java on alpine, libc flag off) |
+| 4 | Major reads 1.8.0_402 as 8 | check/jvm-revert-4 | 50251379552 | TestMajor, TestJvmSwapBaseChoice |
+| 5 | the JDK is chosen when the original has javac | check/jvm-revert-5 | 50251383794 | TestJvmSwapBaseChoice |
+| 6 | system dirs, JAVA_HOME and the root are not copied | check/jvm-revert-6 | 50251388269 | TestCandidates, TestCandidatesUrlAndRootAreNotPaths, TestJvmSwapCamelbee, TestJvmSwapCopiedPaths, TestJvmSwapFailuresKeepTheOriginal, TestJvmSwapMuslListIsCapped, TestJvmSwapNoMuslFileNoLine |
+| 7 | the user and the group of the original are created | check/jvm-revert-7 | 50251394853 | TestJvmSwapCamelbee, TestJvmSwapUser |
+| 8 | WORKDIR is written in the Dockerfile | check/jvm-revert-8 | 50251400873 | TestDockerfileGolden, TestDockerfileWithoutUserOrEntrypoint, TestJvmSwapCamelbee |
+| 9 | CMD is emptied when the original has neither entrypoint nor command | check/jvm-revert-9 | 50251421508 | TestDockerfileWithoutUserOrEntrypoint |
+| 10 | a musl interpreter is found in a copied ELF | check/jvm-revert-10 | 50251427371 | TestJvmSwapCamelbee, TestJvmSwapMuslListIsCapped, TestMuslFile |
+| 11 | a failed build keeps the original image | check/jvm-revert-11 | 50251432655 | TestJvmSwapFailuresKeepTheOriginal (build fails) |
+| 12 | JAVA_HOME and JAVA_VERSION are left out of the environment | check/jvm-revert-12 | 50251437843 | TestEnvPlanCamelbee, TestJvmSwapCamelbee |
+| 13 | the copied files linked to musl are said | check/jvm-revert-13 | 50251442629 | TestJvmSwapCamelbee, TestJvmSwapMuslListIsCapped, TestJvmSwapNameOfAMuslLibraryIsFlagged |
+| 14 | a path that is not in the image is told from an error (docker cp) | check/jvm-revert-14 | 50251448100 | TestImageFilesNotFound |
+| 15 | a base image that does not exist is detected | check/jvm-revert-15 | 50251453100 | TestJvmSwapFailuresKeepTheOriginal (tag does not exist) |
+| 16 | Outermost drops the paths below another one | check/jvm-revert-16 | 50251458205 | TestOutermost |
+| 17 | the flag --no-jvm-swap is parsed | check/jvm-revert-17 | 50251463557 | TestJvmSwapNoJvmSwapFlagIsParsed, TestJvmSwapTriggerMatrix |
+| 18 | entries of PATH of the application are put in front of the PATH of the base | check/jvm-revert-18 | 50251468004 | TestEnvPlanPathAndLibraryPathOfTheApp |
+| 19 | the shell of an Alpine user is mapped to one of the base | check/jvm-revert-19 | 50251472705 | TestResolveUser, TestJvmSwapCamelbee |
+| 20 | the old JAVA_HOME named by the start is warned | check/jvm-revert-20 | 50251477844 | TestJvmSwapOldJavaHomeNamedByTheStartIsWarned |
+| 21 | a path that is not in the image is not copied | check/jvm-revert-21 | 50251483037 | TestJvmSwapCamelbee, TestJvmSwapCopiedPaths |
+| 22 | the report says that it is an approximation to be reviewed | check/jvm-revert-22 | 50251487859 | TestJvmSwapCamelbee |
+
+Not red on a revert: TestJvmSwapAfterTheTwin (the image that the twin rule found is glibc; with the musl check taken out the swap is tried and stops for lack of a path, so the test stays green; the matrix row java on glibc is the one that is red on revert 1). Not tested: the second observation of a service reuses the swapped image (the reused flag of prepare in cmd/convert.go); the musl scan reads only the start of each file; the user script of the Dockerfile (userdel, groupmod) was run only in the A/B runs (docs/jvm-glibc.md), where the uid 10001 and the group did not collide with the base, not against a base that has the same uid or name.

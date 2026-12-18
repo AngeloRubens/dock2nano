@@ -132,3 +132,4 @@ influxdb3-core	influxdata/influxdata-docker	f782d9a9dfbb799a6fb3e0b3f013bee405f2
 ghost	docker-library/ghost	f53a7baff9e667f6f77fa7b5af31dd56b87f0185	6/alpine3.23/Dockerfile	6/alpine3.23	-	2368	http	Apps	Ghost, installs with npm
 mongo-8	docker-library/mongo	7c860f9b3a6e21754c9753c341a71328dc1724a6	8.0/Dockerfile	8.0	-	27017	tcp	Storage	MongoDB official image
 wordpress-apache	docker-library/wordpress	bbfd842a3dae253dd7da9e7f2a58dca4f0d57f5d	latest/php8.3/apache/Dockerfile	latest/php8.3/apache	-	80	http	Apps	WordPress official on Apache, needs MySQL for the full page
+camelbee-compose	AngeloRubens/dock2nano	e5523b7b50adcfd205ffcd892f0c4e803d30cf2d	-	.	examples/camelbee/docker-compose.yml	8090	http	JVM	camelbee-generator 4.2.1 (Quarkus on an Alpine JVM, no glibc twin), one service; the JVM swap of docs/jvm-glibc.md
