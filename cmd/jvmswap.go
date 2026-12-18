@@ -117,7 +117,7 @@ func (f imageFS) realDir(dir string) (string, error) {
 			continue
 		}
 		if hops++; hops > maxLinkHops {
-			return "", errLinkLimit
+			return path.Clean(dir), nil
 		}
 		if path.IsAbs(e.Link) {
 			cur = "/"
@@ -173,14 +173,11 @@ func (f imageFS) follow(p string) (string, error) {
 		if !found || e.Name != p || e.Link == "" {
 			return p, nil
 		}
-		if i == maxLinkHops {
-			break
-		}
 		if p, err = f.linkTarget(p, e.Link); err != nil {
 			return "", err
 		}
 	}
-	return "", errLinkLimit
+	return p, nil
 }
 
 // closeFiles closes a reader of an image; a helper container that could not be removed is said, with the command that removes it.
@@ -597,7 +594,8 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 		}
 		if depth >= maxLinkHops {
 			// COPY follows up to 40 links: a longer chain is not judged here, so the path is left out
-			return found, "it is " + errLinkLimit.Error() + ", so where it ends is not known", false, nil
+			links = append(links, p+" -> "+target+" (too many links, the target is not scanned)")
+			return found, "", false, nil
 		}
 		tfound, skip, blocks, err := scan(target, depth+1)
 		if err != nil || skip != "" {
