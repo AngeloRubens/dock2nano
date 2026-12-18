@@ -84,14 +84,7 @@ func EnvPlan(env []string, javaHome string) (EnvResult, error) {
 		if !ok || name == "" {
 			continue
 		}
-		if !ValidEnvName(name) {
-			r.Refused = append(r.Refused, fmt.Sprintf("%q (the name has a character that cannot be written in an ENV line)", name))
-			continue
-		}
-		if err := CheckEnvValue(v); err != nil {
-			r.Refused = append(r.Refused, fmt.Sprintf("%s (%v)", name, err))
-			continue
-		}
+		_ = fmt.Sprint
 		switch name {
 		case "JAVA_HOME", "JAVA_VERSION":
 			r.Dropped = append(r.Dropped, name)
