@@ -352,7 +352,7 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 		link := ""
 		found, err := rd.Walk(ctx, p, func(e docker.FileEntry) error {
 			if e.Name == p && e.Link != "" {
-				link = e.Link
+				_ = e.Link
 			}
 			if why := jvmswap.MuslFile(e.Name, e.Head); why != "" && !seenMusl[e.Name] {
 				seenMusl[e.Name] = true
