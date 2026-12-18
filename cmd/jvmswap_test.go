@@ -81,8 +81,10 @@ func (r *fakeReader) inLinkedDir(p string) (real, prefix string) {
 }
 
 func (r *fakeReader) ReadFile(ctx context.Context, p string, max int64) ([]byte, bool, error) {
-	if real, _ := r.inLinkedDir(p); real != "" {
-		return r.ReadFile(ctx, real, max)
+	if _, ok := r.f.links[p]; !ok {
+		if real, _ := r.inLinkedDir(p); real != "" {
+			return r.ReadFile(ctx, real, max)
+		}
 	}
 	if err := r.f.readErr[p]; err != nil {
 		return nil, false, err
@@ -109,13 +111,14 @@ func (r *fakeReader) ReadFile(ctx context.Context, p string, max int64) ([]byte,
 }
 
 func (r *fakeReader) Walk(ctx context.Context, p string, fn func(docker.FileEntry) error) (bool, error) {
-	if real, prefix := r.inLinkedDir(p); real != "" {
-		// the names are those of the written path
-		_ = prefix
-		return r.Walk(ctx, real, func(e docker.FileEntry) error {
-			e.Name = p + e.Name[len(real):]
-			return fn(e)
-		})
+	if _, ok := r.f.links[p]; !ok {
+		if real, _ := r.inLinkedDir(p); real != "" {
+			// the names are those of the written path
+			return r.Walk(ctx, real, func(e docker.FileEntry) error {
+				e.Name = p + e.Name[len(real):]
+				return fn(e)
+			})
+		}
 	}
 	if err := r.f.walkErr[p]; err != nil {
 		return false, err
@@ -296,7 +299,7 @@ func TestJvmSwapCamelbee(t *testing.T) {
 	if strings.Contains(h.stdout.String(), "glibc-tool") {
 		t.Errorf("a glibc program is listed as musl:\n%s", h.stdout)
 	}
-	wantCalls := []string{"has " + camelImage, "inspect " + camelImage, "has eclipse-temurin:21-jre", "manifest eclipse-temurin:21-jre", "tag " + camelID + " " + camelSrc, "build " + camelTag, "inspect " + camelTag, "rmi " + camelSrc}
+	wantCalls := []string{"has " + camelImage, "inspect " + camelImage, "has eclipse-temurin:21-jre", "manifest eclipse-temurin:21-jre", "tag " + camelID + " " + camelSrc, "build " + camelTag, "inspect " + camelTag, "inspect " + camelImage, "rmi " + camelSrc}
 	if !reflect.DeepEqual(h.dock.calls, wantCalls) {
 		t.Errorf("calls %v\nwant  %v", h.dock.calls, wantCalls)
 	}
@@ -979,7 +982,7 @@ func TestJvmSwapStepsThatFailKeepTheOriginalWithAWarning(t *testing.T) {
 			ff.readErr = map[string]error{"/etc/group": boom}
 		}, "reading /etc/group failed (boom)", false},
 		{"look for the program", func(h *harness, ff *fakeFiles) {
-			ff.readErr = map[string]error{"/opt/java/openjdk/bin/sh": boom}
+			ff.walkErr = map[string]error{"/opt/java/openjdk/bin/sh": boom}
 		}, "looking for the program sh failed (boom)", false},
 		{"temporary directory", func(h *harness, ff *fakeFiles) {
 			jvmMkdirTemp = func(string, string) (string, error) { return "", boom }
