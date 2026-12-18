@@ -317,7 +317,7 @@ func ShebangProgram(head []byte) string {
 		switch {
 		case w == "-u" || w == "-C" || w == "-P" || w == "--unset" || w == "--chdir":
 			i++
-		case strings.HasPrefix(w, "--split-string=") || (strings.HasPrefix(w, "-S") && len(w) > 2):
+		case (strings.HasPrefix(w, "-S") && len(w) > 2 && !strings.HasPrefix(w, "--")):
 			// -SPROGRAM and --split-string=PROGRAM: the value is the start of the line that env splits
 			v := strings.TrimPrefix(w, "--split-string=")
 			if v == w {
