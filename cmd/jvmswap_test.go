@@ -903,20 +903,18 @@ func TestJvmSwapStepsThatFailKeepTheOriginalWithAWarning(t *testing.T) {
 			ff.readErr = map[string]error{"/opt/java/openjdk/bin/sh": boom}
 		}, "looking for the program sh failed (boom)", false},
 		{"temporary directory", func(h *harness, ff *fakeFiles) {
-			old := jvmMkdirTemp
 			jvmMkdirTemp = func(string, string) (string, error) { return "", boom }
-			t.Cleanup(func() { jvmMkdirTemp = old })
 		}, "boom; the Alpine image is kept", false},
 		{"Dockerfile", func(h *harness, ff *fakeFiles) {
-			old := jvmWriteFile
 			jvmWriteFile = func(string, []byte, os.FileMode) error { return boom }
-			t.Cleanup(func() { jvmWriteFile = old })
 		}, "boom; the Alpine image is kept", false},
 		{"inspect of the derived image", func(h *harness, ff *fakeFiles) {
 			h.dock.inspectErr = map[string]error{camelTag: boom}
 		}, "reading the derived image " + camelTag + " failed (boom); the derived image " + camelTag + " that was built is removed", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			oldMkdir, oldWrite := jvmMkdirTemp, jvmWriteFile
+			t.Cleanup(func() { jvmMkdirTemp, jvmWriteFile = oldMkdir, oldWrite })
 			h, ff := camelHarness(t)
 			tc.mut(h, ff)
 			h.mustRun(0, "convert")
