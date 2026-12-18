@@ -378,7 +378,7 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 	cfg, err := a.Docker.Inspect(ctx, tag)
 	if err != nil {
 		// the derived image was built and is not used: it is removed
-		removed := a.removeDerived(tag)
+		removed := "the derived image " + tag + " that was built stays on this machine"
 		if interrupted(ctx, err) {
 			return "", nil, fmt.Errorf("interrupted while replacing the JVM of image %s: %w", image, err)
 		}
