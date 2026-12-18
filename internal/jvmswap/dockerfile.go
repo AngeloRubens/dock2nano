@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path"
 	"strings"
 	"unicode"
 )
@@ -15,6 +16,9 @@ type Spec struct {
 	Account        *Account
 	// Copies are the paths copied from the original, to the same path.
 	Copies []string
+	// Links are links of the original that lie outside the copied paths and lead into them: each is made with ln -s
+	// after the copies (a COPY of the path would put a copy of the target there).
+	Links []Link
 	// Chown is "uid:gid" for the COPY lines, "" for none.
 	Chown string
 	Env   []EnvVar
@@ -24,6 +28,9 @@ type Spec struct {
 	Entrypoint    []string
 	Cmd           []string
 }
+
+// Link is a symbolic link to make in the derived image: Path points to Target.
+type Link struct{ Path, Target string }
 
 func jsonList(l []string) (string, error) {
 	b, err := json.Marshal(l)
@@ -51,7 +58,7 @@ func checkToken(what, v string) error {
 }
 
 // Dockerfile writes the Dockerfile of the derived image. The order is: the
-// base, the user, the copies, the environment, WORKDIR, USER, EXPOSE,
+// base, the user, the copies, the links, the environment, WORKDIR, USER, EXPOSE,
 // ENTRYPOINT and CMD. The base has an ENTRYPOINT of its own
 // (/__cacert_entrypoint.sh for eclipse-temurin) and the CMD jshell: when the
 // original has no entrypoint, ENTRYPOINT is emptied, and when it has neither
@@ -67,6 +74,14 @@ func Dockerfile(s Spec) (string, error) {
 	}
 	for _, v := range s.Copies {
 		if err := checkToken("the path to copy", v); err != nil {
+			return "", err
+		}
+	}
+	for _, l := range s.Links {
+		if err := checkToken("the path of a link", l.Path); err != nil {
+			return "", err
+		}
+		if err := checkToken("the target of a link", l.Target); err != nil {
 			return "", err
 		}
 	}
@@ -102,6 +117,9 @@ func Dockerfile(s Spec) (string, error) {
 			chown = " --chown=" + s.Chown
 		}
 		fmt.Fprintf(&b, "COPY --from=%s%s %s %s\n", s.Original, chown, c, c)
+	}
+	for _, l := range s.Links {
+		fmt.Fprintf(&b, "RUN mkdir -p %s && ln -sfn %s %s\n", path.Dir(l.Path), l.Target, l.Path)
 	}
 	for _, e := range s.Env {
 		if !ValidEnvName(e.Name) {

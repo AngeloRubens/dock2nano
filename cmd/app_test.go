@@ -132,7 +132,22 @@ func (f *fakeDocker) Inspect(ctx context.Context, image string) (*docker.ImageCo
 	if err := f.inspectErr[image]; err != nil {
 		return nil, err
 	}
-	if img := f.images[image]; img != nil {
+	img := f.images[image]
+	if img == nil && strings.HasPrefix(image, "sha256:") {
+		// an image read by its ID: the configuration of any name that has that ID, the smallest name first
+		var names []string
+		for n := range f.images {
+			names = append(names, n)
+		}
+		slices.Sort(names)
+		for _, n := range names {
+			if f.images[n] != nil && f.images[n].ID == image {
+				img = f.images[n]
+				break
+			}
+		}
+	}
+	if img != nil {
 		if strings.HasPrefix(image, "dock2nano/jvm/") {
 			// the image of the daemon is read again at each call: what the tool puts on the copy is not in it
 			c := *img

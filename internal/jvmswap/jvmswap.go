@@ -118,20 +118,31 @@ func isSystem(p string) bool {
 
 // ExcludedTarget is Excluded for a path that the start of the image names or that a link leads to: the
 // directories of the program of an image (/usr/local, /usr/share) are not excluded as system directories.
-func ExcludedTarget(p, javaHome string) string {
-	why := Excluded(p, javaHome)
+// The java program of a JVM stays excluded there too (/usr/local/jdk/bin/java).
+func ExcludedTarget(p string, javaHomes ...string) string {
+	why := Excluded(p, javaHomes...)
 	if strings.HasPrefix(why, "a system directory") && CopyableSystem(p) {
+		if strings.HasSuffix(p, "/bin/java") {
+			return javaProgramWhy
+		}
 		return ""
 	}
 	return why
 }
 
-// Excluded says why a path is not copied, or "" when it may be.
-func Excluded(p, javaHome string) string {
+// javaProgramWhy is the reason of a java program that is not in JAVA_HOME as said.
+const javaProgramWhy = "the java program of the JVM"
+
+// Excluded says why a path is not copied, or "" when it may be. javaHomes are the places of JAVA_HOME, as written
+// and as the links resolve it (JAVA_HOME=/opt/java, a link to /opt/jdk-21, is both): a path in any of them is the JVM.
+func Excluded(p string, javaHomes ...string) string {
 	if p == "/" {
 		return "the root"
 	}
-	if javaHome != "" && javaHome != "/" {
+	for _, javaHome := range javaHomes {
+		if javaHome == "" || javaHome == "/" {
+			continue
+		}
 		jh := path.Clean(javaHome)
 		if under(p, jh) {
 			return "JAVA_HOME"
@@ -151,7 +162,7 @@ func Excluded(p, javaHome string) string {
 	}
 	if strings.HasSuffix(p, "/bin/java") {
 		// the JVM of the original, where JAVA_HOME does not say it: the base has its own
-		return "the java program of the JVM"
+		return javaProgramWhy
 	}
 	return ""
 }
@@ -306,8 +317,15 @@ func ShebangProgram(head []byte) string {
 		switch {
 		case w == "-u" || w == "-C" || w == "-P" || w == "--unset" || w == "--chdir":
 			i++
-		case strings.HasPrefix(w, "-S") && len(w) > 2:
-			return strings.Trim(w[2:], `"'`)
+		case strings.HasPrefix(w, "--split-string=") || (strings.HasPrefix(w, "-S") && len(w) > 2):
+			// -SPROGRAM and --split-string=PROGRAM: the value is the start of the line that env splits
+			v := strings.TrimPrefix(w, "--split-string=")
+			if v == w {
+				v = w[2:]
+			}
+			if v = strings.Trim(v, `"'`); v != "" && !strings.Contains(v, "=") {
+				return v
+			}
 		case strings.HasPrefix(w, "-"):
 		case strings.Contains(w, "="):
 		default:
@@ -348,7 +366,7 @@ func MuslJava(head []byte) (musl, known bool) {
 // environment, with the paths that the rules exclude apart (those of PATH,
 // LD_LIBRARY_PATH and JAVA_HOME are not listed: they are the system by design). A path with ".."
 // is cleaned first.
-func Candidates(workdir string, entrypoint, cmd, env []string, javaHome string) (take []Candidate, skip []Skipped) {
+func Candidates(workdir string, entrypoint, cmd, env []string, javaHomes ...string) (take []Candidate, skip []Skipped) {
 	seen := map[string]bool{}
 	quiet := false
 	add := func(p string, src Source) {
@@ -361,7 +379,7 @@ func Candidates(workdir string, entrypoint, cmd, env []string, javaHome string) 
 			skip = append(skip, Skipped{Path: p, Reason: "it has a character that is not allowed in a copied path"})
 			return
 		}
-		if why := Excluded(p, javaHome); why != "" {
+		if why := Excluded(p, javaHomes...); why != "" {
 			if !quiet {
 				skip = append(skip, Skipped{Path: p, Reason: why, Blocks: why == HoldsJavaHome})
 			}

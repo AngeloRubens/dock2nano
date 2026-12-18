@@ -33,6 +33,10 @@ func TestJvm4ShebangProgram(t *testing.T) {
 		{"#!/bin/sh ash\n", ""},
 		{"echo\n", ""},
 		{"#!/usr/bin/env -S\"ash -e\"\n", "ash"},
+		{"#!/usr/bin/env --split-string=ash -e\n", "ash"},
+		{"#!/usr/bin/env --split-string='ash -e'\n", "ash"},
+		{"#!/usr/bin/env --split-string=FOO=1 ash\n", "ash"},
+		{"#!/usr/bin/env --split-string ash\n", "ash"},
 	} {
 		if got := ShebangProgram([]byte(tc.in)); got != tc.want {
 			t.Errorf("%q: got %q, want %q", tc.in, got, tc.want)

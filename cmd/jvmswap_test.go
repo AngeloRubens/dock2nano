@@ -31,6 +31,8 @@ type fakeFiles struct {
 	openErrs    map[string]error
 	baseReadErr map[string]error
 	closeErr    error
+	// onClose is called with the image of a reader that is closed
+	onClose func(image string)
 }
 
 // baseFiles is what the glibc base has of the system that the tests look for.
@@ -59,7 +61,13 @@ type fakeReader struct {
 	image string
 }
 
-func (r *fakeReader) Close() error { r.f.closed++; return r.f.closeErr }
+func (r *fakeReader) Close() error {
+	r.f.closed++
+	if r.f.onClose != nil {
+		r.f.onClose(r.image)
+	}
+	return r.f.closeErr
+}
 
 // ID is the container that the real reader makes.
 func (r *fakeReader) ID() string {
@@ -67,14 +75,43 @@ func (r *fakeReader) ID() string {
 }
 
 // inLinkedDir gives the place of a path that lies below a link, the way the daemon resolves the directories of a path:
-// ("", "") when no link is above it, else the real path and the written prefix that it replaces.
+// ("", "") when no link is above it, else the real path and the written prefix that the first link replaces. The links
+// are taken from the root down (the shortest prefix first, in the order of their names) and the result is resolved
+// again until no link is above it, so that links in links work; a cycle (more than 40 steps) gives ("", "").
 func (r *fakeReader) inLinkedDir(p string) (real, prefix string) {
-	for lk, t := range r.f.links {
-		if strings.HasPrefix(p, lk+"/") {
+	var names []string
+	for lk := range r.f.links {
+		names = append(names, lk)
+	}
+	sort.Slice(names, func(i, j int) bool {
+		if len(names[i]) != len(names[j]) {
+			return len(names[i]) < len(names[j])
+		}
+		return names[i] < names[j]
+	})
+	cur := p
+	for i := 0; i < 40; i++ {
+		moved := false
+		for _, lk := range names {
+			if !strings.HasPrefix(cur, lk+"/") {
+				continue
+			}
+			t := r.f.links[lk]
 			if !strings.HasPrefix(t, "/") {
 				t = path.Join(path.Dir(lk), t)
 			}
-			return t + p[len(lk):], lk
+			if prefix == "" {
+				prefix = lk
+			}
+			cur = path.Clean(t + cur[len(lk):])
+			moved = true
+			break
+		}
+		if !moved {
+			if cur == p {
+				return "", ""
+			}
+			return cur, prefix
 		}
 	}
 	return "", ""
@@ -132,6 +169,12 @@ func (r *fakeReader) Walk(ctx context.Context, p string, fn func(docker.FileEntr
 			keys = append(keys, k)
 		}
 	}
+	// the links below the path are entries of the walk too
+	for k := range r.f.links {
+		if strings.HasPrefix(k, p+"/") {
+			keys = append(keys, k)
+		}
+	}
 	if len(keys) == 0 {
 		return false, nil
 	}
@@ -142,6 +185,12 @@ func (r *fakeReader) Walk(ctx context.Context, p string, fn func(docker.FileEntr
 		}
 	}
 	for _, k := range keys {
+		if t, ok := r.f.links[k]; ok {
+			if err := fn(docker.FileEntry{Name: k, Link: t}); err != nil {
+				return true, err
+			}
+			continue
+		}
 		e := docker.FileEntry{Name: k, Regular: true}
 		if strings.HasPrefix(r.files[k], "\x7fELF") {
 			e.Head = []byte(r.files[k])
@@ -184,7 +233,7 @@ const (
 const camelEntry = "exec java $JAVA_OPTS -Dquarkus.http.host=0.0.0.0 -jar /opt/camelbee/app/quarkus-run.jar"
 
 func camelConfig() *docker.ImageConfig {
-	c := &docker.ImageConfig{ID: camelID}
+	c := &docker.ImageConfig{ID: camelID, RepoTags: []string{camelImage, camelSrc}}
 	c.Env = []string{
 		"PATH=/opt/java/openjdk/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
 		"JAVA_HOME=/opt/java/openjdk",
@@ -299,7 +348,7 @@ func TestJvmSwapCamelbee(t *testing.T) {
 	if strings.Contains(h.stdout.String(), "glibc-tool") {
 		t.Errorf("a glibc program is listed as musl:\n%s", h.stdout)
 	}
-	wantCalls := []string{"has " + camelImage, "inspect " + camelImage, "has eclipse-temurin:21-jre", "manifest eclipse-temurin:21-jre", "tag " + camelID + " " + camelSrc, "build " + camelTag, "inspect " + camelTag, "inspect " + camelImage, "rmi " + camelSrc}
+	wantCalls := []string{"has " + camelImage, "inspect " + camelImage, "has eclipse-temurin:21-jre", "manifest eclipse-temurin:21-jre", "tag " + camelID + " " + camelSrc, "build " + camelTag, "inspect " + camelTag, "inspect " + camelID, "rmi " + camelSrc}
 	if !reflect.DeepEqual(h.dock.calls, wantCalls) {
 		t.Errorf("calls %v\nwant  %v", h.dock.calls, wantCalls)
 	}

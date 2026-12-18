@@ -282,6 +282,18 @@ func TestInspectNullEntrypointAndSingleObject(t *testing.T) {
 	}
 }
 
+// The names of the image are read: the swap removes its private tag only when the image has another one.
+func TestInspectRepoTags(t *testing.T) {
+	c, _ := newFake(reply{stdout: `{"Id":"sha256:ab","RepoTags":["app:1","dock2nano/jvm-src/web:ab-t1"],"Config":null}` + "\n"})
+	got, err := c.Inspect(context.Background(), "sha256:ab")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got.RepoTags, []string{"app:1", "dock2nano/jvm-src/web:ab-t1"}) {
+		t.Errorf("RepoTags = %q", got.RepoTags)
+	}
+}
+
 func TestInspectNoConfig(t *testing.T) {
 	c, _ := newFake(reply{stdout: `[{"Id":"sha256:1","Os":"linux","Architecture":"amd64","Config":null}]`})
 	got, err := c.Inspect(context.Background(), "x")

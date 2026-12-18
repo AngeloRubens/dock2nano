@@ -691,6 +691,8 @@ func (c *Client) manifestOnce(ctx context.Context, image string) (bool, string, 
 // ImageConfig is what the converter needs from docker image inspect.
 type ImageConfig struct {
 	ID string
+	// RepoTags are the names (repository:tag) that the image has on this machine.
+	RepoTags []string
 	// Entrypoint and Cmd are nil when the image does not set them.
 	Entrypoint []string
 	Cmd        []string
@@ -721,6 +723,7 @@ type configJSON struct {
 // inspectJSON is the part of the docker image inspect output that is used.
 type inspectJSON struct {
 	ID           string      `json:"Id"`
+	RepoTags     []string    `json:"RepoTags"`
 	OS           string      `json:"Os"`
 	Architecture string      `json:"Architecture"`
 	Variant      string      `json:"Variant"`
@@ -760,7 +763,7 @@ func parseInspect(raw []byte) (*ImageConfig, error) {
 	} else if err := json.Unmarshal(raw, &info); err != nil {
 		return nil, err
 	}
-	cfg := &ImageConfig{ID: info.ID, OS: info.OS, Architecture: info.Architecture, Variant: info.Variant}
+	cfg := &ImageConfig{ID: info.ID, RepoTags: info.RepoTags, OS: info.OS, Architecture: info.Architecture, Variant: info.Variant}
 	if info.Config != nil {
 		c := info.Config
 		cfg.Entrypoint = c.Entrypoint

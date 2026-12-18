@@ -60,6 +60,8 @@ type EnvResult struct {
 	Refused []string
 	// Changed names the variables that were kept in part.
 	Changed []string
+	// PathFront are the entries of PATH that the derived image puts in front of the PATH of the base.
+	PathFront []string
 }
 
 // EnvPlan splits the environment of the original into the lines the derived
@@ -107,6 +109,7 @@ func EnvPlan(env []string, javaHome string) (EnvResult, error) {
 				r.Dropped = append(r.Dropped, name)
 				continue
 			}
+			r.PathFront = extra
 			r.Keep = append(r.Keep, EnvVar{Name: name, Raw: escape(strings.Join(extra, ":")) + ":${PATH}"})
 			r.Changed = append(r.Changed, "PATH (entries "+strings.Join(extra, ":")+" put in front of the PATH of the base)")
 		case "LD_LIBRARY_PATH":

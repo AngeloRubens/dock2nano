@@ -198,10 +198,12 @@ func TestJvm4HelperContainerThatStaysIsSaid(t *testing.T) {
 func TestJvm4PrivateTagIsKeptWhenTheOriginalNameMoved(t *testing.T) {
 	h, _ := camelHarness(t)
 	h.dock.onBuild = func(docker.BuildOptions) {
+		// the name moved to another image, and the original has no name but the private tag
 		h.dock.images[camelImage] = &docker.ImageConfig{ID: "sha256:" + strings.Repeat("9", 64)}
+		h.dock.images[camelID] = &docker.ImageConfig{ID: camelID, RepoTags: []string{camelSrc}}
 	}
 	h.mustRun(0, "convert")
-	if len(h.dock.rmi) != 0 || !strings.Contains(h.stderr.String(), "the private tag "+camelSrc+", made to build the derived image, is not removed: the name "+camelImage+" no longer names the original image") {
+	if len(h.dock.rmi) != 0 || !strings.Contains(h.stderr.String(), "the private tag "+camelSrc+", made to build the derived image, is not removed: the original image "+camelImage+" has no other name than the private tag") {
 		t.Errorf("image rm calls %v\n%s", h.dock.rmi, h.stderr)
 	}
 }
