@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"reflect"
 	"sort"
 	"strings"
@@ -26,6 +27,10 @@ type fakeFiles struct {
 	closed  int
 	// links are the paths that are symbolic links in every image: path -> target
 	links map[string]string
+	// openErrs fails the opening of the named images; baseReadErr the read of a file of a base (eclipse-temurin:*); closeErr the Close of a reader
+	openErrs    map[string]error
+	baseReadErr map[string]error
+	closeErr    error
 }
 
 // baseFiles is what the glibc base has of the system that the tests look for.
@@ -38,23 +43,54 @@ func (f *fakeFiles) OpenImage(ctx context.Context, image string) (ImageReader, e
 	if f.openErr != nil {
 		return nil, f.openErr
 	}
+	if err := f.openErrs[image]; err != nil {
+		return nil, err
+	}
 	files := f.images[image]
 	if files == nil && strings.HasPrefix(image, "eclipse-temurin:") {
 		files = baseFiles()
 	}
-	return &fakeReader{f: f, files: files}, nil
+	return &fakeReader{f: f, files: files, image: image}, nil
 }
 
 type fakeReader struct {
 	f     *fakeFiles
 	files map[string]string
+	image string
 }
 
-func (r *fakeReader) Close() error { r.f.closed++; return nil }
+func (r *fakeReader) Close() error { r.f.closed++; return r.f.closeErr }
+
+// ID is the container that the real reader makes.
+func (r *fakeReader) ID() string { return "helper-" + strings.NewReplacer("/", "_", ":", "_").Replace(r.image) }
+
+// inLinkedDir gives the place of a path that lies below a link, the way the daemon resolves the directories of a path:
+// ("", "") when no link is above it, else the real path and the written prefix that it replaces.
+func (r *fakeReader) inLinkedDir(p string) (real, prefix string) {
+	for lk, t := range r.f.links {
+		if strings.HasPrefix(p, lk+"/") {
+			if !strings.HasPrefix(t, "/") {
+				t = path.Join(path.Dir(lk), t)
+			}
+			return t + p[len(lk):], lk
+		}
+	}
+	return "", ""
+}
 
 func (r *fakeReader) ReadFile(ctx context.Context, p string, max int64) ([]byte, bool, error) {
+	if real, _ := r.inLinkedDir(p); real != "" {
+		return r.ReadFile(ctx, real, max)
+	}
 	if err := r.f.readErr[p]; err != nil {
 		return nil, false, err
+	}
+	if err := r.f.baseReadErr[p]; err != nil && strings.HasPrefix(r.image, "eclipse-temurin:") {
+		return nil, false, err
+	}
+	if _, ok := r.f.links[p]; ok {
+		// a link is found and has no bytes
+		return nil, true, nil
 	}
 	if c, ok := r.files[p]; ok {
 		if int64(len(c)) > max {
@@ -71,6 +107,14 @@ func (r *fakeReader) ReadFile(ctx context.Context, p string, max int64) ([]byte,
 }
 
 func (r *fakeReader) Walk(ctx context.Context, p string, fn func(docker.FileEntry) error) (bool, error) {
+	if real, prefix := r.inLinkedDir(p); real != "" {
+		// the names are those of the written path
+		_ = prefix
+		return r.Walk(ctx, real, func(e docker.FileEntry) error {
+			e.Name = p + e.Name[len(real):]
+			return fn(e)
+		})
+	}
 	if err := r.f.walkErr[p]; err != nil {
 		return false, err
 	}
@@ -1003,7 +1047,13 @@ func TestJvmSwapInterruptedAtEachStep(t *testing.T) {
 		{"lookup of the base", func(h *harness, ff *fakeFiles) { h.dock.manifestErr = cancelled }, "interrupted while looking up eclipse-temurin:21-jre"},
 		{"passwd", func(h *harness, ff *fakeFiles) { ff.readErr = map[string]error{"/etc/passwd": cancelled} }, "interrupted while replacing the JVM"},
 		{"program", func(h *harness, ff *fakeFiles) {
-			ff.readErr = map[string]error{"/opt/java/openjdk/bin/sh": cancelled}
+			ff.walkErr = map[string]error{"/opt/java/openjdk/bin/sh": cancelled}
+		}, "interrupted while replacing the JVM"},
+		{"opening the base", func(h *harness, ff *fakeFiles) {
+			ff.openErrs = map[string]error{"eclipse-temurin:21-jre": cancelled}
+		}, "interrupted while replacing the JVM"},
+		{"reading the base", func(h *harness, ff *fakeFiles) {
+			ff.baseReadErr = map[string]error{"/bin/sh": cancelled}
 		}, "interrupted while replacing the JVM"},
 		{"walk", func(h *harness, ff *fakeFiles) {
 			ff.walkErr = map[string]error{"/opt/camelbee": cancelled}

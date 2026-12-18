@@ -43,6 +43,9 @@ func (c *Client) OpenImage(ctx context.Context, image string) (*ImageFiles, erro
 	return &ImageFiles{c: c, id: id}, nil
 }
 
+// ID is the ID of the helper container, for the message of a Close that failed.
+func (f *ImageFiles) ID() string { return f.id }
+
 // Close removes the container. It does not depend on the context of the run,
 // so that an interrupted run leaves nothing behind.
 func (f *ImageFiles) Close() error {

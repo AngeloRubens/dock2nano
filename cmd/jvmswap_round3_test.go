@@ -133,12 +133,13 @@ func TestJvmSystemProgramOfTheStartInTheBaseIsFine(t *testing.T) {
 func TestJvmShebangInterpreterMissingInTheBaseRefusesTheSwap(t *testing.T) {
 	for _, tc := range []struct {
 		interp string
+		arg    string
 		swap   bool
-	}{{"/bin/ash", false}, {"/bin/sh", true}, {"/usr/bin/env", true}, {"/opt/camelbee/bin/shell", true}} {
-		t.Run(tc.interp, func(t *testing.T) {
+	}{{"/bin/ash", "-e", false}, {"/bin/sh", "-e", true}, {"/usr/bin/env", "sh", true}, {"/usr/bin/env", "-S sh -e", true}, {"/usr/bin/env", "-e", true}, {"/opt/camelbee/bin/shell", "-e", true}} {
+		t.Run(tc.interp+" "+tc.arg, func(t *testing.T) {
 			h, ff := camelHarness(t)
 			h.dock.images[camelImage].Entrypoint = []string{"/opt/camelbee/run.sh"}
-			ff.images[camelImage]["/opt/camelbee/run.sh"] = "#!" + tc.interp + " -e\nexec java -jar /opt/camelbee/app/quarkus-run.jar\n"
+			ff.images[camelImage]["/opt/camelbee/run.sh"] = "#!" + tc.interp + " " + tc.arg + "\nexec java -jar /opt/camelbee/app/quarkus-run.jar\n"
 			h.mustRun(0, "convert")
 			got := h.names()
 			if tc.swap {

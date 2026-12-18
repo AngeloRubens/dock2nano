@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path"
@@ -49,6 +50,139 @@ func (d dockerFiles) OpenImage(ctx context.Context, image string) (ImageReader, 
 		return nil, err
 	}
 	return f, nil
+}
+
+// imageFS reads the paths of an image the way docker cp does: a link in a directory of the path is
+// followed by the daemon, the link at the end of the path is not.
+type imageFS struct {
+	ctx context.Context
+	rd  ImageReader
+}
+
+// errFirstEntry stops a walk after its first entry.
+var errFirstEntry = errors.New("first entry")
+
+// maxLinkHops is how many links are followed before a chain is left as it is.
+const maxLinkHops = 8
+
+// first returns the entry of a path itself (a link is not followed); found is false when the path is not in the image.
+func (f imageFS) first(p string) (e docker.FileEntry, found bool, err error) {
+	found, err = f.rd.Walk(f.ctx, p, func(en docker.FileEntry) error {
+		e = en
+		return errFirstEntry
+	})
+	if errors.Is(err, errFirstEntry) {
+		err = nil
+	}
+	return e, found, err
+}
+
+func splitPathWords(s string) []string {
+	var out []string
+	for _, w := range strings.Split(s, "/") {
+		if w != "" {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// realDir gives the directory that dir really is: the links among its components are resolved, one by one.
+// A chain of more than maxLinkHops links is left as written.
+func (f imageFS) realDir(dir string) (string, error) {
+	cur := "/"
+	rest := splitPathWords(path.Clean(dir))
+	hops := 0
+	for len(rest) > 0 {
+		c := rest[0]
+		rest = rest[1:]
+		switch c {
+		case ".":
+			continue
+		case "..":
+			cur = path.Dir(cur)
+			continue
+		}
+		next := path.Join(cur, c)
+		e, found, err := f.first(next)
+		if err != nil {
+			return "", err
+		}
+		if !found || e.Name != next || e.Link == "" {
+			cur = next
+			continue
+		}
+		if hops++; hops > maxLinkHops {
+			return path.Clean(dir), nil
+		}
+		if path.IsAbs(e.Link) {
+			cur = "/"
+		}
+		rest = append(splitPathWords(e.Link), rest...)
+	}
+	return cur, nil
+}
+
+// linkTarget gives the place that the link at p points to, with the links of its directories resolved: a relative
+// target is relative to the directory the link really lies in, not to the one it is named by.
+func (f imageFS) linkTarget(p, link string) (string, error) {
+	t := path.Clean(link)
+	if !path.IsAbs(link) {
+		d, err := f.realDir(path.Dir(p))
+		if err != nil {
+			return "", err
+		}
+		t = path.Join(d, link)
+	}
+	if t == "/" {
+		return t, nil
+	}
+	d, err := f.realDir(path.Dir(t))
+	if err != nil {
+		return "", err
+	}
+	return path.Join(d, path.Base(t)), nil
+}
+
+// follow gives the path at the end of the chain of links that starts at p (p itself when it is not a link).
+func (f imageFS) follow(p string) (string, error) {
+	for i := 0; i <= maxLinkHops; i++ {
+		e, found, err := f.first(p)
+		if err != nil {
+			return "", err
+		}
+		if !found || e.Name != p || e.Link == "" {
+			return p, nil
+		}
+		if p, err = f.linkTarget(p, e.Link); err != nil {
+			return "", err
+		}
+	}
+	return p, nil
+}
+
+// closeFiles closes a reader of an image; a helper container that could not be removed is said, with the command that removes it.
+func (a *App) closeFiles(rs *runState, service, image string, rd ImageReader) {
+	if err := rd.Close(); err != nil {
+		cmd := "docker rm -f <the container that docker ps -a shows for the image " + image + ", created and never started>"
+		if i, ok := rd.(interface{ ID() string }); ok && i.ID() != "" {
+			cmd = "docker rm -f " + i.ID()
+		}
+		a.twinSay(rs, service, fmt.Sprintf("the helper container made to read the files of image %s could not be removed (%v); it stays on this machine, remove it with: %s", image, err, cmd), true)
+	}
+}
+
+// describeTarget says in words why Excluded does not let a path be copied, for a link that leads to it.
+func describeTarget(target, why string) string {
+	switch {
+	case why == jvmswap.HoldsJavaHome:
+		return "it is a link to " + target + ", which holds JAVA_HOME, the JVM of the original, which must not be copied over the JVM of the base"
+	case why == "JAVA_HOME":
+		return "it is a link to " + target + ", which is JAVA_HOME or inside it, the JVM of the original"
+	case why == "the root":
+		return "it is a link to the root"
+	}
+	return "it is a link to " + target + ", which is " + why
 }
 
 // maxMuslListed is how many files of the scan are named in the warning.
@@ -118,7 +252,8 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 		a.twinSay(rs, s.Name, fmt.Sprintf("image %s is a Java image and could not be opened to see whether its JVM is musl (%v); the image is kept", image, err), true)
 		return "", nil, nil
 	}
-	defer rd.Close()
+	defer a.closeFiles(rs, s.Name, image, rd)
+	fs := imageFS{ctx: ctx, rd: rd}
 	has := func(p string) (bool, error) {
 		_, found, err := rd.ReadFile(ctx, p, 1)
 		return found, err
@@ -169,6 +304,21 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 		}
 		if !found {
 			continue
+		}
+		if len(head) == 0 {
+			// a java that is a link (/usr/bin/java to /opt/jdk/bin/java): the JVM is where it leads
+			end, err := fs.follow(j)
+			if err != nil {
+				return readFail(err)
+			}
+			if end != j {
+				j = end
+				if head, found, err = rd.ReadFile(ctx, j, jvmswap.HeadSize); err != nil {
+					return readFail(err)
+				} else if !found {
+					continue
+				}
+			}
 		}
 		if m, known := jvmswap.MuslJava(head); known {
 			musl, decided, loader = m, true, jvmswap.LoaderOf(head)
@@ -264,7 +414,7 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 	var baseRd ImageReader
 	defer func() {
 		if baseRd != nil {
-			baseRd.Close()
+			a.closeFiles(rs, s.Name, got, baseRd)
 		}
 	}()
 	baseHas := func(p string) (bool, error) {
@@ -318,11 +468,12 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 				if !path.IsAbs(d) {
 					continue
 				}
-				found, err := has(path.Join(d, prog))
+				e, found, err := fs.first(path.Join(d, prog))
 				if err != nil {
 					return stepFail(err, "looking for the program "+prog)
 				}
-				if found {
+				// a directory of that name is not the program
+				if found && (e.Regular || e.Link != "") {
 					progPath = path.Join(d, prog)
 					break
 				}
@@ -338,17 +489,26 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 		if path.Base(p) == "java" {
 			continue
 		}
-		if jvmswap.CopyableSystem(p) || jvmswap.Excluded(p, javaHome) == "" {
+		// a program in /usr/local that lies inside JAVA_HOME is the JVM of the original: ExcludedTarget says so
+		if jvmswap.ExcludedTarget(p, javaHome) == "" {
 			cands = append(cands, jvmswap.Candidate{Path: p, Source: "START"})
 		}
 	}
 	var copies, absent, links []string
 	var musls []string
 	seenMusl := map[string]bool{}
+	// linkSkips are the candidates that a link leads out of what may be copied, by the path that is named
+	linkSkips := map[string]string{}
+	var linkSkipped []jvmswap.Skipped
+	skipByLink := func(p, why string, blocks bool) {
+		linkSkips[p] = why
+		linkSkipped = append(linkSkipped, jvmswap.Skipped{Path: p, Reason: why, Blocks: blocks})
+	}
 	// scan walks a path of the original and lists its musl files. A path that is a link is followed, as COPY follows it:
-	// what the target holds is copied, so the target is scanned too.
-	var scan func(p string, depth int) (bool, error)
-	scan = func(p string, depth int) (bool, error) {
+	// what the target holds is copied, so the target is scanned too, after the rules of the paths are applied to it.
+	// skip is "" or the reason why the path must not be copied because of where its links lead.
+	var scan func(p string, depth int) (found bool, skip string, blocks bool, err error)
+	scan = func(p string, depth int) (bool, string, bool, error) {
 		link := ""
 		found, err := rd.Walk(ctx, p, func(e docker.FileEntry) error {
 			if e.Name == p && e.Link != "" {
@@ -361,26 +521,28 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 			return nil
 		})
 		if err != nil || !found || link == "" {
-			return found, err
+			return found, "", false, err
 		}
-		target := link
-		if !path.IsAbs(target) {
-			target = path.Join(path.Dir(p), target)
-		}
-		target = path.Clean(target)
-		if depth >= 8 {
-			links = append(links, p+" -> "+target+" (too many links, the target is not scanned)")
-			return found, nil
-		}
-		tfound, err := scan(target, depth+1)
+		target, err := fs.linkTarget(p, link)
 		if err != nil {
-			return found, err
+			return found, "", false, err
+		}
+		if why := jvmswap.ExcludedTarget(target, javaHome); why != "" {
+			return found, describeTarget(target, why), why == jvmswap.HoldsJavaHome, nil
+		}
+		if depth >= maxLinkHops {
+			links = append(links, p+" -> "+target+" (too many links, the target is not scanned)")
+			return found, "", false, nil
+		}
+		tfound, skip, blocks, err := scan(target, depth+1)
+		if err != nil || skip != "" {
+			return found, skip, blocks, err
 		}
 		if !tfound {
 			target += " (not in the image)"
 		}
 		links = append(links, p+" -> "+target)
-		return found, nil
+		return found, "", false, nil
 	}
 	for _, c := range cands {
 		covered := false
@@ -392,9 +554,26 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 		if covered {
 			continue
 		}
-		found, err := scan(c.Path, 0)
+		// a link in a directory of the path (/jre/bin with /jre linked to JAVA_HOME) leads out of it: COPY follows it
+		if dir := path.Dir(c.Path); dir != "/" {
+			real, err := fs.realDir(dir)
+			if err != nil {
+				return stepFail(err, "reading "+dir)
+			}
+			if real != dir {
+				if why := jvmswap.ExcludedTarget(path.Join(real, path.Base(c.Path)), javaHome); why != "" {
+					skipByLink(c.Path, "its directory "+dir+" is a link to "+real+" and the path is "+why, why == jvmswap.HoldsJavaHome)
+					continue
+				}
+			}
+		}
+		found, skip, blocks, err := scan(c.Path, 0)
 		if err != nil {
 			return stepFail(err, "reading "+c.Path)
+		}
+		if skip != "" {
+			skipByLink(c.Path, skip, blocks)
+			continue
 		}
 		if !found {
 			if !slices.Contains(absent, c.Path) {
@@ -404,6 +583,12 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 		}
 		copies = append(copies, c.Path)
 	}
+	for _, k := range linkSkipped {
+		if k.Blocks {
+			return fail(fmt.Sprintf("the path %s is named by the image and %s; the JVM is not swapped when the files of the application are in a directory that holds it", k.Path, k.Reason))
+		}
+	}
+	skipped = append(skipped, linkSkipped...)
 	copies = jvmswap.Outermost(copies)
 	if len(copies) == 0 {
 		return fail("no path of the application (WORKDIR, or a path of the entrypoint, the command or the environment) was found in the image")
@@ -417,20 +602,36 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 			}
 		}
 		switch {
+		case linkSkips[progPath] != "":
+			return fail(fmt.Sprintf("the program %s of the start (%s) is not copied: %s", prog, progPath, linkSkips[progPath]))
 		case in:
 			// a script that is copied needs its interpreter: the one of the base is used when it is not copied too
 			head, found, err := rd.ReadFile(ctx, progPath, 256)
 			if err != nil {
 				return stepFail(err, "reading "+progPath)
 			}
-			if interp := jvmswap.ShebangInterpreter(head); found && interp != "" {
-				covered := false
-				for _, c := range copies {
-					if jvmswap.Under(interp, c) {
-						covered = true
+			if found && len(head) == 0 {
+				// a link: COPY copies what it leads to, and that is the script
+				end, err := fs.follow(progPath)
+				if err != nil {
+					return stepFail(err, "reading "+progPath)
+				}
+				if end != progPath {
+					if head, found, err = rd.ReadFile(ctx, end, 256); err != nil {
+						return stepFail(err, "reading "+end)
 					}
 				}
-				if !covered {
+			}
+			coveredBy := func(p string) bool {
+				for _, c := range copies {
+					if jvmswap.Under(p, c) {
+						return true
+					}
+				}
+				return false
+			}
+			if interp := jvmswap.ShebangInterpreter(head); found && interp != "" {
+				if !coveredBy(interp) {
 					ok, err := baseHas(interp)
 					if err != nil {
 						return stepFail(err, "looking for "+interp+" in the base "+got)
@@ -439,17 +640,54 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 						return fail(fmt.Sprintf("the script %s of the start names the interpreter %s, which the base %s does not have", progPath, interp, got))
 					}
 				}
+				// #!/usr/bin/env ash: the program that env runs is looked for in the PATH of the base
+				if envProg := jvmswap.ShebangProgram(head); envProg != "" {
+					var dirs []string
+					switch {
+					case path.IsAbs(envProg):
+						dirs = []string{path.Dir(envProg)}
+						envProg = path.Base(envProg)
+					case strings.Contains(envProg, "/"):
+					default:
+						dirs = append([]string{path.Join(jvmswap.JavaHomeOfBase, "bin")}, strings.Split(jvmDefaultPath, ":")...)
+					}
+					if len(dirs) > 0 {
+						okEnv := false
+						for _, d := range dirs {
+							full := path.Join(d, envProg)
+							if coveredBy(full) {
+								okEnv = true
+								break
+							}
+							ok, err := baseHas(full)
+							if err != nil {
+								return stepFail(err, "looking for "+full+" in the base "+got)
+							}
+							if ok {
+								okEnv = true
+								break
+							}
+						}
+						if !okEnv {
+							return fail(fmt.Sprintf("the script %s of the start runs %s through %s, and the base %s has no %s in its PATH", progPath, envProg, interp, got, envProg))
+						}
+					}
+				}
 			}
-		case jvmswap.CopyableSystem(progPath) || jvmswap.Excluded(progPath, javaHome) == "":
+		case jvmswap.ExcludedTarget(progPath, javaHome) == "":
 			return fail(fmt.Sprintf("the program %s of the start (%s) is not among the copied paths: it is not in the image", prog, progPath))
 		default:
-			// a program of the system of the original (tini, su-exec, sh): the derived image has the one of the base, if the base has one
+			// a program of the system or of the JVM of the original (tini, su-exec, sh): the derived image has the one of the base, if the base has one
+			what := "a program of the system of the original"
+			if why := jvmswap.Excluded(progPath, javaHome); why == "JAVA_HOME" || strings.Contains(why, "java program") {
+				what = "a program of the JVM of the original (" + why + ")"
+			}
 			ok, err := baseHas(progPath)
 			if err != nil {
 				return stepFail(err, "looking for "+progPath+" in the base "+got)
 			}
 			if !ok {
-				return fail(fmt.Sprintf("the program %s of the start (%s) is a program of the system of the original, and the base %s does not have it", prog, progPath, got))
+				return fail(fmt.Sprintf("the program %s of the start (%s) is %s, and the base %s does not have it", prog, progPath, what, got))
 			}
 		}
 	}
@@ -492,7 +730,9 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 			return stepFail(err, "tagging the original image "+img.ID+" as "+from)
 		}
 		defer func() {
-			if err := a.removeTag(from); err != nil {
+			if keep, err := a.removeTag(image, img.ID, from); keep != "" {
+				a.twinSay(rs, s.Name, fmt.Sprintf("image %s: the private tag %s, made to build the derived image, is not removed: %s; it stays on this machine, remove it with: docker image rm %s", image, from, keep, from), true)
+			} else if err != nil {
 				a.twinSay(rs, s.Name, fmt.Sprintf("image %s: the private tag %s, made to build the derived image, could not be removed (%v); it stays on this machine, remove it with: docker image rm %s", image, from, err, from), true)
 			}
 		}()
@@ -521,15 +761,24 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 	return tag, cfg, nil
 }
 
-// removeTag removes a private tag that was made for the build; the image stays under its own names.
-func (a *App) removeTag(tag string) error {
+// removeTag removes a private tag that was made for the build; the image stays under its own names. It is removed
+// only while the original name still names the same image: when that name moved during the run, the image has no
+// other name and removing the private tag would delete it. docker image rm is called by the name, without -f.
+func (a *App) removeTag(image, id, tag string) (string, error) {
 	r, ok := a.Docker.(imageRemover)
 	if !ok {
-		return nil
+		return "", nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	return r.RemoveImage(ctx, tag)
+	if strings.Contains(image, "@") || strings.HasPrefix(image, "sha256:") || image == id {
+		return "the original image is named by its ID or a digest, so it has no other name than the private tag and removing the tag would delete it", nil
+	}
+	cfg, err := a.Docker.Inspect(ctx, image)
+	if err != nil || cfg == nil || cfg.ID != id {
+		return "the name " + image + " no longer names the original image, so removing the private tag would delete it", nil
+	}
+	return "", r.RemoveImage(ctx, tag)
 }
 
 // removeDerived removes a derived image that is not used, and says what happened.

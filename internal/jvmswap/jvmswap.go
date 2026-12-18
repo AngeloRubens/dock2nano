@@ -106,6 +106,26 @@ func under(p, dir string) bool {
 // over the glibc JVM of the base.
 const HoldsJavaHome = "it holds JAVA_HOME, the JVM of the original, which must not be copied over the JVM of the base"
 
+// isSystem reports whether p is in a system directory.
+func isSystem(p string) bool {
+	for _, d := range systemDirs {
+		if under(p, d) {
+			return true
+		}
+	}
+	return false
+}
+
+// ExcludedTarget is Excluded for a path that the start of the image names or that a link leads to: the
+// directories of the program of an image (/usr/local, /usr/share) are not excluded as system directories.
+func ExcludedTarget(p, javaHome string) string {
+	why := Excluded(p, javaHome)
+	if strings.HasPrefix(why, "a system directory") && CopyableSystem(p) {
+		return ""
+	}
+	return why
+}
+
 // Excluded says why a path is not copied, or "" when it may be.
 func Excluded(p, javaHome string) string {
 	if p == "/" {
@@ -117,7 +137,11 @@ func Excluded(p, javaHome string) string {
 			return "JAVA_HOME"
 		}
 		if under(jh, p) {
-			return HoldsJavaHome
+			// a system directory that holds JAVA_HOME (/usr/lib above /usr/lib/jvm/java-17-openjdk) is never copied: that is its reason,
+			// not an obstacle. The directories of the program of an image (/usr/local, /usr/share) may be copied, so they do block.
+			if !(isSystem(p) && !CopyableSystem(p)) {
+				return HoldsJavaHome
+			}
 		}
 	}
 	for _, d := range systemDirs {
@@ -262,6 +286,35 @@ func JVMHomeOfJava(javaPath string) (home string, system, ok bool) {
 		return "", false, false
 	}
 	return path.Dir(dir), false, true
+}
+
+// ShebangProgram returns the program that a script runs through env ("#!/usr/bin/env ash" gives ash,
+// "#!/usr/bin/env -S ash -e" gives ash, "#!/usr/bin/env FOO=1 ash" gives ash): the first word that is
+// not an option and not NAME=value. It is "" when the interpreter is not env or no program is named.
+func ShebangProgram(head []byte) string {
+	s := string(head)
+	if !strings.HasPrefix(s, "#!") {
+		return ""
+	}
+	line, _, _ := strings.Cut(s[2:], "\n")
+	f := strings.Fields(line)
+	if len(f) == 0 || path.Base(f[0]) != "env" {
+		return ""
+	}
+	for i := 1; i < len(f); i++ {
+		w := f[i]
+		switch {
+		case w == "-u" || w == "-C" || w == "-P" || w == "--unset" || w == "--chdir":
+			i++
+		case strings.HasPrefix(w, "-S") && len(w) > 2:
+			return strings.Trim(w[2:], `"'`)
+		case strings.HasPrefix(w, "-"):
+		case strings.Contains(w, "="):
+		default:
+			return strings.Trim(w, `"'`)
+		}
+	}
+	return ""
 }
 
 // ShebangInterpreter returns the interpreter that the first line of a script
