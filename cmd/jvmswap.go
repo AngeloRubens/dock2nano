@@ -200,7 +200,7 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, ima
 		return fail(err.Error())
 	}
 	spec := jvmswap.Spec{
-		Base: got, Original: image, Account: user.Create, Copies: copies,
+		Base: got, Original: image, Account: nil, Copies: copies,
 		Env: envPlan.Keep, WorkDir: img.WorkingDir, User: img.User,
 		Expose: img.ExposedPorts, Entrypoint: img.Entrypoint, Cmd: img.Cmd,
 	}
