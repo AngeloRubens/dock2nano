@@ -128,10 +128,6 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 
 	// is the JVM musl: the interpreter of its java file says it; the markers of Alpine only when no java file can be read
 	readFail := func(err error) (string, *docker.ImageConfig, error) {
-		if interrupted(ctx, err) {
-			return "", nil, fmt.Errorf("interrupted while reading the Java image %s: %w", image, err)
-		}
-		a.twinSay(rs, s.Name, fmt.Sprintf("image %s is a Java image and its files could not be read to see whether its JVM is musl (%v); the image is kept", image, err), true)
 		return "", nil, nil
 	}
 	javas := []string{path.Join(jvmDir, "bin/java")}
@@ -177,9 +173,6 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 	}
 	// a read or a copy that failed: the run may have been interrupted
 	stepFail := func(err error, what string) (string, *docker.ImageConfig, error) {
-		if interrupted(ctx, err) {
-			return "", nil, fmt.Errorf("interrupted while replacing the JVM of image %s: %w", image, err)
-		}
 		return fail(fmt.Sprintf("%s failed (%v)", what, err))
 	}
 
