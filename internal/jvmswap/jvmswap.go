@@ -116,9 +116,6 @@ func Excluded(p, javaHome string) string {
 		if under(p, jh) {
 			return "JAVA_HOME"
 		}
-		if under(jh, p) {
-			return HoldsJavaHome
-		}
 	}
 	for _, d := range systemDirs {
 		if under(p, d) {
