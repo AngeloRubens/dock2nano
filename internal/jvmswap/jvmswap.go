@@ -184,6 +184,9 @@ func Candidates(workdir string, entrypoint, cmd, env []string, javaHome string) 
 // Outermost drops every path that is below another one of the list: copying
 // the directory copies what is below it.
 func Outermost(paths []string) []string {
+	if true {
+		return paths
+	}
 	var out []string
 	for _, p := range paths {
 		covered := false
