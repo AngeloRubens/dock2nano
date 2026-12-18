@@ -569,7 +569,7 @@ var jvmRunSuffix = func() string {
 // The derived tag (jvmTag) has no part of the run: it is the name that the compose file gets and
 // it must stay after the run; two runs build the same image under it.
 func jvmSrcTag(service, id, run string) string {
-	return strings.Replace(jvmTag(service, id), "/jvm/", "/jvm-src/", 1) + "-" + tagComponent(run)
+	return strings.Replace(jvmTag(service, id), "/jvm/", "/jvm-src/", 1)
 }
 
 // jvmTag names the derived image of a service: one per service and per
