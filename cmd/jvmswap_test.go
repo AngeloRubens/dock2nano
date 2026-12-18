@@ -24,6 +24,13 @@ type fakeFiles struct {
 	walkErr map[string]error
 	readErr map[string]error
 	closed  int
+	// links are the paths that are symbolic links in every image: path -> target
+	links map[string]string
+}
+
+// baseFiles is what the glibc base has of the system that the tests look for.
+func baseFiles() map[string]string {
+	return map[string]string{"/bin/sh": "dash", "/usr/bin/env": "env", "/etc/debian_version": "12"}
 }
 
 func (f *fakeFiles) OpenImage(ctx context.Context, image string) (ImageReader, error) {
@@ -31,7 +38,11 @@ func (f *fakeFiles) OpenImage(ctx context.Context, image string) (ImageReader, e
 	if f.openErr != nil {
 		return nil, f.openErr
 	}
-	return &fakeReader{f: f, files: f.images[image]}, nil
+	files := f.images[image]
+	if files == nil && strings.HasPrefix(image, "eclipse-temurin:") {
+		files = baseFiles()
+	}
+	return &fakeReader{f: f, files: files}, nil
 }
 
 type fakeReader struct {
@@ -62,6 +73,9 @@ func (r *fakeReader) ReadFile(ctx context.Context, p string, max int64) ([]byte,
 func (r *fakeReader) Walk(ctx context.Context, p string, fn func(docker.FileEntry) error) (bool, error) {
 	if err := r.f.walkErr[p]; err != nil {
 		return false, err
+	}
+	if t, ok := r.f.links[p]; ok {
+		return true, fn(docker.FileEntry{Name: p, Link: t})
 	}
 	var keys []string
 	for k := range r.files {
@@ -114,7 +128,8 @@ const (
 	camelImage = "camelbee/camelbee-generator:4.2.1"
 	camelID    = "sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
 	camelTag   = "dock2nano/jvm/web:abcdef012345"
-	camelSrc   = "dock2nano/jvm-src/web:abcdef012345"
+	camelRun   = "t1"
+	camelSrc   = "dock2nano/jvm-src/web:abcdef012345-t1"
 )
 
 const camelEntry = "exec java $JAVA_OPTS -Dquarkus.http.host=0.0.0.0 -jar /opt/camelbee/app/quarkus-run.jar"
@@ -160,15 +175,20 @@ func camelHarness(t *testing.T) (*harness, *fakeFiles) {
 	h.dock.images[camelImage] = camelConfig()
 	h.dock.manifests = map[string]bool{"eclipse-temurin:21-jre": true}
 	h.dock.images[camelTag] = &docker.ImageConfig{Env: []string{"JAVA_HOME=/opt/java/openjdk", "JAVA_VERSION=jdk-21.0.14+7"}}
-	ff := &fakeFiles{images: map[string]map[string]string{camelImage: camelFiles()}}
+	files := camelFiles()
+	// the files are read by the ID of the image, as they are copied by it
+	ff := &fakeFiles{images: map[string]map[string]string{camelImage: files, camelID: files}}
 	h.app.Files = ff
+	old := jvmRunSuffix
+	jvmRunSuffix = func() string { return camelRun }
+	t.Cleanup(func() { jvmRunSuffix = old })
 	return h, ff
 }
 
 const camelDockerfile = `FROM eclipse-temurin:21-jre
 RUN set -e; \
     for n in "$(getent passwd 10001 | cut -d: -f1)" camelbee; do if [ -n "$n" ] && getent passwd "$n" >/dev/null; then userdel "$n"; fi; done; \
-    n="$(getent group 65533 | cut -d: -f1)"; if [ -n "$n" ] && [ "$n" != nogroup ]; then groupdel "$n" || true; fi; \
+    n="$(getent group 65533 | cut -d: -f1)"; if [ -n "$n" ] && [ "$n" != nogroup ]; then if getent group nogroup >/dev/null; then groupdel "$n"; else groupmod -n nogroup "$n"; fi; fi; \
     if getent group nogroup >/dev/null; then groupmod -o -g 65533 nogroup; else groupadd -o -g 65533 nogroup; fi; \
     useradd -u 10001 -g 65533 -d /home/camelbee -m -s /usr/sbin/nologin camelbee
 COPY --from=dock2nano/jvm-src/web:abcdef012345 --chown=10001:65533 /opt/camelbee /opt/camelbee
@@ -203,7 +223,8 @@ func TestJvmSwapCamelbee(t *testing.T) {
 	if built.Tag != camelTag || built.Context == "" || built.Dockerfile == "" {
 		t.Errorf("build options %+v", built)
 	}
-	if !reflect.DeepEqual(ff.opened, []string{camelImage}) || ff.closed != 1 {
+	// the image by its ID, and the base for the program sh of the start
+	if !reflect.DeepEqual(ff.opened, []string{camelID, "eclipse-temurin:21-jre"}) || ff.closed != 2 {
 		t.Errorf("opened %v, closed %d", ff.opened, ff.closed)
 	}
 	for _, out := range []string{h.stderr.String(), h.stdout.String()} {
@@ -215,7 +236,7 @@ func TestJvmSwapCamelbee(t *testing.T) {
 			"paths named by the image that are not in it, so not copied: /tmp/camelbee-generator\n",
 			"environment kept: JAVA_OPTS, CAMELBEE_M2, CAMELBEE_GENERATOR_WORKSPACE_DIR; left out, the base sets them: PATH, JAVA_HOME, JAVA_VERSION;",
 			"user camelbee (uid 10001) and group nogroup (gid 65533) of the original are created\n",
-			"1 copied files are linked to musl and will not load on glibc: /opt/camelbee/bin/native (interpreter /lib/ld-musl-x86_64.so.1)\n",
+			"1 copied file is linked to musl and will not load on glibc: /opt/camelbee/bin/native (interpreter /lib/ld-musl-x86_64.so.1)\n",
 			"--no-jvm-swap keeps the original",
 		} {
 			if !strings.Contains(out, want) {
@@ -551,8 +572,8 @@ func TestJvmSwapFailuresKeepTheOriginal(t *testing.T) {
 					t.Errorf("the warning does not say that the image is kept:\n%s", out)
 				}
 			}
-			if ff.closed != 1 {
-				t.Errorf("the image was closed %d times", ff.closed)
+			if ff.closed != len(ff.opened) {
+				t.Errorf("%d images opened, %d closed", len(ff.opened), ff.closed)
 			}
 		})
 	}
@@ -579,7 +600,7 @@ func TestJvmSwapDockerfileBuild(t *testing.T) {
 	cfg := camelConfig()
 	h.dock.images[tag] = cfg
 	files := camelFiles()
-	ff := &fakeFiles{images: map[string]map[string]string{tag: files}}
+	ff := &fakeFiles{images: map[string]map[string]string{tag: files, camelID: files}}
 	h.app.Files = ff
 	h.dock.manifests = map[string]bool{"eclipse-temurin:21-jre": true}
 	derived := "dock2nano/jvm/web:abcdef012345"
@@ -939,8 +960,8 @@ func TestJvmSwapStepsThatFailKeepTheOriginalWithAWarning(t *testing.T) {
 			if got := derivedRemoved(h); tc.removed != reflect.DeepEqual(got, []string{camelTag}) {
 				t.Errorf("derived images removed %v, want removal %v", got, tc.removed)
 			}
-			if ff.closed != 1 {
-				t.Errorf("the image was closed %d times", ff.closed)
+			if ff.closed != len(ff.opened) {
+				t.Errorf("%d images opened, %d closed", len(ff.opened), ff.closed)
 			}
 		})
 	}
@@ -1024,7 +1045,7 @@ func TestJvmSwapSecondObservationReusesTheSwappedImage(t *testing.T) {
 	if got, want := h.names(), []string{camelTag, "d", camelTag}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("observed %v, want %v", got, want)
 	}
-	if len(h.dock.builds) != 1 || !reflect.DeepEqual(ff.opened, []string{camelImage}) {
+	if len(h.dock.builds) != 1 || !reflect.DeepEqual(ff.opened, []string{camelID, "eclipse-temurin:21-jre"}) {
 		t.Errorf("builds %v, opened %v: the swap was done again", h.dock.builds, ff.opened)
 	}
 	in := h.genIn[0].Services["web"]

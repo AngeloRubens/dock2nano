@@ -19,6 +19,8 @@ type FileEntry struct {
 	// Head is the start of a regular file that begins with the ELF magic, up
 	// to headSize bytes; nil for any other entry.
 	Head []byte
+	// Link is the target of a symbolic link, as the image stores it ("" for any other entry).
+	Link string
 }
 
 // elfHeadSize is how much of an ELF file Walk keeps.
@@ -129,6 +131,9 @@ func (f *ImageFiles) Walk(ctx context.Context, p string, fn func(FileEntry) erro
 	base := path.Dir(p)
 	return f.tarWalk(ctx, p, func(h *tar.Header, r io.Reader) error {
 		e := FileEntry{Name: path.Join(base, h.Name), Dir: h.Typeflag == tar.TypeDir, Regular: h.Typeflag == tar.TypeReg}
+		if h.Typeflag == tar.TypeSymlink {
+			e.Link = h.Linkname
+		}
 		if e.Regular && h.Size >= 4 {
 			head := make([]byte, 4)
 			if _, err := io.ReadFull(r, head); err == nil && head[0] == 0x7f && head[1] == 'E' && head[2] == 'L' && head[3] == 'F' {

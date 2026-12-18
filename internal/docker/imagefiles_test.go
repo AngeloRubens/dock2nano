@@ -104,7 +104,7 @@ func TestImageFilesWalk(t *testing.T) {
 		{Name: "/opt/app", Dir: true},
 		{Name: "/opt/app/run.jar", Regular: true},
 		{Name: "/opt/app/bin/tool", Regular: true, Head: []byte(elf)},
-		{Name: "/opt/app/lib"},
+		{Name: "/opt/app/lib", Link: "elsewhere"},
 		{Name: "/opt/app/tiny", Regular: true},
 	}
 	if !reflect.DeepEqual(got, want) {

@@ -142,14 +142,17 @@ func ResolveUser(user, passwd, group string) (UserResult, error) {
 		return UserResult{}, fmt.Errorf("the name %q or %q cannot be created by useradd", ent.Name, gname)
 	}
 	acc := &Account{User: ent.Name, Group: gname, UID: ent.UID, GID: gid, Shell: shellOf(ent.Shell)}
+	homeNote := ""
 	switch ent.Home {
 	case "", "/", "/nonexistent", "/dev/null":
 	default:
 		if homeOK.MatchString(ent.Home) {
 			acc.Home = ent.Home
+		} else {
+			homeNote = fmt.Sprintf("; the home %s of the original cannot be written in a RUN line, so the user is created without a home", ent.Home)
 		}
 	}
-	return UserResult{Create: acc, Note: fmt.Sprintf("user %s (uid %d) and group %s (gid %d) of the original are created", acc.User, acc.UID, acc.Group, acc.GID)}, nil
+	return UserResult{Create: acc, Note: fmt.Sprintf("user %s (uid %d) and group %s (gid %d) of the original are created%s", acc.User, acc.UID, acc.Group, acc.GID, homeNote)}, nil
 }
 
 // shellOf maps the shell of an Alpine user to one that the base has.

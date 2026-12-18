@@ -85,7 +85,10 @@ func Dockerfile(s Spec) (string, error) {
 	if a := s.Account; a != nil {
 		fmt.Fprintf(&b, "RUN set -e; \\\n")
 		fmt.Fprintf(&b, "    for n in \"$(getent passwd %d | cut -d: -f1)\" %s; do if [ -n \"$n\" ] && getent passwd \"$n\" >/dev/null; then userdel \"$n\"; fi; done; \\\n", a.UID, a.User)
-		fmt.Fprintf(&b, "    n=\"$(getent group %d | cut -d: -f1)\"; if [ -n \"$n\" ] && [ \"$n\" != %s ]; then groupdel \"$n\" || true; fi; \\\n", a.GID, a.Group)
+		// the group of the base that holds the gid under another name is renamed to the group of the original
+		// (it may be the primary group of a base user, and then it cannot be removed); when the name is taken
+		// by another group, the one that holds the gid is removed, and a failure of that stops the build
+		fmt.Fprintf(&b, "    n=\"$(getent group %d | cut -d: -f1)\"; if [ -n \"$n\" ] && [ \"$n\" != %s ]; then if getent group %s >/dev/null; then groupdel \"$n\"; else groupmod -n %s \"$n\"; fi; fi; \\\n", a.GID, a.Group, a.Group, a.Group)
 		fmt.Fprintf(&b, "    if getent group %s >/dev/null; then groupmod -o -g %d %s; else groupadd -o -g %d %s; fi; \\\n", a.Group, a.GID, a.Group, a.GID, a.Group)
 		home := "-M"
 		if a.Home != "" {

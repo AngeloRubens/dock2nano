@@ -206,6 +206,21 @@ func StartTargets(entrypoint, cmd []string) []string {
 	return out
 }
 
+// globDir turns a class path entry with a wildcard (/app/lib/*, /app/lib/a*.jar)
+// into the directory that holds what it matches, so that the directory is
+// copied; an entry without a wildcard is returned as it is.
+func globDir(e string) string {
+	i := strings.IndexAny(e, "*?[")
+	if i < 0 {
+		return e
+	}
+	j := strings.LastIndex(e[:i], "/")
+	if j <= 0 {
+		return ""
+	}
+	return e[:j]
+}
+
 // Program returns the program of the start, the first word of the entrypoint or
 // of the command, "" when there is none.
 func Program(entrypoint, cmd []string) string {
@@ -223,6 +238,47 @@ func Under(p, dir string) bool { return under(p, dir) }
 
 // Interpreters of the musl libc, as the loader of a musl program.
 func isMuslLoader(interp string) bool { return strings.Contains(interp, "ld-musl") }
+
+// LoaderOf returns the interpreter of an ELF file ("" when it is not an ELF or has none).
+func LoaderOf(head []byte) string {
+	if !IsELF(head) {
+		return ""
+	}
+	return Interpreter(head)
+}
+
+// JVMHomeOfJava gives the home of the JVM of a java file that was found in a
+// directory of the PATH (home/bin/java). system is true when the file lies in a
+// directory of the system (/usr/bin, /bin, /usr/local/bin and the like): there is
+// no home to name, the JVM is in a system directory that is never copied. ok is
+// false when the file is not in a bin directory, so its home cannot be told.
+func JVMHomeOfJava(javaPath string) (home string, system, ok bool) {
+	dir := path.Dir(javaPath)
+	switch dir {
+	case "/bin", "/sbin", "/usr/bin", "/usr/sbin", "/usr/local/bin", "/usr/local/sbin":
+		return "", true, true
+	}
+	if path.Base(dir) != "bin" {
+		return "", false, false
+	}
+	return path.Dir(dir), false, true
+}
+
+// ShebangInterpreter returns the interpreter that the first line of a script
+// names ("#!/bin/ash" gives /bin/ash, "#!/usr/bin/env sh" gives /usr/bin/env), ""
+// when the bytes do not start with #! or the interpreter is not an absolute path.
+func ShebangInterpreter(head []byte) string {
+	s := string(head)
+	if !strings.HasPrefix(s, "#!") {
+		return ""
+	}
+	line, _, _ := strings.Cut(s[2:], "\n")
+	f := strings.Fields(line)
+	if len(f) == 0 || !path.IsAbs(f[0]) {
+		return ""
+	}
+	return path.Clean(f[0])
+}
 
 // MuslJava says whether the start of a java file is a program of musl: it is an
 // ELF whose interpreter is a musl loader. known is false when the bytes are not

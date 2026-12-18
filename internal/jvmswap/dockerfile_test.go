@@ -23,7 +23,7 @@ func camelSpec() Spec {
 const camelGolden = `FROM eclipse-temurin:21-jre
 RUN set -e; \
     for n in "$(getent passwd 10001 | cut -d: -f1)" camelbee; do if [ -n "$n" ] && getent passwd "$n" >/dev/null; then userdel "$n"; fi; done; \
-    n="$(getent group 65533 | cut -d: -f1)"; if [ -n "$n" ] && [ "$n" != nogroup ]; then groupdel "$n" || true; fi; \
+    n="$(getent group 65533 | cut -d: -f1)"; if [ -n "$n" ] && [ "$n" != nogroup ]; then if getent group nogroup >/dev/null; then groupdel "$n"; else groupmod -n nogroup "$n"; fi; fi; \
     if getent group nogroup >/dev/null; then groupmod -o -g 65533 nogroup; else groupadd -o -g 65533 nogroup; fi; \
     useradd -u 10001 -g 65533 -d /home/camelbee -m -s /usr/sbin/nologin camelbee
 COPY --from=camelbee/camelbee-generator:4.2.1 --chown=10001:65533 /opt/camelbee /opt/camelbee
