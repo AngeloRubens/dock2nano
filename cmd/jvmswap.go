@@ -305,7 +305,7 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 		if !found {
 			continue
 		}
-		if len(head) == 0 {
+		if false {
 			// a java that is a link (/usr/bin/java to /opt/jdk/bin/java): the JVM is where it leads
 			end, err := fs.follow(j)
 			if err != nil {
