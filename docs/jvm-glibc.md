@@ -51,6 +51,6 @@ Run 50251194739 (branch check/jvm-ab, commit 0861fd8, tool built from the code o
 
 The A/B differs only in the flag. One try each is an outcome, not a rate. The step "investigate" of the workflow failed in both jobs (it is the older diagnosis step, which is not used by this survey); it does not change the two results above.
 
-Row camelbee-compose of testdata/official/rows.tsv (compose file examples/camelbee/docker-compose.yml, workflow corpus-compose): CORPUS
+Row camelbee-compose of testdata/official/rows.tsv (compose file examples/camelbee/docker-compose.yml, workflow corpus-compose, branch check/corpus4-compose-jvm, ops master 2177c549): run 50255296561, job 155000434042: convert and ops compose up ok, the swap warning is on stderr, the instance camelbee answers 200 on 8090 (probe hit=camelbee:200 running=1 addressed=1). One try.
 
 Unit tests: internal/jvmswap (version, trigger words, paths, user and group, environment, Dockerfile text, ELF), internal/docker (reading the files of an image), cmd (trigger matrix, the swap with a fake docker and fake files, failure paths). Each was shown red with the change reverted (docs/coverage.md, round JVM).
