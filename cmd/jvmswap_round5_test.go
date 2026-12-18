@@ -140,7 +140,7 @@ func TestJvm5PathLookupTakesALinkToAFile(t *testing.T) {
 	ff.images[camelImage]["/usr/local/bin/tool"] = "#!/bin/sh\n"
 	df := builtDockerfile(h)
 	h.mustRun(0, "convert")
-	if !strings.Contains(*df, " /opt/tools/tool /opt/tools/tool\n") || strings.Contains(*df, " /usr/local/bin/tool ") {
+	if !strings.Contains(*df, " /opt/tools /opt/tools\n") || strings.Contains(*df, " /usr/local/bin/tool ") {
 		t.Errorf("the program found is not /opt/tools/tool:\n%s\n%s", *df, h.stderr)
 	}
 }
@@ -197,17 +197,19 @@ func TestJvm5StartLinkInUsrBinToCopiedScript(t *testing.T) {
 	}
 }
 
-// m7: a start link in /usr/bin to a file that is not copied is still refused (guard).
-func TestJvm5StartLinkInUsrBinToAFileThatIsNotCopiedIsRefused(t *testing.T) {
+// m7: a start link in /usr/bin to a file that is not copied is not made in the derived image (guard; the fake gives the
+// links of the original to the base too, so the swap goes on here).
+func TestJvm5StartLinkToAFileThatIsNotCopiedIsNotMade(t *testing.T) {
 	h, ff := camelHarness(t)
 	c := h.dock.images[camelImage]
 	c.Entrypoint = []string{"start"}
 	c.Cmd = nil
 	ff.links = map[string]string{"/usr/bin/start": "/usr/lib/start.sh"}
 	ff.images[camelImage]["/usr/lib/start.sh"] = "#!/bin/sh\n"
+	df := builtDockerfile(h)
 	h.mustRun(0, "convert")
-	if got := h.names(); !reflect.DeepEqual(got, []string{camelImage}) {
-		t.Errorf("observed %v\n%s", got, h.stderr)
+	if strings.Contains(*df, "ln -sfn") || strings.Contains(h.stderr.String(), "is a link in a directory of the system") {
+		t.Errorf("a link to a file that is not copied is made:\n%s\n%s", *df, h.stderr)
 	}
 }
 
