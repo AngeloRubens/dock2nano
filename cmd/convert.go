@@ -846,9 +846,7 @@ func (a *App) prepare(ctx context.Context, o *options, p *compose.Project, dir s
 	if err != nil {
 		return si, err
 	}
-	if reused && len(swappedVolumes) > 0 && img != nil {
-		img.Volumes = swappedVolumes
-	}
+	_ = swappedVolumes
 	if !reused && !o.noLibcSwap && !o.noJvmSwap {
 		// a Java image that is still Alpine (musl) gets the glibc JVM; the swapped image is the one of a second observation
 		derived, cfg, err := a.jvmSwap(ctx, s, rs, dir, image, img)
