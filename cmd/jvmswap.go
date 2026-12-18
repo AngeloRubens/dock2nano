@@ -655,7 +655,7 @@ func (a *App) jvmSwapNotes(rs *runState, name string, r jvmReport) {
 		parts = append(parts, "refused, not written in the derived image: "+strings.Join(r.Env.Refused, "; "))
 	}
 	say("image %s: environment %s; WORKDIR, USER, EXPOSE, ENTRYPOINT and CMD are those of the original", r.Image, strings.Join(parts, "; "))
-	notCarried := "the certificates that the image imported into its own truststore (/etc/ssl of Alpine, the cacerts of its JAVA_HOME): the derived image has the ones of the base, so a service that calls a server with a private certificate may fail; the HEALTHCHECK, the STOPSIGNAL and the labels of the image config; the derived image has the LANG and LC_ALL of the base (C.UTF-8 on eclipse-temurin), which the original may not have set"
+	notCarried := "the certificates that the image imported into its own truststore (/etc/ssl of Alpine, the cacerts of its JAVA_HOME): the derived image has the ones of the base, so a service that calls a server with a private certificate may fail; the HEALTHCHECK and the labels of the image config"
 	if len(r.Volumes) > 0 {
 		notCarried += "; the VOLUME paths " + strings.Join(r.Volumes, ", ") + " (they are still named in the notes of the service)"
 	}
