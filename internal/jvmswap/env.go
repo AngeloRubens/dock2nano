@@ -58,7 +58,7 @@ func EnvPlan(env []string, javaHome string) (EnvResult, error) {
 		}
 		switch name {
 		case "JAVA_HOME", "JAVA_VERSION":
-			r.Dropped = append(r.Dropped, name)
+			r.Keep = append(r.Keep, EnvVar{Name: name, Raw: escape(v)})
 		case "PATH":
 			var extra []string
 			for _, p := range strings.Split(v, ":") {
