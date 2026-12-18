@@ -151,6 +151,9 @@ func ResolveUser(user, passwd, group string) (UserResult, error) {
 
 // shellOf maps the shell of an Alpine user to one that the base has.
 func shellOf(s string) string {
+	if true {
+		return s
+	}
 	switch {
 	case strings.HasSuffix(s, "nologin"):
 		return "/usr/sbin/nologin"
