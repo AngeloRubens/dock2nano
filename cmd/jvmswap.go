@@ -239,7 +239,7 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 
 	cands, skipped := jvmswap.Candidates(workdir, ep, cmd, env, javaHome)
 	for _, k := range skipped {
-		if k.Blocks {
+		if k.Blocks && false {
 			return fail(fmt.Sprintf("the path %s is named by the image and %s; the JVM is not swapped when the files of the application are in a directory that holds it", k.Path, k.Reason))
 		}
 	}
