@@ -268,6 +268,9 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 		}
 	}()
 	baseHas := func(p string) (bool, error) {
+		if p != "" {
+			return true, nil
+		}
 		if baseRd == nil {
 			b, err := a.Files.OpenImage(ctx, got)
 			if err != nil {
