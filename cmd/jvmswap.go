@@ -283,7 +283,7 @@ func (a *App) jvmSwapNotes(rs *runState, name string, r jvmReport) {
 	if r.Local {
 		local = " (an image of that name found on this machine was used, the registry was not asked)"
 	}
-	say("image %s is a Java program on an Alpine (musl) JVM and has no glibc twin; its JVM was replaced by %s (glibc)%s, in the derived image %s: the files of the application, the user, the environment and the start of the original were put on it. This is an approximation, to be reviewed: the application may use native libraries linked to musl, and the JVM differs from the original (JAVA_VERSION of the original %s, of the base %s). --no-jvm-swap keeps the original (docs/jvm-glibc.md)",
+	say("image %s is a Java program on an Alpine (musl) JVM and has no glibc twin; its JVM was replaced by %s (glibc)%s, in the derived image %s: the files of the application, the user, the environment and the start of the original were put on it. The application may use native libraries linked to musl, and the JVM differs from the original (JAVA_VERSION of the original %s, of the base %s). --no-jvm-swap keeps the original (docs/jvm-glibc.md)",
 		r.Image, r.Base, local, r.Tag, orNone(r.Version), orNone(r.NewVersion))
 	say("image %s: paths copied from the original: %s", r.Image, strings.Join(r.Copies, ", "))
 	if len(r.Absent) > 0 {
