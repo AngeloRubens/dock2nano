@@ -123,6 +123,15 @@ Flags of convert:
                      the FROM lines of a Dockerfile, built from a copy (the file is not changed).
                      A stage whose RUN uses apk or another Alpine-only command is kept, and so
                      is a stage that has no twin; both are said. The image alpine has no twin
+  --no-jvm-swap      keep a Java image on Alpine (musl) as it is. Without this flag a Java image
+                     (JAVA_HOME or JAVA_VERSION in its environment, or an entrypoint or command that
+                     runs java) that is still Alpine after the libc twin rule, because it has no twin,
+                     is replaced by a derived image built on the glibc eclipse-temurin:<major>-jre (-jdk
+                     when the image has javac): the files of the application, the user, the
+                     environment, WORKDIR, EXPOSE, ENTRYPOINT and CMD of the original are put on it.
+                     The report says the base, the paths copied, the environment kept or left out,
+                     the user, the difference of JVM and every copied file linked to musl. It is an
+                     approximation to be reviewed. --no-libc-swap turns this off as well
   --service NAME     convert only this service (can be repeated)
   --no-hub           never read the hub of ops packages (https://repo.ops.city). Without this
                      flag the hub is read only for a program that did not start as one process
@@ -189,6 +198,9 @@ var _ Docker = (*docker.Client)(nil)
 type App struct {
 	// Docker builds, pulls and inspects images.
 	Docker Docker
+	// Files reads the files of an image without running it, for the JVM swap.
+	// Nil turns the swap off.
+	Files ImageFiles
 	// Observe runs an image and reports what it did.
 	Observe func(ctx context.Context, o observe.Options) (*observe.Result, error)
 	// Start runs the image of a service that another one needs while it is
@@ -268,7 +280,7 @@ func notifyContext(parent context.Context) (context.Context, context.CancelFunc)
 // newApp is the App that works on this machine.
 func newApp() *App {
 	d := docker.Default()
-	a := &App{Docker: d, Generate: gen.Generate, Write: output.Write}
+	a := &App{Docker: d, Files: dockerFiles{d}, Generate: gen.Generate, Write: output.Write}
 	a.Observe = func(ctx context.Context, o observe.Options) (*observe.Result, error) {
 		return observe.Observe(ctx, d, o)
 	}
@@ -314,6 +326,7 @@ type options struct {
 	noWith        bool
 	noJDKLibs     bool
 	noLibcSwap    bool
+	noJvmSwap     bool
 	exercise      []string
 	exerciseCmd   []string
 	exerciseHosts []exerciseHost
@@ -404,6 +417,7 @@ func (a *App) parseConvert(args []string) (*options, error) {
 	set.BoolVar(&o.noWith, "no-with", false, "")
 	set.BoolVar(&o.noJDKLibs, "no-jdk-libs", false, "")
 	set.BoolVar(&o.noLibcSwap, "no-libc-swap", false, "")
+	set.BoolVar(&o.noJvmSwap, "no-jvm-swap", false, "")
 	set.Func("with", "", func(v string) error {
 		if v == "" {
 			return errors.New("the service of --with is empty")

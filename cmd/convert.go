@@ -808,9 +808,11 @@ func (a *App) prepare(ctx context.Context, o *options, p *compose.Project, dir s
 	var si gen.ServiceInput
 	image := s.Image
 	dfPath := ""
+	reused := false
 	if prev, ok := rs.firstImg[s.Name]; ok && (rs.retried[s.Name] || rs.startMode[s.Name] != nil) {
 		// the second observation is of the image of the first one, not of a new build or pull
 		image, dfPath = prev.image, prev.dfPath
+		reused = true
 	} else {
 		if s.Build != nil {
 			image = imageTag(p, dir, s)
@@ -841,6 +843,17 @@ func (a *App) prepare(ctx context.Context, o *options, p *compose.Project, dir s
 	img, err := a.Docker.Inspect(ctx, image)
 	if err != nil {
 		return si, err
+	}
+	if !reused && !o.noLibcSwap && !o.noJvmSwap {
+		// a Java image that is still Alpine (musl) gets the glibc JVM; the swapped image is the one of a second observation
+		derived, cfg, err := a.jvmSwap(ctx, s, rs, image, img)
+		if err != nil {
+			return si, err
+		}
+		if derived != "" {
+			image, img = derived, cfg
+			rs.firstImg[s.Name] = builtImage{image: derived, dfPath: dfPath}
+		}
 	}
 	si.Image = img
 	if dfPath != "" {
