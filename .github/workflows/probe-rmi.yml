@@ -1,0 +1,23 @@
+name: probe-rmi
+on:
+  push:
+    branches: [check/review-jvm-4]
+jobs:
+  rmi:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: last tag of an image used by a created container
+        run: |
+          set -x
+          docker pull -q alpine:3.19
+          id=$(docker image inspect -f '{{.Id}}' alpine:3.19)
+          docker tag "$id" probe/src:t1
+          docker image rm alpine:3.19
+          docker image ls --no-trunc | grep "${id#sha256:}" || true
+          c=$(docker create "$id")
+          docker image rm probe/src:t1 && echo RESULT-WITH-CONTAINER: removed || echo RESULT-WITH-CONTAINER: refused
+          docker image inspect "$id" >/dev/null 2>&1 && echo RESULT: image still there || echo RESULT: image deleted
+          docker rm -f "$c"
+          docker tag "$id" probe/src:t2
+          docker image rm probe/src:t2 && echo RESULT-NO-CONTAINER: removed || echo RESULT-NO-CONTAINER: refused
+          docker image inspect "$id" >/dev/null 2>&1 && echo RESULT2: image still there || echo RESULT2: image deleted
