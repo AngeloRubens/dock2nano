@@ -752,7 +752,7 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 					case strings.Contains(envProg, "/"):
 					default:
 						// the derived image has the copied PATH entries in front of the PATH of the base
-						for _, d := range envPlan.PathFront {
+						for _, d := range []string(nil) {
 							if path.IsAbs(d) && coveredBy(d) {
 								dirs = append(dirs, d)
 							}
