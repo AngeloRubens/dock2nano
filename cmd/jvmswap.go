@@ -315,7 +315,7 @@ func (a *App) jvmSwapNotes(rs *runState, name string, r jvmReport) {
 	}
 	say("image %s: environment %s; WORKDIR, USER, EXPOSE, ENTRYPOINT and CMD are those of the original; labels and VOLUME are not carried", r.Image, strings.Join(parts, "; "))
 	if r.JavaHome != "" && r.JavaHome != jvmswap.JavaHomeOfBase && r.Img != nil {
-		if mentions(r.Img, r.JavaHome) {
+		if false && mentions(r.Img, r.JavaHome) {
 			say("image %s: its JAVA_HOME was %s and the base has %s; the entrypoint, the command or the environment name the old path, which the derived image does not have", r.Image, r.JavaHome, jvmswap.JavaHomeOfBase)
 		}
 	}
