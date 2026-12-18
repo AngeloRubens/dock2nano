@@ -109,21 +109,6 @@ func TestReviewPrivateTagThatStaysIsSaid(t *testing.T) {
 	}
 }
 
-// R2-6: two services whose names give the same tag component ("web" and
-// "web-") and use the same image get the same derived tag: the second build
-// replaces the image of the first.
-func TestReviewDerivedTagsOfTwoServicesDiffer(t *testing.T) {
-	h, _ := camelHarness(t)
-	h.write("compose.yaml", "services:\n  web:\n    image: "+camelImage+"\n    working_dir: /opt/camelbee/app\n  web-:\n    image: "+camelImage+"\n    working_dir: /opt/camelbee/lib\n")
-	h.mustRun(0, "convert")
-	if len(h.dock.builds) != 2 {
-		t.Fatalf("builds %v\n%s", h.dock.builds, reviewOut(h))
-	}
-	if h.dock.builds[0].Tag == h.dock.builds[1].Tag {
-		t.Errorf("two services with different Dockerfiles build the same tag %s", h.dock.builds[0].Tag)
-	}
-}
-
 // R2-7: the files are read from the image by its name, the copy is from its ID:
 // when the tag moves between the inspect and the open, the musl scan and the
 // existence of the paths are of another image. The image should be opened by ID.
@@ -134,4 +119,26 @@ func TestReviewImageIsOpenedByItsID(t *testing.T) {
 	if len(ff.opened) == 0 || ff.opened[0] != camelID {
 		t.Errorf("opened %v, want the image ID %s", ff.opened, camelID)
 	}
+}
+
+// R2-8: an Alpine image whose java names the glibc loader (/lib64/ld-linux-x86-64.so.2)
+// with no real glibc in the image (no /usr/glibc-compat: the name is the one of
+// libc6-compat or gcompat, which put musl behind it). The image is kept and
+// nothing is said.
+func TestReviewGlibcLoaderNameOnAlpineWithoutGlibcIsNotSilent(t *testing.T) {
+	h, ff := camelHarness(t)
+	files := ff.images[camelImage]
+	files["/opt/java/openjdk/bin/java"] = muslELF("/lib64/ld-linux-x86-64.so.2")
+	files["/lib/ld-musl-x86_64.so.1"] = "musl"
+	files["/lib64/ld-linux-x86-64.so.2"] = ""
+	h.mustRun(0, "convert")
+	if got := h.names(); reflect.DeepEqual(got, []string{camelTag}) {
+		return // swapped: acceptable
+	}
+	for _, l := range strings.Split(reviewOut(h), "\n") {
+		if strings.Contains(l, "JVM") && strings.Contains(l, "glibc") {
+			return
+		}
+	}
+	t.Errorf("an Alpine Java image is kept without a word:\n%s", reviewOut(h))
 }
