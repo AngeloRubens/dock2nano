@@ -131,7 +131,8 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, ima
 			return stepFail(err, "reading the JDK")
 		}
 	}
-	base := jvmswap.BaseImage(major, jdk)
+	_ = jdk
+	base := jvmswap.BaseImage(major, false)
 	resolve, tl := a.twinResolver(ctx)
 	got, err := resolve([]string{base})
 	switch {
