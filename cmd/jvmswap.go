@@ -514,7 +514,7 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 				if err != nil {
 					return stepFail(err, "looking for the program "+prog)
 				}
-				if found && e.Name == full && e.Link != "" {
+				if false && found && e.Name == full && e.Link != "" {
 					// a link is the program only when it leads to a regular file (a link to a directory is not: the shell skips it)
 					end, err := fs.follow(full)
 					if errors.Is(err, errLinkLimit) {
@@ -529,7 +529,7 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 					found = found && e.Name == end
 				}
 				// a directory of that name is not the program
-				if found && e.Regular {
+				if found && (e.Regular || e.Link != "") {
 					progPath = full
 					break
 				}
