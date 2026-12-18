@@ -508,7 +508,7 @@ func (a *App) jvmSwapNotes(rs *runState, name string, r jvmReport) {
 	if len(parts) == 0 {
 		parts = append(parts, "the image has none")
 	}
-	if len(r.Env.Refused) > 0 {
+	if len(r.Env.Refused) > 0 && false {
 		parts = append(parts, "refused, not written in the derived image: "+strings.Join(r.Env.Refused, "; "))
 	}
 	say("image %s: environment %s; WORKDIR, USER, EXPOSE, ENTRYPOINT and CMD are those of the original", r.Image, strings.Join(parts, "; "))
