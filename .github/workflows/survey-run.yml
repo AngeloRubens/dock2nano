@@ -20,8 +20,8 @@ jobs:
         include:
           # programs that do not fork: Go, JVM, or threads in C or C++
           # programs that fork by default, with the setting that Ian uses in his packages
-          - {image: "camelbee/camelbee-generator:4.2.1", port: 8090, kind: none}
-          - {image: "eclipse-temurin:21-jdk", port: 8080, kind: none, cmd: "jwebserver -b 0.0.0.0 -p 8080 -d /tmp"}
+          - {image: "eclipse-temurin:21-jdk-alpine", port: 8080, kind: http, noswap: "--no-libc-swap", cmd: "jwebserver -b 0.0.0.0 -p 8080 -d /tmp"}
+          - {image: "eclipse-temurin:21-jdk-alpine", port: 8080, kind: http, cmd: "jwebserver -b 0.0.0.0 -p 8080 -d /tmp"}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -53,6 +53,7 @@ jobs:
           PCMD: ${{ matrix.cmd }}
           PCONF: ${{ matrix.conf }}
           PCONFTARGET: ${{ matrix.conftarget }}
+          PNOSWAP: ${{ matrix.noswap }}
         run: |
           go build -o /tmp/d2n .
           mkdir -p /tmp/work /tmp/out
@@ -67,7 +68,7 @@ jobs:
           } > /tmp/work/docker-compose.yml
           if [ -n "$PCONF" ]; then printf '%b' "$PCONF" > /tmp/work/conf; fi
           set +e
-          /tmp/d2n convert -f /tmp/work/docker-compose.yml --ops-home "$OPS_HOME" -o /tmp/out --pull --seconds 40 > /tmp/out/report.txt 2> /tmp/out/stderr.txt
+          /tmp/d2n convert -f /tmp/work/docker-compose.yml --ops-home "$OPS_HOME" -o /tmp/out --pull --seconds 40 $PNOSWAP > /tmp/out/report.txt 2> /tmp/out/stderr.txt
           echo "convert exit status $?" | tee /tmp/out/status.txt
           head -c 5000 /tmp/out/report.txt
       - name: boot
