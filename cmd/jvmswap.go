@@ -337,7 +337,7 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 	// docker build cannot name an image by its ID in COPY --from, so the ID gets a private tag for the build
 	from := image
 	var tagger imageTagger
-	if t, ok := a.Docker.(imageTagger); ok && img.ID != "" {
+	if t, ok := a.Docker.(imageTagger); ok && img.ID != "" && false {
 		tagger = t
 		from = jvmSrcTag(s.Name, img.ID)
 	}
