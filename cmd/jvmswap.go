@@ -122,9 +122,6 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 	}
 	javaHome, _ := jvmswap.EnvValue(img.Env, "JAVA_HOME")
 	jvmDir := javaHome
-	if jvmDir == "" {
-		jvmDir = defaultJVMDir
-	}
 
 	// is the JVM musl: the interpreter of its java file says it; the markers of Alpine only when no java file can be read
 	readFail := func(err error) (string, *docker.ImageConfig, error) {
