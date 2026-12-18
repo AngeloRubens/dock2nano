@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode"
 )
 
 // Spec is everything the Dockerfile of the derived image says.
@@ -32,27 +33,51 @@ func jsonList(l []string) (string, error) {
 	return string(b), nil
 }
 
-func checkLine(what, v string) error {
-	if strings.ContainsAny(v, "\n\r\x00") {
-		return fmt.Errorf("%s has a line break", what)
+// checkToken refuses a value that is written as one word of a Dockerfile line
+// (an image, a WORKDIR, a USER, an EXPOSE, a path of a COPY): a control
+// character, a unicode space (the vertical tab and the form feed among them,
+// which the parser takes as blanks), a quote or a backslash, and the characters
+// that docker expands or takes as a pattern ($ * ? [ ]).
+func checkToken(what, v string) error {
+	if v == "" {
+		return nil
+	}
+	for _, r := range v {
+		if unicode.IsControl(r) || unicode.IsSpace(r) || strings.ContainsRune("$*?[]\"'\\`", r) {
+			return fmt.Errorf("%s %q has the character %U, which cannot be written in a Dockerfile line", what, v, r)
+		}
 	}
 	return nil
 }
 
 // Dockerfile writes the Dockerfile of the derived image. The order is: the
 // base, the user, the copies, the environment, WORKDIR, USER, EXPOSE,
-// ENTRYPOINT and CMD. When the original has neither entrypoint nor command, CMD
-// is emptied so that the CMD of the base (jshell) does not stay.
+// ENTRYPOINT and CMD. The base has an ENTRYPOINT of its own
+// (/__cacert_entrypoint.sh for eclipse-temurin) and the CMD jshell: when the
+// original has no entrypoint, ENTRYPOINT is emptied, and when it has neither
+// entrypoint nor command, CMD is emptied too.
 func Dockerfile(s Spec) (string, error) {
 	if s.Base == "" || s.Original == "" {
 		return "", errors.New("no base or no original image")
 	}
-	for _, v := range append(append([]string{s.Base, s.Original, s.WorkDir, s.User, s.Chown}, s.Copies...), s.Expose...) {
-		if err := checkLine("a value", v); err != nil {
+	for _, f := range []struct{ what, v string }{{"the base image", s.Base}, {"the original image", s.Original}, {"WORKDIR", s.WorkDir}, {"USER", s.User}, {"the owner of the copies", s.Chown}} {
+		if err := checkToken(f.what, f.v); err != nil {
 			return "", err
 		}
-		if strings.ContainsAny(v, " \t") {
-			return "", fmt.Errorf("the value %q has a blank", v)
+	}
+	for _, v := range s.Copies {
+		if err := checkToken("the path to copy", v); err != nil {
+			return "", err
+		}
+	}
+	for _, v := range s.Expose {
+		if err := checkToken("EXPOSE", v); err != nil {
+			return "", err
+		}
+	}
+	if a := s.Account; a != nil {
+		if a.Home != "" && !homeOK.MatchString(a.Home) {
+			return "", fmt.Errorf("the home %q of the user cannot be written in a RUN line", a.Home)
 		}
 	}
 	var b strings.Builder
@@ -76,8 +101,11 @@ func Dockerfile(s Spec) (string, error) {
 		fmt.Fprintf(&b, "COPY --from=%s%s %s %s\n", s.Original, chown, c, c)
 	}
 	for _, e := range s.Env {
-		if err := checkLine("ENV "+e.Name, e.Raw); err != nil {
-			return "", err
+		if !ValidEnvName(e.Name) {
+			return "", fmt.Errorf("the name %q cannot be written in an ENV line", e.Name)
+		}
+		if err := CheckEnvValue(e.Raw); err != nil {
+			return "", fmt.Errorf("ENV %s: %w", e.Name, err)
 		}
 		fmt.Fprintf(&b, "ENV %s=\"%s\"\n", e.Name, e.Raw)
 	}
@@ -96,6 +124,9 @@ func Dockerfile(s Spec) (string, error) {
 			return "", err
 		}
 		fmt.Fprintf(&b, "ENTRYPOINT %s\n", l)
+	} else {
+		// the entrypoint of the base must not run the command of the original
+		b.WriteString("ENTRYPOINT []\n")
 	}
 	switch {
 	case len(s.Cmd) > 0:

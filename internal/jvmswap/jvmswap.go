@@ -101,18 +101,33 @@ func under(p, dir string) bool {
 	return p == dir || strings.HasPrefix(p, strings.TrimSuffix(dir, "/")+"/")
 }
 
+// HoldsJavaHome is the reason that Excluded gives for a path that contains
+// JAVA_HOME without being it: copying it would put the musl JVM of the original
+// over the glibc JVM of the base.
+const HoldsJavaHome = "it holds JAVA_HOME, the JVM of the original, which must not be copied over the JVM of the base"
+
 // Excluded says why a path is not copied, or "" when it may be.
 func Excluded(p, javaHome string) string {
 	if p == "/" {
 		return "the root"
 	}
-	if javaHome != "" && javaHome != "/" && under(p, path.Clean(javaHome)) {
-		return "JAVA_HOME"
+	if javaHome != "" && javaHome != "/" {
+		jh := path.Clean(javaHome)
+		if under(p, jh) {
+			return "JAVA_HOME"
+		}
+		if under(jh, p) {
+			return HoldsJavaHome
+		}
 	}
 	for _, d := range systemDirs {
 		if under(p, d) {
 			return "a system directory (" + d + ")"
 		}
+	}
+	if strings.HasSuffix(p, "/bin/java") {
+		// the JVM of the original, where JAVA_HOME does not say it: the base has its own
+		return "the java program of the JVM"
 	}
 	return ""
 }
@@ -134,6 +149,89 @@ type Candidate struct {
 type Skipped struct {
 	Path   string
 	Reason string
+	// Blocks is true when the path cannot be left out: it holds the files of
+	// the application and the JVM (an ancestor of JAVA_HOME, as /opt), so the
+	// swap is not done.
+	Blocks bool
+}
+
+// pathOK is the character class of absPath for a whole path.
+var pathOK = regexp.MustCompile(`^/(?:[A-Za-z0-9_.@%+~-]+(?:/[A-Za-z0-9_.@%+~-]+)*)?$`)
+
+// CopyableSystem reports whether a path is in a system directory where an
+// image keeps files of its own program (/usr/local, /usr/share): it is copied
+// when the start of the image names it as the program or as a jar or class
+// path, and not otherwise.
+func CopyableSystem(p string) bool {
+	return under(p, "/usr/local") || under(p, "/usr/share")
+}
+
+// StartTargets returns the absolute paths that the start of the image names as
+// the program (the first word of the entrypoint, or of the command when there
+// is no entrypoint) and as the jar or the class path of java (-jar, -cp,
+// -classpath, --class-path, -p, --module-path, in the words and in the words of
+// a sh -c line). A relative program is not returned: the caller finds it.
+func StartTargets(entrypoint, cmd []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	add := func(p string) {
+		if p == "" || !path.IsAbs(p) {
+			return
+		}
+		p = path.Clean(p)
+		if !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	words := append(append([]string(nil), entrypoint...), cmd...)
+	if len(words) > 0 {
+		add(words[0])
+	}
+	var toks []string
+	for _, w := range words {
+		toks = append(toks, w)
+		if f := strings.Fields(w); len(f) > 1 {
+			toks = append(toks, f...)
+		}
+	}
+	for i := 0; i+1 < len(toks); i++ {
+		switch toks[i] {
+		case "-jar", "-cp", "-classpath", "--class-path", "-p", "--module-path":
+			for _, e := range strings.Split(strings.Trim(toks[i+1], `"'`), ":") {
+				add(e)
+			}
+		}
+	}
+	return out
+}
+
+// Program returns the program of the start, the first word of the entrypoint or
+// of the command, "" when there is none.
+func Program(entrypoint, cmd []string) string {
+	if len(entrypoint) > 0 {
+		return entrypoint[0]
+	}
+	if len(cmd) > 0 {
+		return cmd[0]
+	}
+	return ""
+}
+
+// Under reports whether p is dir or a path below it.
+func Under(p, dir string) bool { return under(p, dir) }
+
+// Interpreters of the musl libc, as the loader of a musl program.
+func isMuslLoader(interp string) bool { return strings.Contains(interp, "ld-musl") }
+
+// MuslJava says whether the start of a java file is a program of musl: it is an
+// ELF whose interpreter is a musl loader. known is false when the bytes are not
+// an ELF (a link, a script, an empty read): nothing can be said.
+func MuslJava(head []byte) (musl, known bool) {
+	if !IsELF(head) {
+		return false, false
+	}
+	return isMuslLoader(Interpreter(head)), true
 }
 
 // Candidates lists, in order and without repeats, the WORKDIR and every
@@ -150,9 +248,13 @@ func Candidates(workdir string, entrypoint, cmd, env []string, javaHome string) 
 			return
 		}
 		seen[p] = true
+		if !pathOK.MatchString(p) {
+			skip = append(skip, Skipped{Path: p, Reason: "it has a character that is not allowed in a copied path"})
+			return
+		}
 		if why := Excluded(p, javaHome); why != "" {
 			if !quiet {
-				skip = append(skip, Skipped{Path: p, Reason: why})
+				skip = append(skip, Skipped{Path: p, Reason: why, Blocks: why == HoldsJavaHome})
 			}
 			return
 		}

@@ -809,10 +809,12 @@ func (a *App) prepare(ctx context.Context, o *options, p *compose.Project, dir s
 	image := s.Image
 	dfPath := ""
 	reused := false
+	var swappedVolumes []string
 	if prev, ok := rs.firstImg[s.Name]; ok && (rs.retried[s.Name] || rs.startMode[s.Name] != nil) {
 		// the second observation is of the image of the first one, not of a new build or pull
 		image, dfPath = prev.image, prev.dfPath
 		reused = true
+		swappedVolumes = prev.volumes
 	} else {
 		if s.Build != nil {
 			image = imageTag(p, dir, s)
@@ -844,15 +846,20 @@ func (a *App) prepare(ctx context.Context, o *options, p *compose.Project, dir s
 	if err != nil {
 		return si, err
 	}
+	if reused && len(swappedVolumes) > 0 && img != nil {
+		img.Volumes = swappedVolumes
+	}
 	if !reused && !o.noLibcSwap && !o.noJvmSwap {
 		// a Java image that is still Alpine (musl) gets the glibc JVM; the swapped image is the one of a second observation
-		derived, cfg, err := a.jvmSwap(ctx, s, rs, image, img)
+		derived, cfg, err := a.jvmSwap(ctx, s, rs, dir, image, img)
 		if err != nil {
 			return si, err
 		}
 		if derived != "" {
+			// the VOLUME paths of the original are not in the derived image: they stay in the notes of the service
+			cfg.Volumes = img.Volumes
 			image, img = derived, cfg
-			rs.firstImg[s.Name] = builtImage{image: derived, dfPath: dfPath}
+			rs.firstImg[s.Name] = builtImage{image: derived, dfPath: dfPath, volumes: cfg.Volumes}
 		}
 	}
 	si.Image = img
@@ -1011,6 +1018,9 @@ func (a *App) prepare(ctx context.Context, o *options, p *compose.Project, dir s
 type builtImage struct {
 	image  string
 	dfPath string
+	// volumes are the VOLUME paths of the original image when image is the derived image of the JVM swap
+	// (the derived image has none): the second observation puts them back.
+	volumes []string
 }
 
 // hubArgs is what the hub step of a service whose observation is put off needs.
@@ -1349,6 +1359,9 @@ type runState struct {
 	startMode map[string]*gen.StartMode
 	// twinNotes are the lines of the report about the libc twin rule (a swap, a stage kept), by service.
 	twinNotes map[string][]string
+	// twinWhy says, by service, why the libc twin rule did not give a glibc image, when it looked and
+	// failed or found none: the sentence the notes of the JVM swap use. Empty: the rule had nothing to look for.
+	twinWhy map[string]string
 	// twinSwaps are the swaps of a Dockerfile build ("A to B (line N)"), by service, for the hint of a failed build.
 	twinSwaps map[string][]string
 	// hostNotes are the lines of the report about an --exercise-host that is not used, by the

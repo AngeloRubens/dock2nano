@@ -1449,3 +1449,18 @@ func TestNetworkCreateFailureIsWrapped(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestRemoveImage(t *testing.T) {
+	c, f := newFake(reply{})
+	if err := c.RemoveImage(context.Background(), "dock2nano/jvm/web:abc"); err != nil {
+		t.Fatal(err)
+	}
+	wantCall(t, f, "image", "rm", "dock2nano/jvm/web:abc")
+	if err := c.RemoveImage(context.Background(), "-f"); err == nil {
+		t.Error("an image that starts with a dash was passed to docker")
+	}
+	c, _ = newFake(reply{stderr: "Error: conflict", err: &ExitError{Code: 1, Stderr: "Error: conflict"}})
+	if err := c.RemoveImage(context.Background(), "x"); err == nil {
+		t.Error("a failure was not returned")
+	}
+}

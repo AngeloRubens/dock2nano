@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"os"
 	"reflect"
 	"sort"
@@ -19,8 +20,9 @@ type fakeFiles struct {
 	images  map[string]map[string]string
 	opened  []string
 	openErr error
-	// walkErr fails the walk of a path
+	// walkErr fails the walk of a path, readErr the read of a file
 	walkErr map[string]error
+	readErr map[string]error
 	closed  int
 }
 
@@ -40,6 +42,9 @@ type fakeReader struct {
 func (r *fakeReader) Close() error { r.f.closed++; return nil }
 
 func (r *fakeReader) ReadFile(ctx context.Context, p string, max int64) ([]byte, bool, error) {
+	if err := r.f.readErr[p]; err != nil {
+		return nil, false, err
+	}
 	if c, ok := r.files[p]; ok {
 		if int64(len(c)) > max {
 			c = c[:max]
@@ -133,6 +138,7 @@ func camelConfig() *docker.ImageConfig {
 func camelFiles() map[string]string {
 	m := map[string]string{}
 	m["/etc/alpine-release"] = "3.19.1\n"
+	m["/bin/sh"] = "busybox"
 	m["/etc/passwd"] = "root:x:0:0:root:/root:/bin/ash\ncamelbee:x:10001:65533:Linux User,,,:/home/camelbee:/sbin/nologin\n"
 	m["/etc/group"] = "root:x:0:root\nnogroup:x:65533:\n"
 	m["/opt/java/openjdk/bin/java"] = muslELF("/lib/ld-musl-x86_64.so.1")
@@ -164,7 +170,7 @@ RUN set -e; \
     n="$(getent group 65533 | cut -d: -f1)"; if [ -n "$n" ] && [ "$n" != nogroup ]; then groupdel "$n" || true; fi; \
     if getent group nogroup >/dev/null; then groupmod -o -g 65533 nogroup; else groupadd -o -g 65533 nogroup; fi; \
     useradd -u 10001 -g 65533 -d /home/camelbee -m -s /usr/sbin/nologin camelbee
-COPY --from=camelbee/camelbee-generator:4.2.1 --chown=10001:65533 /opt/camelbee /opt/camelbee
+COPY --from=sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789 --chown=10001:65533 /opt/camelbee /opt/camelbee
 ENV JAVA_OPTS="-Xms128m -Xmx512m"
 ENV CAMELBEE_M2="/opt/camelbee/m2"
 ENV CAMELBEE_GENERATOR_WORKSPACE_DIR="/tmp/camelbee-generator"
@@ -241,7 +247,13 @@ func TestJvmSwapTriggerMatrix(t *testing.T) {
 		{name: "java on alpine without twin", open: true, swap: true},
 		{name: "java on alpine, flag off", args: []string{"--no-jvm-swap"}},
 		{name: "java on alpine, libc flag off", args: []string{"--no-libc-swap"}},
-		{name: "java on glibc", open: true, files: func(m map[string]string) { delete(m, "/etc/alpine-release") }},
+		{name: "java on glibc", open: true, files: func(m map[string]string) {
+			delete(m, "/etc/alpine-release")
+			m["/opt/java/openjdk/bin/java"] = muslELF("/lib64/ld-linux-x86-64.so.2")
+		}},
+		{name: "glibc java on alpine", open: true, files: func(m map[string]string) {
+			m["/opt/java/openjdk/bin/java"] = muslELF("/usr/glibc-compat/lib/ld-linux-x86-64.so.2")
+		}},
 		{name: "not java on alpine", cfg: func(c *docker.ImageConfig) {
 			c.Env = []string{"PATH=/bin"}
 			c.Entrypoint = []string{"/opt/camelbee/bin/native"}
@@ -255,9 +267,17 @@ func TestJvmSwapTriggerMatrix(t *testing.T) {
 			c.Entrypoint = nil
 			c.Cmd = []string{"/opt/java/openjdk/bin/java", "-jar", "/opt/camelbee/app/quarkus-run.jar"}
 		}, open: true, warn: true},
-		{name: "musl found by the loader only", open: true, swap: true, files: func(m map[string]string) {
+		{name: "musl found by the loader only, no java file to read", open: true, swap: true, files: func(m map[string]string) {
 			delete(m, "/etc/alpine-release")
+			delete(m, "/opt/java/openjdk/bin/java")
 			m["/lib/ld-musl-x86_64.so.1"] = "x"
+		}},
+		{name: "musl found by the java file only", open: true, swap: true, files: func(m map[string]string) {
+			delete(m, "/etc/alpine-release")
+		}},
+		{name: "java file is not readable and no mark of musl", open: true, files: func(m map[string]string) {
+			delete(m, "/etc/alpine-release")
+			delete(m, "/opt/java/openjdk/bin/java")
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -383,9 +403,9 @@ func TestJvmSwapCopiedPaths(t *testing.T) {
 		}
 	}
 	want := []string{
-		"COPY --from=" + camelImage + " --chown=10001:65533 /app /app",
-		"COPY --from=" + camelImage + " --chown=10001:65533 /srv/app.jar /srv/app.jar",
-		"COPY --from=" + camelImage + " --chown=10001:65533 /data/in /data/in",
+		"COPY --from=" + camelID + " --chown=10001:65533 /app /app",
+		"COPY --from=" + camelID + " --chown=10001:65533 /srv/app.jar /srv/app.jar",
+		"COPY --from=" + camelID + " --chown=10001:65533 /data/in /data/in",
 	}
 	if !reflect.DeepEqual(copies, want) {
 		t.Errorf("copies:\n%s\nwant:\n%s", strings.Join(copies, "\n"), strings.Join(want, "\n"))
@@ -510,10 +530,10 @@ func TestJvmSwapFailuresKeepTheOriginal(t *testing.T) {
 			c.Entrypoint = []string{"java", "-version"}
 			c.Env = c.Env[:3]
 		}, "no path of the application"},
-		{"env with a line break", func(h *harness, ff *fakeFiles) {
-			c := h.dock.images[camelImage]
-			c.Env = append(c.Env, "BAD=a\nb")
-		}, "the value of BAD has a line break"},
+		{"workdir with a vertical tab", func(h *harness, ff *fakeFiles) {
+			h.dock.images[camelImage].WorkingDir = "/opt/camelbee\v/etc"
+			ff.images[camelImage]["/opt/camelbee\v/etc"] = "x"
+		}, "WORKDIR \"/opt/camelbee\\v/etc\" has the character U+000B"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h, ff := camelHarness(t)
@@ -610,5 +630,434 @@ func TestJvmSwapOldJavaHomeNamedByTheStartIsWarned(t *testing.T) {
 	h.mustRun(0, "convert")
 	if !strings.Contains(h.stdout.String(), "its JAVA_HOME was /usr/lib/jvm/java-17-openjdk and the base has /opt/java/openjdk") {
 		t.Errorf("report:\n%s", h.stdout)
+	}
+}
+
+// builtDockerfile makes the harness keep the Dockerfile of the derived image.
+func builtDockerfile(h *harness) *string {
+	df := new(string)
+	h.dock.onBuild = func(o docker.BuildOptions) {
+		b, _ := os.ReadFile(o.Dockerfile)
+		*df = string(b)
+	}
+	return df
+}
+
+// R6 of the review: the program of the entrypoint is a script under /usr/local/bin (a
+// system directory for the rule): it is not copied, yet the swap is said to
+// be done and the derived image is observed without it.
+func TestEntrypointProgramUnderUsrLocalIsNotLost(t *testing.T) {
+	for _, ep := range []string{"/usr/local/bin/start.sh", "docker-entrypoint.sh"} {
+		t.Run(ep, func(t *testing.T) {
+			h, ff := camelHarness(t)
+			c := h.dock.images[camelImage]
+			c.Entrypoint = []string{ep}
+			name := ep
+			if !strings.HasPrefix(name, "/") {
+				name = "/usr/local/bin/" + name
+			}
+			ff.images[camelImage][name] = "#!/bin/sh\nexec java -jar /opt/camelbee/app/quarkus-run.jar\n"
+			df := builtDockerfile(h)
+			h.mustRun(0, "convert")
+			if got := h.names(); !reflect.DeepEqual(got, []string{camelTag}) {
+				t.Fatalf("observed %v, want the derived image", got)
+			}
+			if !strings.Contains(*df, " "+name+" "+name+"\n") {
+				t.Errorf("the derived image is used and has no %s:\n%s", name, *df)
+			}
+		})
+	}
+}
+
+func TestJarUnderUsrShareIsCopiedAndAProgramThatIsNotInTheImageFailsTheSwap(t *testing.T) {
+	h, ff := camelHarness(t)
+	c := h.dock.images[camelImage]
+	c.Entrypoint = []string{"java", "-jar", "/usr/share/app/a.jar"}
+	ff.images[camelImage]["/usr/share/app/a.jar"] = "PK"
+	df := builtDockerfile(h)
+	h.mustRun(0, "convert")
+	if !strings.Contains(*df, " /usr/share/app/a.jar /usr/share/app/a.jar\n") {
+		t.Errorf("the jar is not copied:\n%s", *df)
+	}
+
+	// the program is named, and the image does not have it: the swap fails, the original is kept
+	h, _ = camelHarness(t)
+	h.dock.images[camelImage].Entrypoint = []string{"/usr/local/bin/gone.sh"}
+	h.mustRun(0, "convert")
+	if got := h.names(); !reflect.DeepEqual(got, []string{camelImage}) || len(h.dock.builds) != 0 {
+		t.Errorf("observed %v, builds %v", got, h.dock.builds)
+	}
+	if !strings.Contains(h.stderr.String(), "the program /usr/local/bin/gone.sh of the start (/usr/local/bin/gone.sh) is not among the copied paths") {
+		t.Errorf("stderr:\n%s", h.stderr)
+	}
+
+	// a relative program that is in no directory of the PATH of the image
+	h, _ = camelHarness(t)
+	h.dock.images[camelImage].Entrypoint = []string{"nowhere.sh"}
+	h.mustRun(0, "convert")
+	if got := h.names(); !reflect.DeepEqual(got, []string{camelImage}) || !strings.Contains(h.stderr.String(), "the program nowhere.sh of the start was not found in the PATH of the image") {
+		t.Errorf("observed %v\n%s", got, h.stderr)
+	}
+}
+
+// R7 of the review: an Alpine image whose JVM is linked to glibc (a glibc shim, as the older
+// AdoptOpenJDK alpine images) is swapped although its JVM is not musl.
+func TestGlibcJvmOnAlpineIsNotSwapped(t *testing.T) {
+	h, ff := camelHarness(t)
+	ff.images[camelImage]["/opt/java/openjdk/bin/java"] = muslELF("/usr/glibc-compat/lib/ld-linux-x86-64.so.2")
+	h.mustRun(0, "convert")
+	if got := h.names(); !reflect.DeepEqual(got, []string{camelImage}) {
+		t.Errorf("observed %v, the JVM of the image is glibc", got)
+	}
+	if len(h.dock.builds) != 0 {
+		t.Errorf("builds %v", h.dock.builds)
+	}
+}
+
+// R8 of the review: the paths of the service in the compose file (command, working_dir) are
+// not read: the jar that the command of the service runs is not copied.
+func TestPathsOfTheComposeServiceAreCopied(t *testing.T) {
+	h, ff := camelHarness(t)
+	h.write("compose.yaml", "services:\n  web:\n    image: "+camelImage+"\n    command: [\"java\", \"-jar\", \"/srv/app.jar\"]\n    working_dir: /w\n    environment:\n      DATA: /var/data\n")
+	c := h.dock.images[camelImage]
+	c.Entrypoint = nil
+	c.Cmd = []string{"jshell"}
+	ff.images[camelImage]["/srv/app.jar"] = "PK"
+	ff.images[camelImage]["/w/x"] = "1"
+	ff.images[camelImage]["/var/data/y"] = "1"
+	df := builtDockerfile(h)
+	h.mustRun(0, "convert")
+	if got := h.names(); !reflect.DeepEqual(got, []string{camelTag}) {
+		t.Fatalf("observed %v", got)
+	}
+	for _, want := range []string{" /srv/app.jar /srv/app.jar\n", " /w /w\n", " /var/data /var/data\n"} {
+		if !strings.Contains(*df, want) {
+			t.Errorf("the derived image lacks%s%s", want, *df)
+		}
+	}
+}
+
+func TestComposeCommandThatIsJavaMakesTheServiceJava(t *testing.T) {
+	// the image has no mark of Java; the compose command runs java on an Alpine JVM
+	h, ff := camelHarness(t)
+	h.write("compose.yaml", "services:\n  web:\n    image: "+camelImage+"\n    entrypoint: [\"/opt/java/openjdk/bin/java\", \"-jar\", \"/opt/camelbee/app/quarkus-run.jar\"]\n")
+	c := h.dock.images[camelImage]
+	c.Env = []string{"PATH=/bin"}
+	c.Entrypoint = []string{"/opt/camelbee/bin/native"}
+	c.Cmd = nil
+	ff.images[camelImage]["/usr/lib/jvm/default-jvm/release"] = "JAVA_VERSION=\"21.0.13\"\n"
+	h.mustRun(0, "convert")
+	if got := h.names(); !reflect.DeepEqual(got, []string{camelTag}) {
+		t.Errorf("observed %v, the entrypoint of the service runs java", got)
+	}
+}
+
+func TestJvmSwapRefusesAnAncestorOfJavaHome(t *testing.T) {
+	h, ff := camelHarness(t)
+	h.dock.images[camelImage].WorkingDir = "/opt"
+	ff.images[camelImage]["/opt/x"] = "1"
+	h.mustRun(0, "convert")
+	if got := h.names(); !reflect.DeepEqual(got, []string{camelImage}) || len(h.dock.builds) != 0 {
+		t.Errorf("observed %v, builds %v", got, h.dock.builds)
+	}
+	if !strings.Contains(h.stderr.String(), "the path /opt is named by the image and it holds JAVA_HOME") {
+		t.Errorf("stderr:\n%s", h.stderr)
+	}
+}
+
+func TestJvmSwapEnvironmentThatCannotBeWrittenIsLeftOutAndSaid(t *testing.T) {
+	h, _ := camelHarness(t)
+	c := h.dock.images[camelImage]
+	c.Env = append(c.Env, "BAD=a\nb", "X\vADD=1")
+	df := builtDockerfile(h)
+	h.mustRun(0, "convert")
+	if got := h.names(); !reflect.DeepEqual(got, []string{camelTag}) {
+		t.Fatalf("observed %v", got)
+	}
+	if strings.Contains(*df, "BAD") || strings.Contains(*df, "ADD") {
+		t.Errorf("a refused variable is in the Dockerfile:\n%s", *df)
+	}
+	out := h.stdout.String()
+	if !strings.Contains(out, "refused, not written in the derived image: BAD (the value has the character U+000A") || !strings.Contains(out, `"X\vADD" (the name has a character`) {
+		t.Errorf("report:\n%s", out)
+	}
+}
+
+func TestJvmSwapReportSaysWhatIsNotCarried(t *testing.T) {
+	h, _ := camelHarness(t)
+	h.dock.images[camelImage].Volumes = []string{"/var/lib/x"}
+	h.write("compose.yaml", "services:\n  web:\n    image: "+camelImage+"\n    user: \"1234\"\n")
+	h.mustRun(0, "convert")
+	out := h.stdout.String()
+	for _, want := range []string{
+		"not carried to the derived image: the certificates that the image imported into its own truststore (/etc/ssl of Alpine, the cacerts of its JAVA_HOME)",
+		"the HEALTHCHECK and the labels of the image config",
+		"the VOLUME paths /var/lib/x (they are still named in the notes of the service)",
+		"the user 1234 of the compose file is not created in the derived image",
+		"every copied file was given to 10001:65533 (uid:gid of the USER of the image) with --chown: files that belonged to root in the original are now owned by the user of the application",
+		"The base tag eclipse-temurin:21-jre is a floating tag",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+}
+
+// the VOLUME paths of the original are not in the derived image: gen still names them
+func TestJvmSwapKeepsTheVolumesOfTheOriginalForTheNotes(t *testing.T) {
+	h, _ := camelHarness(t)
+	h.dock.images[camelImage].Volumes = []string{"/var/lib/x"}
+	h.mustRun(0, "convert")
+	if got := h.names(); !reflect.DeepEqual(got, []string{camelTag}) {
+		t.Fatalf("observed %v", got)
+	}
+	si := h.genIn[0].Services["web"]
+	if si.Image == nil || !reflect.DeepEqual(si.Image.Volumes, []string{"/var/lib/x"}) {
+		t.Fatalf("image of the service: %+v", si.Image)
+	}
+	if all := h.stdout.String() + h.stderr.String(); !strings.Contains(all, "are not kept as volumes") {
+		t.Errorf("the note of the volumes of the image is gone:\n%s", all)
+	}
+}
+
+func TestJvmSwapTwinWording(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		image string
+		mut   func(h *harness)
+		want  string
+		not   string
+	}{
+		{"no twin to look for", camelImage, nil, "and has no glibc twin; its JVM was replaced", ""},
+		{"the lookup failed", "acme/app:1.0-alpine", func(h *harness) {
+			h.dock.manifestErrs = map[string]error{"acme/app:1.0": &docker.LookupError{Attempts: 3, Err: errors.New("deadline exceeded")}}
+		}, "and may have a glibc twin, but the lookup failed (3 attempts, last error: deadline exceeded), so none was used; its JVM was replaced", "and has no glibc twin"},
+		{"the twin does not exist", "acme/app:1.0-alpine", nil, "and has no glibc twin (tried acme/app:1.0, acme/app:1.0-bookworm, acme/app:1.0-slim, acme/app:1.0-bookworm-slim); its JVM was replaced", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, ff := camelHarness(t)
+			h.write("compose.yaml", "services:\n  web:\n    image: "+tc.image+"\n")
+			h.dock.have[tc.image] = true
+			h.dock.images[tc.image] = h.dock.images[camelImage]
+			ff.images[tc.image] = ff.images[camelImage]
+			if tc.mut != nil {
+				tc.mut(h)
+			}
+			h.mustRun(0, "convert")
+			out := h.stdout.String()
+			if !strings.Contains(out, tc.want) || (tc.not != "" && strings.Contains(out, tc.not)) {
+				t.Errorf("missing %q in:\n%s", tc.want, out)
+			}
+			if got := h.names(); !reflect.DeepEqual(got, []string{camelTag}) {
+				t.Errorf("observed %v", got)
+			}
+		})
+	}
+}
+
+// the stage that was kept for apk is not "no twin"
+func TestJvmSwapTwinWordingOfAKeptStageAndOfTheLookupThatFailed(t *testing.T) {
+	h, _ := camelHarness(t)
+	rs := &runState{twinNotes: map[string][]string{}}
+	rs.setTwinWhy("web", "kept an Alpine stage of its Dockerfile: alpine stage kept (FROM x at line 1)")
+	h.app.jvmSwapNotes(rs, "web", jvmReport{Image: "i", Base: "b:1", Tag: "t", TwinWhy: rs.twinWhy["web"]})
+	got := strings.Join(rs.twinNotes["web"], "\n")
+	if !strings.Contains(got, "and kept an Alpine stage of its Dockerfile: alpine stage kept (FROM x at line 1); its JVM was replaced") || strings.Contains(got, "has no glibc twin") {
+		t.Errorf("notes:\n%s", got)
+	}
+}
+
+// every step of the swap that can fail: the original is kept, a warning says which step, and
+// nothing stays behind (the temporary directory is checked by the harness)
+func TestJvmSwapStepsThatFailKeepTheOriginalWithAWarning(t *testing.T) {
+	boom := errors.New("boom")
+	for _, tc := range []struct {
+		name string
+		mut  func(h *harness, ff *fakeFiles)
+		want string
+		// removed is the derived image that must be removed
+		removed bool
+	}{
+		{"read of the java file", func(h *harness, ff *fakeFiles) {
+			ff.readErr = map[string]error{"/opt/java/openjdk/bin/java": boom}
+		}, "its files could not be read to see whether its JVM is musl (boom); the image is kept", false},
+		{"read of /etc/alpine-release", func(h *harness, ff *fakeFiles) {
+			delete(ff.images[camelImage], "/opt/java/openjdk/bin/java")
+			ff.readErr = map[string]error{"/etc/alpine-release": boom}
+		}, "its files could not be read to see whether its JVM is musl (boom); the image is kept", false},
+		{"read of the release file", func(h *harness, ff *fakeFiles) {
+			c := h.dock.images[camelImage]
+			c.Env = []string{"JAVA_HOME=/opt/java/openjdk"}
+			ff.readErr = map[string]error{"/opt/java/openjdk/release": boom}
+		}, "reading /opt/java/openjdk/release failed (boom)", false},
+		{"read of javac", func(h *harness, ff *fakeFiles) {
+			ff.readErr = map[string]error{"/opt/java/openjdk/bin/javac": boom}
+		}, "reading the JDK failed (boom)", false},
+		{"read of /etc/passwd", func(h *harness, ff *fakeFiles) {
+			ff.readErr = map[string]error{"/etc/passwd": boom}
+		}, "reading /etc/passwd failed (boom)", false},
+		{"read of /etc/group", func(h *harness, ff *fakeFiles) {
+			ff.readErr = map[string]error{"/etc/group": boom}
+		}, "reading /etc/group failed (boom)", false},
+		{"look for the program", func(h *harness, ff *fakeFiles) {
+			ff.readErr = map[string]error{"/opt/java/openjdk/bin/sh": boom}
+		}, "looking for the program sh failed (boom)", false},
+		{"temporary directory", func(h *harness, ff *fakeFiles) {
+			old := jvmMkdirTemp
+			jvmMkdirTemp = func(string, string) (string, error) { return "", boom }
+			t.Cleanup(func() { jvmMkdirTemp = old })
+		}, "boom; the Alpine image is kept", false},
+		{"Dockerfile", func(h *harness, ff *fakeFiles) {
+			old := jvmWriteFile
+			jvmWriteFile = func(string, []byte, os.FileMode) error { return boom }
+			t.Cleanup(func() { jvmWriteFile = old })
+		}, "boom; the Alpine image is kept", false},
+		{"inspect of the derived image", func(h *harness, ff *fakeFiles) {
+			h.dock.inspectErr = map[string]error{camelTag: boom}
+		}, "reading the derived image " + camelTag + " failed (boom); the derived image " + camelTag + " that was built is removed", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, ff := camelHarness(t)
+			tc.mut(h, ff)
+			h.mustRun(0, "convert")
+			if got := h.names(); !reflect.DeepEqual(got, []string{camelImage}) {
+				t.Errorf("observed %v, want the original", got)
+			}
+			if !strings.Contains(h.stderr.String(), tc.want) || !strings.Contains(h.stderr.String(), "warning") {
+				t.Errorf("missing %q in:\n%s", tc.want, h.stderr)
+			}
+			if tc.removed != reflect.DeepEqual(h.dock.rmi, []string{camelTag}) {
+				t.Errorf("images removed %v, want removal %v", h.dock.rmi, tc.removed)
+			}
+			if ff.closed != 1 {
+				t.Errorf("the image was closed %d times", ff.closed)
+			}
+		})
+	}
+}
+
+func TestJvmSwapDerivedImageThatCannotBeRemovedIsSaid(t *testing.T) {
+	h, _ := camelHarness(t)
+	h.dock.inspectErr = map[string]error{camelTag: errors.New("boom")}
+	h.dock.rmiErr = errors.New("conflict")
+	h.mustRun(0, "convert")
+	if !strings.Contains(h.stderr.String(), "the derived image "+camelTag+" that was built could not be removed (conflict)") {
+		t.Errorf("stderr:\n%s", h.stderr)
+	}
+}
+
+// a run that is interrupted at any step of the swap stops with an error: no swap, no build left, nothing observed
+func TestJvmSwapInterruptedAtEachStep(t *testing.T) {
+	cancelled := fmt.Errorf("step: %w", context.Canceled)
+	for _, tc := range []struct {
+		name string
+		mut  func(h *harness, ff *fakeFiles)
+		want string
+	}{
+		{"open", func(h *harness, ff *fakeFiles) { ff.openErr = cancelled }, "interrupted while reading the Java image"},
+		{"java file", func(h *harness, ff *fakeFiles) {
+			ff.readErr = map[string]error{"/opt/java/openjdk/bin/java": cancelled}
+		}, "interrupted while reading the Java image"},
+		{"alpine-release", func(h *harness, ff *fakeFiles) {
+			delete(ff.images[camelImage], "/opt/java/openjdk/bin/java")
+			ff.readErr = map[string]error{"/etc/alpine-release": cancelled}
+		}, "interrupted while reading the Java image"},
+		{"release", func(h *harness, ff *fakeFiles) {
+			h.dock.images[camelImage].Env = []string{"JAVA_HOME=/opt/java/openjdk"}
+			ff.readErr = map[string]error{"/opt/java/openjdk/release": cancelled}
+		}, "interrupted while replacing the JVM"},
+		{"javac", func(h *harness, ff *fakeFiles) {
+			ff.readErr = map[string]error{"/opt/java/openjdk/bin/javac": cancelled}
+		}, "interrupted while replacing the JVM"},
+		{"lookup of the base", func(h *harness, ff *fakeFiles) { h.dock.manifestErr = cancelled }, "interrupted while looking up eclipse-temurin:21-jre"},
+		{"passwd", func(h *harness, ff *fakeFiles) { ff.readErr = map[string]error{"/etc/passwd": cancelled} }, "interrupted while replacing the JVM"},
+		{"program", func(h *harness, ff *fakeFiles) {
+			ff.readErr = map[string]error{"/opt/java/openjdk/bin/sh": cancelled}
+		}, "interrupted while replacing the JVM"},
+		{"walk", func(h *harness, ff *fakeFiles) {
+			ff.walkErr = map[string]error{"/opt/camelbee": cancelled}
+		}, "interrupted while replacing the JVM"},
+		{"build", func(h *harness, ff *fakeFiles) { h.dock.buildErr = cancelled }, "interrupted while building the image with eclipse-temurin:21-jre"},
+		{"inspect", func(h *harness, ff *fakeFiles) {
+			h.dock.inspectErr = map[string]error{camelTag: cancelled}
+		}, "interrupted while replacing the JVM"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, ff := camelHarness(t)
+			tc.mut(h, ff)
+			if got := h.run("convert"); got == 0 {
+				t.Fatalf("exit status 0, want an error\n%s", h.stderr)
+			}
+			if !strings.Contains(h.stderr.String(), tc.want) {
+				t.Errorf("missing %q in:\n%s", tc.want, h.stderr)
+			}
+			if len(h.observed) != 0 {
+				t.Errorf("observed %v after an interruption", h.names())
+			}
+			if tc.name == "inspect" && !reflect.DeepEqual(h.dock.rmi, []string{camelTag}) {
+				t.Errorf("the derived image was not removed: %v", h.dock.rmi)
+			}
+		})
+	}
+}
+
+// the second observation of a service (after a stop with an error, with the others running) is of
+// the swapped image of the first one: the files of the image are not read again, nothing is built again
+func TestJvmSwapSecondObservationReusesTheSwappedImage(t *testing.T) {
+	h, ff := camelHarness(t)
+	h.write("compose.yaml", "services:\n  web:\n    image: "+camelImage+"\n  db:\n    image: d\n")
+	h.haveAll("d")
+	h.dock.images[camelImage].Volumes = []string{"/var/lib/x"}
+	failsUnless(h, camelTag, "d")
+	h.mustRun(0, "convert")
+	if got, want := h.names(), []string{camelTag, "d", camelTag}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("observed %v, want %v", got, want)
+	}
+	if len(h.dock.builds) != 1 || !reflect.DeepEqual(ff.opened, []string{camelImage}) {
+		t.Errorf("builds %v, opened %v: the swap was done again", h.dock.builds, ff.opened)
+	}
+	in := h.genIn[0].Services["web"]
+	if in.Image == nil || !reflect.DeepEqual(in.Image.Volumes, []string{"/var/lib/x"}) {
+		t.Errorf("the volumes of the original are not in the second observation: %+v", in.Image)
+	}
+	n := 0
+	for _, c := range h.dock.calls {
+		if c == "manifest eclipse-temurin:21-jre" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("the base was looked up %d times", n)
+	}
+}
+
+func TestJvmSwapOpenjdkPackageOfAlpineWithoutJavaHome(t *testing.T) {
+	h, ff := camelHarness(t)
+	c := h.dock.images[camelImage]
+	c.Env = []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"}
+	c.Entrypoint = []string{"java", "-jar", "/opt/camelbee/app/quarkus-run.jar"}
+	files := ff.images[camelImage]
+	delete(files, "/opt/java/openjdk/bin/java")
+	delete(files, "/opt/java/openjdk/release")
+	files["/usr/bin/java"] = ""
+	files["/usr/lib/jvm/default-jvm/bin/java"] = muslELF("/lib/ld-musl-x86_64.so.1")
+	files["/usr/lib/jvm/default-jvm/release"] = "JAVA_VERSION=\"17.0.9\"\n"
+	h.dock.manifests = map[string]bool{"eclipse-temurin:17-jre": true}
+	h.dock.images[camelTag] = &docker.ImageConfig{Env: []string{"JAVA_VERSION=17.0.9"}}
+	h.mustRun(0, "convert")
+	if got := h.names(); !reflect.DeepEqual(got, []string{camelTag}) {
+		t.Errorf("observed %v\n%s", got, h.stderr)
+	}
+
+	// without a release file the version is not known: the swap is said not to be supported
+	h, ff = camelHarness(t)
+	c = h.dock.images[camelImage]
+	c.Env = []string{"PATH=/usr/bin:/bin"}
+	c.Entrypoint = []string{"java", "-jar", "/opt/camelbee/app/quarkus-run.jar"}
+	delete(ff.images[camelImage], "/opt/java/openjdk/bin/java")
+	ff.images[camelImage]["/usr/bin/java"] = ""
+	h.mustRun(0, "convert")
+	if got := h.names(); !reflect.DeepEqual(got, []string{camelImage}) || !strings.Contains(h.stderr.String(), "the JVM of this image is not supported") {
+		t.Errorf("observed %v\n%s", got, h.stderr)
 	}
 }

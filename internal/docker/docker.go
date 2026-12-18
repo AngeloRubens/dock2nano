@@ -791,6 +791,16 @@ func (c *Client) Inspect(ctx context.Context, image string) (*ImageConfig, error
 	return cfg, nil
 }
 
+// RemoveImage removes an image by its name (docker image rm). The image is not
+// forced off: one that a container uses is not removed.
+func (c *Client) RemoveImage(ctx context.Context, image string) error {
+	if err := checkArg("docker image rm", "image", image); err != nil {
+		return err
+	}
+	_, err := c.do(ctx, "docker image rm", []string{"image", "rm", image})
+	return err
+}
+
 // CreateOptions are the options of Create.
 type CreateOptions struct {
 	// Image is required.

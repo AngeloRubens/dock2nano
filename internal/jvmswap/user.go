@@ -65,6 +65,9 @@ type Account struct {
 	Shell string
 }
 
+// homeOK is what the home directory may be: it goes into a RUN line unquoted.
+var homeOK = regexp.MustCompile(`^/[A-Za-z0-9_./-]+$`)
+
 var nameOK = regexp.MustCompile(`^[a-z_][a-z0-9_.-]*\$?$`)
 
 // UserResult is what ResolveUser found.
@@ -142,7 +145,7 @@ func ResolveUser(user, passwd, group string) (UserResult, error) {
 	switch ent.Home {
 	case "", "/", "/nonexistent", "/dev/null":
 	default:
-		if !strings.ContainsAny(ent.Home, " \t\n\"'$\\;&|`") && strings.HasPrefix(ent.Home, "/") {
+		if homeOK.MatchString(ent.Home) {
 			acc.Home = ent.Home
 		}
 	}

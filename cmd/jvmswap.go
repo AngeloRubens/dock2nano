@@ -6,10 +6,13 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/AngeloRubens/dock2nano/internal/compose"
 	"github.com/AngeloRubens/dock2nano/internal/docker"
+	"github.com/AngeloRubens/dock2nano/internal/gen"
 	"github.com/AngeloRubens/dock2nano/internal/jvmswap"
 )
 
@@ -52,12 +55,47 @@ const maxMuslListed = 20
 // jvmSwapNotApplied is the end of the warning of a swap that did not happen.
 const jvmSwapNotApplied = "the Alpine image is kept, so the JVM may not start on nanos (docs/jvm-glibc.md)"
 
+// jvmMkdirTemp and jvmWriteFile are the file calls of the swap, replaced by the tests.
+var (
+	jvmMkdirTemp = os.MkdirTemp
+	jvmWriteFile = os.WriteFile
+)
+
+// imageRemover is a Docker that can remove an image.
+type imageRemover interface {
+	RemoveImage(ctx context.Context, image string) error
+}
+
+// defaultJVMDir is where the openjdk package of Alpine puts the JVM when the
+// image has no JAVA_HOME (java is /usr/bin/java, a link into it).
+const defaultJVMDir = "/usr/lib/jvm/default-jvm"
+
+// defaultPath is the PATH of an image that has none.
+const defaultPath = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
 // jvmSwap applies the second strategy to the image of a service, whose
 // configuration is img. It returns the derived image and its configuration, or
-// "" when the image is kept: not Java, not Alpine, or a step that failed (a
+// "" when the image is kept: not Java, not musl, or a step that failed (a
 // warning says why). An error is returned only when the run was interrupted.
-func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, image string, img *docker.ImageConfig) (string, *docker.ImageConfig, error) {
-	if a.Files == nil || img == nil || !jvmswap.IsJava(img.Env, img.Entrypoint, img.Cmd) {
+// The command, the working directory and the environment are those of the
+// service, the fields of the compose file over the ones of the image.
+func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir, image string, img *docker.ImageConfig) (string, *docker.ImageConfig, error) {
+	if a.Files == nil || img == nil {
+		return "", nil, nil
+	}
+	ep, cmd := img.Entrypoint, img.Cmd
+	if e, c, err := gen.EffectiveCommand(s, img, a.LookupEnv); err == nil {
+		ep, cmd = nil, c
+		if e != nil {
+			ep = *e
+		}
+	}
+	workdir := img.WorkingDir
+	if s.WorkingDir != "" {
+		workdir = s.WorkingDir
+	}
+	env := append(slices.Clone(img.Env), a.serviceEnv(s, dir)...)
+	if !jvmswap.IsJava(env, ep, cmd) {
 		return "", nil, nil
 	}
 	rd, err := a.Files.OpenImage(ctx, image)
@@ -73,19 +111,56 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, ima
 		_, found, err := rd.ReadFile(ctx, p, 1)
 		return found, err
 	}
-	musl := false
-	for _, p := range []string{"/etc/alpine-release", "/lib/ld-musl-x86_64.so.1", "/lib/ld-musl-aarch64.so.1"} {
-		found, err := has(p)
-		if err != nil {
-			if interrupted(ctx, err) {
-				return "", nil, fmt.Errorf("interrupted while reading the Java image %s: %w", image, err)
-			}
-			a.twinSay(rs, s.Name, fmt.Sprintf("image %s is a Java image and its files could not be read to see whether its JVM is musl (%v); the image is kept", image, err), true)
-			return "", nil, nil
+	imagePath := defaultPath
+	if v, ok := jvmswap.EnvValue(env, "PATH"); ok {
+		imagePath = v
+	}
+	javaHome, _ := jvmswap.EnvValue(img.Env, "JAVA_HOME")
+	jvmDir := javaHome
+	if jvmDir == "" {
+		jvmDir = defaultJVMDir
+	}
+
+	// is the JVM musl: the interpreter of its java file says it; the markers of Alpine only when no java file can be read
+	readFail := func(err error) (string, *docker.ImageConfig, error) {
+		if interrupted(ctx, err) {
+			return "", nil, fmt.Errorf("interrupted while reading the Java image %s: %w", image, err)
 		}
-		if found {
-			musl = true
+		a.twinSay(rs, s.Name, fmt.Sprintf("image %s is a Java image and its files could not be read to see whether its JVM is musl (%v); the image is kept", image, err), true)
+		return "", nil, nil
+	}
+	javas := []string{path.Join(jvmDir, "bin/java")}
+	if javaHome == "" {
+		for _, d := range strings.Split(imagePath, ":") {
+			if path.IsAbs(d) {
+				javas = append(javas, path.Join(d, "java"))
+			}
+		}
+	}
+	musl, decided := false, false
+	for _, j := range javas {
+		head, found, err := rd.ReadFile(ctx, j, jvmswap.HeadSize)
+		if err != nil {
+			return readFail(err)
+		}
+		if !found {
+			continue
+		}
+		if m, known := jvmswap.MuslJava(head); known {
+			musl, decided = m, true
 			break
+		}
+	}
+	if !decided {
+		for _, p := range []string{"/etc/alpine-release", "/lib/ld-musl-x86_64.so.1", "/lib/ld-musl-aarch64.so.1"} {
+			found, err := has(p)
+			if err != nil {
+				return readFail(err)
+			}
+			if found {
+				musl = true
+				break
+			}
 		}
 	}
 	if !musl {
@@ -103,13 +178,12 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, ima
 		return fail(fmt.Sprintf("%s failed (%v)", what, err))
 	}
 
-	javaHome, _ := jvmswap.EnvValue(img.Env, "JAVA_HOME")
 	version, _ := jvmswap.EnvValue(img.Env, "JAVA_VERSION")
 	major, ok := jvmswap.Major(version)
-	if !ok && javaHome != "" {
-		rel, found, err := rd.ReadFile(ctx, path.Join(javaHome, "release"), 64<<10)
+	if !ok {
+		rel, found, err := rd.ReadFile(ctx, path.Join(jvmDir, "release"), 64<<10)
 		if err != nil {
-			return stepFail(err, "reading "+path.Join(javaHome, "release"))
+			return stepFail(err, "reading "+path.Join(jvmDir, "release"))
 		}
 		if found {
 			for _, line := range strings.Split(string(rel), "\n") {
@@ -122,14 +196,11 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, ima
 		}
 	}
 	if major == 0 {
-		return fail("the version of Java is not in JAVA_VERSION or in the release file of JAVA_HOME")
+		return fail("the version of Java is not in JAVA_VERSION or in the release file of JAVA_HOME (without JAVA_HOME, of " + defaultJVMDir + ", where the openjdk package of Alpine puts it); the JVM of this image is not supported")
 	}
-	jdk := false
-	if javaHome != "" {
-		jdk, err = has(path.Join(javaHome, "bin/javac"))
-		if err != nil {
-			return stepFail(err, "reading the JDK")
-		}
+	jdk, err := has(path.Join(jvmDir, "bin/javac"))
+	if err != nil {
+		return stepFail(err, "reading the JDK")
 	}
 	base := jvmswap.BaseImage(major, jdk)
 	resolve, tl := a.twinResolver(ctx)
@@ -161,7 +232,51 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, ima
 		return fail(err.Error())
 	}
 
-	cands, skipped := jvmswap.Candidates(img.WorkingDir, img.Entrypoint, img.Cmd, img.Env, javaHome)
+	cands, skipped := jvmswap.Candidates(workdir, ep, cmd, env, javaHome)
+	for _, k := range skipped {
+		if k.Blocks {
+			return fail(fmt.Sprintf("the path %s is named by the image and %s; the JVM is not swapped when the files of the application are in a directory that holds it", k.Path, k.Reason))
+		}
+	}
+	// the files of the program of the start that lie in /usr/local or /usr/share are copied, as the ones of -jar and -cp
+	extra := jvmswap.StartTargets(ep, cmd)
+	prog := jvmswap.Program(ep, cmd)
+	progPath := ""
+	if prog != "" {
+		switch {
+		case path.IsAbs(prog):
+			progPath = path.Clean(prog)
+		case strings.Contains(prog, "/"):
+			progPath = path.Join(path.Join("/", workdir), prog)
+		default:
+			for _, d := range strings.Split(imagePath, ":") {
+				if !path.IsAbs(d) {
+					continue
+				}
+				found, err := has(path.Join(d, prog))
+				if err != nil {
+					return stepFail(err, "looking for the program "+prog)
+				}
+				if found {
+					progPath = path.Join(d, prog)
+					break
+				}
+			}
+			if progPath == "" {
+				return fail(fmt.Sprintf("the program %s of the start was not found in the PATH of the image (%s)", prog, imagePath))
+			}
+		}
+		extra = append(extra, progPath)
+	}
+	for _, p := range extra {
+		// java itself is the JVM of the base, wherever the original had it
+		if path.Base(p) == "java" {
+			continue
+		}
+		if jvmswap.CopyableSystem(p) || jvmswap.Excluded(p, javaHome) == "" {
+			cands = append(cands, jvmswap.Candidate{Path: p, Source: "START"})
+		}
+	}
 	var copies, absent []string
 	var musls []string
 	seenMusl := map[string]bool{}
@@ -186,7 +301,9 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, ima
 			return stepFail(err, "reading "+c.Path)
 		}
 		if !found {
-			absent = append(absent, c.Path)
+			if !slices.Contains(absent, c.Path) {
+				absent = append(absent, c.Path)
+			}
 			continue
 		}
 		copies = append(copies, c.Path)
@@ -195,12 +312,29 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, ima
 	if len(copies) == 0 {
 		return fail("no path of the application (WORKDIR, or a path of the entrypoint, the command or the environment) was found in the image")
 	}
+	// the program of the start is in the derived image: copied, or a program of the system or of the JVM that the base has
+	if progPath != "" && path.Base(progPath) != "java" && (jvmswap.CopyableSystem(progPath) || jvmswap.Excluded(progPath, javaHome) == "") {
+		in := false
+		for _, c := range copies {
+			if jvmswap.Under(progPath, c) {
+				in = true
+			}
+		}
+		if !in {
+			return fail(fmt.Sprintf("the program %s of the start (%s) is not among the copied paths: it is not in the image", prog, progPath))
+		}
+	}
 	envPlan, err := jvmswap.EnvPlan(img.Env, javaHome)
 	if err != nil {
 		return fail(err.Error())
 	}
+	// the files are copied from the image by its ID, not by its tag, which may move while the build runs
+	from := image
+	if img.ID != "" {
+		from = img.ID
+	}
 	spec := jvmswap.Spec{
-		Base: got, Original: image, Account: user.Create, Copies: copies,
+		Base: got, Original: from, Account: user.Create, Copies: copies,
 		Env: envPlan.Keep, WorkDir: img.WorkingDir, User: img.User,
 		Expose: img.ExposedPorts, Entrypoint: img.Entrypoint, Cmd: img.Cmd,
 	}
@@ -211,17 +345,17 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, ima
 	if err != nil {
 		return fail(err.Error())
 	}
-	dir, err := os.MkdirTemp("", ToolName+"-jvm-")
+	tmp, err := jvmMkdirTemp("", ToolName+"-jvm-")
 	if err != nil {
 		return fail(err.Error())
 	}
-	defer os.RemoveAll(dir)
-	dfPath := filepath.Join(dir, "Dockerfile")
-	if err := os.WriteFile(dfPath, []byte(text), 0o600); err != nil {
+	defer os.RemoveAll(tmp)
+	dfPath := filepath.Join(tmp, "Dockerfile")
+	if err := jvmWriteFile(dfPath, []byte(text), 0o600); err != nil {
 		return fail(err.Error())
 	}
 	tag := jvmTag(s.Name, img.ID)
-	if err := a.Docker.Build(ctx, docker.BuildOptions{Context: dir, Dockerfile: dfPath, Tag: tag, Quiet: true}); err != nil {
+	if err := a.Docker.Build(ctx, docker.BuildOptions{Context: tmp, Dockerfile: dfPath, Tag: tag, Quiet: true}); err != nil {
 		if interrupted(ctx, err) {
 			return "", nil, fmt.Errorf("interrupted while building the image with %s: %w", got, err)
 		}
@@ -229,14 +363,34 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, ima
 	}
 	cfg, err := a.Docker.Inspect(ctx, tag)
 	if err != nil {
-		return stepFail(err, "reading the derived image "+tag)
+		// the derived image was built and is not used: it is removed
+		removed := a.removeDerived(tag)
+		if interrupted(ctx, err) {
+			return "", nil, fmt.Errorf("interrupted while replacing the JVM of image %s: %w", image, err)
+		}
+		return fail(fmt.Sprintf("reading the derived image %s failed (%v); %s", tag, err, removed))
 	}
 	a.jvmSwapNotes(rs, s.Name, jvmReport{
 		Image: image, Base: got, Tag: tag, Local: tl.local[got], Version: version, NewVersion: envOf(cfg, "JAVA_VERSION"),
 		JavaHome: javaHome, Copies: copies, Absent: absent, Skipped: skipped, Env: envPlan,
-		User: user, UserName: img.User, Musl: musls, Img: img,
+		User: user, UserName: img.User, Musl: musls, Img: img, TwinWhy: rs.twinWhy[s.Name],
+		ComposeUser: s.User, Volumes: img.Volumes, Chown: spec.Chown,
 	})
 	return tag, cfg, nil
+}
+
+// removeDerived removes a derived image that is not used, and says what happened.
+func (a *App) removeDerived(tag string) string {
+	r, ok := a.Docker.(imageRemover)
+	if !ok {
+		return "the derived image " + tag + " that was built stays on this machine"
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := r.RemoveImage(ctx, tag); err != nil {
+		return fmt.Sprintf("the derived image %s that was built could not be removed (%v)", tag, err)
+	}
+	return "the derived image " + tag + " that was built is removed"
 }
 
 func envOf(c *docker.ImageConfig, name string) string {
@@ -273,6 +427,13 @@ type jvmReport struct {
 	UserName            string
 	Musl                []string
 	Img                 *docker.ImageConfig
+	// TwinWhy is what the libc twin rule found, "" when it had nothing to look for.
+	TwinWhy string
+	// ComposeUser is the user: of the compose file; Volumes the VOLUME paths of the original image.
+	ComposeUser string
+	Volumes     []string
+	// Chown is the owner given to every copied file, "" when none.
+	Chown string
 }
 
 // jvmSwapNotes says the swap: it is never silent. Each line is printed as a
@@ -283,8 +444,12 @@ func (a *App) jvmSwapNotes(rs *runState, name string, r jvmReport) {
 	if r.Local {
 		local = " (an image of that name found on this machine was used, the registry was not asked)"
 	}
-	say("image %s is a Java program on an Alpine (musl) JVM and has no glibc twin; its JVM was replaced by %s (glibc)%s, in the derived image %s: the files of the application, the user, the environment and the start of the original were put on it. This is an approximation, to be reviewed: the application may use native libraries linked to musl, and the JVM differs from the original (JAVA_VERSION of the original %s, of the base %s). --no-jvm-swap keeps the original (docs/jvm-glibc.md)",
-		r.Image, r.Base, local, r.Tag, orNone(r.Version), orNone(r.NewVersion))
+	twin := r.TwinWhy
+	if twin == "" {
+		twin = "has no glibc twin"
+	}
+	say("image %s is a Java program on an Alpine (musl) JVM and %s; its JVM was replaced by %s (glibc)%s, in the derived image %s: the files of the application, the user, the environment and the start of the original were put on it. The base tag %s is a floating tag: it names the newest build of that major version on the day of the build, so the JVM of a later conversion may differ. This is an approximation, to be reviewed: the application may use native libraries linked to musl, and the JVM differs from the original (JAVA_VERSION of the original %s, of the base %s). --no-jvm-swap keeps the original (docs/jvm-glibc.md)",
+		r.Image, twin, r.Base, local, r.Tag, r.Base, orNone(r.Version), orNone(r.NewVersion))
 	say("image %s: paths copied from the original: %s", r.Image, strings.Join(r.Copies, ", "))
 	if len(r.Absent) > 0 {
 		say("image %s: paths named by the image that are not in it, so not copied: %s", r.Image, strings.Join(r.Absent, ", "))
@@ -313,7 +478,21 @@ func (a *App) jvmSwapNotes(rs *runState, name string, r jvmReport) {
 	if len(parts) == 0 {
 		parts = append(parts, "the image has none")
 	}
-	say("image %s: environment %s; WORKDIR, USER, EXPOSE, ENTRYPOINT and CMD are those of the original; labels and VOLUME are not carried", r.Image, strings.Join(parts, "; "))
+	if len(r.Env.Refused) > 0 {
+		parts = append(parts, "refused, not written in the derived image: "+strings.Join(r.Env.Refused, "; "))
+	}
+	say("image %s: environment %s; WORKDIR, USER, EXPOSE, ENTRYPOINT and CMD are those of the original", r.Image, strings.Join(parts, "; "))
+	notCarried := "the certificates that the image imported into its own truststore (/etc/ssl of Alpine, the cacerts of its JAVA_HOME): the derived image has the ones of the base, so a service that calls a server with a private certificate may fail; the HEALTHCHECK and the labels of the image config"
+	if len(r.Volumes) > 0 {
+		notCarried += "; the VOLUME paths " + strings.Join(r.Volumes, ", ") + " (they are still named in the notes of the service)"
+	}
+	if r.ComposeUser != "" {
+		notCarried += "; the user " + r.ComposeUser + " of the compose file is not created in the derived image (only the USER of the image is): if the base has no such user, the service fails or runs without a home"
+	}
+	say("image %s: not carried to the derived image: %s", r.Image, notCarried)
+	if r.Chown != "" {
+		say("image %s: every copied file was given to %s (uid:gid of the USER of the image) with --chown: files that belonged to root in the original are now owned by the user of the application, which can write them and could not in the original", r.Image, r.Chown)
+	}
 	if r.JavaHome != "" && r.JavaHome != jvmswap.JavaHomeOfBase && r.Img != nil {
 		if mentions(r.Img, r.JavaHome) {
 			say("image %s: its JAVA_HOME was %s and the base has %s; the entrypoint, the command or the environment name the old path, which the derived image does not have", r.Image, r.JavaHome, jvmswap.JavaHomeOfBase)

@@ -1,9 +1,37 @@
 package jvmswap
 
 import (
-	"errors"
+	"fmt"
+	"regexp"
 	"strings"
+	"unicode"
 )
+
+// envName is what the name of a variable may be: the names of the shell, plus
+// the dot and the dash that some images use. A name with anything else (a line
+// break, a vertical tab, which the Dockerfile parser takes as a blank, a quote)
+// could write instructions of its own in the Dockerfile.
+var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.-]*$`)
+
+// ValidEnvName reports whether a variable name may be written in an ENV line.
+func ValidEnvName(name string) bool { return envName.MatchString(name) }
+
+// CheckEnvValue refuses a value with a control character or a unicode space
+// other than the plain space (a tab, a line break, a vertical tab, a form feed,
+// the next-line and no-break spaces): it is written between double quotes in an
+// ENV line, and the parser of the Dockerfile must not see a blank or a line end
+// in it.
+func CheckEnvValue(v string) error {
+	for _, r := range v {
+		if r == ' ' {
+			continue
+		}
+		if unicode.IsControl(r) || unicode.IsSpace(r) {
+			return fmt.Errorf("the value has the character %U (a control character or a space other than the plain space)", r)
+		}
+	}
+	return nil
+}
 
 // EnvVar is one ENV line of the derived image. Raw is the text between the
 // double quotes, already escaped.
@@ -27,6 +55,9 @@ var stdPath = []string{"/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/b
 type EnvResult struct {
 	Keep    []EnvVar
 	Dropped []string
+	// Refused names the variables that cannot be written in an ENV line, each
+	// with the reason; they are not in the derived image.
+	Refused []string
 	// Changed names the variables that were kept in part.
 	Changed []string
 }
@@ -41,6 +72,9 @@ type EnvResult struct {
 //     JAVA_HOME and system directories (those of Alpine); the other entries are
 //     kept.
 //   - the other variables, JAVA_OPTS among them, are kept as they are.
+//   - a variable whose name is not a plain name, or whose value has a control
+//     character or a unicode space other than the plain space, is refused: it
+//     is left out and named in Refused.
 //
 // env holds NAME=value entries of an original whose JAVA_HOME is javaHome.
 func EnvPlan(env []string, javaHome string) (EnvResult, error) {
@@ -50,11 +84,13 @@ func EnvPlan(env []string, javaHome string) (EnvResult, error) {
 		if !ok || name == "" {
 			continue
 		}
-		if strings.ContainsAny(v, "\n\r\x00") {
-			return r, errors.New("the value of " + name + " has a line break")
+		if !ValidEnvName(name) {
+			r.Refused = append(r.Refused, fmt.Sprintf("%q (the name has a character that cannot be written in an ENV line)", name))
+			continue
 		}
-		if strings.ContainsAny(name, " \t\"=$\\") {
-			return r, errors.New("the name " + name + " cannot be written in an ENV line")
+		if err := CheckEnvValue(v); err != nil {
+			r.Refused = append(r.Refused, fmt.Sprintf("%s (%v)", name, err))
+			continue
 		}
 		switch name {
 		case "JAVA_HOME", "JAVA_VERSION":

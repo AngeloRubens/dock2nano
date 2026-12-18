@@ -86,3 +86,21 @@ func TestResolveUserWithoutAGroupLineUsesTheUserName(t *testing.T) {
 		t.Errorf("got %+v, %v", got.Create, err)
 	}
 }
+
+// R3 of the review: the home of the user goes unquoted into the RUN line; a > in it is a
+// shell redirection.
+func TestHomeWithShellRedirectionIsNotUsed(t *testing.T) {
+	for _, home := range []string{"/h>/etc/hostname", "/h<x", "/h(x)", "/h*", "/h?", "/h[x]", "/h#x", "/h~", "/h!x", "/h{x}", "/h\u00a0x", "/h\vx"} {
+		r, err := ResolveUser("app", "app:x:1000:1000::"+home+":/bin/sh\n", "app:x:1000:\n")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.Create == nil || r.Create.Home != "" {
+			t.Errorf("home %q goes into the RUN line: %+v", home, r.Create)
+		}
+	}
+	r, _ := ResolveUser("app", "app:x:1000:1000::/home/a-b_c.d:/bin/sh\n", "app:x:1000:\n")
+	if r.Create == nil || r.Create.Home != "/home/a-b_c.d" {
+		t.Errorf("a plain home was refused: %+v", r.Create)
+	}
+}

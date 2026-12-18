@@ -122,3 +122,82 @@ func TestOutermost(t *testing.T) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
+
+// R5 of the review: a path above JAVA_HOME copies the musl JVM of the original over the
+// glibc JVM of the base (both /opt/java/openjdk for eclipse-temurin alpine).
+func TestAncestorOfJavaHomeIsNotCopied(t *testing.T) {
+	for _, wd := range []string{"/opt", "/opt/java"} {
+		take, skip := Candidates(wd, nil, nil, nil, "/opt/java/openjdk")
+		for _, c := range take {
+			if under("/opt/java/openjdk", c.Path) {
+				t.Errorf("WORKDIR %s: %s is copied and holds JAVA_HOME", wd, c.Path)
+			}
+		}
+		if len(skip) != 1 || skip[0].Path != wd || !skip[0].Blocks || skip[0].Reason != HoldsJavaHome {
+			t.Errorf("WORKDIR %s: skipped %+v, want it named and blocking", wd, skip)
+		}
+	}
+	// a sibling of JAVA_HOME is copied
+	take, skip := Candidates("/opt/java/app", nil, nil, nil, "/opt/java/openjdk")
+	if len(take) != 1 || len(skip) != 0 {
+		t.Errorf("take %+v, skip %+v", take, skip)
+	}
+}
+
+func TestWorkDirWithACharacterOutsideTheClassIsNotACandidate(t *testing.T) {
+	take, skip := Candidates("/app\v/etc", nil, nil, nil, "")
+	if len(take) != 0 || len(skip) != 1 || skip[0].Blocks {
+		t.Errorf("take %+v, skip %+v", take, skip)
+	}
+}
+
+func TestStartTargets(t *testing.T) {
+	got := StartTargets([]string{"/usr/local/bin/start.sh"}, []string{"-cp", "/usr/share/a/lib.jar:/opt/b.jar", "-jar", "/usr/local/app/x.jar"})
+	want := []string{"/usr/local/bin/start.sh", "/usr/share/a/lib.jar", "/opt/b.jar", "/usr/local/app/x.jar"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+	got = StartTargets([]string{"sh", "-c", "exec java -jar /usr/share/app/a.jar --x"}, nil)
+	if want := []string{"/usr/share/app/a.jar"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("sh -c: got %v, want %v", got, want)
+	}
+	if got := StartTargets([]string{"start.sh"}, nil); len(got) != 0 {
+		t.Errorf("a relative program is returned: %v", got)
+	}
+	if Program(nil, []string{"x", "y"}) != "x" || Program([]string{"e"}, []string{"x"}) != "e" || Program(nil, nil) != "" {
+		t.Error("Program")
+	}
+}
+
+func TestCopyableSystem(t *testing.T) {
+	for p, want := range map[string]bool{"/usr/local/bin/x": true, "/usr/share/app": true, "/usr/local": true, "/usr/bin/java": false, "/usr/lib/x": false, "/usr/localx": false, "/etc/a": false} {
+		if CopyableSystem(p) != want {
+			t.Errorf("CopyableSystem(%s) = %v", p, !want)
+		}
+	}
+}
+
+func TestMuslJava(t *testing.T) {
+	if m, k := MuslJava([]byte("#!/bin/sh\n")); m || k {
+		t.Errorf("a script: %v %v", m, k)
+	}
+	if m, k := MuslJava(nil); m || k {
+		t.Errorf("nothing: %v %v", m, k)
+	}
+	if m, k := MuslJava(elf64("/lib/ld-musl-x86_64.so.1")); !m || !k {
+		t.Errorf("a musl java: %v %v", m, k)
+	}
+	if m, k := MuslJava(elf64("/lib64/ld-linux-x86-64.so.2")); m || !k {
+		t.Errorf("a glibc java: %v %v", m, k)
+	}
+	if m, k := MuslJava(elf64("/usr/glibc-compat/lib/ld-linux-x86-64.so.2")); m || !k {
+		t.Errorf("a glibc java of a shim: %v %v", m, k)
+	}
+}
+
+func TestTheJavaProgramIsNotACandidateWithoutJavaHome(t *testing.T) {
+	take, skip := Candidates("/app", []string{"/opt/jdk/bin/java", "-jar", "/app/a.jar"}, nil, nil, "")
+	if len(take) != 2 || take[0].Path != "/app" || take[1].Path != "/app/a.jar" || len(skip) != 1 || skip[0].Path != "/opt/jdk/bin/java" {
+		t.Errorf("take %+v, skip %+v", take, skip)
+	}
+}

@@ -33,6 +33,8 @@ type fakeDocker struct {
 	// manifests are the images that the registry has (ManifestExists); manifestErr fails the check.
 	manifests   map[string]bool
 	manifestErr error
+	// manifestErrs fails the check of some images only.
+	manifestErrs map[string]error
 
 	// onBuild runs at each Build, while the files of the build exist.
 	onBuild func(o docker.BuildOptions)
@@ -40,6 +42,11 @@ type fakeDocker struct {
 	images map[string]*docker.ImageConfig
 
 	buildErr error
+
+	// inspectErr fails the Inspect of an image; rmi are the images that RemoveImage was given and rmiErr fails it.
+	inspectErr map[string]error
+	rmi        []string
+	rmiErr     error
 
 	// events is shared with the harness: the order of what happened.
 	events *[]string
@@ -108,6 +115,9 @@ func (f *fakeDocker) HasImage(ctx context.Context, image string) (bool, error) {
 
 func (f *fakeDocker) ManifestExists(ctx context.Context, image string) (bool, error) {
 	f.calls = append(f.calls, "manifest "+image)
+	if err := f.manifestErrs[image]; err != nil {
+		return false, err
+	}
 	if f.manifestErr != nil {
 		return false, f.manifestErr
 	}
@@ -116,10 +126,24 @@ func (f *fakeDocker) ManifestExists(ctx context.Context, image string) (bool, er
 
 func (f *fakeDocker) Inspect(ctx context.Context, image string) (*docker.ImageConfig, error) {
 	f.calls = append(f.calls, "inspect "+image)
+	if err := f.inspectErr[image]; err != nil {
+		return nil, err
+	}
 	if img := f.images[image]; img != nil {
+		if strings.HasPrefix(image, "dock2nano/jvm/") {
+			// the image of the daemon is read again at each call: what the tool puts on the copy is not in it
+			c := *img
+			return &c, nil
+		}
 		return img, nil
 	}
 	return &docker.ImageConfig{}, nil
+}
+
+func (f *fakeDocker) RemoveImage(ctx context.Context, image string) error {
+	f.calls = append(f.calls, "rmi "+image)
+	f.rmi = append(f.rmi, image)
+	return f.rmiErr
 }
 
 var netName = regexp.MustCompile(`^dock2nano-[0-9a-f]{8}$`)

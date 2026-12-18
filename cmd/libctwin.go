@@ -89,6 +89,13 @@ func attemptsWord(n int) string {
 }
 
 // twinSay prints a line of the rule and keeps it for the report of the service.
+func (rs *runState) setTwinWhy(service, why string) {
+	if rs.twinWhy == nil {
+		rs.twinWhy = map[string]string{}
+	}
+	rs.twinWhy[service] = why
+}
+
 func (a *App) twinSay(rs *runState, service, line string, warning bool) {
 	if warning {
 		fmt.Fprintf(a.Stderr, "service %s: warning: %s\n", service, line)
@@ -107,6 +114,7 @@ func (a *App) libcImage(ctx context.Context, s *compose.Service, rs *runState) (
 	if !ok {
 		if twin.HasDigest(s.Image) && twin.IsAlpine(s.Image) {
 			a.twinSay(rs, s.Name, fmt.Sprintf("image %s is Alpine and is pinned by a digest, which names that exact image, so it has no glibc twin; the Alpine image is kept", s.Image), true)
+			rs.setTwinWhy(s.Name, "is pinned by a digest, which names that exact image, so it has no glibc twin")
 		}
 		return s.Image, nil
 	}
@@ -117,9 +125,11 @@ func (a *App) libcImage(ctx context.Context, s *compose.Service, rs *runState) (
 		return s.Image, fmt.Errorf("interrupted while looking up the glibc twin of image %s: %w", s.Image, err)
 	case err != nil:
 		a.twinSay(rs, s.Name, fmt.Sprintf("image %s is Alpine and its glibc twin could not be looked up (%s); %s", s.Image, lookupFailure(err), keptAlpine), true)
+		rs.setTwinWhy(s.Name, fmt.Sprintf("may have a glibc twin, but the lookup failed (%s), so none was used", lookupFailure(err)))
 		return s.Image, nil
 	case got == "":
 		a.twinSay(rs, s.Name, fmt.Sprintf("image %s is Alpine and no glibc twin was found (tried %s); the Alpine image is kept", s.Image, strings.Join(cands, ", ")), true)
+		rs.setTwinWhy(s.Name, fmt.Sprintf("has no glibc twin (tried %s)", strings.Join(cands, ", ")))
 		return s.Image, nil
 	}
 	a.twinSay(rs, s.Name, swapLine(s.Name, s.Image, got, "", tl.local[got]), false)
@@ -153,6 +163,7 @@ func (a *App) libcDockerfile(ctx context.Context, s *compose.Service, bo docker.
 			return "", nil, fmt.Errorf("interrupted while looking up the glibc twins of the Dockerfile: %w", err)
 		}
 		a.twinSay(rs, s.Name, fmt.Sprintf("the Alpine images of the Dockerfile could not be looked up for a glibc twin (%s); the Dockerfile is built as it is, with its Alpine (musl) images, so the program may not start on nanos (docs/limits.md, FUTEX_REQUEUE missing in nanos and Alpine redis does not start)", lookupFailure(err)), true)
+		rs.setTwinWhy(s.Name, fmt.Sprintf("may have glibc twins in its Dockerfile, but the lookup failed (%s), so none was used", lookupFailure(err)))
 		return "", nil, nil
 	}
 	swapped := false
@@ -166,6 +177,7 @@ func (a *App) libcDockerfile(ctx context.Context, s *compose.Service, bo docker.
 			kind = "FROM"
 		}
 		a.twinSay(rs, s.Name, fmt.Sprintf("%s (%s %s at line %d of the Dockerfile)", d.Note, kind, d.Base, d.Line), true)
+		rs.setTwinWhy(s.Name, fmt.Sprintf("kept an Alpine stage of its Dockerfile: %s (%s %s at line %d)", d.Note, kind, d.Base, d.Line))
 	}
 	if !swapped {
 		return "", nil, nil

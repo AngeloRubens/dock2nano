@@ -50,7 +50,7 @@ func TestDockerfileWithoutUserOrEntrypoint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "FROM eclipse-temurin:17-jdk\nCOPY --from=app:1 /app /app\nCOPY --from=app:1 /data /data\nWORKDIR /app\nCMD []\n"
+	want := "FROM eclipse-temurin:17-jdk\nCOPY --from=app:1 /app /app\nCOPY --from=app:1 /data /data\nWORKDIR /app\nENTRYPOINT []\nCMD []\n"
 	if got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
@@ -63,7 +63,7 @@ func TestDockerfileCmdOnlyAndNoHome(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(got, "useradd -u 5 -g 5 -M -s /bin/sh svc\n") || !strings.HasSuffix(got, "USER 5\nCMD [\"java\",\"-jar\",\"/x/a.jar\"]\n") || strings.Contains(got, "ENTRYPOINT") || strings.Contains(got, "CMD []") {
+	if !strings.Contains(got, "useradd -u 5 -g 5 -M -s /bin/sh svc\n") || !strings.HasSuffix(got, "USER 5\nENTRYPOINT []\nCMD [\"java\",\"-jar\",\"/x/a.jar\"]\n") || strings.Contains(got, "CMD []") {
 		t.Errorf("got:\n%s", got)
 	}
 	if strings.Contains(got, "--chown") {
@@ -91,5 +91,55 @@ func TestDockerfileRefuses(t *testing.T) {
 		if _, err := Dockerfile(s); err == nil {
 			t.Errorf("%s: no error", name)
 		}
+	}
+}
+
+// R4 of the review: the base (eclipse-temurin) has ENTRYPOINT ["/__cacert_entrypoint.sh"];
+// an original without an entrypoint must not get it.
+func TestNoEntrypointClearsTheEntrypointOfTheBase(t *testing.T) {
+	text, err := Dockerfile(Spec{Base: "eclipse-temurin:21-jre", Original: "o:1", Copies: []string{"/app"}, Cmd: []string{"java", "-jar", "/app/a.jar"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(text, "\nENTRYPOINT []\nCMD [") {
+		t.Errorf("the entrypoint of the base stays:\n%s", text)
+	}
+	text, _ = Dockerfile(Spec{Base: "b:1", Original: "o:1", Copies: []string{"/app"}, Entrypoint: []string{"/app/run"}})
+	if strings.Contains(text, "ENTRYPOINT []") {
+		t.Errorf("the entrypoint of the original is emptied:\n%s", text)
+	}
+}
+
+// R2 of the review: a WORKDIR with \v passes a check for blanks and splits the COPY line into
+// more sources (here the /etc of the original over the /etc of the base).
+func TestWorkDirWithVerticalTabIsRefused(t *testing.T) {
+	_, err := Dockerfile(Spec{Base: "b:1", Original: "o:1", Copies: []string{"/app\v/etc"}, WorkDir: "/app\v/etc"})
+	if err == nil {
+		t.Errorf("a value with \\v was written in the Dockerfile")
+	}
+}
+
+func TestDockerfileRefusesUnsafeWords(t *testing.T) {
+	for _, bad := range []string{"/a\vb", "/a\fb", "/a\u00a0b", "/a\u2028b", "/a\x00b", "/a$HOME", "/a*", "/a?", "/a[b", "/a\"b", "/a'b", "/a\\b"} {
+		for name, mut := range map[string]func(s *Spec){
+			"WORKDIR": func(s *Spec) { s.WorkDir = bad },
+			"USER":    func(s *Spec) { s.User = bad },
+			"EXPOSE":  func(s *Spec) { s.Expose = []string{bad} },
+			"COPY":    func(s *Spec) { s.Copies = []string{bad} },
+		} {
+			s := camelSpec()
+			mut(&s)
+			if _, err := Dockerfile(s); err == nil {
+				t.Errorf("%s %q was written", name, bad)
+			}
+		}
+	}
+}
+
+func TestDockerfileRefusesAHomeThatTheShellReads(t *testing.T) {
+	s := camelSpec()
+	s.Account.Home = "/h>/etc/hostname"
+	if _, err := Dockerfile(s); err == nil {
+		t.Error("a home with a redirection was written")
 	}
 }
