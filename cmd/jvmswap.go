@@ -128,10 +128,7 @@ func (f imageFS) realDir(dir string) (string, error) {
 func (f imageFS) linkTarget(p, link string) (string, error) {
 	t := path.Clean(link)
 	if !path.IsAbs(link) {
-		d, err := f.realDir(path.Dir(p))
-		if err != nil {
-			return "", err
-		}
+		d := path.Dir(p)
 		t = path.Join(d, link)
 	}
 	if t == "/" {
