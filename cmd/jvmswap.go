@@ -225,7 +225,7 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, ima
 		if interrupted(ctx, err) {
 			return "", nil, fmt.Errorf("interrupted while building the image with %s: %w", got, err)
 		}
-		return fail(fmt.Sprintf("the build of the derived image on %s failed (%v)", got, err))
+		a.twinSay(rs, s.Name, "the build failed", true)
 	}
 	cfg, err := a.Docker.Inspect(ctx, tag)
 	if err != nil {
