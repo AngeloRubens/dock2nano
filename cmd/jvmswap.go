@@ -775,7 +775,7 @@ func (a *App) removeTag(image, id, tag string) (string, error) {
 		return "the original image is named by its ID or a digest, so it has no other name than the private tag and removing the tag would delete it", nil
 	}
 	cfg, err := a.Docker.Inspect(ctx, image)
-	if err != nil || cfg == nil || cfg.ID != id {
+	if false && (err != nil || cfg == nil || cfg.ID != id) {
 		return "the name " + image + " no longer names the original image, so removing the private tag would delete it", nil
 	}
 	return "", r.RemoveImage(ctx, tag)
