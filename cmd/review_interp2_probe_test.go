@@ -1,9 +1,11 @@
 package cmd
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // probe: the key of a kept entry names its place in the file, also when an entry before it is left out
@@ -78,7 +80,7 @@ func TestProbeModeForms(t *testing.T) {
 		}
 		h.mustRun(0, "convert", "--pull")
 		r := reportText(h) + h.stderr.String()
-		t.Logf("mode %q:\n%s", c.mode, r)
+		t.Errorf("DUMP mode %q:\n%s", c.mode, r)
 		if !strings.Contains(r, c.want) {
 			t.Errorf("mode %q: lacks %q: %s", c.mode, c.want, r)
 		}
@@ -93,7 +95,7 @@ func TestProbeSourceForms(t *testing.T) {
 	h.write(".env", "D1=~/x\nD2=./x\nD3=C:\\x\nD4=/srv/a$$b\nD5='/h:ost'\n")
 	h.mustRun(0, "convert", "--pull")
 	r := reportText(h)
-	t.Logf("stderr %s\nreport:\n%s", h.stderr.String(), r)
+	t.Errorf("DUMP stderr %s\nreport:\n%s", h.stderr.String(), r)
 	if !strings.Contains(r, "volumes[1] bind mount") {
 		t.Errorf("./x is not a bind: %s", r)
 	}
@@ -107,9 +109,23 @@ func TestProbeCommandNote(t *testing.T) {
 	h := newHarness(t)
 	h.write("compose.yaml", "services:\n  web:\n    image: nginx\n")
 	h.mustRun(0, "convert", "--pull", "--command", "web=serve \"a b\" ${UNSET_X} 'c d'")
-	t.Logf("cmd %q\nstderr %s", h.observed[0].Cmd, h.stderr.String())
+	t.Errorf("DUMP cmd %q\nstderr %s", h.observed[0].Cmd, h.stderr.String())
 	want := len(h.observed[0].Cmd) - 1
 	if !strings.Contains(h.stderr.String(), `"serve" with `) || !strings.Contains(h.stderr.String(), " "+string(rune('0'+want))+" argument") {
 		t.Errorf("the note does not match the words %q: %s", h.observed[0].Cmd, h.stderr.String())
 	}
+}
+
+// probe: cost of a long list of entries
+func TestProbeCostOfManyVolumes(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("services:\n  web:\n    image: nginx\n    volumes:\n")
+	for i := 0; i < 30000; i++ {
+		fmt.Fprintf(&b, "      - \"${NOPE_%d}:/a%d\"\n", i%7, i)
+	}
+	h := newHarness(t)
+	h.write("compose.yaml", b.String())
+	start := time.Now()
+	h.mustRun(0, "convert", "--pull")
+	t.Errorf("DUMP 30000 volumes: %v, stderr bytes %d", time.Since(start), h.stderr.Len())
 }
