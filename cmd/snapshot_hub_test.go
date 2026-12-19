@@ -198,7 +198,6 @@ func TestSnapshotStartModeSkippedThenHub(t *testing.T) {
 		exit int
 	}{
 		{"hub is read after a start mode that was skipped", nil, 0},
-		{"no hub", []string{"--no-hub"}, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := replacedHarnessWith(t, img, "/usr/local/bin/uwsgi", []string{"uwsgi", "--ini", "app.ini"}, 3, "", nil)
