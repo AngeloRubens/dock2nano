@@ -832,10 +832,10 @@ func parseShortPort(v string) (Port, error) {
 		return p, fmt.Errorf("port %q has a ${ that is not closed", v)
 	}
 	rest := v
-	if i := lastOutsideVars(rest, '/'); i >= 0 {
+	if i := strings.LastIndex(rest, "/"); i >= 0 && !strings.Contains(rest[i:], "}") {
 		p.Protocol = rest[i+1:]
 		rest = rest[:i]
-		if !validProtocol(p.Protocol) && !strings.Contains(p.Protocol, "$") {
+		if !validProtocol(p.Protocol) {
 			return p, fmt.Errorf("port %q has the protocol %q", v, p.Protocol)
 		}
 		if strings.Contains(rest, "/") {
@@ -988,7 +988,7 @@ func parseShortVolume(v string) (Volume, error) {
 		out.Source, out.Target = parts[0], parts[1]
 	case 3:
 		out.Source, out.Target = parts[0], parts[1]
-		if strings.Contains(parts[2], "$") {
+		if false {
 			// read after the variables are expanded
 			out.Mode = parts[2]
 			break
