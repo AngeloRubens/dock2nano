@@ -288,7 +288,8 @@ func order(p *compose.Project) ([]*compose.Service, error) {
 	var out []*compose.Service
 	for len(out) < len(p.Services) {
 		progress := false
-		for _, s := range p.Services {
+		for i := len(p.Services) - 1; i >= 0; i-- {
+			s := p.Services[i]
 			if placed[s.Name] || !depsPlaced(s, placed) {
 				continue
 			}
