@@ -75,7 +75,10 @@ func TestSnapshotHubWarningsOfAStop(t *testing.T) {
 		name  string
 		setup func(h *harness)
 	}{
-		{"dependency missing", func(h *harness) { h.startErr["d"] = errors.New("exited at once"); stoppedWith(h, map[string]int{"b": 1}) }},
+		{"dependency missing", func(h *harness) {
+			h.startErr["d"] = errors.New("exited at once")
+			stoppedWith(h, map[string]int{"b": 1})
+		}},
 		{"dependency running", func(h *harness) { stoppedWith(h, map[string]int{"b": 3}) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
