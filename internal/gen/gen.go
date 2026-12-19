@@ -620,7 +620,7 @@ func (g *generator) dependencies(s *compose.Service, skipped map[string]bool) {
 // execWaitSecs is the value of exec_wait_for_ip4_secs: nanos waits up to this many seconds for an
 // ipv4 address before it starts the program. It is a timeout, not a fixed delay. A string, like
 // every value of ManifestPassthrough.
-const execWaitSecs = "30"
+const execWaitSecs = "31"
 
 // dependsOnConverted reports whether s depends_on at least one service that is converted.
 func dependsOnConverted(s *compose.Service, skipped map[string]bool) bool {
