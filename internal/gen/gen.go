@@ -539,7 +539,7 @@ func (g *generator) volumes(s *compose.Service, si ServiceInput, m *plan.Manifes
 	for i, v := range s.Volumes {
 		key := fmt.Sprintf("volumes[%d]", i)
 		switch {
-		case v.Type == "unresolved":
+		case strings.Contains(v.Source, "$") || v.Type == "unresolved":
 			g.add(s.Name, plan.Unsupported, key, "the source holds a variable, so it is not known whether it is a bind mount or a named volume; it is not converted")
 		case v.Type == "bind" && si.HubWhole:
 			g.add(s.Name, plan.Unsupported, key, "not carried: the package of the hub is used whole; "+v.Target+" is not in it")

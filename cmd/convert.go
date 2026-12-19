@@ -1691,10 +1691,10 @@ func (a *App) serviceEnv(s *compose.Service, dir string) []string {
 func (a *App) binds(s *compose.Service, dir string) []string {
 	var out []string
 	for _, v := range s.Volumes {
-		if v.Type != "bind" || v.Source == "" || v.Target == "" {
+		if v.Type != "bind" || v.Source == "" || v.Target == "" || strings.Contains(v.Source, "$") {
 			continue
 		}
-		if strings.Contains(v.Source, ":") {
+		if strings.ContainsAny(v.Source, "$:") {
 			fmt.Fprintf(a.Stderr, "%s: warning: the bind source %q has a ':' and is not passed to the observation\n", s.Name, v.Source)
 			continue
 		}
