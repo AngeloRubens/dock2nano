@@ -602,3 +602,18 @@ Branch feat/interp, code head ed3d6ee (review of ae998a7, probes of check/review
 Every failure was a test failure, no compile error. Fix 2 changes no code (a test and the documentation): TestMountValuesShowInTheReportNotInTheMessages pins the behaviour and is red on revert 4 only because of its mode entry; it is a guard for the values. TestParseVolumeMode is a guard (it passes on revert 4, which keeps the function). Other entries that the parser rejects before the expansion were looked for: the published and target ports and the protocol of the long form were already read after it; the type of a long volume and its read_only are not read from a variable (read_only goes to the unknown keys as before); not changed.
 
 Real docker, final code head (branch check/interp-run = ed3d6ee plus the workflow, run 50475370002, green): convert of a compose file with "${PORT}:80", a bind and a named volume from variables, a mode "${MODE}" from the .env (the bind at /mnt was carried as a bind mount), an unset source (left out, in the warning and in the report as "volumes[2] (left out: ...)"), and a service dbg with a profile and "${NEED_DBG:?set it}" (the conversion was not stopped). Second convert with PORT and ONLY_ENV in the environment: mapping 9090:80, FROM_ENV=from-shell, GREETING from the .env. ops compose up was not run.
+
+## Round interp 3
+
+Branch feat/interp, code head 22b269d (round 2 review of 4933051). Fixes: m1 a kept entry keeps its index in the file in the report keys (Port.At, Volume.At); m2 expose, working_dir and user are expanded with the same lookup, malformed ones are left out with a warning and a report line, services not converted are not read; n3 the comment and the paragraph say "every service that is converted"; n4 the scanners of the short forms skip "$$"; n5 the program word of the --command note is printed as expanded (documented in docs/limits.md); cost: a variable that is not set is named once for each service (with the number of other fields), the warnings of entries left out are limited to 20 for each service, the report keeps every entry.
+
+| fix | check branch | ci run | red tests |
+|---|---|---|---|
+| m1 | check/interp3-revert-1 | 50477604363 | TestKeptEntryKeepsItsIndex |
+| m2 | check/interp3-revert-2 | 50477606711 | TestWorkingDirExposeAndUserVariables, TestMalformedWorkingDirAndExposeAreLeftOut |
+| n4 | check/interp3-revert-4 | 50477610551 | TestScannersSkipDoubleDollar |
+| cost | check/interp3-revert-6 | 50477613433 | TestRepeatedWarningsAreCollapsed |
+
+All failures are test failures, no compile error. Guard, not red on the revert of m2: TestUnconvertedServiceStringsAreNotRead (the unconverted service is skipped by the step that was already there). n3 and n5 are text only; the cost was not measured again (the figures of the review were 1.46 s for 10000 entries, 4.74 s for 40000, 7.9 MB of stderr for 30000).
+
+Real docker, round 3 head (check/interp-run, run 50477671212, green; ops compose up not run): the same project as before with working_dir ${WDIR:-/} and expose ["${EXPOSE_PORT:-80}"]; the report says "expose and the EXPOSE of the image (80, 80/tcp)", the left out volume is volumes[2] with its report line, the manifest has the same Env as before (FROM_ENV from the .env, then from the environment in the second convert) and cwd "/".
