@@ -2,6 +2,7 @@ package trace
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -14,7 +15,7 @@ func TestSnapshotNeverTheProgram(t *testing.T) {
 		"tee", "cat", "logger", "rotatelogs", "cronolog", "svlogd", "multilog",
 		"grep", "egrep", "sed", "awk", "gawk", "mawk", "cut", "tr", "ts", "jq", "gzip", "sort", "uniq",
 		"sh", "bash", "dash", "ash", "zsh", "ksh", "mksh",
-		"myreader",
+		"xargs", "head", "wc", "nohup", "myreader",
 	}
 	for _, name := range names {
 		text := fmt.Sprintf(`1     execve("/bin/sh", ["sh", "-c", "java -jar app.jar 2>&1 | %[1]s x"], 0x7ffd1 /* 1 vars */) = 0
@@ -41,4 +42,75 @@ func TestSnapshotNeverTheProgram(t *testing.T) {
 			Ok   bool
 		}{e, ok}))
 	}
+}
+
+// The lines "superseded by execve in pid N" of strace: the program handed from a thread to its process,
+// in the choice of the program, in the paths that the program touched and in the directory at the exec.
+func TestSnapshotSupersededByExecve(t *testing.T) {
+	execs := map[string]string{
+		"thread-execs": `7     execve("/bin/sh", ["sh"], 0x7ffd /* 5 vars */) = 0
+7     clone(child_stack=0x7f00, flags=CLONE_VM|CLONE_FS|CLONE_THREAD, tls=0x7f1) = 8
+[pid     8] execve("/srv/go", ["go"], 0x7ffd /* 5 vars */ <pid changed to 7 ...>
+[pid     7] +++ superseded by execve in pid 8 +++
+[pid     7] <... execve resumed>) = 0
+`,
+		"later-tool-exited": `20  execve("/bin/sh", ["sh", "-c", "x"], 0x1 /* 1 var */) = 0
+20  clone(child_stack=NULL, flags=SIGCHLD) = 21
+[pid  21] execve("/usr/bin/server", ["server"], 0x1 /* 1 var */) = 0
+20  clone(child_stack=NULL, flags=SIGCHLD) = 22
+[pid  22] execve("/bin/true", ["true"], 0x1 /* 1 var */) = 0
+[pid  22] +++ exited with 0 +++
+20  +++ exited with 0 +++
+`,
+		"leader-execs-after-thread-exec": `7     execve("/bin/sh", ["sh"], 0x7ffd /* 5 vars */) = 0
+7     clone(child_stack=0x7f00, flags=CLONE_VM|CLONE_FS|CLONE_THREAD, tls=0x7f1) = 8
+[pid     8] execve("/srv/go", ["go"], 0x7ffd /* 5 vars */ <pid changed to 7 ...>
+[pid     7] +++ superseded by execve in pid 8 +++
+[pid     7] <... execve resumed>) = 0
+7     execve("/srv/other", ["other"], 0x7ffd /* 5 vars */) = 0
+`,
+	}
+	for _, name := range []string{"thread-execs", "later-tool-exited", "leader-execs-after-thread-exec"} {
+		e, ok := FinalExec([]byte(execs[name]))
+		checkGolden(t, "superseded-final-exec-"+name, goldenJSON(struct {
+			Exec Exec
+			Ok   bool
+		}{e, ok}))
+	}
+	paths := map[string]string{
+		"chdir-before": `7     chdir("/srv") = 0
+7     clone(child_stack=0x7f00, flags=CLONE_VM|CLONE_FS|CLONE_THREAD, tls=0x7f1) = 8
+[pid     8] execve("/srv/go", ["go"], 0x7ffd /* 5 vars */ <pid changed to 7 ...>
+[pid     7] +++ superseded by execve in pid 8 +++
+[pid     7] <... execve resumed>) = -1 ENOENT (No such file or directory)
+[pid     7] openat(AT_FDCWD, "a.conf", O_RDONLY) = 3
+`,
+		"thread-chdir": `7     clone(child_stack=0x7f00, flags=CLONE_VM|CLONE_THREAD, tls=0x7f1) = 8
+[pid     8] chdir("/other") = 0
+[pid     7] +++ superseded by execve in pid 8 +++
+[pid     7] openat(AT_FDCWD, "b.conf", O_RDONLY) = 3
+`,
+	}
+	for _, name := range []string{"chdir-before", "thread-chdir"} {
+		touched, executed := TouchedPaths([]byte(paths[name]), "/", 0)
+		created := CreatedPaths([]byte(paths[name]), "/", 0)
+		checkGolden(t, "superseded-paths-"+name, goldenJSON(struct {
+			Touched, Executed, Created []string
+		}{touched, executed, created}))
+	}
+	cwd := `7     chdir("/srv") = 0
+7     clone(child_stack=0x7f00, flags=CLONE_VM|CLONE_FS|CLONE_THREAD, tls=0x7f1) = 8
+8     chdir("/other") = 0
+8     execve("/srv/go", ["go"], 0x7ffd /* 5 vars */ <pid changed to 7 ...>
+7     +++ superseded by execve in pid 8 +++
+7     <... execve resumed>) = 0
+`
+	line := 0
+	for i, l := range strings.Split(cwd, "\n") {
+		if strings.Contains(l, `execve("/srv/go"`) {
+			line = i
+			break
+		}
+	}
+	checkGolden(t, "superseded-cwd-at-exec", CwdAtExec([]byte(cwd), "/", line)+"\n")
 }

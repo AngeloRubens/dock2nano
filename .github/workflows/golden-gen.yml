@@ -20,7 +20,9 @@ jobs:
         with:
           go-version-file: go.mod
       - name: remove the golden files that are in the tree
-        run: rm -rf cmd/testdata/golden internal/gen/testdata/golden internal/output/testdata/golden internal/trace/testdata/golden
+        run: |
+          rm -rf cmd/testdata/golden internal/gen/testdata/golden internal/output/testdata/golden internal/trace/testdata/golden
+          rm -f cmd/testdata/golden.names internal/gen/testdata/golden.names internal/output/testdata/golden.names internal/trace/testdata/golden.names
       - name: write the golden files, first time
         run: |
           export DOCK2NANO_UPDATE_GOLDEN=1 DOCK2NANO_GOLDEN_CI_OK=1
@@ -30,7 +32,7 @@ jobs:
       - name: keep the first copy
         run: |
           mkdir -p /tmp/first
-          for d in cmd internal/gen internal/output internal/trace; do mkdir -p /tmp/first/$d; cp -r $d/testdata/golden /tmp/first/$d/; done
+          for d in cmd internal/gen internal/output internal/trace; do mkdir -p /tmp/first/$d; cp -r $d/testdata/golden $d/testdata/golden.names /tmp/first/$d/; done
       - name: write the golden files, second time
         run: |
           export DOCK2NANO_UPDATE_GOLDEN=1 DOCK2NANO_GOLDEN_CI_OK=1
@@ -39,7 +41,7 @@ jobs:
           go test -count=1 -run 'Snapshot' ./internal/trace
       - name: the two runs are the same
         run: |
-          for d in cmd internal/gen internal/output internal/trace; do diff -r /tmp/first/$d/golden $d/testdata/golden; done
+          for d in cmd internal/gen internal/output internal/trace; do diff -r /tmp/first/$d/golden $d/testdata/golden; diff /tmp/first/$d/golden.names $d/testdata/golden.names; done
           echo "identical"
       - name: compare with the files just written, three times in a row
         run: |
@@ -51,8 +53,8 @@ jobs:
           for d in cmd internal/gen internal/output internal/trace; do (cd $d/testdata/golden && ls | wc -l && cat * | sha256sum); done
       - name: the regenerated files are the ones in git
         run: |
-          git add -N cmd/testdata/golden internal/gen/testdata/golden internal/output/testdata/golden internal/trace/testdata/golden
-          git diff --exit-code -- cmd/testdata/golden internal/gen/testdata/golden internal/output/testdata/golden internal/trace/testdata/golden
+          git add -N -- '*.golden' '*golden.names'
+          git diff --exit-code -- '*.golden' '*golden.names'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -62,3 +64,7 @@ jobs:
             internal/gen/testdata/golden
             internal/output/testdata/golden
             internal/trace/testdata/golden
+            cmd/testdata/golden.names
+            internal/gen/testdata/golden.names
+            internal/output/testdata/golden.names
+            internal/trace/testdata/golden.names

@@ -1,15 +1,15 @@
 package output
 
 import (
-	"flag"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
+	"syscall"
 	"testing"
 
+	"github.com/AngeloRubens/dock2nano/internal/goldentest"
 	"github.com/AngeloRubens/dock2nano/internal/plan"
 )
 
@@ -17,101 +17,19 @@ import (
 // compared byte for byte with testdata/golden/write-tree.golden. DOCK2NANO_UPDATE_GOLDEN=1 rewrites it
 // (see docs/golden.md). The paths are relative to the directory of the test.
 
-const (
-	goldenUpdateEnv = "DOCK2NANO_UPDATE_GOLDEN"
-	goldenCIOKEnv   = "DOCK2NANO_GOLDEN_CI_OK"
-)
+var golden = goldentest.New()
 
-var (
-	goldenMu   sync.Mutex
-	goldenSeen = map[string]string{}
-)
+func TestMain(m *testing.M) { golden.Main(m) }
 
-// goldenUpdating says whether the files are rewritten; in a CI run only the workflow golden-gen may
-// (DOCK2NANO_GOLDEN_CI_OK=1), because a job that rewrites the files compares nothing.
-func goldenUpdating(t *testing.T) bool {
-	t.Helper()
-	if os.Getenv(goldenUpdateEnv) != "1" {
-		return false
-	}
-	if (os.Getenv("CI") != "" || os.Getenv("GITHUB_ACTIONS") != "") && os.Getenv(goldenCIOKEnv) != "1" {
-		t.Fatalf("%s=1 in a CI run: the golden files would be rewritten and nothing compared; only the workflow golden-gen may do that (%s=1)", goldenUpdateEnv, goldenCIOKEnv)
-	}
-	return true
-}
-
-// TestMain fails the run when a file of testdata/golden was not read by any test. It is skipped when
-// -run selects tests and when the files are rewritten.
-func TestMain(m *testing.M) {
-	code := m.Run()
-	if code == 0 && os.Getenv(goldenUpdateEnv) != "1" {
-		if f := flag.Lookup("test.run"); f != nil && f.Value.String() == "" {
-			goldenMu.Lock()
-			entries, err := os.ReadDir(filepath.Join("testdata", "golden"))
-			if err != nil {
-				fmt.Fprintln(os.Stderr, "golden: cannot list testdata/golden:", err)
-				code = 1
-			}
-			for _, e := range entries {
-				if _, ok := goldenSeen[strings.TrimSuffix(e.Name(), ".golden")]; !ok {
-					fmt.Fprintf(os.Stderr, "golden: testdata/golden/%s is not used by any test (remove it, or restore the test)\n", e.Name())
-					code = 1
-				}
-			}
-			goldenMu.Unlock()
-		}
-	}
-	os.Exit(code)
-}
-
-func checkGolden(t *testing.T, name, got string) {
-	t.Helper()
-	goldenMu.Lock()
-	goldenSeen[name] = t.Name()
-	goldenMu.Unlock()
-	path := filepath.Join("testdata", "golden", name+".golden")
-	if goldenUpdating(t) {
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		return
-	}
-	want, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("no golden file %s (%v); to create it run the tests with %s=1 (docs/golden.md)", path, err, goldenUpdateEnv)
-	}
-	if string(want) != got {
-		t.Errorf("the files differ from %s (to accept the change on purpose run with %s=1, see docs/golden.md)\n%s", path, goldenUpdateEnv, lineDiff(string(want), got))
-	}
-}
-
-func lineDiff(want, got string) string {
-	w, g := strings.Split(want, "\n"), strings.Split(got, "\n")
-	i := 0
-	for i < len(w) && i < len(g) && w[i] == g[i] {
-		i++
-	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "first difference at line %d (golden: %d lines, now: %d lines)\n", i+1, len(w), len(g))
-	for j := max(0, i-3); j < i; j++ {
-		b.WriteString("  " + w[j] + "\n")
-	}
-	for j := i; j < min(len(w), i+6); j++ {
-		b.WriteString("- " + w[j] + "\n")
-	}
-	for j := i; j < min(len(g), i+6); j++ {
-		b.WriteString("+ " + g[j] + "\n")
-	}
-	return b.String()
-}
+func checkGolden(t *testing.T, name, got string) { t.Helper(); golden.Check(t, name, got) }
 
 // writeTree writes the plan that mk makes (it is given the directory of the test) and returns the
 // files of the result.
 func writeTree(t *testing.T, mk func(dir string) *plan.Plan) string {
 	t.Helper()
+	// the modes of the directories depend on the umask of the process
+	old := syscall.Umask(0o022)
+	defer syscall.Umask(old)
 	dir := t.TempDir()
 	p := mk(dir)
 	out := filepath.Join(dir, "out")
@@ -212,5 +130,23 @@ func TestGoldenWriteTreeThreeServices(t *testing.T) {
 			pkgs = append(pkgs, plan.ComposePackage{Pkg: fmt.Sprintf("%03d_%s", i+1, d.name), Name: fmt.Sprintf("%03d_%s", i+1, d.name), Local: true, Arch: "amd64", BaseVolumeSz: d.vol})
 		}
 		return &plan.Plan{Arch: "amd64", Compose: plan.ComposeFile{Packages: pkgs, DNSSearch: []string{"service"}}, Services: services}
+	}))
+}
+
+// A package of the hub that is not in the local packages of ops: the keys local and arch are left out of
+// compose.yaml.
+func TestGoldenWriteTreeHubPackage(t *testing.T) {
+	checkGolden(t, "write-tree-hub-package", writeTree(t, func(dir string) *plan.Plan {
+		src := filepath.Join(dir, "src")
+		put(t, filepath.Join(src, "web"), "web", 0o755)
+		return &plan.Plan{
+			Arch: "amd64",
+			Compose: plan.ComposeFile{Packages: []plan.ComposePackage{
+				{Pkg: "eyberg/ops-dns:0.0.1", Name: "ops-dns"},
+				{Pkg: "web", Name: "web", Local: true, Arch: "amd64"},
+				{Pkg: "eyberg/nginx:1.28.3", Name: "proxy", Arch: "amd64", BaseVolumeSz: "200m"},
+			}},
+			Services: []plan.Service{{Name: "web", PackageName: "web", Sysroot: src, Manifest: plan.Manifest{Program: "/web"}}},
+		}
 	}))
 }

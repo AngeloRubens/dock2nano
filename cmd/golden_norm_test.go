@@ -4,6 +4,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/AngeloRubens/dock2nano/internal/plan"
 )
 
 // networkName gives dock2nano- and 8 hex digits, and a different one each time: the golden files hold
@@ -33,7 +35,7 @@ func TestGoldenNormalizerTouchesOnlyWhatChanges(t *testing.T) {
 	h.dock.netCreated = []string{"dock2nano-0a1b2c3d"}
 	other := t.TempDir()
 	third := t.TempDir()
-	norm := h.normalizer()
+	norm := h.normalizer(nil)
 	in := strings.Join([]string{
 		h.dir + "/compose.yaml", h.tmp + "/dock2nano-hub-123456/x", h.tmp + "/dock2nano-keep-123456",
 		other + "/a", third + "/b", other + "/c", "dock2nano-0a1b2c3d", "dock2nano-deadbeef",
@@ -46,5 +48,24 @@ func TestGoldenNormalizerTouchesOnlyWhatChanges(t *testing.T) {
 	}, "\n")
 	if got := norm(in); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// Two services that swap their sysroots must give two different snapshots: the directory of a sysroot
+// is named after the service whose plan holds it.
+func TestGoldenNormalizerKeepsWhichServiceHoldsWhichDirectory(t *testing.T) {
+	h := newHarness(t)
+	a, b := t.TempDir(), t.TempDir()
+	plans := func(sysA, sysB string) []*plan.Plan {
+		return []*plan.Plan{{Services: []plan.Service{{Name: "web", Sysroot: sysA}, {Name: "db", Sysroot: sysB}}}}
+	}
+	norm := h.normalizer(plans(a, b))
+	got := norm(a + "/x " + b + "/y")
+	if got != "<TEMP>/web/x <TEMP>/db/y" {
+		t.Errorf("got %q", got)
+	}
+	swapped := h.normalizer(plans(b, a))
+	if got2 := swapped(a + "/x " + b + "/y"); got2 == got {
+		t.Errorf("the swap of the sysroots of the two services is not seen: %q", got2)
 	}
 }

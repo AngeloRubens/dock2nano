@@ -36,6 +36,13 @@ jobs:
           go test -count=3 -shuffle=on -run 'TestGoldenWriteTree' ./internal/output
       - name: verifier regression tests
         run: ./scripts/test-verify.sh
+      - name: no golden file was rewritten by a job of ci
+        run: |
+          if [ -n "$(git status --porcelain -- '*.golden' '*golden.names')" ]; then
+            git status --porcelain -- '*.golden' '*golden.names'
+            echo 'a golden file was changed, added or removed while the tests ran' >&2
+            exit 1
+          fi
   scripts:
     runs-on: ubuntu-24.04
     steps:
