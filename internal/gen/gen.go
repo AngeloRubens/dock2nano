@@ -1791,7 +1791,7 @@ func (g *generator) dnsName(pkg string) string {
 // networkNote explains how services find each other, once for the project. It
 // names the variables whose value names another service, never the values.
 func (g *generator) networkNote(pkgOf map[string]string) {
-	if len(g.plan.Services) < 2 {
+	if len(g.plan.Services) < 3 {
 		return
 	}
 	var pairs, bare []string
@@ -1852,7 +1852,7 @@ func (g *generator) networkNote(pkgOf map[string]string) {
 // envNote says that ops compose shares one configuration between the packages.
 // It lists the names of the variables of each service, never the values.
 func (g *generator) envNote() {
-	if len(g.plan.Services) < 2 {
+	if len(g.plan.Services) < 3 {
 		return
 	}
 	var parts []string
