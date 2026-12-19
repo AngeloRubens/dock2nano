@@ -1,0 +1,148 @@
+=== args ===
+["convert"]
+=== exit ===
+0
+=== stdout ===
+This is what was observed from the images and read from the compose file, not a guarantee: review it before you use it.
+
+service web:
+  unsupported processes: the program started 3 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program. httpd starts several processes (fork, prefork); the option -DONE_PROCESS keeps one; no command string is given, because the service has an entrypoint that the observed command does not start with: --command replaces the command and keeps the entrypoint, so a command written after the entrypoint may still work if the entrypoint execs its arguments, but that was not checked
+  unsupported hub result: no directive for one process could be set in the configuration file (and the arguments of the recipe are never applied), so what was seen when the program was observed is not addressed: the program started 3 child processes (fork or clone) and nanos runs one process. The package is as it was observed
+  approximated hub: the hub of ops packages was consulted because the program started 3 child processes (fork or clone) and nanos runs one process. Package eyberg/httpd 2.4.0 (sha256 7a1fbdceb9f645836eaecae5e119fd99aa45068b1a3000f1d211e9b98b46fd2d, published by eyberg). The files of the image are the ones observed from your image. From the hub package only environment variables are taken; its arguments are reported, not applied. The directives that make the program run as one process come from hints/hub-tables.yaml of this tool, not from the package. Versions: your image has 2.4 and the hub package 2.4.0: the same major series, not the same version; the same series is not the same behaviour
+  note start mode: the table of this tool (hints/hub-tables.yaml, single_process.httpd) would add -DONE_PROCESS to httpd when it is started with -DFOREGROUND, and it was not applied: the service has an entrypoint, which would receive the command, and that was not measured. The program is run as you wrote it, and may start several processes, which nanos cannot do
+  note hub config: no directives that make httpd run as one process are known; its configuration was not changed
+  observed program: program /usr/local/apache2/bin/httpd and 1 arguments, which are in package.manifest (observed from the image; the choice of the program is an estimate)
+
+Written:
+  <DIR>/compose.yaml
+
+Next steps:
+  OPS_HOME=/home/u ops pkg get eyberg/ops-dns:0.0.1    (once, if you do not have it yet)
+  sudo env OPS_HOME=/home/u PATH="$PATH" ops compose up -f <DIR>/compose.yaml
+=== stderr ===
+web: observing httpd:2.4 for 30 seconds
+=== plan 1 ===
+{
+  "Arch": "amd64",
+  "Compose": {
+    "Packages": [
+      {
+        "Pkg": "web",
+        "Name": "001_web",
+        "Local": true,
+        "Arch": "amd64",
+        "BaseVolumeSz": "256m"
+      }
+    ],
+    "DNSSearch": null
+  },
+  "Services": [
+    {
+      "Name": "web",
+      "PackageName": "001_web",
+      "Sysroot": "<TEMP>/1",
+      "Manifest": {
+        "Program": "/usr/local/apache2/bin/httpd",
+        "Args": [
+          "httpd",
+          "-DFOREGROUND"
+        ],
+        "RebootOnExit": false,
+        "BaseVolumeSz": "256m",
+        "DisableArgsCopy": true,
+        "RunConfig": {
+          "Ports": [],
+          "UDPPorts": []
+        },
+        "ManifestPassthrough": {
+          "cwd": "/"
+        }
+      },
+      "PostUp": "",
+      "PostUpFile": "post-up-web.sh",
+      "PostUpPreserve": null
+    }
+  ],
+  "Report": [
+    {
+      "Service": "web",
+      "Kind": "observed",
+      "Key": "program",
+      "Message": "program /usr/local/apache2/bin/httpd and 1 arguments, which are in package.manifest (observed from the image; the choice of the program is an estimate)"
+    },
+    {
+      "Service": "web",
+      "Kind": "unsupported",
+      "Key": "processes",
+      "Message": "the program started 3 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program. httpd starts several processes (fork, prefork); the option -DONE_PROCESS keeps one; no command string is given, because the service has an entrypoint that the observed command does not start with: --command replaces the command and keeps the entrypoint, so a command written after the entrypoint may still work if the entrypoint execs its arguments, but that was not checked"
+    },
+    {
+      "Service": "web",
+      "Kind": "note",
+      "Key": "start mode",
+      "Message": "the table of this tool (hints/hub-tables.yaml, single_process.httpd) would add -DONE_PROCESS to httpd when it is started with -DFOREGROUND, and it was not applied: the service has an entrypoint, which would receive the command, and that was not measured. The program is run as you wrote it, and may start several processes, which nanos cannot do"
+    },
+    {
+      "Service": "web",
+      "Kind": "approximated",
+      "Key": "hub",
+      "Message": "the hub of ops packages was consulted because the program started 3 child processes (fork or clone) and nanos runs one process. Package eyberg/httpd 2.4.0 (sha256 7a1fbdceb9f645836eaecae5e119fd99aa45068b1a3000f1d211e9b98b46fd2d, published by eyberg). The files of the image are the ones observed from your image. From the hub package only environment variables are taken; its arguments are reported, not applied. The directives that make the program run as one process come from hints/hub-tables.yaml of this tool, not from the package. Versions: your image has 2.4 and the hub package 2.4.0: the same major series, not the same version; the same series is not the same behaviour"
+    },
+    {
+      "Service": "web",
+      "Kind": "note",
+      "Key": "hub config",
+      "Message": "no directives that make httpd run as one process are known; its configuration was not changed"
+    },
+    {
+      "Service": "web",
+      "Kind": "unsupported",
+      "Key": "hub result",
+      "Message": "no directive for one process could be set in the configuration file (and the arguments of the recipe are never applied), so what was seen when the program was observed is not addressed: the program started 3 child processes (fork or clone) and nanos runs one process. The package is as it was observed"
+    }
+  ]
+}
+=== observations ===
+[
+  {
+    "Image": "httpd:2.4",
+    "Pull": false,
+    "TargetExecutable": "",
+    "Entrypoint": [
+      "/entrypoint.sh"
+    ],
+    "Cmd": [
+      "httpd-foreground"
+    ],
+    "Args": null,
+    "ReadFiles": [
+      "/etc/apache2/envvars"
+    ],
+    "Env": null,
+    "WorkingDir": "",
+    "User": "",
+    "Binds": null,
+    "Network": "dock2nano-<NET>",
+    "NetworkAliases": [
+      "web"
+    ],
+    "Seconds": 30,
+    "Hostname": "web",
+    "TakenNames": [
+      "web"
+    ],
+    "ServiceName": "web"
+  }
+]
+=== docker calls ===
+[
+  "has httpd:2.4",
+  "inspect httpd:2.4"
+]
+=== hub calls ===
+[
+  "manifest",
+  "recipe eyberg/httpd 2.4.0"
+]
+=== nginx.conf at the writer ===
+

@@ -1,0 +1,84 @@
+=== home/ -rwxr-xr-x
+=== home/.ops/ -rwxr-xr-x
+=== home/.ops/local_packages/ -rwxr-xr-x
+=== home/.ops/local_packages/amd64/ -rwxr-xr-x
+=== home/.ops/local_packages/amd64/001_cache/ -rwxr-xr-x
+=== home/.ops/local_packages/amd64/001_cache/package.manifest -rw-------
+{
+  "Program": "/cache",
+  "RebootOnExit": false,
+  "RunConfig": {
+    "Ports": [
+      "6379"
+    ],
+    "UDPPorts": [
+      "6380"
+    ]
+  }
+}
+=== home/.ops/local_packages/amd64/001_cache/sysroot/ -rwxr-xr-x
+=== home/.ops/local_packages/amd64/001_cache/sysroot/cache -rwxr-xr-x
+cache
+=== home/.ops/local_packages/amd64/002_db/ -rwxr-xr-x
+=== home/.ops/local_packages/amd64/002_db/package.manifest -rw-------
+{
+  "Program": "/db",
+  "Env": {
+    "PGDATA": "/var/lib/pg"
+  },
+  "RebootOnExit": false,
+  "BaseVolumeSz": "1g",
+  "RunConfig": {
+    "Ports": [
+      "5432"
+    ],
+    "UDPPorts": [
+      "5433"
+    ]
+  }
+}
+=== home/.ops/local_packages/amd64/002_db/sysroot/ -rwxr-xr-x
+=== home/.ops/local_packages/amd64/002_db/sysroot/db -rwxr-xr-x
+db
+=== home/.ops/local_packages/amd64/003_web/ -rwxr-xr-x
+=== home/.ops/local_packages/amd64/003_web/package.manifest -rw-------
+{
+  "Program": "/web",
+  "Env": {
+    "A": "1",
+    "MODE": "prod"
+  },
+  "RebootOnExit": false,
+  "BaseVolumeSz": "256m",
+  "RunConfig": {
+    "Ports": [
+      "80",
+      "9000"
+    ],
+    "UDPPorts": [
+      "53"
+    ]
+  }
+}
+=== home/.ops/local_packages/amd64/003_web/sysroot/ -rwxr-xr-x
+=== home/.ops/local_packages/amd64/003_web/sysroot/web -rwxr-xr-x
+web
+=== out/ -rwxr-xr-x
+=== out/compose.yaml -rw-r--r--
+packages:
+  - pkg: 001_cache
+    name: 001_cache
+    local: true
+    arch: amd64
+  - pkg: 002_db
+    name: 002_db
+    local: true
+    arch: amd64
+    base_volume_sz: 1g
+  - pkg: 003_web
+    name: 003_web
+    local: true
+    arch: amd64
+    base_volume_sz: 256m
+dns_search:
+  - service

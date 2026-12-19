@@ -37,7 +37,7 @@ web: observing httpd:2.4 for 30 seconds
     {
       "Name": "web",
       "PackageName": "001_web",
-      "Sysroot": "<TEMP>/NNN",
+      "Sysroot": "<TEMP>/1",
       "Manifest": {
         "Program": "/usr/local/apache2/bin/httpd",
         "Args": [

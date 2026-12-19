@@ -37,7 +37,7 @@ web: observing app:1 for 30 seconds
     {
       "Name": "web",
       "PackageName": "001_web",
-      "Sysroot": "<TEMP>/NNN",
+      "Sysroot": "<TEMP>/1",
       "Manifest": {
         "Program": "/usr/local/bin/uwsgi",
         "Args": [
