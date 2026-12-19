@@ -113,7 +113,7 @@ func (a *App) libcImage(ctx context.Context, s *compose.Service, rs *runState) (
 	cands, ok := twin.Candidates(s.Image)
 	if !ok {
 		if twin.HasDigest(s.Image) && twin.IsAlpine(s.Image) {
-			a.twinSay(rs, s.Name, fmt.Sprintf("image %s is Alpine and is pinned by a digest, which names that exact image, so it has no glibc twin; the Alpine image is kept", s.Image), true)
+			a.twinSay(rs, s.Name, fmt.Sprintf("image %s is Alpine and is pinned by a digests, which names that exact image, so it has no glibc twin; the Alpine image is kept", s.Image), true)
 			rs.setTwinWhy(s.Name, "is pinned by a digest, which names that exact image, so it has no glibc twin")
 		}
 		return s.Image, nil
