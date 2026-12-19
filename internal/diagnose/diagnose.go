@@ -128,7 +128,7 @@ func findSharedLib(lines []string) []Finding {
 		}
 		f := Finding{Kind: KindSharedLib, Line: i + 1, Evidence: l, Path: m[1], Repairable: true}
 		f.Meaning = "the program started and the dynamic loader of the guest did not find the shared library " + m[1] + " in the package."
-		f.Advice = "Give --package and --image with --repair to copy the library from the image to the same path in the package, then run ops again. " +
+		f.Advice = "Give --package and --image with --repair to copy the library from the image to the same path in the package, then run ops once more. " +
 			"The directory of the library may be a link (JAVA_HOME as /usr/lib/jvm/zulu21 -> zulu21-ca-amd64): the program then reads its libraries beside the real directory, " +
 			"and a copy under the name of the link is not found. See docs/limits.md, section \"A directory that is a link\"; a package made by a tool that carries the link is the real fix."
 		out = append(out, f)
