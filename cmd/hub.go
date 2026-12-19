@@ -75,7 +75,7 @@ func (a *App) hubStep(ctx context.Context, o *options, rs *runState, s *compose.
 			}
 			obs.Warnings = append(obs.Warnings, msg)
 		} else if up := rs.runningDeps(s); len(up) > 0 {
-			obs.Warnings = append(obs.Warnings, fmt.Sprintf("the container stopped with status %d although the services it needs (%s) were running; the stop may be a problem of a dependency (credentials, a schema, a name) or of the configuration, not of the program", obs.ExitCode, strings.Join(up, ", ")))
+			obs.Warnings = append(obs.Warnings, fmt.Sprintf("the container stopped with status %d although the service it needs (%s) were running; the stop may be a problem of a dependency (credentials, a schema, a name) or of the configuration, not of the program", obs.ExitCode, strings.Join(up, ", ")))
 		}
 	}
 	arch := hubArch(si.Image)
