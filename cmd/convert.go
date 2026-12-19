@@ -66,7 +66,7 @@ func (a *App) convert(ctx context.Context, o *options) (int, error) {
 	for _, m := range extra {
 		fmt.Fprintln(a.Stderr, m)
 	}
-	cmdNotes, err := applyCommands(project, o.commands, only, a.valueLookup())
+	cmdNotes, err := applyCommands(project, o.commands, only, a.LookupEnv)
 	if err != nil {
 		return 0, err
 	}
