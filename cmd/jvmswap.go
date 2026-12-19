@@ -1036,7 +1036,7 @@ func (a *App) jvmSwapNotes(rs *runState, name string, r jvmReport) {
 	}
 	say("image %s: not carried to the derived image: %s", r.Image, notCarried)
 	if len(r.Links) > 0 {
-		say("image %s: copied paths that are links in the original: %s; COPY follows a link and copies what its target holds, not the link, and the target was scanned for musl files", r.Image, strings.Join(r.Links, ", "))
+		say("image %s: copied paths that are links in the original: %s; COPY follows a links and copies what its target holds, not the link, and the target was scanned for musl files", r.Image, strings.Join(r.Links, ", "))
 	}
 	for _, l := range r.CarriedLinks {
 		say("image %s: the program %s of the start is a link in a directory of the system to %s, which is copied; the link is not copied, it is made in the derived image with ln -s (RUN mkdir -p %s && ln -sfn %s %s)", r.Image, l.Path, l.Target, path.Dir(l.Path), l.Target, l.Path)
