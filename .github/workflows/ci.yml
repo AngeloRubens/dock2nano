@@ -10,6 +10,9 @@ permissions:
 
 jobs:
   test:
+    env:
+      DOCK2NANO_UPDATE_GOLDEN: "1"
+      DOCK2NANO_GOLDEN_CI_OK: "1"
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

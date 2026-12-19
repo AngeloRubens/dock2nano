@@ -12,7 +12,7 @@ import (
 var kindOrder = []plan.Kind{plan.Unsupported, plan.Approximated, plan.Note, plan.Observed, plan.Converted}
 
 // reviewLine is the first line of the report.
-const reviewLine = "This is what was observed from the images and read from the compose file, not a guarantee: review it before you use it."
+const reviewLine = "This is what was observed from the images and read from the compose file, not a guarantee; review it before you use it."
 
 // Render writes the report as plain text for the terminal. The first line says
 // that the output must be reviewed. Then come the items of the project, then
