@@ -1399,7 +1399,7 @@ func (g *generator) childLauncherNote(s *compose.Service, obs *observe.Result, s
 	if supervisor {
 		who = "the program (an init or a supervisor)"
 	}
-	g.add(s.Name, plan.Unsupported, "launcher child", fmt.Sprintf("%s started %s as a child process, and a launcher cannot run on nanos (no fork). Run the node command it leads to directly. Read the command in the CMD or ENTRYPOINT of the Dockerfile", who, listed(distinctCounted(obs.ChildLaunchers))))
+	g.add(s.Name, plan.Unsupported, "launcher child", fmt.Sprintf("%s started %s as a child process, and a launcher cannot run on nanos (no forks). Run the node command it leads to directly. Read the command in the CMD or ENTRYPOINT of the Dockerfile", who, listed(distinctCounted(obs.ChildLaunchers))))
 }
 
 // supervisorNote says, for a program that is a supervisor (nodemon, pm2-runtime, ...), that it
