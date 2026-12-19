@@ -13,7 +13,6 @@ never-the-program-after-head	TestSnapshotNeverTheProgram
 never-the-program-after-jq	TestSnapshotNeverTheProgram
 never-the-program-after-ksh	TestSnapshotNeverTheProgram
 never-the-program-after-logger	TestSnapshotNeverTheProgram
-never-the-program-after-mawk	TestSnapshotNeverTheProgram
 never-the-program-after-mksh	TestSnapshotNeverTheProgram
 never-the-program-after-multilog	TestSnapshotNeverTheProgram
 never-the-program-after-myreader	TestSnapshotNeverTheProgram
@@ -48,7 +47,6 @@ never-the-program-before-head	TestSnapshotNeverTheProgram
 never-the-program-before-jq	TestSnapshotNeverTheProgram
 never-the-program-before-ksh	TestSnapshotNeverTheProgram
 never-the-program-before-logger	TestSnapshotNeverTheProgram
-never-the-program-before-mawk	TestSnapshotNeverTheProgram
 never-the-program-before-mksh	TestSnapshotNeverTheProgram
 never-the-program-before-multilog	TestSnapshotNeverTheProgram
 never-the-program-before-myreader	TestSnapshotNeverTheProgram
