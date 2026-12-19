@@ -430,8 +430,8 @@ func (g *generator) service(s *compose.Service, si ServiceInput, skipped map[str
 
 	g.replicas(s)
 	m.Env = g.env(s, si)
-	g.ports(s, si, &m, pkg)
 	g.volumes(s, si, &m)
+	g.ports(s, si, &m, pkg)
 	g.restart(s, si, &m)
 	g.dependencies(s, skipped)
 	g.healthcheck(s, si)
