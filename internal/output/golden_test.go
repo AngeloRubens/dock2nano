@@ -107,6 +107,9 @@ func TestGoldenWriteTree(t *testing.T) {
 	got := b.String()
 	path := filepath.Join("testdata", "golden", "write-tree.golden")
 	if os.Getenv(goldenUpdateEnv) == "1" {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
 		if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
 			t.Fatal(err)
 		}
