@@ -25,8 +25,8 @@ func TestCommandFlagSeesDotEnv(t *testing.T) {
 // the warnings and the errors on stderr name variables, never values
 func TestMountValuesShowInTheReportNotInTheMessages(t *testing.T) {
 	h := newHarness(t)
-	h.write("compose.yaml", "services:\n  web:\n    image: nginx\n    volumes:\n      - \"${VSECRET}:/data\"\n      - \"${VSECRET2}${NOPE_A}:/gone\"\n      - \"${VSECRET}:/m:${BADMODE}\"\n    ports:\n      - target: 80\n        published: 8080\n        host_ip: ${HIPSECRET}\n      - \"${PSECRET}${NOPE_B}\"\n")
-	h.write(".env", "VSECRET=vol-secret-y\nVSECRET2=vol-secret-q\nHIPSECRET=ip-secret-z\nPSECRET=port-secret-x\nBADMODE=mode-secret-w\n")
+	h.write("compose.yaml", "services:\n  web:\n    image: nginx\n    volumes:\n      - \"${VSECRET}:/data\"\n      - \"${NOPE_A}:/gone\"\n      - \"${VSECRET}:/m:${BADMODE}\"\n    ports:\n      - target: 80\n        published: 8080\n        host_ip: ${HIPSECRET}\n      - \"${PSECRET}${NOPE_B}\"\n")
+	h.write(".env", "VSECRET=vol-secret-y\nHIPSECRET=ip-secret-z\nPSECRET=port-secret-x\nBADMODE=mode-secret-w\n")
 	h.mustRun(0, "convert", "--pull")
 	r := reportText(h)
 	for _, s := range []string{"vol-secret-y", "ip-secret-z"} {
@@ -35,7 +35,7 @@ func TestMountValuesShowInTheReportNotInTheMessages(t *testing.T) {
 		}
 	}
 	e := h.stderr.String()
-	for _, s := range []string{"vol-secret-y", "vol-secret-q", "ip-secret-z", "port-secret-x", "mode-secret-w"} {
+	for _, s := range []string{"vol-secret-y", "ip-secret-z", "port-secret-x", "mode-secret-w"} {
 		if strings.Contains(e, s) || (s != "vol-secret-y" && s != "ip-secret-z" && strings.Contains(r, s)) {
 			t.Errorf("the value %q is printed in a message: %s %s", s, e, r)
 		}

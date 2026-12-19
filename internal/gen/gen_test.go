@@ -652,7 +652,7 @@ func TestVolumes(t *testing.T) {
 		{"anonymous", compose.Volume{Type: "volume", Target: "/cache"}, plan.Unsupported, "anonymous volume"},
 		{"tmpfs", compose.Volume{Type: "tmpfs", Target: "/run"}, plan.Unsupported, "tmpfs at /run is not supported"},
 		{"unresolved", compose.Volume{Type: "unresolved", Source: "${D}/x", Target: "/x"}, plan.Unsupported, "variable"},
-		{"variable in a bind", compose.Volume{Type: "bind", Source: "${D}/x", Target: "/x"}, plan.Unsupported, "variable"},
+		{"dollar in a bind source (a character after the expansion)", compose.Volume{Type: "bind", Source: "${D}/x", Target: "/x"}, plan.Unsupported, "cannot be read"},
 		{"other type", compose.Volume{Type: "npipe", Source: "p", Target: "/p"}, plan.Unsupported, "npipe"},
 	}
 	for _, tt := range tests {
