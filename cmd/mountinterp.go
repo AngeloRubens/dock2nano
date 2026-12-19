@@ -8,13 +8,15 @@ import (
 	"github.com/AngeloRubens/dock2nano/internal/interp"
 )
 
-// interpolateMounts expands the variables in the ports and volumes of every
-// service, as docker compose does before it reads them ("${PORT}:80",
+// interpolateMounts expands the variables in the ports, volumes, expose,
+// working_dir and user of every service that is converted, as docker compose does before it reads them ("${PORT}:80",
 // "${DATA_DIR:-./data}:/data"), with the lookup of the other fields (the
 // environment, then the .env beside the compose file). Every later reader of
 // Service.Ports and Service.Volumes gets the expanded values.
 //
-// Expanded are published, target, host_ip and protocol of a port, and source
+// Expanded are the entries of expose (a number or a range, with /tcp, /udp or
+// /sctp), working_dir (an absolute path; one that is not is left out) and
+// user (as it is), published, target, host_ip and protocol of a port, and source
 // and target of a volume (the short and the long form alike). The fields are
 // expanded one by one: docker compose expands the whole text of a short entry
 // before it splits it, so a value that holds a ":" or a "/" is split here as
@@ -33,7 +35,11 @@ import (
 //
 // An entry that is left out is also put in the report, as a key of the
 // service that is not converted ("ports[0] (left out: ...)"), with its index
-// and its field.
+// in the file and its field; an entry that is kept keeps its index in the keys
+// of the report (Port.At, Volume.At). A variable that is not set is named in
+// one warning for each service, with the number of other fields that use it;
+// the warnings for the entries that are left out are limited to 20 for each
+// service, and a line says how many more there are (each is in the report).
 func (a *App) interpolateMounts(p *compose.Project, only map[string]bool) error {
 	for _, s := range p.Services {
 		// a service that is not converted is not read: its variables are not
@@ -41,14 +47,105 @@ func (a *App) interpolateMounts(p *compose.Project, only map[string]bool) error 
 		if notConverted(s, only) != "" {
 			continue
 		}
-		if err := a.interpolatePorts(s); err != nil {
-			return err
-		}
-		if err := a.interpolateVolumes(s); err != nil {
+		a.mw = &mountWarn{counts: map[string]int{}}
+		err := a.interpolateService(s)
+		a.mw.flush(a, s.Name)
+		a.mw = nil
+		if err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func (a *App) interpolateService(s *compose.Service) error {
+	if err := a.interpolatePorts(s); err != nil {
+		return err
+	}
+	if err := a.interpolateVolumes(s); err != nil {
+		return err
+	}
+	if err := a.interpolateExpose(s); err != nil {
+		return err
+	}
+	return a.interpolateStrings(s)
+}
+
+// mountWarn collects the warnings of the expansion of one service, so that a
+// variable that is not set is named once and the entries left out are not
+// listed without end.
+type mountWarn struct {
+	counts map[string]int
+	order  []string
+	left   int
+}
+
+const maxLeftOutWarnings = 20
+
+func (w *mountWarn) flush(a *App, service string) {
+	for _, u := range w.order {
+		if n := w.counts[u] - 1; n > 0 {
+			fmt.Fprintf(a.Stderr, "%s: warning: the variable %s, which is not set, is used by %d more fields; it is replaced by an empty string in each\n", service, u, n)
+		}
+	}
+	if w.left > maxLeftOutWarnings {
+		fmt.Fprintf(a.Stderr, "%s: warning: %d more entries were left out; each is in the report\n", service, w.left-maxLeftOutWarnings)
+	}
+}
+
+// leftOut says that an entry is left out: a warning (the first 20) and a key
+// of the service that the report lists.
+func (a *App) leftOut(s *compose.Service, key, field, why string) {
+	a.mw.left++
+	if a.mw.left <= maxLeftOutWarnings {
+		fmt.Fprintf(a.Stderr, "%s: warning: %s is left out: its %s %s after the variables are expanded (a variable that is not set becomes empty)\n", s.Name, key, field, why)
+	}
+	s.Unknown = append(s.Unknown, fmt.Sprintf("%s (left out: its %s %s after the variables are expanded)", key, field, why))
+}
+
+func validExpose(v string) bool {
+	port, proto, _ := strings.Cut(v, "/")
+	return portNumber(port) && (proto == "" || proto == "tcp" || proto == "udp" || proto == "sctp")
+}
+
+func (a *App) interpolateExpose(s *compose.Service) error {
+	var out []string
+	for i, e := range s.Expose {
+		if !strings.Contains(e, "$") {
+			out = append(out, e)
+			continue
+		}
+		v, err := a.expandField(s.Name, fmt.Sprintf("expose[%d]", i), e)
+		if err != nil {
+			return err
+		}
+		if !validExpose(v) {
+			a.leftOut(s, fmt.Sprintf("expose[%d]", i), "value", "is not a port number or a range")
+			continue
+		}
+		out = append(out, v)
+	}
+	if len(s.Expose) > 0 {
+		s.Expose = out
+	}
+	return nil
+}
+
+// interpolateStrings expands working_dir and user. A working_dir that is not
+// an absolute path after the expansion is dropped (the image decides) and
+// said.
+func (a *App) interpolateStrings(s *compose.Service) error {
+	v, err := a.expandField(s.Name, "working_dir", s.WorkingDir)
+	if err != nil {
+		return err
+	}
+	if strings.Contains(s.WorkingDir, "$") && v != "" && !strings.HasPrefix(v, "/") {
+		a.leftOut(s, "working_dir", "value", "is not an absolute path")
+		v = ""
+	}
+	s.WorkingDir = v
+	s.User, err = a.expandField(s.Name, "user", s.User)
+	return err
 }
 
 // expandField expands one field. what names it for the warnings.
@@ -61,6 +158,13 @@ func (a *App) expandField(service, what, v string) (string, error) {
 		return "", fmt.Errorf("service %s: %s: %w", service, what, err)
 	}
 	for _, u := range unset {
+		if a.mw != nil {
+			a.mw.counts[u]++
+			if a.mw.counts[u] > 1 {
+				continue
+			}
+			a.mw.order = append(a.mw.order, u)
+		}
 		fmt.Fprintf(a.Stderr, "%s: warning: %s uses the variable %s, which is not set; it is replaced by an empty string\n", service, what, u)
 	}
 	return out, nil
@@ -91,6 +195,7 @@ func (a *App) interpolatePorts(s *compose.Service) error {
 			return err
 		}
 		if keep {
+			p.At = i + 1
 			out = append(out, p)
 		}
 	}
@@ -137,8 +242,7 @@ func (a *App) expandPort(s *compose.Service, i int, p *compose.Port) (bool, erro
 		}
 	}
 	if bad != "" {
-		fmt.Fprintf(a.Stderr, "%s: warning: ports[%d] is left out: its %s is not valid after the variables are expanded (a variable that is not set becomes empty)\n", service, i, bad)
-		s.Unknown = append(s.Unknown, fmt.Sprintf("ports[%d] (left out: its %s is not valid after the variables are expanded)", i, bad))
+		a.leftOut(s, fmt.Sprintf("ports[%d]", i), bad, "is not valid")
 		return false, nil
 	}
 	return true, nil
@@ -152,6 +256,7 @@ func (a *App) interpolateVolumes(s *compose.Service) error {
 			return err
 		}
 		if keep {
+			v.At = i + 1
 			out = append(out, v)
 		}
 	}
@@ -208,8 +313,7 @@ func (a *App) expandVolume(s *compose.Service, i int, v *compose.Volume) (bool, 
 		bad = "source"
 	}
 	if bad != "" {
-		fmt.Fprintf(a.Stderr, "%s: warning: volumes[%d] is left out: its %s is empty or not valid after the variables are expanded (a variable that is not set becomes empty)\n", s.Name, i, bad)
-		s.Unknown = append(s.Unknown, fmt.Sprintf("volumes[%d] (left out: its %s is empty or not valid after the variables are expanded)", i, bad))
+		a.leftOut(s, fmt.Sprintf("volumes[%d]", i), bad, "is empty or not valid")
 		return false, nil
 	}
 	return true, nil

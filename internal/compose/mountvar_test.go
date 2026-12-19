@@ -56,3 +56,27 @@ func TestParseVolumeMode(t *testing.T) {
 		t.Errorf("rx is accepted")
 	}
 }
+
+// "$$" is a literal dollar sign: the scanners of the short forms skip it as interp does
+func TestScannersSkipDoubleDollar(t *testing.T) {
+	if openVar("$${X") {
+		t.Errorf("$${X is read as an open variable")
+	}
+	if !openVar("${X") || !openVar("$${a}${X") {
+		t.Errorf("an open variable is not seen")
+	}
+	if got := splitOutsideVars("$${a:b}:80", ':'); len(got) != 3 {
+		t.Errorf("parts %q", got)
+	}
+	if got := splitOutsideVars("${A:-x}:80", ':'); len(got) != 2 {
+		t.Errorf("parts %q", got)
+	}
+	s := "a$${b/c}"
+	if got := lastOutsideVars(s, '/'); got != 6 {
+		t.Errorf("last slash %d in %q", got, s)
+	}
+	p, err := parseShortPort("$${X:80")
+	if err != nil || p.Published != "$${X" || p.Target != "80" {
+		t.Errorf("port %+v, %v", p, err)
+	}
+}

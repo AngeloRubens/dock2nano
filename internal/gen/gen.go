@@ -491,7 +491,7 @@ func (g *generator) env(s *compose.Service, si ServiceInput) map[string]string {
 
 func (g *generator) ports(s *compose.Service, si ServiceInput, m *plan.Manifest, pkg string) {
 	for i, p := range s.Ports {
-		key := fmt.Sprintf("ports[%d]", i)
+		key := fmt.Sprintf("ports[%d]", p.Index(i))
 		proto := p.Protocol
 		if proto == "" {
 			proto = "tcp"
@@ -537,7 +537,7 @@ func (g *generator) ports(s *compose.Service, si ServiceInput, m *plan.Manifest,
 
 func (g *generator) volumes(s *compose.Service, si ServiceInput, m *plan.Manifest) {
 	for i, v := range s.Volumes {
-		key := fmt.Sprintf("volumes[%d]", i)
+		key := fmt.Sprintf("volumes[%d]", v.Index(i))
 		switch {
 		case v.Type == "unresolved":
 			g.add(s.Name, plan.Unsupported, key, "the source holds a variable, so it is not known whether it is a bind mount or a named volume; it is not converted")

@@ -226,6 +226,8 @@ type App struct {
 	// run (the environment, then the .env beside it). load sets it; the .env
 	// is read at the first use.
 	composeEnv func(string) (string, bool)
+	// mw collects the warnings of the expansion of the ports and volumes of one service.
+	mw *mountWarn
 	// imageUnset holds, per service, the variables of its image that are not set and have no default.
 	imageUnset map[string][]string
 	// OpenFile opens a file to read it in part, for the console of diagnose.

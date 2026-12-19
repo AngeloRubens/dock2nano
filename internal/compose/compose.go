@@ -110,6 +110,10 @@ type EnvVar struct {
 
 // Port is a published port. Published and Target can be ranges ("8000-8010").
 type Port struct {
+	// At is the place of the entry in the file, counted from 1. It is set
+	// when entries may be left out after the expansion, so that the keys of
+	// the report keep the index of the file; 0 means the place in the list.
+	At        int
 	HostIP    string
 	Published string
 	Target    string
@@ -121,6 +125,8 @@ type Port struct {
 // Options holds the modes other than ro and rw, such as z or nocopy, comma
 // separated.
 type Volume struct {
+	// At is the place of the entry in the file, counted from 1; see Port.At.
+	At       int
 	Type     string // "bind", "volume" or "tmpfs"
 	Source   string // empty for an anonymous volume or tmpfs
 	Target   string
@@ -131,6 +137,22 @@ type Volume struct {
 	Mode string
 	// Secret is true for a volume made from a file secret: the file is mounted at /run/secrets.
 	Secret bool
+}
+
+// Index returns the index of the entry in the file, given its place i in the list.
+func (p Port) Index(i int) int {
+	if p.At > 0 {
+		return p.At - 1
+	}
+	return i
+}
+
+// Index returns the index of the entry in the file, given its place i in the list.
+func (v Volume) Index(i int) int {
+	if v.At > 0 {
+		return v.At - 1
+	}
+	return i
 }
 
 // Dependency is one depends_on entry.
@@ -774,6 +796,8 @@ func openVar(s string) bool {
 	depth := 0
 	for i := 0; i < len(s); i++ {
 		switch {
+		case s[i] == '$' && i+1 < len(s) && s[i+1] == '$':
+			i++ // "$$" is a literal dollar sign
 		case s[i] == '$' && i+1 < len(s) && s[i+1] == '{':
 			depth++
 			i++
@@ -793,6 +817,8 @@ func splitOutsideVars(s string, sep byte) []string {
 	depth, start := 0, 0
 	for i := 0; i < len(s); i++ {
 		switch {
+		case s[i] == '$' && i+1 < len(s) && s[i+1] == '$':
+			i++ // "$$" is a literal dollar sign
 		case s[i] == '$' && i+1 < len(s) && s[i+1] == '{':
 			depth++
 			i++
@@ -812,6 +838,8 @@ func lastOutsideVars(s string, sep byte) int {
 	depth, last := 0, -1
 	for i := 0; i < len(s); i++ {
 		switch {
+		case s[i] == '$' && i+1 < len(s) && s[i+1] == '$':
+			i++ // "$$" is a literal dollar sign
 		case s[i] == '$' && i+1 < len(s) && s[i+1] == '{':
 			depth++
 			i++
