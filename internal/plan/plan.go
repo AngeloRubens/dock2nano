@@ -36,7 +36,7 @@ type ComposePackage struct {
 	Name         string `yaml:"name"`
 	Local        bool   `yaml:"local,omitempty"`
 	Arch         string `yaml:"arch,omitempty"`
-	BaseVolumeSz string `yaml:"base_volume_sz,omitempty"`
+	BaseVolumeSz string `yaml:"base_volume_size,omitempty"`
 }
 
 // Service is one package to write.
