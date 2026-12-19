@@ -796,8 +796,6 @@ func openVar(s string) bool {
 	depth := 0
 	for i := 0; i < len(s); i++ {
 		switch {
-		case s[i] == '$' && i+1 < len(s) && s[i+1] == '$':
-			i++ // "$$" is a literal dollar sign
 		case s[i] == '$' && i+1 < len(s) && s[i+1] == '{':
 			depth++
 			i++
@@ -817,8 +815,6 @@ func splitOutsideVars(s string, sep byte) []string {
 	depth, start := 0, 0
 	for i := 0; i < len(s); i++ {
 		switch {
-		case s[i] == '$' && i+1 < len(s) && s[i+1] == '$':
-			i++ // "$$" is a literal dollar sign
 		case s[i] == '$' && i+1 < len(s) && s[i+1] == '{':
 			depth++
 			i++
@@ -838,8 +834,6 @@ func lastOutsideVars(s string, sep byte) int {
 	depth, last := 0, -1
 	for i := 0; i < len(s); i++ {
 		switch {
-		case s[i] == '$' && i+1 < len(s) && s[i+1] == '$':
-			i++ // "$$" is a literal dollar sign
 		case s[i] == '$' && i+1 < len(s) && s[i+1] == '{':
 			depth++
 			i++
