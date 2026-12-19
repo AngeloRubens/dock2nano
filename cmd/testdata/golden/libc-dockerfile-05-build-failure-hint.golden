@@ -1,0 +1,26 @@
+=== args ===
+["convert" "--dockerfile" "app/Dockerfile" "--name" "app"]
+=== exit ===
+1
+=== stdout ===
+
+=== stderr ===
+service app: image python:3.12-alpine (Alpine, musl) replaced by python:3.12 (glibc), same tag without the Alpine part; check the result (FROM at line 1 of the Dockerfile, built from a copy; the file is not changed)
+app: building dock2nano/app/app:latest
+dock2nano: service app: invalid argument
+hint: the build used a copy of the Dockerfile with the glibc twins named above, and the swap may be the cause of this failure (python:3.12-alpine to python:3.12 (line 1)): a program or a package manager of the Alpine image may be missing from the glibc one; run again with --no-libc-swap to build the Dockerfile as it is
+=== plan ===
+(none written)
+=== observations ===
+null
+=== docker calls ===
+[
+  "has python:3.12",
+  "manifest python:3.12",
+  "build dock2nano/app/app:latest"
+]
+=== build 1 ===
+tag dock2nano/app/app:latest
+context <DIR>/app
+dockerfile <TMPDIR>/dock2nano-twin-<RAND>/Dockerfile
+FROM python:3.12

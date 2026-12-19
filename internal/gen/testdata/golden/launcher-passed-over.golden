@@ -1,0 +1,63 @@
+error: <none>
+{
+  "Arch": "amd64",
+  "Compose": {
+    "Packages": [
+      {
+        "Pkg": "web",
+        "Name": "proj_web",
+        "Local": true,
+        "Arch": "amd64",
+        "BaseVolumeSz": "256m"
+      }
+    ],
+    "DNSSearch": null
+  },
+  "Services": [
+    {
+      "Name": "web",
+      "PackageName": "proj_web",
+      "Sysroot": "<TEMP>/NNN",
+      "Manifest": {
+        "Program": "/usr/local/bin/node",
+        "Args": [
+          "node",
+          "server.js"
+        ],
+        "RebootOnExit": false,
+        "BaseVolumeSz": "256m",
+        "DisableArgsCopy": true,
+        "RunConfig": {
+          "Ports": [],
+          "UDPPorts": []
+        },
+        "ManifestPassthrough": {
+          "cwd": "/usr/src/app"
+        }
+      },
+      "PostUp": "",
+      "PostUpFile": "post-up-web.sh",
+      "PostUpPreserve": null
+    }
+  ],
+  "Report": [
+    {
+      "Service": "web",
+      "Kind": "observed",
+      "Key": "program",
+      "Message": "program /usr/local/bin/node and 1 arguments, which are in package.manifest (observed from the image; the choice of the program is an estimate)"
+    },
+    {
+      "Service": "web",
+      "Kind": "approximated",
+      "Key": "working_dir",
+      "Message": "cwd /usr/src/app is set in the package manifest (the working directory of the image, as observed)"
+    },
+    {
+      "Service": "web",
+      "Kind": "note",
+      "Key": "launcher passed over",
+      "Message": "the commands passed over were npm start (outermost first), and the package runs the command the launcher started (in package.manifest). The npm_* variables are kept as observed, and what the launcher did around the command is lost: the pre and post scripts, if the launcher runs them, and the signals it passes to the command. Read the original commands in the CMD or ENTRYPOINT of the Dockerfile and in the scripts of package.json"
+    }
+  ]
+}

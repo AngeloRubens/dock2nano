@@ -1,0 +1,54 @@
+=== args ===
+["convert" "--no-hub"]
+=== exit ===
+1
+=== stdout ===
+This is what was observed from the images and read from the compose file, not a guarantee: review it before you use it.
+
+service db:
+  unsupported service: postgres is in the table of builds that must be used whole (francescolavra/postgres, eyberg/postgresql; postgres starts a process per connection and nanos runs one process; the hub builds run it with threads); --no-hub turns the hub off, so it cannot be converted; it is not converted
+=== stderr ===
+db: observing postgres:16 for 30 seconds
+dock2nano: no service could be converted: see the report
+=== plan ===
+(none written)
+=== observations ===
+[
+  {
+    "Image": "postgres:16",
+    "Pull": false,
+    "TargetExecutable": "",
+    "Entrypoint": [],
+    "Cmd": null,
+    "Args": null,
+    "ReadFiles": [
+      "/etc/apache2/envvars"
+    ],
+    "Env": [
+      "POSTGRES_DB=example",
+      "POSTGRES_PASSWORD_FILE=/run/secrets/db-password"
+    ],
+    "WorkingDir": "",
+    "User": "",
+    "Binds": null,
+    "Network": "dock2nano-<NET>",
+    "NetworkAliases": [
+      "db"
+    ],
+    "Seconds": 30,
+    "Hostname": "db",
+    "TakenNames": [
+      "db"
+    ],
+    "ServiceName": "db"
+  }
+]
+=== docker calls ===
+[
+  "has postgres:16",
+  "inspect postgres:16"
+]
+=== hub calls ===
+null
+=== nginx.conf at the writer ===
+

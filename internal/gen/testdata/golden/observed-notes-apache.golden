@@ -1,0 +1,75 @@
+error: <none>
+{
+  "Arch": "amd64",
+  "Compose": {
+    "Packages": [
+      {
+        "Pkg": "web",
+        "Name": "proj_web",
+        "Local": true,
+        "Arch": "amd64",
+        "BaseVolumeSz": "256m"
+      }
+    ],
+    "DNSSearch": null
+  },
+  "Services": [
+    {
+      "Name": "web",
+      "PackageName": "proj_web",
+      "Sysroot": "<TEMP>/NNN",
+      "Manifest": {
+        "Program": "/usr/sbin/apache2",
+        "Args": [
+          "apache2",
+          "-DFOREGROUND"
+        ],
+        "RebootOnExit": false,
+        "BaseVolumeSz": "256m",
+        "DisableArgsCopy": true,
+        "RunConfig": {
+          "Ports": [],
+          "UDPPorts": []
+        },
+        "ManifestPassthrough": {
+          "cwd": "/usr/src/app"
+        }
+      },
+      "PostUp": "",
+      "PostUpFile": "post-up-web.sh",
+      "PostUpPreserve": null
+    }
+  ],
+  "Report": [
+    {
+      "Service": "web",
+      "Kind": "observed",
+      "Key": "program",
+      "Message": "program /usr/sbin/apache2 and 1 arguments, which are in package.manifest (observed from the image; the choice of the program is an estimate)"
+    },
+    {
+      "Service": "web",
+      "Kind": "approximated",
+      "Key": "working_dir",
+      "Message": "cwd /usr/src/app is set in the package manifest (the working directory of the image, as observed)"
+    },
+    {
+      "Service": "web",
+      "Kind": "note",
+      "Key": "tmp",
+      "Message": "the package carries an empty /tmp: nanos has none, and a program that makes a temporary file there stops at the first try (PHP: OPcache makes its lock file there, and php -S, php-fpm and apache with mod_php end with \"Unable to create lock file: No such file or directory\" without it)"
+    },
+    {
+      "Service": "web",
+      "Kind": "approximated",
+      "Key": "apache logs",
+      "Message": "nanos has no /proc/self/fd, /dev/stdout or /dev/stderr, and apache stops at its configuration check when a log directive names one of them (AH02291, AH00014; the console of run 47316208328, httpd-alpine trials, ends with AH02291 Cannot access directory '/proc/self/fd/'). In the copy of the configuration that the package carries (not in your files or your image) these changes were made: directives whose target is a console stream were rewritten to files under the logs directory of the ServerRoot: ErrorLog in /etc/apache2/apache2.conf: /proc/self/fd/2 -> logs/error_log. The logs no longer reach the console of the guest: they are in files of the guest, which has no way to read them out, so to see them run a build whose configuration logs to a file you can reach or read the guest by other means. Review it. Other log targets (real files, syslog) were left as they are"
+    },
+    {
+      "Service": "web",
+      "Kind": "note",
+      "Key": "machine",
+      "Message": "the package carries /dev/shm of /proc, /sys or /dev, which nanos does not provide, as files of ours: one processor in cpuinfo, 0-63 as the processors a machine could have, an empty directory for /dev/shm. /dev/shm is written on any architecture; cpuinfo, cpu/possible and the stat files on x86_64 only (on arm64 the kernel answers for cpuinfo itself)"
+    }
+  ]
+}

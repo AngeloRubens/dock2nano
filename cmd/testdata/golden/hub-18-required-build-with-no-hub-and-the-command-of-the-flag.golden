@@ -1,0 +1,56 @@
+=== args ===
+["convert" "--no-hub" "--command" "web=nginx -g 'daemon off;'"]
+=== exit ===
+1
+=== stdout ===
+This is what was observed from the images and read from the compose file, not a guarantee: review it before you use it.
+
+service web:
+  unsupported service: nginx is in the table of builds that must be used whole (eyberg/nginx; a test row); --no-hub turns the hub off, so it cannot be converted; its command was replaced by --command for the observation, and the package of the hub does not run it; it is not converted
+=== stderr ===
+web: command of service web replaced by --command, from none (the command of the image) to "nginx" with 2 arguments; the output was observed with this command and must be reviewed (the file is not changed)
+web: observing nginx:1.28.0 for 30 seconds
+dock2nano: no service could be converted: see the report
+=== plan ===
+(none written)
+=== observations ===
+[
+  {
+    "Image": "nginx:1.28.0",
+    "Pull": false,
+    "TargetExecutable": "",
+    "Entrypoint": [],
+    "Cmd": [
+      "nginx",
+      "-g",
+      "daemon off;"
+    ],
+    "Args": null,
+    "ReadFiles": [
+      "/etc/apache2/envvars"
+    ],
+    "Env": null,
+    "WorkingDir": "",
+    "User": "",
+    "Binds": null,
+    "Network": "dock2nano-<NET>",
+    "NetworkAliases": [
+      "web"
+    ],
+    "Seconds": 30,
+    "Hostname": "web",
+    "TakenNames": [
+      "web"
+    ],
+    "ServiceName": "web"
+  }
+]
+=== docker calls ===
+[
+  "has nginx:1.28.0",
+  "inspect nginx:1.28.0"
+]
+=== hub calls ===
+null
+=== nginx.conf at the writer ===
+

@@ -1,0 +1,148 @@
+=== args ===
+["convert"]
+=== exit ===
+0
+=== stdout ===
+This is what was observed from the images and read from the compose file, not a guarantee: review it before you use it.
+
+service web:
+  approximated start mode: httpd starts several processes (fork), which nanos cannot do, and the service started it with -DFOREGROUND (what its start script runs). The table of this tool (hints/hub-tables.yaml, single_process.httpd) adds -DONE_PROCESS: the service was observed again with it and the package runs it that way; the observed command line of your image is not the one of the package. Evidence of the row: ci runs of the fork on the row httpd-alpine (httpd:2.4-alpine, replaced by httpd:2.4 glibc by the libc twin; one image, one row): run 48316697525 without the argument, port 80 never answered in 3 of 3 trials (the console ended after AH00558); run 48319330608 with --command 'web=httpd -DONE_PROCESS', 200 and It works! in 3 of 3 trials; run 48347603892 with this table and no --command, the command being httpd -DONE_PROCESS -DFOREGROUND, 200 and It works! in 3 of 3 trials, stop and start again passed. It was measured on one image only and is not known for others: review it. --command or command: for the service keeps your command, and --no-hub turns the table off
+  observed program: program /usr/local/apache2/bin/httpd and 2 arguments, which are in package.manifest (observed from the image; the choice of the program is an estimate)
+
+Written:
+  <DIR>/compose.yaml
+
+Next steps:
+  OPS_HOME=/home/u ops pkg get eyberg/ops-dns:0.0.1    (once, if you do not have it yet)
+  sudo env OPS_HOME=/home/u PATH="$PATH" ops compose up -f <DIR>/compose.yaml
+=== stderr ===
+web: observing httpd:2.4 for 30 seconds
+web: httpd was observed with -DFOREGROUND and started several processes; observing it again with -DONE_PROCESS added (the table of start modes of this tool; --command keeps your command, --no-hub turns it off); this adds one more observation of 30 seconds
+web: observing httpd:2.4 for 30 seconds
+=== plan 1 ===
+{
+  "Arch": "amd64",
+  "Compose": {
+    "Packages": [
+      {
+        "Pkg": "web",
+        "Name": "001_web",
+        "Local": true,
+        "Arch": "amd64",
+        "BaseVolumeSz": "256m"
+      }
+    ],
+    "DNSSearch": null
+  },
+  "Services": [
+    {
+      "Name": "web",
+      "PackageName": "001_web",
+      "Sysroot": "<TEMP>/NNN",
+      "Manifest": {
+        "Program": "/usr/local/apache2/bin/httpd",
+        "Args": [
+          "httpd",
+          "-DONE_PROCESS",
+          "-DFOREGROUND"
+        ],
+        "RebootOnExit": false,
+        "BaseVolumeSz": "256m",
+        "DisableArgsCopy": true,
+        "RunConfig": {
+          "Ports": [],
+          "UDPPorts": []
+        },
+        "ManifestPassthrough": {
+          "cwd": "/"
+        }
+      },
+      "PostUp": "",
+      "PostUpFile": "post-up-web.sh",
+      "PostUpPreserve": null
+    }
+  ],
+  "Report": [
+    {
+      "Service": "web",
+      "Kind": "observed",
+      "Key": "program",
+      "Message": "program /usr/local/apache2/bin/httpd and 2 arguments, which are in package.manifest (observed from the image; the choice of the program is an estimate)"
+    },
+    {
+      "Service": "web",
+      "Kind": "approximated",
+      "Key": "start mode",
+      "Message": "httpd starts several processes (fork), which nanos cannot do, and the service started it with -DFOREGROUND (what its start script runs). The table of this tool (hints/hub-tables.yaml, single_process.httpd) adds -DONE_PROCESS: the service was observed again with it and the package runs it that way; the observed command line of your image is not the one of the package. Evidence of the row: ci runs of the fork on the row httpd-alpine (httpd:2.4-alpine, replaced by httpd:2.4 glibc by the libc twin; one image, one row): run 48316697525 without the argument, port 80 never answered in 3 of 3 trials (the console ended after AH00558); run 48319330608 with --command 'web=httpd -DONE_PROCESS', 200 and It works! in 3 of 3 trials; run 48347603892 with this table and no --command, the command being httpd -DONE_PROCESS -DFOREGROUND, 200 and It works! in 3 of 3 trials, stop and start again passed. It was measured on one image only and is not known for others: review it. --command or command: for the service keeps your command, and --no-hub turns the table off"
+    }
+  ]
+}
+=== observations ===
+[
+  {
+    "Image": "httpd:2.4",
+    "Pull": false,
+    "TargetExecutable": "",
+    "Entrypoint": [],
+    "Cmd": [
+      "httpd-foreground"
+    ],
+    "Args": null,
+    "ReadFiles": [
+      "/etc/apache2/envvars"
+    ],
+    "Env": null,
+    "WorkingDir": "",
+    "User": "",
+    "Binds": null,
+    "Network": "dock2nano-<NET>",
+    "NetworkAliases": [
+      "web"
+    ],
+    "Seconds": 30,
+    "Hostname": "web",
+    "TakenNames": [
+      "web"
+    ],
+    "ServiceName": "web"
+  },
+  {
+    "Image": "httpd:2.4",
+    "Pull": false,
+    "TargetExecutable": "",
+    "Entrypoint": [],
+    "Cmd": [
+      "httpd",
+      "-DONE_PROCESS",
+      "-DFOREGROUND"
+    ],
+    "Args": null,
+    "ReadFiles": [
+      "/etc/apache2/envvars"
+    ],
+    "Env": null,
+    "WorkingDir": "",
+    "User": "",
+    "Binds": null,
+    "Network": "dock2nano-<NET>",
+    "NetworkAliases": [
+      "web"
+    ],
+    "Seconds": 30,
+    "Hostname": "web",
+    "TakenNames": [
+      "web"
+    ],
+    "ServiceName": "web"
+  }
+]
+=== docker calls ===
+[
+  "has httpd:2.4",
+  "inspect httpd:2.4",
+  "inspect httpd:2.4"
+]
+=== hub calls ===
+null
+=== nginx.conf at the writer ===
+

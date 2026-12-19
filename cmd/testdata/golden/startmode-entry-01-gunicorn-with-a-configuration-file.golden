@@ -1,0 +1,168 @@
+=== args ===
+["convert"]
+=== exit ===
+0
+=== stdout ===
+This is what was observed from the images and read from the compose file, not a guarantee: review it before you use it.
+
+service web:
+  approximated working_dir: cwd /app is set in the package manifest (the working directory of the image, as observed)
+  approximated start mode: gunicorn starts several processes, which nanos cannot do: gunicorn forks its workers; with the worker class of uvicorn the same application runs under uvicorn in one process (only the bind, the application and --chdir, carried as --app-dir, are read from the command line: the other options of gunicorn are not carried); UVICORN_RELOAD in the environment is not covered by --workers 1, and uvicorn has no --no-reload; the configuration file /app/gunicorn.conf.py was read for bind, worker_class, wsgi_app and chdir, and only for values written as text in it: workers and the other settings are not carried. The table of this tool (hints/hub-tables.yaml, single_process.gunicorn) REPLACES the command with uvicorn app:app --host 0.0.0.0 --port 8000 --workers 1, built from the observed command line (only the words it knows are carried): the service was observed again with it and the package runs it that way; the observed command line of your image is not the one of the package. Evidence of the row: ci runs of the fork on the awesome-compose fastapi row (one project; gunicorn with uvicorn.workers.UvicornWorker): run 44808943029 without a command, the guest died with os.fork() OSError 38 in 3 of 3 jobs; run 45003684361 with the command uvicorn app.main:app --host 0.0.0.0 --port 8000 added before the conversion, 200 in 3 of 3 jobs; run 45234242043 with the command as the report prints it (--workers 1), 200; acceptance run 47304623700, row fastapi, 200 in 5 of 5 trials with 'api=uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1' as the command override. with this table and no command: the acceptance row fastapi does NOT exercise the row (at the pinned commit of awesome-compose its image runs uvicorn directly, run 48371288530 and 48385832820, 3 of 3 each, no start mode item), so a fixture was used, row fastapi-gunicorn of check/start-modes-1 (python:3.12, gunicorn -k uvicorn.workers.UvicornWorker -b 0.0.0.0:8000 app:app, no entrypoint): run 48385832820 (head a781c61), the report has the item start mode and the command uvicorn app:app --host 0.0.0.0 --port 8000 --workers 1, 200 in 3 of 3 trials, stop and start again passed, console Uvicorn running. Only gunicorn with a worker class of uvicorn has a command; any other worker class gets none and the report says so. More layouts (check/starts-1, head 574ed23, run 48594052185, no flag, 5 trials each): gunicorn-fastapi-w2 (CMD gunicorn app:app --workers 2 --worker-class uvicorn.workers.UvicornWorker) 5 of 5 and gunicorn-flask-asgi (Flask behind asgiref WsgiToAsgi, uvicorn worker) 5 of 5. Before the replacement of the entrypoint and the reading of the configuration file, 0 of 5 each (run 48594052185), os.fork OSError 38: ENTRYPOINT gunicorn (gunicorn-entrypoint), a configuration file gunicorn.conf.py (gunicorn-conf), a sync worker (gunicorn-sync-flask); and Django with a sync worker (run 48600419824, django-gunicorn) Run 48638265226 (check/starts4-1 head 85b21ac, no flag, 5 trials each; django-entrypoint trial 1 had a 429 while downloading a workflow action in attempt 1 and passed in attempt 2, infrastructure): with ENTRYPOINT gunicorn -k uvicorn.workers.UvicornWorker ... (row gunicorn-entrypoint) 5 of 5, the entrypoint of the image is REPLACED by uvicorn app:app --host 0.0.0.0 --port 8000 --workers 1 (start_entrypoints: gunicorn); with -c gunicorn.conf.py, workers = 3 and worker_class uvicorn in the file (gunicorn-conf) 5 of 5 (bind, worker_class, wsgi_app and chdir are read when written as text; the other settings are not carried); gunicorn-fastapi-w2, gunicorn-flask-asgi and fastapi-gunicorn 5 of 5 each (no regression); ENTRYPOINT gunicorn is the program itself, no wrapper script was measured; sync worker (gunicorn-sync-flask) 0 of 5, no command is built, the item start mode says so, the console ends in os.fork OSError 38. Round 8 head (run 48736988772): gunicorn-port (ENV PORT=5000, no -b, port 5000) 5 of 5. Round 9 head (check/starts4-r9, run 48756006931): gunicorn-port 5 of 5 again; gunicorn-chdir (--chdir equal to the working directory) 5 of 5; a gunicorn with no bind and no PORT is not reachable even in plain docker (loopback default), 0 of 5 at the docker probe. The evidence of the row names the projects and fixtures it was measured on, and the behaviour is not known for other images: review it. --command or command: for the service keeps your command, an entrypoint: of the compose file keeps your entrypoint, and --no-hub turns the table off
+  observed program: program /usr/local/bin/uvicorn and 7 arguments, which are in package.manifest (observed from the image; the choice of the program is an estimate)
+
+Written:
+  <DIR>/compose.yaml
+
+Next steps:
+  OPS_HOME=/home/u ops pkg get eyberg/ops-dns:0.0.1    (once, if you do not have it yet)
+  sudo env OPS_HOME=/home/u PATH="$PATH" ops compose up -f <DIR>/compose.yaml
+=== stderr ===
+web: observing app:1 for 30 seconds
+web: gunicorn was observed and started several processes; observing it again with the command uvicorn app:app --host 0.0.0.0 --port 8000 --workers 1 (the table of start modes of this tool; --command keeps your command, an entrypoint: of the file keeps your entrypoint, --no-hub turns it off); this adds one more observation of 30 seconds
+web: observing app:1 for 30 seconds
+=== plan 1 ===
+{
+  "Arch": "amd64",
+  "Compose": {
+    "Packages": [
+      {
+        "Pkg": "web",
+        "Name": "001_web",
+        "Local": true,
+        "Arch": "amd64",
+        "BaseVolumeSz": "256m"
+      }
+    ],
+    "DNSSearch": null
+  },
+  "Services": [
+    {
+      "Name": "web",
+      "PackageName": "001_web",
+      "Sysroot": "<TEMP>/NNN",
+      "Manifest": {
+        "Program": "/usr/local/bin/uvicorn",
+        "Args": [
+          "uvicorn",
+          "app:app",
+          "--host",
+          "0.0.0.0",
+          "--port",
+          "8000",
+          "--workers",
+          "1"
+        ],
+        "RebootOnExit": false,
+        "BaseVolumeSz": "256m",
+        "DisableArgsCopy": true,
+        "RunConfig": {
+          "Ports": [],
+          "UDPPorts": []
+        },
+        "ManifestPassthrough": {
+          "cwd": "/app"
+        }
+      },
+      "PostUp": "",
+      "PostUpFile": "post-up-web.sh",
+      "PostUpPreserve": null
+    }
+  ],
+  "Report": [
+    {
+      "Service": "web",
+      "Kind": "observed",
+      "Key": "program",
+      "Message": "program /usr/local/bin/uvicorn and 7 arguments, which are in package.manifest (observed from the image; the choice of the program is an estimate)"
+    },
+    {
+      "Service": "web",
+      "Kind": "approximated",
+      "Key": "working_dir",
+      "Message": "cwd /app is set in the package manifest (the working directory of the image, as observed)"
+    },
+    {
+      "Service": "web",
+      "Kind": "approximated",
+      "Key": "start mode",
+      "Message": "gunicorn starts several processes, which nanos cannot do: gunicorn forks its workers; with the worker class of uvicorn the same application runs under uvicorn in one process (only the bind, the application and --chdir, carried as --app-dir, are read from the command line: the other options of gunicorn are not carried); UVICORN_RELOAD in the environment is not covered by --workers 1, and uvicorn has no --no-reload; the configuration file /app/gunicorn.conf.py was read for bind, worker_class, wsgi_app and chdir, and only for values written as text in it: workers and the other settings are not carried. The table of this tool (hints/hub-tables.yaml, single_process.gunicorn) REPLACES the command with uvicorn app:app --host 0.0.0.0 --port 8000 --workers 1, built from the observed command line (only the words it knows are carried): the service was observed again with it and the package runs it that way; the observed command line of your image is not the one of the package. Evidence of the row: ci runs of the fork on the awesome-compose fastapi row (one project; gunicorn with uvicorn.workers.UvicornWorker): run 44808943029 without a command, the guest died with os.fork() OSError 38 in 3 of 3 jobs; run 45003684361 with the command uvicorn app.main:app --host 0.0.0.0 --port 8000 added before the conversion, 200 in 3 of 3 jobs; run 45234242043 with the command as the report prints it (--workers 1), 200; acceptance run 47304623700, row fastapi, 200 in 5 of 5 trials with 'api=uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1' as the command override. with this table and no command: the acceptance row fastapi does NOT exercise the row (at the pinned commit of awesome-compose its image runs uvicorn directly, run 48371288530 and 48385832820, 3 of 3 each, no start mode item), so a fixture was used, row fastapi-gunicorn of check/start-modes-1 (python:3.12, gunicorn -k uvicorn.workers.UvicornWorker -b 0.0.0.0:8000 app:app, no entrypoint): run 48385832820 (head a781c61), the report has the item start mode and the command uvicorn app:app --host 0.0.0.0 --port 8000 --workers 1, 200 in 3 of 3 trials, stop and start again passed, console Uvicorn running. Only gunicorn with a worker class of uvicorn has a command; any other worker class gets none and the report says so. More layouts (check/starts-1, head 574ed23, run 48594052185, no flag, 5 trials each): gunicorn-fastapi-w2 (CMD gunicorn app:app --workers 2 --worker-class uvicorn.workers.UvicornWorker) 5 of 5 and gunicorn-flask-asgi (Flask behind asgiref WsgiToAsgi, uvicorn worker) 5 of 5. Before the replacement of the entrypoint and the reading of the configuration file, 0 of 5 each (run 48594052185), os.fork OSError 38: ENTRYPOINT gunicorn (gunicorn-entrypoint), a configuration file gunicorn.conf.py (gunicorn-conf), a sync worker (gunicorn-sync-flask); and Django with a sync worker (run 48600419824, django-gunicorn) Run 48638265226 (check/starts4-1 head 85b21ac, no flag, 5 trials each; django-entrypoint trial 1 had a 429 while downloading a workflow action in attempt 1 and passed in attempt 2, infrastructure): with ENTRYPOINT gunicorn -k uvicorn.workers.UvicornWorker ... (row gunicorn-entrypoint) 5 of 5, the entrypoint of the image is REPLACED by uvicorn app:app --host 0.0.0.0 --port 8000 --workers 1 (start_entrypoints: gunicorn); with -c gunicorn.conf.py, workers = 3 and worker_class uvicorn in the file (gunicorn-conf) 5 of 5 (bind, worker_class, wsgi_app and chdir are read when written as text; the other settings are not carried); gunicorn-fastapi-w2, gunicorn-flask-asgi and fastapi-gunicorn 5 of 5 each (no regression); ENTRYPOINT gunicorn is the program itself, no wrapper script was measured; sync worker (gunicorn-sync-flask) 0 of 5, no command is built, the item start mode says so, the console ends in os.fork OSError 38. Round 8 head (run 48736988772): gunicorn-port (ENV PORT=5000, no -b, port 5000) 5 of 5. Round 9 head (check/starts4-r9, run 48756006931): gunicorn-port 5 of 5 again; gunicorn-chdir (--chdir equal to the working directory) 5 of 5; a gunicorn with no bind and no PORT is not reachable even in plain docker (loopback default), 0 of 5 at the docker probe. The evidence of the row names the projects and fixtures it was measured on, and the behaviour is not known for other images: review it. --command or command: for the service keeps your command, an entrypoint: of the compose file keeps your entrypoint, and --no-hub turns the table off"
+    }
+  ]
+}
+=== observations ===
+[
+  {
+    "Image": "app:1",
+    "Pull": false,
+    "TargetExecutable": "",
+    "Entrypoint": [],
+    "Cmd": [
+      "gunicorn",
+      "-c",
+      "gunicorn.conf.py",
+      "app:app"
+    ],
+    "Args": null,
+    "ReadFiles": [
+      "/etc/apache2/envvars"
+    ],
+    "Env": null,
+    "WorkingDir": "",
+    "User": "",
+    "Binds": null,
+    "Network": "dock2nano-<NET>",
+    "NetworkAliases": [
+      "web"
+    ],
+    "Seconds": 30,
+    "Hostname": "web",
+    "TakenNames": [
+      "web"
+    ],
+    "ServiceName": "web"
+  },
+  {
+    "Image": "app:1",
+    "Pull": false,
+    "TargetExecutable": "",
+    "Entrypoint": [],
+    "Cmd": [
+      "uvicorn",
+      "app:app",
+      "--host",
+      "0.0.0.0",
+      "--port",
+      "8000",
+      "--workers",
+      "1"
+    ],
+    "Args": null,
+    "ReadFiles": [
+      "/etc/apache2/envvars"
+    ],
+    "Env": null,
+    "WorkingDir": "",
+    "User": "",
+    "Binds": null,
+    "Network": "dock2nano-<NET>",
+    "NetworkAliases": [
+      "web"
+    ],
+    "Seconds": 30,
+    "Hostname": "web",
+    "TakenNames": [
+      "web"
+    ],
+    "ServiceName": "web"
+  }
+]
+=== docker calls ===
+[
+  "has app:1",
+  "inspect app:1",
+  "inspect app:1"
+]
+=== hub calls ===
+null
+=== nginx.conf at the writer ===
+

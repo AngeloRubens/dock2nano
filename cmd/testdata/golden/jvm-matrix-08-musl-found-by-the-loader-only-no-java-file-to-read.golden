@@ -1,0 +1,196 @@
+=== args ===
+["convert"]
+=== exit ===
+0
+=== stdout ===
+This is what was observed from the images and read from the compose file, not a guarantee: review it before you use it.
+
+service web:
+  note observe: service web: image camelbee/camelbee-generator:4.2.1 is a Java program on an Alpine (musl) JVM and has no glibc twin; its JVM was replaced by eclipse-temurin:21-jre (glibc), in the derived image dock2nano/jvm/web:abcdef012345: the files of the application, the user, the environment and the start of the original were put on it. The base tag eclipse-temurin:21-jre is a floating tag: it names the newest build of that major version on the day of the build, so the JVM of a later conversion may differ. This is an approximation, to be reviewed: the application may use native libraries linked to musl, and the JVM differs from the original (JAVA_VERSION of the original jdk-21.0.13.1+2, of the base jdk-21.0.14+7). --no-jvm-swap keeps the original (docs/jvm-glibc.md)
+  note observe: service web: image camelbee/camelbee-generator:4.2.1: paths copied from the original: /opt/camelbee
+  note observe: service web: image camelbee/camelbee-generator:4.2.1: paths named by the image that are not in it, so not copied: /tmp/camelbee-generator
+  note observe: service web: image camelbee/camelbee-generator:4.2.1: environment kept: JAVA_OPTS, CAMELBEE_M2, CAMELBEE_GENERATOR_WORKSPACE_DIR; left out, the base sets them: PATH, JAVA_HOME, JAVA_VERSION; WORKDIR, USER, EXPOSE, ENTRYPOINT and CMD are those of the original
+  note observe: service web: image camelbee/camelbee-generator:4.2.1: not carried to the derived image: the certificates that the image imported into its own truststore (/etc/ssl of Alpine, the cacerts of its JAVA_HOME): the derived image has the ones of the base, so a service that calls a server with a private certificate may fail; the HEALTHCHECK, the STOPSIGNAL and the labels of the image config; the derived image has the LANG and LC_ALL of the base (C.UTF-8 on eclipse-temurin), which the original may not have set
+  note observe: service web: image camelbee/camelbee-generator:4.2.1: every copied file was given to 10001:65533 (uid:gid of the USER of the image) with --chown: files that belonged to root in the original are now owned by the user of the application, which can write them and could not in the original
+  note observe: service web: image camelbee/camelbee-generator:4.2.1: user camelbee (uid 10001) and group nogroup (gid 65533) of the original are created
+  note observe: service web: image camelbee/camelbee-generator:4.2.1: 1 copied file is linked to musl and will not load on glibc: /opt/camelbee/bin/native (interpreter /lib/ld-musl-x86_64.so.1)
+  observed program: program /usr/bin/app (observed from the image; the choice of the program is an estimate)
+
+Written:
+  /w/001_web
+  <DIR>/compose.yaml
+
+Next steps:
+  OPS_HOME=/home/u ops pkg get eyberg/ops-dns:0.0.1    (once, if you do not have it yet)
+  sudo env OPS_HOME=/home/u PATH="$PATH" ops compose up -f <DIR>/compose.yaml
+=== stderr ===
+service web: warning: image camelbee/camelbee-generator:4.2.1 is a Java program on an Alpine (musl) JVM and has no glibc twin; its JVM was replaced by eclipse-temurin:21-jre (glibc), in the derived image dock2nano/jvm/web:abcdef012345: the files of the application, the user, the environment and the start of the original were put on it. The base tag eclipse-temurin:21-jre is a floating tag: it names the newest build of that major version on the day of the build, so the JVM of a later conversion may differ. This is an approximation, to be reviewed: the application may use native libraries linked to musl, and the JVM differs from the original (JAVA_VERSION of the original jdk-21.0.13.1+2, of the base jdk-21.0.14+7). --no-jvm-swap keeps the original (docs/jvm-glibc.md)
+service web: warning: image camelbee/camelbee-generator:4.2.1: paths copied from the original: /opt/camelbee
+service web: warning: image camelbee/camelbee-generator:4.2.1: paths named by the image that are not in it, so not copied: /tmp/camelbee-generator
+service web: warning: image camelbee/camelbee-generator:4.2.1: environment kept: JAVA_OPTS, CAMELBEE_M2, CAMELBEE_GENERATOR_WORKSPACE_DIR; left out, the base sets them: PATH, JAVA_HOME, JAVA_VERSION; WORKDIR, USER, EXPOSE, ENTRYPOINT and CMD are those of the original
+service web: warning: image camelbee/camelbee-generator:4.2.1: not carried to the derived image: the certificates that the image imported into its own truststore (/etc/ssl of Alpine, the cacerts of its JAVA_HOME): the derived image has the ones of the base, so a service that calls a server with a private certificate may fail; the HEALTHCHECK, the STOPSIGNAL and the labels of the image config; the derived image has the LANG and LC_ALL of the base (C.UTF-8 on eclipse-temurin), which the original may not have set
+service web: warning: image camelbee/camelbee-generator:4.2.1: every copied file was given to 10001:65533 (uid:gid of the USER of the image) with --chown: files that belonged to root in the original are now owned by the user of the application, which can write them and could not in the original
+service web: warning: image camelbee/camelbee-generator:4.2.1: user camelbee (uid 10001) and group nogroup (gid 65533) of the original are created
+service web: warning: image camelbee/camelbee-generator:4.2.1: 1 copied file is linked to musl and will not load on glibc: /opt/camelbee/bin/native (interpreter /lib/ld-musl-x86_64.so.1)
+web: observing dock2nano/jvm/web:abcdef012345 for 30 seconds
+=== plan 1 ===
+{
+  "Arch": "amd64",
+  "Compose": {
+    "Packages": [
+      {
+        "Pkg": "web",
+        "Name": "001_web",
+        "Local": true,
+        "Arch": "amd64",
+        "BaseVolumeSz": "256m"
+      }
+    ],
+    "DNSSearch": null
+  },
+  "Services": [
+    {
+      "Name": "web",
+      "PackageName": "001_web",
+      "Sysroot": "/sysroots/dock2nano/jvm/web:abcdef012345",
+      "Manifest": {
+        "Program": "/usr/bin/app",
+        "Args": [
+          "/usr/bin/app"
+        ],
+        "RebootOnExit": false,
+        "BaseVolumeSz": "256m",
+        "DisableArgsCopy": true,
+        "RunConfig": {
+          "Ports": [],
+          "UDPPorts": []
+        },
+        "ManifestPassthrough": {
+          "cwd": "/"
+        }
+      },
+      "PostUp": "",
+      "PostUpFile": "post-up-web.sh",
+      "PostUpPreserve": null
+    }
+  ],
+  "Report": [
+    {
+      "Service": "web",
+      "Kind": "observed",
+      "Key": "program",
+      "Message": "program /usr/bin/app (observed from the image; the choice of the program is an estimate)"
+    },
+    {
+      "Service": "web",
+      "Kind": "note",
+      "Key": "observe",
+      "Message": "service web: image camelbee/camelbee-generator:4.2.1 is a Java program on an Alpine (musl) JVM and has no glibc twin; its JVM was replaced by eclipse-temurin:21-jre (glibc), in the derived image dock2nano/jvm/web:abcdef012345: the files of the application, the user, the environment and the start of the original were put on it. The base tag eclipse-temurin:21-jre is a floating tag: it names the newest build of that major version on the day of the build, so the JVM of a later conversion may differ. This is an approximation, to be reviewed: the application may use native libraries linked to musl, and the JVM differs from the original (JAVA_VERSION of the original jdk-21.0.13.1+2, of the base jdk-21.0.14+7). --no-jvm-swap keeps the original (docs/jvm-glibc.md)"
+    },
+    {
+      "Service": "web",
+      "Kind": "note",
+      "Key": "observe",
+      "Message": "service web: image camelbee/camelbee-generator:4.2.1: paths copied from the original: /opt/camelbee"
+    },
+    {
+      "Service": "web",
+      "Kind": "note",
+      "Key": "observe",
+      "Message": "service web: image camelbee/camelbee-generator:4.2.1: paths named by the image that are not in it, so not copied: /tmp/camelbee-generator"
+    },
+    {
+      "Service": "web",
+      "Kind": "note",
+      "Key": "observe",
+      "Message": "service web: image camelbee/camelbee-generator:4.2.1: environment kept: JAVA_OPTS, CAMELBEE_M2, CAMELBEE_GENERATOR_WORKSPACE_DIR; left out, the base sets them: PATH, JAVA_HOME, JAVA_VERSION; WORKDIR, USER, EXPOSE, ENTRYPOINT and CMD are those of the original"
+    },
+    {
+      "Service": "web",
+      "Kind": "note",
+      "Key": "observe",
+      "Message": "service web: image camelbee/camelbee-generator:4.2.1: not carried to the derived image: the certificates that the image imported into its own truststore (/etc/ssl of Alpine, the cacerts of its JAVA_HOME): the derived image has the ones of the base, so a service that calls a server with a private certificate may fail; the HEALTHCHECK, the STOPSIGNAL and the labels of the image config; the derived image has the LANG and LC_ALL of the base (C.UTF-8 on eclipse-temurin), which the original may not have set"
+    },
+    {
+      "Service": "web",
+      "Kind": "note",
+      "Key": "observe",
+      "Message": "service web: image camelbee/camelbee-generator:4.2.1: every copied file was given to 10001:65533 (uid:gid of the USER of the image) with --chown: files that belonged to root in the original are now owned by the user of the application, which can write them and could not in the original"
+    },
+    {
+      "Service": "web",
+      "Kind": "note",
+      "Key": "observe",
+      "Message": "service web: image camelbee/camelbee-generator:4.2.1: user camelbee (uid 10001) and group nogroup (gid 65533) of the original are created"
+    },
+    {
+      "Service": "web",
+      "Kind": "note",
+      "Key": "observe",
+      "Message": "service web: image camelbee/camelbee-generator:4.2.1: 1 copied file is linked to musl and will not load on glibc: /opt/camelbee/bin/native (interpreter /lib/ld-musl-x86_64.so.1)"
+    }
+  ]
+}
+=== observations ===
+[
+  {
+    "Image": "dock2nano/jvm/web:abcdef012345",
+    "Pull": false,
+    "TargetExecutable": "",
+    "Entrypoint": [],
+    "Cmd": null,
+    "Args": null,
+    "ReadFiles": [
+      "/etc/apache2/envvars"
+    ],
+    "Env": null,
+    "WorkingDir": "",
+    "User": "",
+    "Binds": null,
+    "Network": "dock2nano-<NET>",
+    "NetworkAliases": [
+      "web"
+    ],
+    "Seconds": 30,
+    "Hostname": "web",
+    "TakenNames": [
+      "web"
+    ],
+    "ServiceName": "web"
+  }
+]
+=== docker calls ===
+[
+  "has camelbee/camelbee-generator:4.2.1",
+  "inspect camelbee/camelbee-generator:4.2.1",
+  "has eclipse-temurin:21-jre",
+  "manifest eclipse-temurin:21-jre",
+  "tag sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789 dock2nano/jvm-src/web:abcdef012345-t1",
+  "build dock2nano/jvm/web:abcdef012345",
+  "inspect dock2nano/jvm/web:abcdef012345",
+  "inspect sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+  "rmi dock2nano/jvm-src/web:abcdef012345-t1"
+]
+=== build 1 ===
+tag dock2nano/jvm/web:abcdef012345
+context <TMPDIR>/dock2nano-jvm-<RAND>
+dockerfile <TMPDIR>/dock2nano-jvm-<RAND>/Dockerfile
+FROM eclipse-temurin:21-jre
+RUN set -e; \
+    for n in "$(getent passwd 10001 | cut -d: -f1)" camelbee; do if [ -n "$n" ] && getent passwd "$n" >/dev/null; then userdel "$n"; fi; done; \
+    n="$(getent group 65533 | cut -d: -f1)"; if [ -n "$n" ] && [ "$n" != nogroup ]; then if getent group nogroup >/dev/null; then groupdel "$n"; else groupmod -n nogroup "$n"; fi; fi; \
+    if getent group nogroup >/dev/null; then groupmod -o -g 65533 nogroup; else groupadd -o -g 65533 nogroup; fi; \
+    useradd -u 10001 -g 65533 -d /home/camelbee -m -s /usr/sbin/nologin camelbee
+COPY --from=dock2nano/jvm-src/web:abcdef012345-t1 --chown=10001:65533 /opt/camelbee /opt/camelbee
+ENV JAVA_OPTS="-Xms128m -Xmx512m"
+ENV CAMELBEE_M2="/opt/camelbee/m2"
+ENV CAMELBEE_GENERATOR_WORKSPACE_DIR="/tmp/camelbee-generator"
+WORKDIR /opt/camelbee
+USER camelbee
+EXPOSE 8090/tcp
+ENTRYPOINT ["sh","-c","exec java $JAVA_OPTS -Dquarkus.http.host=0.0.0.0 -jar /opt/camelbee/app/quarkus-run.jar"]
+=== images opened ===
+[
+  "sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+  "eclipse-temurin:21-jre"
+]

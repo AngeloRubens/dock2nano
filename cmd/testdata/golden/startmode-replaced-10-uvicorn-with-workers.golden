@@ -1,0 +1,153 @@
+=== args ===
+["convert"]
+=== exit ===
+0
+=== stdout ===
+This is what was observed from the images and read from the compose file, not a guarantee: review it before you use it.
+
+service web:
+  approximated start mode: uvicorn starts several processes, which nanos cannot do: uvicorn starts one process per worker, and a reloader process with --reload; --workers (above 1) and --reload are left out, and --workers 1 is written because WEB_CONCURRENCY or UVICORN_WORKERS in the environment would start workers again; UVICORN_RELOAD in the environment is not covered by --workers 1, and uvicorn has no --no-reload. The table of this tool (hints/hub-tables.yaml, single_process.uvicorn) REPLACES the command with uvicorn app.main:app --workers 1, built from the observed command line (only the words it knows are carried): the service was observed again with it and the package runs it that way; the observed command line of your image is not the one of the package. Evidence of the row: ci runs of the fork, workflow acceptance, rows uvicorn-w2 (python:3.12-slim, CMD uvicorn app:app --host 0.0.0.0 --port 8000 --workers 2) and uvicorn-reload (--reload), through this row, no flag: 5 of 5 each (run 48647314709, check/starts4-5 head 507ae04, start, stop and start again passed; the command was uvicorn app:app --host 0.0.0.0 --port 8000 --workers 1). The command is built by internal/trace (the same code as the suggestion of the item processes); the options of uvicorn that it does not know withhold it. Earlier evidence for uvicorn written as the command of a gunicorn row: runs 45003684361 and 45234242043. Not measured: UVICORN_WORKERS and WEB_CONCURRENCY in the environment, --uds, --factory with workers. The evidence of the row names the projects and fixtures it was measured on, and the behaviour is not known for other images: review it. --command or command: for the service keeps your command, an entrypoint: of the compose file keeps your entrypoint, and --no-hub turns the table off
+  observed program: program /usr/local/bin/uvicorn and 3 arguments, which are in package.manifest (observed from the image; the choice of the program is an estimate)
+
+Written:
+  <DIR>/compose.yaml
+
+Next steps:
+  OPS_HOME=/home/u ops pkg get eyberg/ops-dns:0.0.1    (once, if you do not have it yet)
+  sudo env OPS_HOME=/home/u PATH="$PATH" ops compose up -f <DIR>/compose.yaml
+=== stderr ===
+web: observing app:1 for 30 seconds
+web: uvicorn was observed and started several processes; observing it again with the command uvicorn app.main:app --workers 1 (the table of start modes of this tool; --command keeps your command, an entrypoint: of the file keeps your entrypoint, --no-hub turns it off); this adds one more observation of 30 seconds
+web: observing app:1 for 30 seconds
+=== plan 1 ===
+{
+  "Arch": "amd64",
+  "Compose": {
+    "Packages": [
+      {
+        "Pkg": "web",
+        "Name": "001_web",
+        "Local": true,
+        "Arch": "amd64",
+        "BaseVolumeSz": "256m"
+      }
+    ],
+    "DNSSearch": null
+  },
+  "Services": [
+    {
+      "Name": "web",
+      "PackageName": "001_web",
+      "Sysroot": "<TEMP>/NNN",
+      "Manifest": {
+        "Program": "/usr/local/bin/uvicorn",
+        "Args": [
+          "uvicorn",
+          "app.main:app",
+          "--workers",
+          "1"
+        ],
+        "RebootOnExit": false,
+        "BaseVolumeSz": "256m",
+        "DisableArgsCopy": true,
+        "RunConfig": {
+          "Ports": [],
+          "UDPPorts": []
+        },
+        "ManifestPassthrough": {
+          "cwd": "/"
+        }
+      },
+      "PostUp": "",
+      "PostUpFile": "post-up-web.sh",
+      "PostUpPreserve": null
+    }
+  ],
+  "Report": [
+    {
+      "Service": "web",
+      "Kind": "observed",
+      "Key": "program",
+      "Message": "program /usr/local/bin/uvicorn and 3 arguments, which are in package.manifest (observed from the image; the choice of the program is an estimate)"
+    },
+    {
+      "Service": "web",
+      "Kind": "approximated",
+      "Key": "start mode",
+      "Message": "uvicorn starts several processes, which nanos cannot do: uvicorn starts one process per worker, and a reloader process with --reload; --workers (above 1) and --reload are left out, and --workers 1 is written because WEB_CONCURRENCY or UVICORN_WORKERS in the environment would start workers again; UVICORN_RELOAD in the environment is not covered by --workers 1, and uvicorn has no --no-reload. The table of this tool (hints/hub-tables.yaml, single_process.uvicorn) REPLACES the command with uvicorn app.main:app --workers 1, built from the observed command line (only the words it knows are carried): the service was observed again with it and the package runs it that way; the observed command line of your image is not the one of the package. Evidence of the row: ci runs of the fork, workflow acceptance, rows uvicorn-w2 (python:3.12-slim, CMD uvicorn app:app --host 0.0.0.0 --port 8000 --workers 2) and uvicorn-reload (--reload), through this row, no flag: 5 of 5 each (run 48647314709, check/starts4-5 head 507ae04, start, stop and start again passed; the command was uvicorn app:app --host 0.0.0.0 --port 8000 --workers 1). The command is built by internal/trace (the same code as the suggestion of the item processes); the options of uvicorn that it does not know withhold it. Earlier evidence for uvicorn written as the command of a gunicorn row: runs 45003684361 and 45234242043. Not measured: UVICORN_WORKERS and WEB_CONCURRENCY in the environment, --uds, --factory with workers. The evidence of the row names the projects and fixtures it was measured on, and the behaviour is not known for other images: review it. --command or command: for the service keeps your command, an entrypoint: of the compose file keeps your entrypoint, and --no-hub turns the table off"
+    }
+  ]
+}
+=== observations ===
+[
+  {
+    "Image": "app:1",
+    "Pull": false,
+    "TargetExecutable": "",
+    "Entrypoint": [],
+    "Cmd": [
+      "python3",
+      "manage.py",
+      "runserver",
+      "0.0.0.0:8000"
+    ],
+    "Args": null,
+    "ReadFiles": [
+      "/etc/apache2/envvars"
+    ],
+    "Env": null,
+    "WorkingDir": "",
+    "User": "",
+    "Binds": null,
+    "Network": "dock2nano-<NET>",
+    "NetworkAliases": [
+      "web"
+    ],
+    "Seconds": 30,
+    "Hostname": "web",
+    "TakenNames": [
+      "web"
+    ],
+    "ServiceName": "web"
+  },
+  {
+    "Image": "app:1",
+    "Pull": false,
+    "TargetExecutable": "",
+    "Entrypoint": [],
+    "Cmd": [
+      "uvicorn",
+      "app.main:app",
+      "--workers",
+      "1"
+    ],
+    "Args": null,
+    "ReadFiles": [
+      "/etc/apache2/envvars"
+    ],
+    "Env": null,
+    "WorkingDir": "",
+    "User": "",
+    "Binds": null,
+    "Network": "dock2nano-<NET>",
+    "NetworkAliases": [
+      "web"
+    ],
+    "Seconds": 30,
+    "Hostname": "web",
+    "TakenNames": [
+      "web"
+    ],
+    "ServiceName": "web"
+  }
+]
+=== docker calls ===
+[
+  "has app:1",
+  "inspect app:1",
+  "inspect app:1"
+]
+=== hub calls ===
+null
+=== nginx.conf at the writer ===
+

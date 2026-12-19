@@ -1,0 +1,54 @@
+=== args ===
+["convert"]
+=== exit ===
+1
+=== stdout ===
+This is what was observed from the images and read from the compose file, not a guarantee: review it before you use it.
+
+service web:
+  unsupported service: nginx is in the table of builds that must be used whole (eyberg/nginx; a test row); the package eyberg/nginx 1.28.3 could not be fetched or checked (bad digest), so it cannot be converted; it is not converted
+=== stderr ===
+web: observing nginx:1.28.0 for 30 seconds
+dock2nano: no service could be converted: see the report
+=== plan ===
+(none written)
+=== observations ===
+[
+  {
+    "Image": "nginx:1.28.0",
+    "Pull": false,
+    "TargetExecutable": "",
+    "Entrypoint": [],
+    "Cmd": null,
+    "Args": null,
+    "ReadFiles": [
+      "/etc/apache2/envvars"
+    ],
+    "Env": null,
+    "WorkingDir": "",
+    "User": "",
+    "Binds": null,
+    "Network": "dock2nano-<NET>",
+    "NetworkAliases": [
+      "web"
+    ],
+    "Seconds": 30,
+    "Hostname": "web",
+    "TakenNames": [
+      "web"
+    ],
+    "ServiceName": "web"
+  }
+]
+=== docker calls ===
+[
+  "has nginx:1.28.0",
+  "inspect nginx:1.28.0"
+]
+=== hub calls ===
+[
+  "manifest",
+  "whole eyberg/nginx 1.28.3"
+]
+=== nginx.conf at the writer ===
+

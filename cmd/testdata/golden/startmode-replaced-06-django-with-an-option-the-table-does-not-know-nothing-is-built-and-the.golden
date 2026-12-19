@@ -1,0 +1,137 @@
+=== args ===
+["convert"]
+=== exit ===
+0
+=== stdout ===
+This is what was observed from the images and read from the compose file, not a guarantee: review it before you use it.
+
+service web:
+  unsupported processes: the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program. the development server of django starts a second process that reloads the code; --noreload keeps one; no command is suggested: an option of the command line may hold a secret or is not known (not known: --settings)
+  note start mode: the table of this tool (hints/hub-tables.yaml, single_process.django) has a command that runs django in one process, built from the observed command line, and it was not applied: no command is suggested: an option of the command line may hold a secret or is not known (not known: --settings). The program is run as you wrote it, and may start several processes, which nanos cannot do
+  note hub: the hub of ops packages was consulted because the program started 2 child processes (fork or clone) and nanos runs one process, and has no package named app or python for amd64; nothing was taken from it
+  observed program: program /usr/local/bin/python3.12 and 4 arguments, which are in package.manifest (observed from the image; the choice of the program is an estimate)
+
+Written:
+  <DIR>/compose.yaml
+
+Next steps:
+  OPS_HOME=/home/u ops pkg get eyberg/ops-dns:0.0.1    (once, if you do not have it yet)
+  sudo env OPS_HOME=/home/u PATH="$PATH" ops compose up -f <DIR>/compose.yaml
+=== stderr ===
+web: observing app:1 for 30 seconds
+=== plan 1 ===
+{
+  "Arch": "amd64",
+  "Compose": {
+    "Packages": [
+      {
+        "Pkg": "web",
+        "Name": "001_web",
+        "Local": true,
+        "Arch": "amd64",
+        "BaseVolumeSz": "256m"
+      }
+    ],
+    "DNSSearch": null
+  },
+  "Services": [
+    {
+      "Name": "web",
+      "PackageName": "001_web",
+      "Sysroot": "<TEMP>/NNN",
+      "Manifest": {
+        "Program": "/usr/local/bin/python3.12",
+        "Args": [
+          "python3",
+          "manage.py",
+          "runserver",
+          "0.0.0.0:8000",
+          "--settings=x.y"
+        ],
+        "RebootOnExit": false,
+        "BaseVolumeSz": "256m",
+        "DisableArgsCopy": true,
+        "RunConfig": {
+          "Ports": [],
+          "UDPPorts": []
+        },
+        "ManifestPassthrough": {
+          "cwd": "/"
+        }
+      },
+      "PostUp": "",
+      "PostUpFile": "post-up-web.sh",
+      "PostUpPreserve": null
+    }
+  ],
+  "Report": [
+    {
+      "Service": "web",
+      "Kind": "observed",
+      "Key": "program",
+      "Message": "program /usr/local/bin/python3.12 and 4 arguments, which are in package.manifest (observed from the image; the choice of the program is an estimate)"
+    },
+    {
+      "Service": "web",
+      "Kind": "unsupported",
+      "Key": "processes",
+      "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program. the development server of django starts a second process that reloads the code; --noreload keeps one; no command is suggested: an option of the command line may hold a secret or is not known (not known: --settings)"
+    },
+    {
+      "Service": "web",
+      "Kind": "note",
+      "Key": "start mode",
+      "Message": "the table of this tool (hints/hub-tables.yaml, single_process.django) has a command that runs django in one process, built from the observed command line, and it was not applied: no command is suggested: an option of the command line may hold a secret or is not known (not known: --settings). The program is run as you wrote it, and may start several processes, which nanos cannot do"
+    },
+    {
+      "Service": "web",
+      "Kind": "note",
+      "Key": "hub",
+      "Message": "the hub of ops packages was consulted because the program started 2 child processes (fork or clone) and nanos runs one process, and has no package named app or python for amd64; nothing was taken from it"
+    }
+  ]
+}
+=== observations ===
+[
+  {
+    "Image": "app:1",
+    "Pull": false,
+    "TargetExecutable": "",
+    "Entrypoint": [],
+    "Cmd": [
+      "python3",
+      "manage.py",
+      "runserver",
+      "0.0.0.0:8000"
+    ],
+    "Args": null,
+    "ReadFiles": [
+      "/etc/apache2/envvars"
+    ],
+    "Env": null,
+    "WorkingDir": "",
+    "User": "",
+    "Binds": null,
+    "Network": "dock2nano-<NET>",
+    "NetworkAliases": [
+      "web"
+    ],
+    "Seconds": 30,
+    "Hostname": "web",
+    "TakenNames": [
+      "web"
+    ],
+    "ServiceName": "web"
+  }
+]
+=== docker calls ===
+[
+  "has app:1",
+  "inspect app:1"
+]
+=== hub calls ===
+[
+  "manifest"
+]
+=== nginx.conf at the writer ===
+

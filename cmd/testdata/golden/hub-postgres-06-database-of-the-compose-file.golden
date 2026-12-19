@@ -1,0 +1,175 @@
+=== args ===
+["convert"]
+=== exit ===
+0
+=== stdout ===
+This is what was observed from the images and read from the compose file, not a guarantee: review it before you use it.
+
+service db:
+  unsupported hub files: the configuration, extensions and data of your image are not carried: the package holds the files of the hub build, so your configuration files do not apply to it
+  unsupported hub credentials: in a CI run the hub package francescolavra/postgres 16.2 accepted the user postgres without a password (none was sent), whether or not POSTGRES_PASSWORD was set; the password of your image should not be taken to be in effect
+  unsupported hub entrypoint: the entrypoint of your image does not run with the package of the hub: POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_PASSWORD_FILE, POSTGRES_INITDB_ARGS and the files of /docker-entrypoint-initdb.d are ignored: no database, user, password or script. Run 44908630495 (francescolavra/postgres 16.2): the database "example" did not exist after the start, the backend of spring-postgres gave no answer (console: database "example" does not exist); after a CREATE DATABASE over the network it answered 200. Connect as the superuser, here postgres, with -d to an existing database (postgres and template1 exist in both packages, run 44910340290). To create the database, run it by hand: psql -h <address of the db> -U postgres -d template1 -c 'CREATE DATABASE "example"'. This tool does not run these commands; the end of this item says whether it wrote a script for them. In francescolavra/postgres 16.2 a database named postgres exists, so psql -U postgres without -d connects (run 44908630495 ran psql -U postgres without -d; CREATE DATABASE worked). The superuser of eyberg/postgresql 11.3.0 is eyberg, the role postgres does not exist there (run 44909583390). The database has to exist before the application connects: in run 44908630495 the backend connected about 43 s after CREATE DATABASE (13:29:34.95; HikariPool-1 starting at 13:30:17.893) and ops compose up starts all instances together, so a sooner connection fails unless the application retries. A second boot of the same disk after an unclean stop did not start postgres: FATAL, pre-existing shared memory block (key 5432001 for eyberg/postgresql 11.3.0, key 896 for francescolavra/postgres 16.2) is still in use (run 44910340290, boot 2); it comes from the postmaster.pid left by the first boot, the file itself was not seen. Data kept across a restart was not measured, nor the database after ops compose builds the image again at each up. A script, post-up-<the pkg name of the service in compose.yaml>.sh (named in the item post-up script, and in the list of the written files), is written next to compose.yaml; it creates the database, each only if it is absent. It does not do what the rest of the entrypoint does (the files of /docker-entrypoint-initdb.d, initdb). ops compose up does NOT run it and neither does this tool: run it yourself after ops compose up, once the database is up (it waits until a psql SELECT 1 as the superuser succeeds: up to 24 tries, 5 seconds apart, each with a connect timeout of 5 seconds, so 2 to 4 minutes at most). A service that connects to the database before the script has made it may exit; the timing was not measured (in run 44908630495 a backend connected about 43 seconds after CREATE DATABASE), so start the database first, run the script, then the rest, if that happens. Under sudo the variables that the script reads are kept with sudo --preserve-env (the line of the next steps does it, with names only). It needs psql on your machine (the script says how to install it). It sets no password. It was not run against the package by this tool.
+  approximated hub package: this program must use the build of the hub whole (postgres starts a process per connection and nanos runs one process; the hub builds run it with threads). The package is francescolavra/postgres 16.2 (sha256 7a1fbdceb9f645836eaecae5e119fd99aa45068b1a3000f1d211e9b98b46fd2d, published by francescolavra), with its own files, program and arguments; the files observed from your image are not in it. Versions: your image has 16 and the hub package 16.2: the same major series, not the same version (2 minor releases apart); the same series is not the same behaviour
+  note user: the package of the hub runs as root in /; neither the compose file nor the image names another user or directory
+  note hub result: not run by this conversion; see the runs in the hub entrypoint item
+  note hub data: your image and this build are in the same major series; the data of your image is not carried anyway
+  note post-up script: the script post-up-db.sh is written next to compose.yaml. Run it yourself after ops compose up. It looks for the address of the instance db with ops instance list and then ops instance logs, which need the same rights and the same OPS_HOME as ops compose up (sudo env OPS_HOME=... PATH="$PATH"), and sudo drops the variables that the script reads (PGHOST, POSTUP_TRIES) unless they are named in sudo --preserve-env=...: the line of the next steps does that, without a value. As a user that is not root, give the address of the instance as its first argument or in PGHOST
+  observed program: program /postgres and 2 arguments, which are in package.manifest (those of the package of the hub, used whole; they were not observed from your image)
+
+Written:
+  <DIR>/compose.yaml
+
+Next steps:
+  OPS_HOME=/home/u ops pkg get eyberg/ops-dns:0.0.1    (once, if you do not have it yet)
+  sudo env OPS_HOME=/home/u PATH="$PATH" ops compose up -f <DIR>/compose.yaml
+  then, once db is up: sudo --preserve-env=PGHOST,POSTUP_TRIES env OPS_HOME=/home/u PATH="$PATH" sh <DIR>/post-up-db.sh    (ops compose does not run it; see the report for what it creates; sudo and OPS_HOME are for ops instance list and logs, and --preserve-env keeps the variables that the script reads, names only; export them first. Without root, give the address of the instance as its argument)
+=== stderr ===
+db: observing postgres:16 for 30 seconds
+=== plan 1 ===
+{
+  "Arch": "amd64",
+  "Compose": {
+    "Packages": [
+      {
+        "Pkg": "db",
+        "Name": "001_db",
+        "Local": true,
+        "Arch": "amd64",
+        "BaseVolumeSz": "256m"
+      }
+    ],
+    "DNSSearch": null
+  },
+  "Services": [
+    {
+      "Name": "db",
+      "PackageName": "001_db",
+      "Sysroot": "<TMPDIR>/dock2nano-hub-<RAND>",
+      "Manifest": {
+        "Program": "/postgres",
+        "Args": [
+          "./postgres",
+          "-D",
+          "db"
+        ],
+        "Env": {
+          "POSTGRES_DB": "example"
+        },
+        "RebootOnExit": false,
+        "BaseVolumeSz": "256m",
+        "DisableArgsCopy": true,
+        "RunConfig": {
+          "Ports": [],
+          "UDPPorts": []
+        },
+        "ManifestPassthrough": {
+          "cwd": "/"
+        }
+      },
+      "PostUp": "#!/bin/sh\n# post-up script written by the converter of your compose file\n# To be run by you after \"ops compose up\": ops compose does not run it. Read\n# it before you run it.\n# It does NOT do all that the entrypoint of the postgres image does (the\n# files of /docker-entrypoint-initdb.d are not handled). It creates, each\n# one only if it is absent:\n#   - the database POSTGRES_DB (else POSTGRES_USER)\n# It assumes: psql is installed on this machine, and the server accepts\n# the superuser 'postgres' without a password (the package of the hub\n# trusts every address; psql is run with -w: it fails instead of asking).\n# This script ignores ~/.pgpass and a PGPASSWORD of your shell.\n# The statement CREATE ROLE with OWNER was never run against the package in a\n# CI run; CREATE DATABASE and a password change were run (one run, no owner:\n# run 45405259016).\n# Usage: post-up-db.sh [address of the database]\n# Without an address it uses PGHOST, then the PRIVATE IPS column of\n# ops instance list for the instance db, and then the last\n# \"assigned\" address in the output of: ops instance logs db\n# POSTUP_TRIES is the number of tries of a psql SELECT 1 as the superuser, 5\n# seconds apart, each with a connect timeout of 5 seconds (24 tries: 2 to 4\n# minutes in all). Under sudo, keep these variables with --preserve-env.\nset -eu\n\nPGPASSFILE=/dev/null\nexport PGPASSFILE\nPGCONNECT_TIMEOUT=5\nexport PGCONNECT_TIMEOUT\nunset PGPASSWORD PGPORT PGSSLMODE PGOPTIONS PGSERVICE PGSERVICEFILE PGDATABASE PGUSER\nunset PGHOSTADDR PGREQUIREAUTH PGCHANNELBINDING PGGSSENCMODE PGTARGETSESSIONATTRS\nunset PGSSLCERT PGSSLKEY PGSSLROOTCERT\n\ninstance='db'\nif [ \"$#\" -ge 1 ] && [ -n \"$1\" ]; then\n  host=$1\nelse\n  host=${PGHOST:-}\nfi\nif [ -z \"$host\" ]; then\n  if ! command -v ops >/dev/null 2>&1; then\n    echo \"no address: give it as the first argument or in PGHOST (ops is not installed here, so it cannot be read from ops instance logs)\" >&2\n    exit 1\n  fi\n  host=$(ops instance list 2>/dev/null | awk -F'|' -v n=\"$instance\" '{ g = $3; gsub(/ /, \"\", g); if (g == n) { ip = $7; gsub(/ /, \"\", ip); print ip } }' | grep -E '^[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+$' | tail -n 1 || true)\n  if [ -z \"$host\" ]; then\n    host=$(ops instance logs \"$instance\" 2>/dev/null | grep -o 'assigned [0-9][0-9]*\\.[0-9][0-9]*\\.[0-9][0-9]*\\.[0-9][0-9]*' | tail -n 1 | awk '{print $2}' || true)\n  fi\nfi\nif [ -z \"$host\" ]; then\n  echo \"no address: ops instance list and the console of $instance give none (is it up? ops needs the same OPS_HOME and user as for ops compose up); give the address as the first argument or in PGHOST\" >&2\n  exit 1\nfi\nif ! command -v psql >/dev/null 2>&1; then\n  echo \"psql is not installed on this machine: install the client of postgres (apt install postgresql-client, dnf install postgresql, brew install libpq, apk add postgresql-client) and run this again\" >&2\n  exit 1\nfi\ntries=${POSTUP_TRIES:-24}\ncase \"$tries\" in\n  ''|*[!0-9]*|0) tries=24 ;;\nesac\n\n\npsql_su() {\n  psql -X -h \"$host\" -U 'postgres' -d template1 -w -tA -v ON_ERROR_STOP=1 \"$@\"\n}\n\necho \"waiting for the database at $host\"\ni=0\nready=0\nwhile [ \"$i\" -lt \"$tries\" ]; do\n  if psql_su -c 'SELECT 1' >/dev/null 2>&1; then\n    ready=1\n    break\n  fi\n  i=$((i + 1))\n  echo \"no answer yet ($i of $tries)\" >&2\n  if [ \"$i\" -lt \"$tries\" ]; then\n    sleep 5\n  fi\ndone\nif [ \"$ready\" != 1 ]; then\n  echo \"the database at $host did not answer after $tries tries, 5 seconds apart; last answer:\" >&2\n  psql_su -c 'SELECT 1' 2>&1 | tail -n 3 >&2 || true\n  exit 1\nfi\n\n# ensure WHAT CHECK CREATE: runs CREATE only when CHECK finds nothing; when\n# CREATE fails it looks again, and an object that is there now is a success\nensure() {\n  found=$(psql_su -c \"$2\") || { echo \"failed: could not look for the $1\" >&2; exit 1; }\n  if [ \"$found\" = 1 ]; then\n    echo \"the $1 exists already, nothing done\"\n    return 0\n  fi\n  if psql_su -c \"$3\" >/dev/null; then\n    echo \"created the $1\"\n    return 0\n  fi\n  found=$(psql_su -c \"$2\" 2>/dev/null) || found=\n  if [ \"$found\" = 1 ]; then\n    echo \"the $1 exists now, nothing more to do\"\n    return 0\n  fi\n  echo \"failed: could not create the $1\" >&2\n  exit 1\n}\n\nensure 'database' 'SELECT 1 FROM pg_database WHERE datname = '\\''example'\\''' 'CREATE DATABASE \"example\"'\n\necho \"done\"\n",
+      "PostUpFile": "post-up-db.sh",
+      "PostUpPreserve": [
+        "PGHOST",
+        "POSTUP_TRIES"
+      ]
+    }
+  ],
+  "Report": [
+    {
+      "Service": "db",
+      "Kind": "observed",
+      "Key": "program",
+      "Message": "program /postgres and 2 arguments, which are in package.manifest (those of the package of the hub, used whole; they were not observed from your image)"
+    },
+    {
+      "Service": "db",
+      "Kind": "note",
+      "Key": "user",
+      "Message": "the package of the hub runs as root in /; neither the compose file nor the image names another user or directory"
+    },
+    {
+      "Service": "db",
+      "Kind": "approximated",
+      "Key": "hub package",
+      "Message": "this program must use the build of the hub whole (postgres starts a process per connection and nanos runs one process; the hub builds run it with threads). The package is francescolavra/postgres 16.2 (sha256 7a1fbdceb9f645836eaecae5e119fd99aa45068b1a3000f1d211e9b98b46fd2d, published by francescolavra), with its own files, program and arguments; the files observed from your image are not in it. Versions: your image has 16 and the hub package 16.2: the same major series, not the same version (2 minor releases apart); the same series is not the same behaviour"
+    },
+    {
+      "Service": "db",
+      "Kind": "unsupported",
+      "Key": "hub files",
+      "Message": "the configuration, extensions and data of your image are not carried: the package holds the files of the hub build, so your configuration files do not apply to it"
+    },
+    {
+      "Service": "db",
+      "Kind": "note",
+      "Key": "hub result",
+      "Message": "not run by this conversion; see the runs in the hub entrypoint item"
+    },
+    {
+      "Service": "db",
+      "Kind": "unsupported",
+      "Key": "hub credentials",
+      "Message": "in a CI run the hub package francescolavra/postgres 16.2 accepted the user postgres without a password (none was sent), whether or not POSTGRES_PASSWORD was set; the password of your image should not be taken to be in effect"
+    },
+    {
+      "Service": "db",
+      "Kind": "unsupported",
+      "Key": "hub entrypoint",
+      "Message": "the entrypoint of your image does not run with the package of the hub: POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_PASSWORD_FILE, POSTGRES_INITDB_ARGS and the files of /docker-entrypoint-initdb.d are ignored: no database, user, password or script. Run 44908630495 (francescolavra/postgres 16.2): the database \"example\" did not exist after the start, the backend of spring-postgres gave no answer (console: database \"example\" does not exist); after a CREATE DATABASE over the network it answered 200. Connect as the superuser, here postgres, with -d to an existing database (postgres and template1 exist in both packages, run 44910340290). To create the database, run it by hand: psql -h <address of the db> -U postgres -d template1 -c 'CREATE DATABASE \"example\"'. This tool does not run these commands; the end of this item says whether it wrote a script for them. In francescolavra/postgres 16.2 a database named postgres exists, so psql -U postgres without -d connects (run 44908630495 ran psql -U postgres without -d; CREATE DATABASE worked). The superuser of eyberg/postgresql 11.3.0 is eyberg, the role postgres does not exist there (run 44909583390). The database has to exist before the application connects: in run 44908630495 the backend connected about 43 s after CREATE DATABASE (13:29:34.95; HikariPool-1 starting at 13:30:17.893) and ops compose up starts all instances together, so a sooner connection fails unless the application retries. A second boot of the same disk after an unclean stop did not start postgres: FATAL, pre-existing shared memory block (key 5432001 for eyberg/postgresql 11.3.0, key 896 for francescolavra/postgres 16.2) is still in use (run 44910340290, boot 2); it comes from the postmaster.pid left by the first boot, the file itself was not seen. Data kept across a restart was not measured, nor the database after ops compose builds the image again at each up. A script, post-up-<the pkg name of the service in compose.yaml>.sh (named in the item post-up script, and in the list of the written files), is written next to compose.yaml; it creates the database, each only if it is absent. It does not do what the rest of the entrypoint does (the files of /docker-entrypoint-initdb.d, initdb). ops compose up does NOT run it and neither does this tool: run it yourself after ops compose up, once the database is up (it waits until a psql SELECT 1 as the superuser succeeds: up to 24 tries, 5 seconds apart, each with a connect timeout of 5 seconds, so 2 to 4 minutes at most). A service that connects to the database before the script has made it may exit; the timing was not measured (in run 44908630495 a backend connected about 43 seconds after CREATE DATABASE), so start the database first, run the script, then the rest, if that happens. Under sudo the variables that the script reads are kept with sudo --preserve-env (the line of the next steps does it, with names only). It needs psql on your machine (the script says how to install it). It sets no password. It was not run against the package by this tool."
+    },
+    {
+      "Service": "db",
+      "Kind": "note",
+      "Key": "hub data",
+      "Message": "your image and this build are in the same major series; the data of your image is not carried anyway"
+    },
+    {
+      "Service": "db",
+      "Kind": "note",
+      "Key": "post-up script",
+      "Message": "the script post-up-db.sh is written next to compose.yaml. Run it yourself after ops compose up. It looks for the address of the instance db with ops instance list and then ops instance logs, which need the same rights and the same OPS_HOME as ops compose up (sudo env OPS_HOME=... PATH=\"$PATH\"), and sudo drops the variables that the script reads (PGHOST, POSTUP_TRIES) unless they are named in sudo --preserve-env=...: the line of the next steps does that, without a value. As a user that is not root, give the address of the instance as its first argument or in PGHOST"
+    }
+  ]
+}
+=== observations ===
+[
+  {
+    "Image": "postgres:16",
+    "Pull": false,
+    "TargetExecutable": "",
+    "Entrypoint": [],
+    "Cmd": null,
+    "Args": null,
+    "ReadFiles": [
+      "/etc/apache2/envvars"
+    ],
+    "Env": [
+      "POSTGRES_DB=example"
+    ],
+    "WorkingDir": "",
+    "User": "",
+    "Binds": null,
+    "Network": "dock2nano-<NET>",
+    "NetworkAliases": [
+      "db"
+    ],
+    "Seconds": 30,
+    "Hostname": "db",
+    "TakenNames": [
+      "db"
+    ],
+    "ServiceName": "db"
+  }
+]
+=== docker calls ===
+[
+  "has postgres:16",
+  "inspect postgres:16"
+]
+=== hub calls ===
+[
+  "manifest",
+  "whole francescolavra/postgres 16.2"
+]
+=== nginx.conf at the writer ===
+
