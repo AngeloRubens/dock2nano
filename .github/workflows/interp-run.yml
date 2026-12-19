@@ -1,0 +1,66 @@
+name: interp-run
+on:
+  push:
+permissions:
+  contents: read
+jobs:
+  run:
+    if: contains(github.event.head_commit.message, '[interp-run]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      OPS_HOME: /home/runner
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: ops from source
+        run: |
+          git clone https://github.com/nanovms/ops /tmp/ops-src
+          git -C /tmp/ops-src checkout a52795e38ba33a006f0ba740fee0f18fec58fbbb
+          cd /tmp/ops-src && go build -o /tmp/ops .
+          sudo install /tmp/ops /usr/local/bin/ops
+          ops version
+      - name: project
+        run: |
+          mkdir -p /tmp/proj/site /tmp/out1 /tmp/out2
+          echo hello > /tmp/proj/site/index.html
+          cat > /tmp/proj/docker-compose.yml <<'EOY'
+          services:
+            web:
+              image: nginx:1.27-alpine
+              ports:
+                - "${PORT}:80"
+                - "${NOPE_PORT}:81"
+              volumes:
+                - "${DATA_DIR}:/usr/share/nginx/html:ro"
+                - "${VOL}:/var/cache/nginx"
+                - "${NOPE_SRC}:/gone"
+                - "${DATA_DIR}:/mnt:${MODE}"
+              working_dir: ${WDIR:-/}
+              expose:
+                - "${EXPOSE_PORT:-80}"
+              environment:
+                GREETING: ${GREETING}
+                FROM_ENV: ${ONLY_ENV:-none}
+            dbg:
+              image: nginx:1.27-alpine
+              profiles: [debug]
+              ports:
+                - "${NEED_DBG:?set it}:80"
+          EOY
+          printf 'PORT=8080\nDATA_DIR=./site\nVOL=cachevol\nGREETING=hello-from-dotenv\nONLY_ENV=from-dotenv\nMODE=ro\n' > /tmp/proj/.env
+      - name: convert, values from the .env
+        run: |
+          go build -o /tmp/d2n .
+          cd /tmp/proj
+          /tmp/d2n convert -f docker-compose.yml --ops-home "$OPS_HOME" -o /tmp/out1 --pull --seconds 15 2>&1 | tee /tmp/out1/report.txt
+          echo "=== compose.yaml"; cat /tmp/out1/compose.yaml
+          echo "=== manifest"; cat "$OPS_HOME"/.ops/local_packages/*/*web*/package.manifest
+      - name: convert, the environment wins
+        run: |
+          cd /tmp/proj
+          PORT=9090 ONLY_ENV=from-shell /tmp/d2n convert -f docker-compose.yml --ops-home "$OPS_HOME" -o /tmp/out2 --force --pull --seconds 15 2>&1 | tee /tmp/out2/report.txt
+          cat /tmp/out2/compose.yaml
+          cat "$OPS_HOME"/.ops/local_packages/*/*web*/package.manifest
