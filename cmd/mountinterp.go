@@ -138,7 +138,6 @@ func (a *App) expandPort(s *compose.Service, i int, p *compose.Port) (bool, erro
 	}
 	if bad != "" {
 		fmt.Fprintf(a.Stderr, "%s: warning: ports[%d] is left out: its %s is not valid after the variables are expanded (a variable that is not set becomes empty)\n", service, i, bad)
-		s.Unknown = append(s.Unknown, fmt.Sprintf("ports[%d] (left out: its %s is not valid after the variables are expanded)", i, bad))
 		return false, nil
 	}
 	return true, nil
@@ -209,7 +208,6 @@ func (a *App) expandVolume(s *compose.Service, i int, v *compose.Volume) (bool, 
 	}
 	if bad != "" {
 		fmt.Fprintf(a.Stderr, "%s: warning: volumes[%d] is left out: its %s is empty or not valid after the variables are expanded (a variable that is not set becomes empty)\n", s.Name, i, bad)
-		s.Unknown = append(s.Unknown, fmt.Sprintf("volumes[%d] (left out: its %s is empty or not valid after the variables are expanded)", i, bad))
 		return false, nil
 	}
 	return true, nil
