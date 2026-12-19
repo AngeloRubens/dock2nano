@@ -118,14 +118,16 @@ func TestProbeCommandNote(t *testing.T) {
 
 // probe: cost of a long list of entries
 func TestProbeCostOfManyVolumes(t *testing.T) {
-	var b strings.Builder
-	b.WriteString("services:\n  web:\n    image: nginx\n    volumes:\n")
-	for i := 0; i < 30000; i++ {
-		fmt.Fprintf(&b, "      - \"${NOPE_%d}:/a%d\"\n", i%7, i)
+	for _, n := range []int{10000, 20000, 40000} {
+		var b strings.Builder
+		b.WriteString("services:\n  web:\n    image: nginx\n    volumes:\n")
+		for i := 0; i < n; i++ {
+			fmt.Fprintf(&b, "      - \"${NOPE_%d}:/a%d\"\n", i%7, i)
+		}
+		h := newHarness(t)
+		h.write("compose.yaml", b.String())
+		start := time.Now()
+		h.mustRun(0, "convert", "--pull")
+		t.Errorf("DUMP %d volumes: %v", n, time.Since(start))
 	}
-	h := newHarness(t)
-	h.write("compose.yaml", b.String())
-	start := time.Now()
-	h.mustRun(0, "convert", "--pull")
-	t.Errorf("DUMP 30000 volumes: %v, stderr bytes %d", time.Since(start), h.stderr.Len())
 }
