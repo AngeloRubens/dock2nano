@@ -1225,7 +1225,7 @@ func finalExec(trace []byte, shellScripts map[string]bool, below string, told bo
 	// pipeline, a log writer): never the program of an image
 	waiters := map[string]bool{"sleep": true, "tail": true, "watch": true}
 	copiers := map[string]bool{"tee": true, "cat": true, "logger": true, "rotatelogs": true, "cronolog": true, "svlogd": true, "multilog": true,
-		"grep": true, "egrep": true, "sed": true, "awk": true, "gawk": true, "mawk": true, "cut": true, "tr": true, "ts": true, "jq": true, "gzip": true, "sort": true, "uniq": true}
+		"grep": true, "egrep": true, "sed": true, "awk": true, "gawk": true, "mawk": true, "cut": true, "tr": true, "ts": true, "jq": true, "gzip": true, "sort": true}
 	shells := map[string]bool{"sh": true, "bash": true, "dash": true, "ash": true, "zsh": true, "ksh": true, "mksh": true}
 	var recorded, pending []string
 	// jvmLauncher is set when a JVM that only starts the program was passed over (see descend).
