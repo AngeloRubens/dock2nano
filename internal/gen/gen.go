@@ -664,7 +664,7 @@ func (g *generator) healthcheck(s *compose.Service, si ServiceInput) {
 	switch h := s.Healthcheck; {
 	case h != nil && h.Disable:
 	case h != nil:
-		msg := "ops compose runs no healthchecks; " + testSummary(h.Test.Shell, h.Test.Exec)
+		msg := "ops compose runs no healthcheck; " + testSummary(h.Test.Shell, h.Test.Exec)
 		if opts := healthcheckOptions(s); len(opts) > 0 {
 			msg += "; options not converted: " + strings.Join(opts, ", ")
 		}
