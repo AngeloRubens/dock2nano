@@ -30,6 +30,10 @@ jobs:
       - name: windows vet
         run: GOOS=windows go vet ./cmd/...
       - run: go test ./...
+      - name: golden tests, shuffled and repeated
+        run: |
+          go test -count=3 -shuffle=on -run 'Snapshot' ./cmd ./internal/gen ./internal/trace
+          go test -count=3 -shuffle=on -run 'TestGoldenWriteTree' ./internal/output
       - name: verifier regression tests
         run: ./scripts/test-verify.sh
   scripts:

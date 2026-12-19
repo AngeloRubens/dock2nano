@@ -207,3 +207,14 @@ func TestSnapshotStartModeSkippedThenHub(t *testing.T) {
 		})
 	}
 }
+
+// D9 with the real row of hints/hub-tables.yaml: httpd observed with 3 children, in an image that has an
+// entrypoint, so the start mode is recorded as not applied ("has an entrypoint"), and the hub is read for
+// the same children. Only the package of the hub is made up (the stub answers eyberg/httpd).
+func TestSnapshotStartModeSkippedThenHubWithTheRowOfHttpd(t *testing.T) {
+	img := httpdImage()
+	img.Entrypoint = []string{"/entrypoint.sh"}
+	h := httpdHarness(t, img)
+	h.stub.pkgs = []hub.Package{hubPkg("eyberg", "httpd", "2.4.0")}
+	h.snapshot(t, "d9-httpd-entrypoint-skipped-then-hub", 0, []string{"convert"}, h.hubSections)
+}

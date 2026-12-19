@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -23,23 +24,63 @@ import (
 // What is replaced before the comparison, with a fixed placeholder:
 //   <DIR>      the working directory of the test (the directory of the compose file)
 //   <TMPDIR>   the TMPDIR of the test (the copies of the binds are made in it)
-//   <TEMP>/NNN any other directory made by t.TempDir (sysroots of the fake observation)
-//   dock2nano-<NET>   the name of the network of a run (eight hex digits that change at each run)
-//   <TMPDIR>/name-<RAND>   the random number that os.MkdirTemp adds to the name of a directory
+//   <TEMP>/1, <TEMP>/2 ...  the other directories made by t.TempDir (sysroots of the fake observation), numbered
+//              in the order in which they appear in the snapshot
+//   dock2nano-<NET>   the exact names of the networks that the fake docker was asked to create
+//   <TMPDIR>/dock2nano-hub-<RAND> (also binds, jvm, twin)  the random number that os.MkdirTemp adds
 // Nothing else is changed: a text of the report that changes is a difference.
 
-const goldenUpdateEnv = "DOCK2NANO_UPDATE_GOLDEN"
+const (
+	goldenUpdateEnv = "DOCK2NANO_UPDATE_GOLDEN"
+	goldenCIOKEnv   = "DOCK2NANO_GOLDEN_CI_OK"
+)
 
 var (
 	goldenMu   sync.Mutex
 	goldenSeen = map[string]string{}
 )
 
-var (
-	tempNumber = regexp.MustCompile(`<TEMP>/\d{3}`)
-	netPattern = regexp.MustCompile(`dock2nano-[0-9a-f]{8}`)
-	randSuffix = regexp.MustCompile(`(<TMPDIR>/[A-Za-z0-9_.-]*?-)\d+`)
-)
+// randSuffix is the number that os.MkdirTemp adds to the four patterns of this tool that make a
+// directory under TMPDIR.
+var randSuffix = regexp.MustCompile(`(<TMPDIR>/dock2nano-(?:hub|binds|jvm|twin)-)\d+`)
+
+// goldenUpdating says whether the golden files are to be rewritten. In a CI run (CI or GITHUB_ACTIONS
+// set) that is refused unless DOCK2NANO_GOLDEN_CI_OK=1, which only the workflow golden-gen sets: a
+// job that rewrites the files would compare nothing and pass.
+func goldenUpdating(t *testing.T) bool {
+	t.Helper()
+	if os.Getenv(goldenUpdateEnv) != "1" {
+		return false
+	}
+	if (os.Getenv("CI") != "" || os.Getenv("GITHUB_ACTIONS") != "") && os.Getenv(goldenCIOKEnv) != "1" {
+		t.Fatalf("%s=1 in a CI run: the golden files would be rewritten and nothing compared; only the workflow golden-gen may do that (%s=1)", goldenUpdateEnv, goldenCIOKEnv)
+	}
+	return true
+}
+
+// TestMain fails the run when a file of testdata/golden was not read by any scenario (a scenario that
+// was removed or renamed). The check is skipped when -run selects tests, and when the files are rewritten.
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if code == 0 && os.Getenv(goldenUpdateEnv) != "1" {
+		if f := flag.Lookup("test.run"); f != nil && f.Value.String() == "" {
+			goldenMu.Lock()
+			defer goldenMu.Unlock()
+			entries, err := os.ReadDir(filepath.Join("testdata", "golden"))
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "golden: cannot list testdata/golden:", err)
+				code = 1
+			}
+			for _, e := range entries {
+				if _, ok := goldenSeen[strings.TrimSuffix(e.Name(), ".golden")]; !ok {
+					fmt.Fprintf(os.Stderr, "golden: testdata/golden/%s is not used by any scenario (remove it, or restore the scenario)\n", e.Name())
+					code = 1
+				}
+			}
+		}
+	}
+	os.Exit(code)
+}
 
 // checkGolden compares got with the golden file name (without extension), or writes it when the
 // update variable is 1.
@@ -53,7 +94,7 @@ func checkGolden(t *testing.T, name, got string) {
 		t.Fatalf("two scenarios have the golden name %q: %s and %s", name, other, t.Name())
 	}
 	path := filepath.Join("testdata", "golden", name+".golden")
-	if os.Getenv(goldenUpdateEnv) == "1" {
+	if goldenUpdating(t) {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -92,13 +133,31 @@ func lineDiff(want, got string) string {
 	return b.String()
 }
 
-// goldenText is the normalizer of one harness.
-func (h *harness) goldenText(s string) string {
+// normalizer returns the function that replaces what changes at each run. The numbered directories of
+// t.TempDir become <TEMP>/1, <TEMP>/2... in the order in which the function meets them, so that two
+// different directories stay different; the function keeps that numbering between calls.
+func (h *harness) normalizer() func(string) string {
 	base := filepath.Dir(h.dir)
-	s = strings.NewReplacer(h.tmp, "<TMPDIR>", h.dir, "<DIR>", base, "<TEMP>").Replace(s)
-	s = tempNumber.ReplaceAllString(s, "<TEMP>/NNN")
-	s = randSuffix.ReplaceAllString(s, "${1}<RAND>")
-	return netPattern.ReplaceAllString(s, "dock2nano-<NET>")
+	pairs := []string{h.tmp, "<TMPDIR>", h.dir, "<DIR>"}
+	for _, n := range h.dock.netCreated {
+		pairs = append(pairs, n, "dock2nano-<NET>")
+	}
+	pairs = append(pairs, base, "<TEMP>")
+	r := strings.NewReplacer(pairs...)
+	number := map[string]int{}
+	tempNumber := regexp.MustCompile(`<TEMP>/\d{3}\b`)
+	return func(s string) string {
+		s = r.Replace(s)
+		s = tempNumber.ReplaceAllStringFunc(s, func(m string) string {
+			n, ok := number[m]
+			if !ok {
+				n = len(number) + 1
+				number[m] = n
+			}
+			return fmt.Sprintf("<TEMP>/%d", n)
+		})
+		return randSuffix.ReplaceAllString(s, "${1}<RAND>")
+	}
 }
 
 // snapSection is an extra part of a snapshot: a title and a text.
@@ -167,8 +226,9 @@ func (h *harness) snapshot(t *testing.T, name string, exit int, args []string, e
 		t.Fatalf("exit status %d, want %d\nstdout:\n%s\nstderr:\n%s", got, exit, h.stdout, h.stderr)
 	}
 	var b strings.Builder
+	norm := h.normalizer()
 	section := func(title, text string) {
-		b.WriteString("=== " + title + " ===\n" + h.goldenText(text))
+		b.WriteString("=== " + title + " ===\n" + norm(text))
 		if !strings.HasSuffix(text, "\n") {
 			b.WriteString("\n")
 		}

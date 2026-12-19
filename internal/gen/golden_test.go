@@ -3,6 +3,7 @@ package gen
 import (
 	"bytes"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -16,17 +17,58 @@ import (
 
 // Golden files of the generator: the plan that Generate gives for fixed inputs, in JSON with the keys of
 // maps sorted, compared byte for byte with internal/gen/testdata/golden. DOCK2NANO_UPDATE_GOLDEN=1
-// rewrites them (see docs/golden.md). Before the comparison the directory that t.TempDir made is
-// replaced by <TEMP> and its number by NNN; nothing else is changed.
+// rewrites them (see docs/golden.md). Before the comparison the directory that t.TempDir made for the
+// sysroot of an observation (a base whose name holds "Test") is replaced by <TEMP>, and its numbered
+// children by <TEMP>/1, <TEMP>/2... in the order of appearance; nothing else is changed.
 
-const goldenUpdateEnv = "DOCK2NANO_UPDATE_GOLDEN"
+const (
+	goldenUpdateEnv = "DOCK2NANO_UPDATE_GOLDEN"
+	goldenCIOKEnv   = "DOCK2NANO_GOLDEN_CI_OK"
+)
 
 var (
 	goldenMu    sync.Mutex
 	goldenSeen  = map[string]string{}
-	tempNumbers = regexp.MustCompile(`<TEMP>/\d{3}`)
+	tempNumbers = regexp.MustCompile(`<TEMP>/\d{3}\b`)
 	nonSlug     = regexp.MustCompile(`[^a-z0-9]+`)
 )
+
+// goldenUpdating says whether the files are rewritten; in a CI run only the workflow golden-gen may
+// (DOCK2NANO_GOLDEN_CI_OK=1), because a job that rewrites the files compares nothing.
+func goldenUpdating(t *testing.T) bool {
+	t.Helper()
+	if os.Getenv(goldenUpdateEnv) != "1" {
+		return false
+	}
+	if (os.Getenv("CI") != "" || os.Getenv("GITHUB_ACTIONS") != "") && os.Getenv(goldenCIOKEnv) != "1" {
+		t.Fatalf("%s=1 in a CI run: the golden files would be rewritten and nothing compared; only the workflow golden-gen may do that (%s=1)", goldenUpdateEnv, goldenCIOKEnv)
+	}
+	return true
+}
+
+// TestMain fails the run when a file of testdata/golden was not read by any scenario. It is skipped when
+// -run selects tests and when the files are rewritten.
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if code == 0 && os.Getenv(goldenUpdateEnv) != "1" {
+		if f := flag.Lookup("test.run"); f != nil && f.Value.String() == "" {
+			goldenMu.Lock()
+			entries, err := os.ReadDir(filepath.Join("testdata", "golden"))
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "golden: cannot list testdata/golden:", err)
+				code = 1
+			}
+			for _, e := range entries {
+				if _, ok := goldenSeen[strings.TrimSuffix(e.Name(), ".golden")]; !ok {
+					fmt.Fprintf(os.Stderr, "golden: testdata/golden/%s is not used by any scenario (remove it, or restore the scenario)\n", e.Name())
+					code = 1
+				}
+			}
+			goldenMu.Unlock()
+		}
+	}
+	os.Exit(code)
+}
 
 func slug(s string) string {
 	s = strings.Trim(nonSlug.ReplaceAllString(strings.ToLower(s), "-"), "-")
@@ -46,7 +88,7 @@ func checkGolden(t *testing.T, name, got string) {
 		t.Fatalf("two scenarios have the golden name %q: %s and %s", name, other, t.Name())
 	}
 	path := filepath.Join("testdata", "golden", name+".golden")
-	if os.Getenv(goldenUpdateEnv) == "1" {
+	if goldenUpdating(t) {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -104,7 +146,15 @@ func tempFree(in Input, text string) string {
 			}
 		}
 	}
-	return tempNumbers.ReplaceAllString(text, "<TEMP>/NNN")
+	number := map[string]int{}
+	return tempNumbers.ReplaceAllStringFunc(text, func(m string) string {
+		n, ok := number[m]
+		if !ok {
+			n = len(number) + 1
+			number[m] = n
+		}
+		return fmt.Sprintf("<TEMP>/%d", n)
+	})
 }
 
 // snapGen generates the plan of the input and compares it with the golden file name. An error of

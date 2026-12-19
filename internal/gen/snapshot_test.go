@@ -20,33 +20,19 @@ func TestSnapshotProcessesItemSuggestsTheCommand(t *testing.T) {
 		name    string
 		program string
 		argv    []string
-		want    []string
-		not     []string
 	}{
-		{"django", "/usr/local/bin/python3", []string{"python", "manage.py", "runserver", "0.0.0.0:8000"},
-			[]string{"{tool} convert ... --command 'web=python manage.py runserver 0.0.0.0:8000 --noreload'", "review it", "nothing was changed"}, []string{"assumed"}},
-		{"uvicorn", "/usr/local/bin/uvicorn", []string{"uvicorn", "app:app", "--workers", "4", "--port", "80"},
-			[]string{"--command 'web=uvicorn app:app --workers 1 --port 80'", "review it"}, []string{"--workers 4"}},
-		{"gunicorn with the worker of uvicorn", "/usr/local/bin/gunicorn", []string{"gunicorn", "-k", uv, "-b", "0.0.0.0:5000", "main:app"},
-			[]string{"--command 'web=uvicorn main:app --host 0.0.0.0 --port 5000 --workers 1'", "review it"}, []string{"assumed"}},
-		{"gunicorn without a bind", "/usr/local/bin/gunicorn", []string{"gunicorn", "-k", uv, "main:app"},
-			[]string{"--command 'web=uvicorn main:app --host 0.0.0.0 --port 8000 --workers 1'", "the host and port of this command were assumed"}, nil},
-		{"gunicorn with another worker class", "/usr/local/bin/gunicorn", []string{"gunicorn", "-k", "gevent", "main:app"},
-			[]string{"gunicorn forks its workers", "waitress, uvicorn, hypercorn", "no command is suggested"}, []string{"--command '"}},
-		{"a word with a space", "/usr/local/bin/python3", []string{"python", "/my app/manage.py", "runserver"},
-			[]string{"--command 'web=python \"/my app/manage.py\" runserver --noreload'"}, nil},
-		{"a word with a single quote", "/usr/local/bin/python3", []string{"python", "/it's/manage.py", "runserver"},
-			[]string{"no command is suggested", "cannot be quoted safely"}, []string{"--command '"}},
-		{"a word with a dollar", "/usr/local/bin/python3", []string{"python", "/$X/manage.py", "runserver"},
-			[]string{"no command is suggested"}, []string{"--command '"}},
-		{"gunicorn with --chdir", "/usr/local/bin/gunicorn", []string{"gunicorn", "-k", uv, "-b", ":80", "--chdir", "/my app", "main:app"},
-			[]string{"--command 'web=uvicorn main:app --host 0.0.0.0 --port 80 --app-dir \"/my app\" --workers 1'", "--chdir was written as --app-dir, which does not change the working directory", "working_dir"}, nil},
-		{"gunicorn with a configuration file", "/usr/local/bin/gunicorn", []string{"gunicorn", "-k", uv, "-c", "conf.py", "main:app"},
-			[]string{gunicornConfigText, "were assumed"}, nil},
-		{"gunicorn with no -c says it too", "/usr/local/bin/gunicorn", []string{"gunicorn", "-k", uv, "-b", ":80", "main:app"},
-			[]string{gunicornConfigText}, []string{"--chdir was written as --app-dir"}},
-		{"uvicorn has no gunicorn text", "/usr/local/bin/uvicorn", []string{"uvicorn", "app:app", "--workers", "4"},
-			nil, []string{"gunicorn.conf.py"}},
+		{"django", "/usr/local/bin/python3", []string{"python", "manage.py", "runserver", "0.0.0.0:8000"}},
+		{"uvicorn", "/usr/local/bin/uvicorn", []string{"uvicorn", "app:app", "--workers", "4", "--port", "80"}},
+		{"gunicorn with the worker of uvicorn", "/usr/local/bin/gunicorn", []string{"gunicorn", "-k", uv, "-b", "0.0.0.0:5000", "main:app"}},
+		{"gunicorn without a bind", "/usr/local/bin/gunicorn", []string{"gunicorn", "-k", uv, "main:app"}},
+		{"gunicorn with another worker class", "/usr/local/bin/gunicorn", []string{"gunicorn", "-k", "gevent", "main:app"}},
+		{"a word with a space", "/usr/local/bin/python3", []string{"python", "/my app/manage.py", "runserver"}},
+		{"a word with a single quote", "/usr/local/bin/python3", []string{"python", "/it's/manage.py", "runserver"}},
+		{"a word with a dollar", "/usr/local/bin/python3", []string{"python", "/$X/manage.py", "runserver"}},
+		{"gunicorn with --chdir", "/usr/local/bin/gunicorn", []string{"gunicorn", "-k", uv, "-b", ":80", "--chdir", "/my app", "main:app"}},
+		{"gunicorn with a configuration file", "/usr/local/bin/gunicorn", []string{"gunicorn", "-k", uv, "-c", "conf.py", "main:app"}},
+		{"gunicorn with no -c says it too", "/usr/local/bin/gunicorn", []string{"gunicorn", "-k", uv, "-b", ":80", "main:app"}},
+		{"uvicorn has no gunicorn text", "/usr/local/bin/uvicorn", []string{"uvicorn", "app:app", "--workers", "4"}},
 	}
 	for i, tt := range tests {
 		snapGen(t, fmt.Sprintf("processes-%02d-%s", i, slug(tt.name)), processesInput(t, tt.program, tt.argv))
