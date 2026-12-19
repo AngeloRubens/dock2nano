@@ -212,7 +212,7 @@ type Host interface {
 	Stderr() io.Writer
 	// LookupEnv reads a variable of the environment of the tool.
 	LookupEnv(name string) (string, bool)
-	// Context is the directory of the Dockerfile of the service being prepared.
+	// DockerContext is the directory of the build context of the service being prepared.
 	DockerContext(service string) string
 }
 
