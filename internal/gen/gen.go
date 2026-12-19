@@ -1152,7 +1152,7 @@ func (g *generator) singleProcessNote(s *compose.Service, obs *observe.Result) s
 		}
 		msg += fmt.Sprintf(". The service starts this program through %s; what that does before it (and any wrapper) is left out of the suggestion", through)
 	}
-	return msg + ". This is a guess made from the observed command line: review it; nothing was changed"
+	return msg + ". This is a guess made from the observed command line: review it; nothing was changes"
 }
 
 // shebangOf tells whether argv is a console script started through its interpreter, as the kernel
