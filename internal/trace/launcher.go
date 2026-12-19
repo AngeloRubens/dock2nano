@@ -330,7 +330,7 @@ scriptArg:
 				scripts = append(scripts, mod[strings.LastIndex(mod, ".")+1:])
 			}
 			break scriptArg
-		case a == "-W" || a == "-X" || a == "-Q":
+		case a == "-X" || a == "-Q":
 			i++
 		case strings.HasPrefix(a, "-"):
 		default:
