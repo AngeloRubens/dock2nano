@@ -28,9 +28,19 @@ import (
 // field, never the value. Warnings and errors name variables, never values.
 // The type of a short volume whose source held a variable is decided now:
 // bind for a path, else a named volume. The keys of the top-level volumes are
-// not expanded.
-func (a *App) interpolateMounts(p *compose.Project) error {
+// not expanded. Services that are not converted (not selected, profiles,
+// replicas 0, no image) are left as written.
+//
+// An entry that is left out is also put in the report, as a key of the
+// service that is not converted ("ports[0] (left out: ...)"), with its index
+// and its field.
+func (a *App) interpolateMounts(p *compose.Project, only map[string]bool) error {
 	for _, s := range p.Services {
+		// a service that is not converted is not read: its variables are not
+		// warned about and a ${V:?msg} in it does not stop the conversion
+		if notConverted(s, only) != "" {
+			continue
+		}
 		if err := a.interpolatePorts(s); err != nil {
 			return err
 		}
@@ -76,7 +86,7 @@ func portNumber(v string) bool {
 func (a *App) interpolatePorts(s *compose.Service) error {
 	var out []compose.Port
 	for i, p := range s.Ports {
-		keep, err := a.expandPort(s.Name, i, &p)
+		keep, err := a.expandPort(s, i, &p)
 		if err != nil {
 			return err
 		}
@@ -92,7 +102,8 @@ func (a *App) interpolatePorts(s *compose.Service) error {
 
 // expandPort expands the fields of a port in place and reports whether the
 // entry is still valid.
-func (a *App) expandPort(service string, i int, p *compose.Port) (bool, error) {
+func (a *App) expandPort(s *compose.Service, i int, p *compose.Port) (bool, error) {
+	service := s.Name
 	fields := []struct {
 		name string
 		v    *string
@@ -127,6 +138,7 @@ func (a *App) expandPort(service string, i int, p *compose.Port) (bool, error) {
 	}
 	if bad != "" {
 		fmt.Fprintf(a.Stderr, "%s: warning: ports[%d] is left out: its %s is not valid after the variables are expanded (a variable that is not set becomes empty)\n", service, i, bad)
+		s.Unknown = append(s.Unknown, fmt.Sprintf("ports[%d] (left out: its %s is not valid after the variables are expanded)", i, bad))
 		return false, nil
 	}
 	return true, nil
@@ -172,6 +184,17 @@ func (a *App) expandVolume(s *compose.Service, i int, v *compose.Volume) (bool, 
 			bad = f.name
 		}
 	}
+	if bad == "" && v.Mode != "" {
+		x, err := a.expandField(s.Name, fmt.Sprintf("volumes[%d].mode", i), v.Mode)
+		if err != nil {
+			return false, err
+		}
+		ro, opts, perr := compose.ParseVolumeMode(x)
+		if perr != nil {
+			bad = "mode"
+		}
+		v.ReadOnly, v.Options, v.Mode = ro, opts, ""
+	}
 	for j, u := range s.Unknown {
 		if u == undecided {
 			s.Unknown = append(s.Unknown[:j:j], s.Unknown[j+1:]...)
@@ -186,6 +209,7 @@ func (a *App) expandVolume(s *compose.Service, i int, v *compose.Volume) (bool, 
 	}
 	if bad != "" {
 		fmt.Fprintf(a.Stderr, "%s: warning: volumes[%d] is left out: its %s is empty or not valid after the variables are expanded (a variable that is not set becomes empty)\n", s.Name, i, bad)
+		s.Unknown = append(s.Unknown, fmt.Sprintf("volumes[%d] (left out: its %s is empty or not valid after the variables are expanded)", i, bad))
 		return false, nil
 	}
 	return true, nil

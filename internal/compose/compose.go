@@ -126,6 +126,9 @@ type Volume struct {
 	Target   string
 	ReadOnly bool
 	Options  string
+	// Mode is the mode of a short entry as written when it holds a variable;
+	// it is read after the variables are expanded (ParseVolumeMode).
+	Mode string
 	// Secret is true for a volume made from a file secret: the file is mounted at /run/secrets.
 	Secret bool
 }
@@ -803,6 +806,24 @@ func splitOutsideVars(s string, sep byte) []string {
 	return append(parts, s[start:])
 }
 
+// lastOutsideVars returns the index of the last sep in s that is not inside a
+// ${...} reference, or -1.
+func lastOutsideVars(s string, sep byte) int {
+	depth, last := 0, -1
+	for i := 0; i < len(s); i++ {
+		switch {
+		case s[i] == '$' && i+1 < len(s) && s[i+1] == '{':
+			depth++
+			i++
+		case s[i] == '}' && depth > 0:
+			depth--
+		case s[i] == sep && depth == 0:
+			last = i
+		}
+	}
+	return last
+}
+
 // parseShortPort reads [HOST_IP:][PUBLISHED:]TARGET[/PROTOCOL]. An IPv6
 // address must be in brackets and be followed by PUBLISHED:TARGET.
 func parseShortPort(v string) (Port, error) {
@@ -811,10 +832,10 @@ func parseShortPort(v string) (Port, error) {
 		return p, fmt.Errorf("port %q has a ${ that is not closed", v)
 	}
 	rest := v
-	if i := strings.LastIndex(rest, "/"); i >= 0 && !strings.Contains(rest[i:], "}") {
+	if i := lastOutsideVars(rest, '/'); i >= 0 {
 		p.Protocol = rest[i+1:]
 		rest = rest[:i]
-		if !validProtocol(p.Protocol) {
+		if !validProtocol(p.Protocol) && !strings.Contains(p.Protocol, "$") {
 			return p, fmt.Errorf("port %q has the protocol %q", v, p.Protocol)
 		}
 		if strings.Contains(rest, "/") {
@@ -915,6 +936,28 @@ func parseVolumes(n *yaml.Node, s *Service) ([]Volume, error) {
 	return out, nil
 }
 
+// ParseVolumeMode reads the mode of a short volume entry: a comma separated
+// list of ro, rw and the options z, Z, nocopy, consistent, cached, delegated,
+// private, rprivate, shared, rshared, slave and rslave. It returns whether
+// the volume is read-only and the options other than ro and rw, comma
+// separated.
+func ParseVolumeMode(mode string) (readOnly bool, options string, err error) {
+	var opts []string
+	for _, m := range strings.Split(mode, ",") {
+		switch m {
+		case "ro":
+			readOnly = true
+		case "rw":
+		case "z", "Z", "nocopy", "consistent", "cached", "delegated",
+			"private", "rprivate", "shared", "rshared", "slave", "rslave":
+			opts = append(opts, m)
+		default:
+			return false, "", fmt.Errorf("the mode %q is not valid", m)
+		}
+	}
+	return readOnly, strings.Join(opts, ","), nil
+}
+
 // parseShortVolume reads [SOURCE:]TARGET[:MODE]. A Windows drive letter
 // followed by a backslash at the start of SOURCE is kept in it; "a:/b" is a
 // volume called a, as on Linux.
@@ -945,20 +988,16 @@ func parseShortVolume(v string) (Volume, error) {
 		out.Source, out.Target = parts[0], parts[1]
 	case 3:
 		out.Source, out.Target = parts[0], parts[1]
-		var opts []string
-		for _, m := range strings.Split(parts[2], ",") {
-			switch m {
-			case "ro":
-				out.ReadOnly = true
-			case "rw":
-			case "z", "Z", "nocopy", "consistent", "cached", "delegated",
-				"private", "rprivate", "shared", "rshared", "slave", "rslave":
-				opts = append(opts, m)
-			default:
-				return out, fmt.Errorf("volume %q has the mode %q", v, m)
-			}
+		if strings.Contains(parts[2], "$") {
+			// read after the variables are expanded
+			out.Mode = parts[2]
+			break
 		}
-		out.Options = strings.Join(opts, ",")
+		ro, opts, err := ParseVolumeMode(parts[2])
+		if err != nil {
+			return out, fmt.Errorf("volume %q: %v", v, err)
+		}
+		out.ReadOnly, out.Options = ro, opts
 	default:
 		return out, fmt.Errorf("volume %q is not valid", v)
 	}
@@ -981,8 +1020,14 @@ func parseShortVolume(v string) (Volume, error) {
 // SourceType tells what the source of a short volume entry is once its
 // variables are expanded: "bind" for a path (it starts with ., / or ~), else
 // "volume", the name of a named volume.
+//
+// A Windows drive path (C:\x or C:/x) is a bind mount too: a volume name has
+// no ":", so a source that starts with a letter and ":\" or ":/" is a path.
 func SourceType(source string) string {
 	if source != "" && strings.ContainsAny(source[:1], "./~") {
+		return "bind"
+	}
+	if len(source) >= 3 && source[1] == ':' && (source[2] == '\\' || source[2] == '/') && strings.ContainsAny(source[:1], "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ") {
 		return "bind"
 	}
 	return "volume"

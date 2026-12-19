@@ -52,6 +52,9 @@ func (a *App) convert(ctx context.Context, o *options) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	if err := a.interpolateMounts(project, only); err != nil {
+		return 0, err
+	}
 	hostNotes, err := checkExerciseHosts(project, o.exerciseHosts, only, o.exercise)
 	if err != nil {
 		return 0, err
@@ -63,7 +66,7 @@ func (a *App) convert(ctx context.Context, o *options) (int, error) {
 	for _, m := range extra {
 		fmt.Fprintln(a.Stderr, m)
 	}
-	cmdNotes, err := applyCommands(project, o.commands, only, a.LookupEnv)
+	cmdNotes, err := applyCommands(project, o.commands, only, a.valueLookup())
 	if err != nil {
 		return 0, err
 	}
@@ -557,9 +560,6 @@ func (a *App) load(o *options, wd string) (*compose.Project, string, error) {
 		return nil, "", err
 	}
 	if err := a.interpolateImages(project); err != nil {
-		return nil, "", err
-	}
-	if err := a.interpolateMounts(project); err != nil {
 		return nil, "", err
 	}
 	return project, filepath.Dir(path), nil
@@ -1691,7 +1691,7 @@ func (a *App) serviceEnv(s *compose.Service, dir string) []string {
 func (a *App) binds(s *compose.Service, dir string) []string {
 	var out []string
 	for _, v := range s.Volumes {
-		if v.Type != "bind" || v.Source == "" || v.Target == "" || strings.Contains(v.Source, "$") {
+		if v.Type != "bind" || v.Source == "" || v.Target == "" {
 			continue
 		}
 		if strings.Contains(v.Source, ":") {
@@ -1862,7 +1862,7 @@ func rwSources(services []*compose.Service, skipped map[string]string, dir strin
 			continue
 		}
 		for _, v := range s.Volumes {
-			if v.Type != "bind" || v.ReadOnly || v.Source == "" || strings.ContainsAny(v.Source, "$:") {
+			if v.Type != "bind" || v.ReadOnly || v.Source == "" || strings.Contains(v.Source, ":") {
 				continue
 			}
 			out[absPath(dir, v.Source)] = true
