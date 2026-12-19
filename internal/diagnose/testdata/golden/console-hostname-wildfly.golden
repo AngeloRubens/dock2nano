@@ -1,0 +1,14 @@
+{
+  "Findings": [
+    {
+      "Kind": "hostname",
+      "Line": 5,
+      "Evidence": "Caused by: java.net.UnknownHostException: 192-168-33-228: 192-168-33-228: System error",
+      "Path": "192-168-33-228",
+      "Meaning": "the program looked up the name of its own machine, 192-168-33-228, which is the address of the guest: without /etc/hostname the guest is named after its address and nothing resolves that name.",
+      "Advice": "The package needs /etc/hostname and /etc/hosts. The conversion writes them: the report has the item \"hostname\" with the name of the machine (the package name with -host added) and says when it could not write them. Check that the package has etc/hostname, and etc/hosts with a line naming that name on 127.0.0.1, and convert again if not (docs/limits.md, section \"The name of the machine\"). A package taken whole from the hub has neither.",
+      "Repairable": false
+    }
+  ],
+  "Class": "output"
+}

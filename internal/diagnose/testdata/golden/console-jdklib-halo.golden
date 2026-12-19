@@ -1,0 +1,14 @@
+{
+  "Findings": [
+    {
+      "Kind": "jdklib",
+      "Line": 21,
+      "Evidence": "java.lang.UnsatisfiedLinkError: no extnet in system library path: /opt/java/openjdk/lib",
+      "Path": "/opt/java/openjdk/lib/libextnet.so",
+      "Meaning": "the JVM loads the library /opt/java/openjdk/lib/libextnet.so by its name and the package does not have it.",
+      "Advice": "The library is loaded only by a code path that the observation did not run (docs/limits.md, section \"A page of the JDK library that is loaded late (halo)\": libextnet.so is not in the trace of the observation). Give --package and --image with --repair to copy it from the image, then run ops again; or make the observation reach that code path.",
+      "Repairable": true
+    }
+  ],
+  "Class": "output"
+}

@@ -112,5 +112,6 @@ startmode-replaced-08-django-with-an-entrypoint-that-the-command-line-does-not-s
 startmode-replaced-09-django-already-without-the-reloader	TestSnapshotStartModeReplacedCommandRows
 startmode-replaced-10-uvicorn-with-workers	TestSnapshotStartModeReplacedCommandRows
 startmode-replaced-11-uvicorn-with-one-worker-is-left-alone	TestSnapshotStartModeReplacedCommandRows
+startmode-uwsgi-keeps-harakiri	TestSnapshotStartModeUwsgiKeepsHarakiri
 two-services-environment-and-two-env-files	TestSnapshotTwoServicesWithEnvironment
 two-services-own-sysroots	TestSnapshotTwoServicesWithTheirOwnSysroots

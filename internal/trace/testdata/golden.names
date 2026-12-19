@@ -71,6 +71,7 @@ never-the-program-before-zsh	TestSnapshotNeverTheProgram
 superseded-cwd-at-exec	TestSnapshotSupersededByExecve
 superseded-final-exec-later-tool-exited	TestSnapshotSupersededByExecve
 superseded-final-exec-leader-execs-after-thread-exec	TestSnapshotSupersededByExecve
+superseded-final-exec-leader-execs-before-superseded-line	TestSnapshotSupersededByExecve
 superseded-final-exec-thread-execs	TestSnapshotSupersededByExecve
 superseded-paths-chdir-before	TestSnapshotSupersededByExecve
 superseded-paths-thread-chdir	TestSnapshotSupersededByExecve

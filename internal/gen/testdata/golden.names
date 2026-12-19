@@ -35,6 +35,11 @@ launcher-08-npx-with-children	TestSnapshotLaunchers
 launcher-09-npm-run-dev-with-a-script	TestSnapshotLaunchers
 launcher-09-npm-run-dev-with-a-script-with-children	TestSnapshotLaunchers
 launcher-passed-over	TestSnapshotLaunchers
+notes-child-launcher-init	TestSnapshotChildLauncherNote
+notes-child-launcher-script	TestSnapshotChildLauncherNote
+notes-dotnet	TestSnapshotDotnetNote
+notes-hostname-package-name	TestSnapshotHostnameNote
+notes-hostname-service-name	TestSnapshotHostnameNote
 observed-notes-apache	TestSnapshotObservedNotes
 observed-notes-node	TestSnapshotObservedNotes
 processes-00-django	TestSnapshotProcessesItemSuggestsTheCommand
@@ -81,6 +86,7 @@ supervisor-node-ts-node-dev	TestSnapshotSupervisors
 supervisor-process-runsvdir	TestSnapshotSupervisors
 supervisor-process-s6-svscan	TestSnapshotSupervisors
 supervisor-process-supervisord	TestSnapshotSupervisors
+supervisor-python-option-with-a-value	TestSnapshotSupervisorRunByPythonWithAnOption
 supervisor-s6-svscan-with-path	TestSnapshotSupervisors
 supervisor-s6-tool-runsv	TestSnapshotSupervisors
 supervisor-s6-tool-s6-log	TestSnapshotSupervisors

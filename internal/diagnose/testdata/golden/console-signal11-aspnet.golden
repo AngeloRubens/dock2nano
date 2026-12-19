@@ -1,0 +1,14 @@
+{
+  "Findings": [
+    {
+      "Kind": "signal11",
+      "Line": 2,
+      "Evidence": "*** signal 11 received by tid 2, errno 0, code 1",
+      "Path": "",
+      "Meaning": "the program was stopped by signal 11 (a page fault) and had not printed \"Now listening\". The cause is not understood.",
+      "Advice": "Not repairable. See docs/limits.md, section \".NET program stops with signal 11\": seen in the .NET 11 rows with KVM, with and without the settings listed there; some rows answered 200 and others stopped, so running ops again may help but is not a fix.",
+      "Repairable": false
+    }
+  ],
+  "Class": "output"
+}

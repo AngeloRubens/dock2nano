@@ -1,0 +1,14 @@
+{
+  "Findings": [
+    {
+      "Kind": "dotnetmemory",
+      "Line": 1,
+      "Evidence": "Failed to load System.Private.CoreLib.dll (error code 0x8007000E)",
+      "Path": "",
+      "Meaning": "the .NET runtime could not load System.Private.CoreLib.dll for lack of memory (the console says Out Of Memory).",
+      "Advice": "Not repairable by copying a file. Raise the memory of the machine in the ops configuration of the package and run ops again. docs/limits.md, section \".NET program stops with signal 11\", records this \"Out Of Memory\" of the .NET 9 sample; its cause was not measured, so more memory is a try, not a measured fix.",
+      "Repairable": false
+    }
+  ],
+  "Class": "output"
+}

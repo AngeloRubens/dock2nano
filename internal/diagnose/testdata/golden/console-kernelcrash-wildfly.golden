@@ -1,0 +1,14 @@
+{
+  "Findings": [
+    {
+      "Kind": "kernelcrash",
+      "Line": 4,
+      "Evidence": "lastvector: 000000000000000d (General protection fault)",
+      "Path": "",
+      "Meaning": "the kernel of the guest stopped with a general protection fault (no fault handler, type kernel). It is a crash of the kernel, not of the program; its cause is not known.",
+      "Advice": "Not repairable. The program chosen may be a shell script (docs/limits.md, section \"A program that is a shell script\"): on wildfly the script as the program ended in this fault in 3 of 3 tries, and the process it ran (java) did not. Read the report of the conversion: the item \"launcher passed over\" or the line \"the program started was the shell script\" says whether the script was replaced; if it was kept, run the real program with --command.",
+      "Repairable": false
+    }
+  ],
+  "Class": "output"
+}
