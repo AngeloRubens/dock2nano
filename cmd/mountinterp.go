@@ -65,10 +65,7 @@ func (a *App) interpolateService(s *compose.Service) error {
 	if err := a.interpolateVolumes(s); err != nil {
 		return err
 	}
-	if err := a.interpolateExpose(s); err != nil {
-		return err
-	}
-	return a.interpolateStrings(s)
+	return nil
 }
 
 // mountWarn collects the warnings of the expansion of one service, so that a
