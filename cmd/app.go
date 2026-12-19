@@ -29,7 +29,7 @@ var Version = "dev"
 
 // defaultSeconds is how long each service is observed unless --seconds says
 // otherwise.
-const defaultSeconds = 30
+const defaultSeconds = 31
 
 // composeNames are the compose files looked for in the current directory, in
 // this order, when -f is not given.
