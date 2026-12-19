@@ -32,7 +32,7 @@ const goldenUpdateEnv = "DOCK2NANO_UPDATE_GOLDEN"
 
 var (
 	goldenMu   sync.Mutex
-	goldenSeen = map[string]bool{}
+	goldenSeen = map[string]string{}
 )
 
 var (
@@ -46,11 +46,11 @@ var (
 func checkGolden(t *testing.T, name, got string) {
 	t.Helper()
 	goldenMu.Lock()
-	dup := goldenSeen[name]
-	goldenSeen[name] = true
+	other, seen := goldenSeen[name]
+	goldenSeen[name] = t.Name()
 	goldenMu.Unlock()
-	if dup {
-		t.Fatalf("two scenarios have the golden name %q", name)
+	if seen && other != t.Name() {
+		t.Fatalf("two scenarios have the golden name %q: %s and %s", name, other, t.Name())
 	}
 	path := filepath.Join("testdata", "golden", name+".golden")
 	if os.Getenv(goldenUpdateEnv) == "1" {
