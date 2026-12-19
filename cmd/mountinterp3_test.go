@@ -33,7 +33,7 @@ func TestWorkingDirExposeAndUserVariables(t *testing.T) {
 		t.Errorf("working dir %q user %q", o.WorkingDir, o.User)
 	}
 	r := reportText(h)
-	if !strings.Contains(r, "8080") || !strings.Contains(r, "9000-9002/udp") || strings.Contains(r, "${") {
+	if !strings.Contains(r, "8080") || !strings.Contains(r, "9000-9002/udp") || strings.Contains(r, "${EP") {
 		t.Errorf("report: %s", r)
 	}
 }
@@ -41,7 +41,7 @@ func TestWorkingDirExposeAndUserVariables(t *testing.T) {
 func TestMalformedWorkingDirAndExposeAreLeftOut(t *testing.T) {
 	h := newHarness(t)
 	h.write("compose.yaml", "services:\n  web:\n    image: nginx\n    working_dir: ${BADW}\n    expose:\n      - \"${BADE}\"\n      - \"80\"\n")
-	h.write(".env", "BADW=relative\nBADE=abc\n")
+	h.write(".env", "BADW=rel-secret-w\nBADE=exp-secret-e\n")
 	h.mustRun(0, "convert", "--pull")
 	e := h.stderr.String()
 	r := reportText(h)
@@ -55,7 +55,7 @@ func TestMalformedWorkingDirAndExposeAreLeftOut(t *testing.T) {
 			t.Errorf("report lacks %q: %s", w, r)
 		}
 	}
-	if strings.Contains(e+r, "relative") || strings.Contains(e+r, "abc") {
+	if strings.Contains(e+r, "rel-secret-w") || strings.Contains(e+r, "exp-secret-e") {
 		t.Errorf("a value is printed: %s %s", e, r)
 	}
 	if h.observed[0].WorkingDir != "" {

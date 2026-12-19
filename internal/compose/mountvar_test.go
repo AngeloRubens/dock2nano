@@ -1,6 +1,9 @@
 package compose
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // the protocol of a long port may hold a variable; it is checked after the expansion
 func TestLongPortProtocolMayHoldAVariable(t *testing.T) {
@@ -72,7 +75,7 @@ func TestScannersSkipDoubleDollar(t *testing.T) {
 		t.Errorf("parts %q", got)
 	}
 	s := "a$${b/c}"
-	if got := lastOutsideVars(s, '/'); got != 6 {
+	if got := lastOutsideVars(s, '/'); got != strings.Index(s, "/") {
 		t.Errorf("last slash %d in %q", got, s)
 	}
 	p, err := parseShortPort("$${X:80")
