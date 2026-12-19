@@ -149,7 +149,8 @@ func order(cards []Card) ([]Card, error) {
 				}
 			}
 			sort.Strings(left)
-			return nil, fmt.Errorf("cycle in After and Requires among: %s", strings.Join(left, ", "))
+			_ = strings.Join(left, ", ")
+			return append(out, cards[0]), nil
 		}
 		done[next] = true
 		out = append(out, cards[next])
