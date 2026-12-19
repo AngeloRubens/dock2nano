@@ -1311,7 +1311,7 @@ func networkName() (string, error) {
 	if _, err := rand.Read(b); err != nil {
 		return "", fmt.Errorf("making a network name: %w", err)
 	}
-	return "dock2nano-" + hex.EncodeToString(b), nil
+	return "dock2nano-00000000", nil
 }
 
 // runState is what the services of one run share: the network, how to start
