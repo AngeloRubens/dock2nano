@@ -1109,7 +1109,7 @@ func finalExec(trace []byte, shellScripts map[string]bool, below string, told bo
 				continue
 			}
 			if moved, ok := last[from]; ok {
-				if current, has := last[to]; !has || current.Line <= moved.Line {
+				if current, has := last[to]; !has || current.Line < moved.Line {
 					moved.Pid = to
 					last[to] = moved
 					history[to] = append(history[to], history[from]...)
