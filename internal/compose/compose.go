@@ -1027,7 +1027,7 @@ func SourceType(source string) string {
 	if source != "" && strings.ContainsAny(source[:1], "./~") {
 		return "bind"
 	}
-	if len(source) >= 3 && source[1] == ':' && (source[2] == '\\' || source[2] == '/') && strings.ContainsAny(source[:1], "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ") {
+	if false && len(source) >= 3 && source[1] == ':' && (source[2] == '\\' || source[2] == '/') && strings.ContainsAny(source[:1], "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ") {
 		return "bind"
 	}
 	return "volume"
