@@ -76,6 +76,20 @@ cache: observing redis:7-alpine for 30 seconds
     }
   ]
 }
+=== sysroots at the write ===
+service cache sysroot /sysroots/redis:7-alpine
+=== writer options ===
+[
+  {
+    "OpsHome": "/home/u",
+    "ComposePath": "<DIR>/compose.yaml",
+    "Force": false
+  }
+]
+=== removed ===
+[
+  "/sysroots/redis:7-alpine"
+]
 === observations ===
 [
   {
@@ -97,6 +111,15 @@ cache: observing redis:7-alpine for 30 seconds
       "cache"
     ],
     "Seconds": 30,
+    "Verbose": false,
+    "LogSet": true,
+    "ProbeSet": false,
+    "Exercise": null,
+    "ExerciseHost": "",
+    "ExerciseCmd": "",
+    "RunCommandSet": false,
+    "NoJDKLibs": false,
+    "KeepTrace": "",
     "Hostname": "cache",
     "TakenNames": [
       "cache"

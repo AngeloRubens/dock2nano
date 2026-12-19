@@ -76,6 +76,20 @@ web: observing eclipse-temurin:21-jdk for 30 seconds
     }
   ]
 }
+=== sysroots at the write ===
+service web sysroot /sysroots/eclipse-temurin:21-jdk
+=== writer options ===
+[
+  {
+    "OpsHome": "/home/u",
+    "ComposePath": "<DIR>/compose.yaml",
+    "Force": false
+  }
+]
+=== removed ===
+[
+  "/sysroots/eclipse-temurin:21-jdk"
+]
 === observations ===
 [
   {
@@ -99,6 +113,15 @@ web: observing eclipse-temurin:21-jdk for 30 seconds
       "web"
     ],
     "Seconds": 30,
+    "Verbose": false,
+    "LogSet": true,
+    "ProbeSet": false,
+    "Exercise": null,
+    "ExerciseHost": "",
+    "ExerciseCmd": "",
+    "RunCommandSet": false,
+    "NoJDKLibs": false,
+    "KeepTrace": "",
     "Hostname": "web",
     "TakenNames": [
       "web"

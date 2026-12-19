@@ -12,6 +12,14 @@ db: observing postgres:16 for 30 seconds
 dock2nano: no service could be converted: see the report
 === plan ===
 (none written)
+=== sysroots at the write ===
+
+=== writer options ===
+null
+=== removed ===
+[
+  "<TEMP>/1"
+]
 === observations ===
 [
   {
@@ -36,6 +44,15 @@ dock2nano: no service could be converted: see the report
       "db"
     ],
     "Seconds": 30,
+    "Verbose": false,
+    "LogSet": true,
+    "ProbeSet": false,
+    "Exercise": null,
+    "ExerciseHost": "",
+    "ExerciseCmd": "",
+    "RunCommandSet": false,
+    "NoJDKLibs": false,
+    "KeepTrace": "",
     "Hostname": "db",
     "TakenNames": [
       "db"

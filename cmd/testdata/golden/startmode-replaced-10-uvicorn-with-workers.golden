@@ -38,7 +38,7 @@ web: observing app:1 for 30 seconds
     {
       "Name": "web",
       "PackageName": "001_web",
-      "Sysroot": "<TEMP>/1",
+      "Sysroot": "<TEMP>/web",
       "Manifest": {
         "Program": "/usr/local/bin/uvicorn",
         "Args": [
@@ -78,6 +78,15 @@ web: observing app:1 for 30 seconds
     }
   ]
 }
+=== sysroots at the write ===
+service web sysroot <TEMP>/web
+=== writer options ===
+null
+=== removed ===
+[
+  "<TEMP>/1",
+  "<TEMP>/web"
+]
 === observations ===
 [
   {
@@ -104,6 +113,15 @@ web: observing app:1 for 30 seconds
       "web"
     ],
     "Seconds": 30,
+    "Verbose": false,
+    "LogSet": true,
+    "ProbeSet": false,
+    "Exercise": null,
+    "ExerciseHost": "",
+    "ExerciseCmd": "",
+    "RunCommandSet": false,
+    "NoJDKLibs": false,
+    "KeepTrace": "",
     "Hostname": "web",
     "TakenNames": [
       "web"
@@ -134,6 +152,15 @@ web: observing app:1 for 30 seconds
       "web"
     ],
     "Seconds": 30,
+    "Verbose": false,
+    "LogSet": true,
+    "ProbeSet": false,
+    "Exercise": null,
+    "ExerciseHost": "",
+    "ExerciseCmd": "",
+    "RunCommandSet": false,
+    "NoJDKLibs": false,
+    "KeepTrace": "",
     "Hostname": "web",
     "TakenNames": [
       "web"

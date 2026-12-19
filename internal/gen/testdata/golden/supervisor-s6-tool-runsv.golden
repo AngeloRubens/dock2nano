@@ -17,7 +17,7 @@ error: <none>
     {
       "Name": "web",
       "PackageName": "proj_web",
-      "Sysroot": "<TEMP>/1",
+      "Sysroot": "<TEMP>/web",
       "Manifest": {
         "Program": "/command/runsv",
         "Args": [

@@ -1,0 +1,116 @@
+error: <none>
+{
+  "Arch": "amd64",
+  "Compose": {
+    "Packages": [
+      {
+        "Pkg": "web",
+        "Name": "app_web",
+        "Local": true,
+        "Arch": "amd64",
+        "BaseVolumeSz": "256m"
+      },
+      {
+        "Pkg": "db",
+        "Name": "app_db",
+        "Local": true,
+        "Arch": "amd64",
+        "BaseVolumeSz": "256m"
+      }
+    ],
+    "DNSSearch": null
+  },
+  "Services": [
+    {
+      "Name": "web",
+      "PackageName": "app_web",
+      "Sysroot": "/tmp/sys-web",
+      "Manifest": {
+        "Program": "/bin/web",
+        "Args": [
+          "/bin/web",
+          "-x"
+        ],
+        "Env": {
+          "KEY": "from-second",
+          "MODE": "prod",
+          "ONLY_FIRST": "1",
+          "ONLY_SECOND": "2"
+        },
+        "RebootOnExit": false,
+        "BaseVolumeSz": "256m",
+        "DisableArgsCopy": true,
+        "RunConfig": {
+          "Ports": [],
+          "UDPPorts": []
+        },
+        "ManifestPassthrough": {
+          "cwd": "/"
+        }
+      },
+      "PostUp": "",
+      "PostUpFile": "post-up-web.sh",
+      "PostUpPreserve": null
+    },
+    {
+      "Name": "db",
+      "PackageName": "app_db",
+      "Sysroot": "/tmp/sys-db",
+      "Manifest": {
+        "Program": "/bin/db",
+        "Args": [
+          "/bin/db",
+          "-x"
+        ],
+        "Env": {
+          "DB_NAME": "shop"
+        },
+        "RebootOnExit": false,
+        "BaseVolumeSz": "256m",
+        "DisableArgsCopy": true,
+        "RunConfig": {
+          "Ports": [],
+          "UDPPorts": []
+        },
+        "ManifestPassthrough": {
+          "cwd": "/"
+        }
+      },
+      "PostUp": "",
+      "PostUpFile": "post-up-db.sh",
+      "PostUpPreserve": null
+    }
+  ],
+  "Report": [
+    {
+      "Service": "web",
+      "Kind": "observed",
+      "Key": "program",
+      "Message": "program /bin/web and 1 arguments, which are in package.manifest (observed from the image; the choice of the program is an estimate)"
+    },
+    {
+      "Service": "db",
+      "Kind": "observed",
+      "Key": "program",
+      "Message": "program /bin/db and 1 arguments, which are in package.manifest (observed from the image; the choice of the program is an estimate)"
+    },
+    {
+      "Service": "",
+      "Kind": "note",
+      "Key": "service names",
+      "Message": "a service reaches another as <pkg>.service, which always resolves; the bare <pkg> also resolves with an ops that includes nanovms/ops#1815 (ops master since 2177c54; not in any release up to 0.1.47), so the compose name works only when it equals the package name: web -> web.service, db -> db.service."
+    },
+    {
+      "Service": "",
+      "Kind": "note",
+      "Key": "bare names",
+      "Message": "bare package names (web, db) resolve with an ops that includes nanovms/ops#1815 (ops master since 2177c54; not in any release up to 0.1.47), which writes the search line by default; with a released ops (up to 0.1.47; read from the source of 0.1.47, not run) write <pkg>.service. Code or configuration that names a peer by its bare name (also inside a compiled jar or binary, where no file can be searched) works only with such an ops. The names here are package names: the package name resolves, not the compose name when they differ. The source of ops 0.1.47 has no dns_search."
+    },
+    {
+      "Service": "",
+      "Kind": "note",
+      "Key": "environment",
+      "Message": "ops compose reads all packages into one configuration: environment variables of one service stay set for the services after it. Variables per service: web: KEY, MODE, ONLY_FIRST, ONLY_SECOND; db: DB_NAME."
+    }
+  ]
+}

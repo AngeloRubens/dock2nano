@@ -1,0 +1,18 @@
+{
+  "Exec": {
+    "Pid": "21",
+    "Path": "/usr/bin/server",
+    "Argv": [
+      "server"
+    ],
+    "Line": 2,
+    "PassedOver": null,
+    "JVMLauncher": false,
+    "NotRun": null,
+    "Beside": null,
+    "BesideNear": false,
+    "BeforeWaiter": null,
+    "ChildLaunchers": null
+  },
+  "Ok": true
+}

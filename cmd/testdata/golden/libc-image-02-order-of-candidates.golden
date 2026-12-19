@@ -76,6 +76,20 @@ web: observing nginx:1.25-slim for 30 seconds
     }
   ]
 }
+=== sysroots at the write ===
+service web sysroot /sysroots/nginx:1.25-slim
+=== writer options ===
+[
+  {
+    "OpsHome": "/home/u",
+    "ComposePath": "<DIR>/compose.yaml",
+    "Force": false
+  }
+]
+=== removed ===
+[
+  "/sysroots/nginx:1.25-slim"
+]
 === observations ===
 [
   {
@@ -97,6 +111,15 @@ web: observing nginx:1.25-slim for 30 seconds
       "web"
     ],
     "Seconds": 30,
+    "Verbose": false,
+    "LogSet": true,
+    "ProbeSet": false,
+    "Exercise": null,
+    "ExerciseHost": "",
+    "ExerciseCmd": "",
+    "RunCommandSet": false,
+    "NoJDKLibs": false,
+    "KeepTrace": "",
     "Hostname": "web",
     "TakenNames": [
       "web"

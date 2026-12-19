@@ -178,6 +178,24 @@ c: observing redis:7 for 30 seconds
     }
   ]
 }
+=== sysroots at the write ===
+service a sysroot /sysroots/alpine:3.19
+service b sysroot /sysroots/redis:6
+service c sysroot /sysroots/redis:7
+=== writer options ===
+[
+  {
+    "OpsHome": "/home/u",
+    "ComposePath": "<DIR>/compose.yaml",
+    "Force": false
+  }
+]
+=== removed ===
+[
+  "/sysroots/alpine:3.19",
+  "/sysroots/redis:6",
+  "/sysroots/redis:7"
+]
 === observations ===
 [
   {
@@ -199,6 +217,15 @@ c: observing redis:7 for 30 seconds
       "a"
     ],
     "Seconds": 30,
+    "Verbose": false,
+    "LogSet": true,
+    "ProbeSet": false,
+    "Exercise": null,
+    "ExerciseHost": "",
+    "ExerciseCmd": "",
+    "RunCommandSet": false,
+    "NoJDKLibs": false,
+    "KeepTrace": "",
     "Hostname": "a",
     "TakenNames": [
       "a",
@@ -226,6 +253,15 @@ c: observing redis:7 for 30 seconds
       "b"
     ],
     "Seconds": 30,
+    "Verbose": false,
+    "LogSet": true,
+    "ProbeSet": false,
+    "Exercise": null,
+    "ExerciseHost": "",
+    "ExerciseCmd": "",
+    "RunCommandSet": false,
+    "NoJDKLibs": false,
+    "KeepTrace": "",
     "Hostname": "b",
     "TakenNames": [
       "a",
@@ -253,6 +289,15 @@ c: observing redis:7 for 30 seconds
       "c"
     ],
     "Seconds": 30,
+    "Verbose": false,
+    "LogSet": true,
+    "ProbeSet": false,
+    "Exercise": null,
+    "ExerciseHost": "",
+    "ExerciseCmd": "",
+    "RunCommandSet": false,
+    "NoJDKLibs": false,
+    "KeepTrace": "",
     "Hostname": "c",
     "TakenNames": [
       "a",

@@ -131,6 +131,16 @@ dock2nano: disk full
     }
   ]
 }
+=== sysroots at the write ===
+service my_db sysroot <TMPDIR>/dock2nano-hub-<RAND>
+  postgres: "ELF"
+=== writer options ===
+null
+=== removed ===
+[
+  "<TEMP>/1",
+  "<TMPDIR>/dock2nano-hub-<RAND>"
+]
 === observations ===
 [
   {
@@ -154,6 +164,15 @@ dock2nano: disk full
       "my_db"
     ],
     "Seconds": 30,
+    "Verbose": false,
+    "LogSet": true,
+    "ProbeSet": false,
+    "Exercise": null,
+    "ExerciseHost": "",
+    "ExerciseCmd": "",
+    "RunCommandSet": false,
+    "NoJDKLibs": false,
+    "KeepTrace": "",
     "Hostname": "my-db",
     "TakenNames": [
       "my_db",

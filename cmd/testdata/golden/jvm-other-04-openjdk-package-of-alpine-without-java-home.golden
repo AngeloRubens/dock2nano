@@ -123,6 +123,20 @@ web: observing dock2nano/jvm/web:abcdef012345 for 30 seconds
     }
   ]
 }
+=== sysroots at the write ===
+service web sysroot /sysroots/dock2nano/jvm/web:abcdef012345
+=== writer options ===
+[
+  {
+    "OpsHome": "/home/u",
+    "ComposePath": "<DIR>/compose.yaml",
+    "Force": false
+  }
+]
+=== removed ===
+[
+  "/sysroots/dock2nano/jvm/web:abcdef012345"
+]
 === observations ===
 [
   {
@@ -144,6 +158,15 @@ web: observing dock2nano/jvm/web:abcdef012345 for 30 seconds
       "web"
     ],
     "Seconds": 30,
+    "Verbose": false,
+    "LogSet": true,
+    "ProbeSet": false,
+    "Exercise": null,
+    "ExerciseHost": "",
+    "ExerciseCmd": "",
+    "RunCommandSet": false,
+    "NoJDKLibs": false,
+    "KeepTrace": "",
     "Hostname": "web",
     "TakenNames": [
       "web"

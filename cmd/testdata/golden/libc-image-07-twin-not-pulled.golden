@@ -9,6 +9,12 @@ service cache: image redis:7-alpine (Alpine, musl) replaced by redis:7 (glibc), 
 dock2nano: service cache: the image "redis:7" is not on this machine; pull it, or run again with --pull (redis:7 is the glibc twin of redis:7-alpine; --no-libc-swap keeps the original)
 === plan ===
 (none written)
+=== sysroots at the write ===
+
+=== writer options ===
+null
+=== removed ===
+null
 === observations ===
 null
 === docker calls ===

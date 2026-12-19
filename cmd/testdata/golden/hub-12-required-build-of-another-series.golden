@@ -114,6 +114,15 @@ web: observing nginx:0.9 for 30 seconds
     }
   ]
 }
+=== sysroots at the write ===
+service web sysroot <TMPDIR>/dock2nano-hub-<RAND>
+=== writer options ===
+null
+=== removed ===
+[
+  "<TEMP>/1",
+  "<TMPDIR>/dock2nano-hub-<RAND>"
+]
 === observations ===
 [
   {
@@ -135,6 +144,15 @@ web: observing nginx:0.9 for 30 seconds
       "web"
     ],
     "Seconds": 30,
+    "Verbose": false,
+    "LogSet": true,
+    "ProbeSet": false,
+    "Exercise": null,
+    "ExerciseHost": "",
+    "ExerciseCmd": "",
+    "RunCommandSet": false,
+    "NoJDKLibs": false,
+    "KeepTrace": "",
     "Hostname": "web",
     "TakenNames": [
       "web"

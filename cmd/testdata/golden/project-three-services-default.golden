@@ -349,6 +349,24 @@ web: observing web:1 for 30 seconds
     }
   ]
 }
+=== sysroots at the write ===
+service cache sysroot /sysroots/cache:1
+service db sysroot /sysroots/db:1
+service web sysroot /sysroots/web:1
+=== writer options ===
+[
+  {
+    "OpsHome": "/home/u",
+    "ComposePath": "<DIR>/compose.yaml",
+    "Force": false
+  }
+]
+=== removed ===
+[
+  "/sysroots/cache:1",
+  "/sysroots/db:1",
+  "/sysroots/web:1"
+]
 === observations ===
 [
   {
@@ -370,6 +388,15 @@ web: observing web:1 for 30 seconds
       "cache"
     ],
     "Seconds": 30,
+    "Verbose": false,
+    "LogSet": true,
+    "ProbeSet": false,
+    "Exercise": null,
+    "ExerciseHost": "",
+    "ExerciseCmd": "",
+    "RunCommandSet": false,
+    "NoJDKLibs": false,
+    "KeepTrace": "",
     "Hostname": "cache",
     "TakenNames": [
       "cache",
@@ -397,6 +424,15 @@ web: observing web:1 for 30 seconds
       "db"
     ],
     "Seconds": 30,
+    "Verbose": false,
+    "LogSet": true,
+    "ProbeSet": false,
+    "Exercise": null,
+    "ExerciseHost": "",
+    "ExerciseCmd": "",
+    "RunCommandSet": false,
+    "NoJDKLibs": false,
+    "KeepTrace": "",
     "Hostname": "db",
     "TakenNames": [
       "cache",
@@ -427,6 +463,15 @@ web: observing web:1 for 30 seconds
       "web"
     ],
     "Seconds": 30,
+    "Verbose": false,
+    "LogSet": true,
+    "ProbeSet": false,
+    "Exercise": null,
+    "ExerciseHost": "",
+    "ExerciseCmd": "",
+    "RunCommandSet": false,
+    "NoJDKLibs": false,
+    "KeepTrace": "",
     "Hostname": "web",
     "TakenNames": [
       "cache",

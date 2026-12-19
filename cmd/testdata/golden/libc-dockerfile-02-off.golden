@@ -68,6 +68,20 @@ app: observing dock2nano/app/app:latest for 30 seconds
     }
   ]
 }
+=== sysroots at the write ===
+service app sysroot /sysroots/dock2nano/app/app:latest
+=== writer options ===
+[
+  {
+    "OpsHome": "/home/u",
+    "ComposePath": "<DIR>/compose.yaml",
+    "Force": false
+  }
+]
+=== removed ===
+[
+  "/sysroots/dock2nano/app/app:latest"
+]
 === observations ===
 [
   {
@@ -89,6 +103,15 @@ app: observing dock2nano/app/app:latest for 30 seconds
       "app"
     ],
     "Seconds": 30,
+    "Verbose": false,
+    "LogSet": true,
+    "ProbeSet": false,
+    "Exercise": null,
+    "ExerciseHost": "",
+    "ExerciseCmd": "",
+    "RunCommandSet": false,
+    "NoJDKLibs": false,
+    "KeepTrace": "",
     "Hostname": "app",
     "TakenNames": [
       "app"

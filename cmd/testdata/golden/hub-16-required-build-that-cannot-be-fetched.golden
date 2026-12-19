@@ -12,6 +12,15 @@ web: observing nginx:1.28.0 for 30 seconds
 dock2nano: no service could be converted: see the report
 === plan ===
 (none written)
+=== sysroots at the write ===
+
+=== writer options ===
+null
+=== removed ===
+[
+  "<TMPDIR>/dock2nano-hub-<RAND>",
+  "<TEMP>/1"
+]
 === observations ===
 [
   {
@@ -33,6 +42,15 @@ dock2nano: no service could be converted: see the report
       "web"
     ],
     "Seconds": 30,
+    "Verbose": false,
+    "LogSet": true,
+    "ProbeSet": false,
+    "Exercise": null,
+    "ExerciseHost": "",
+    "ExerciseCmd": "",
+    "RunCommandSet": false,
+    "NoJDKLibs": false,
+    "KeepTrace": "",
     "Hostname": "web",
     "TakenNames": [
       "web"

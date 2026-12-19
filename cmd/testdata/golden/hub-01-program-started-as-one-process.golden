@@ -35,7 +35,7 @@ web: observing nginx:1.25.3 for 30 seconds
     {
       "Name": "web",
       "PackageName": "001_web",
-      "Sysroot": "<TEMP>/1",
+      "Sysroot": "<TEMP>/web",
       "Manifest": {
         "Program": "/usr/sbin/nginx",
         "Args": [
@@ -71,6 +71,17 @@ web: observing nginx:1.25.3 for 30 seconds
     }
   ]
 }
+=== sysroots at the write ===
+service web sysroot <TEMP>/web
+  etc/
+  etc/nginx/
+  etc/nginx/nginx.conf: "worker_processes  auto;\nevents {}\nhttp {\n    server {\n        listen 80;\n    }\n}\n"
+=== writer options ===
+null
+=== removed ===
+[
+  "<TEMP>/web"
+]
 === observations ===
 [
   {
@@ -92,6 +103,15 @@ web: observing nginx:1.25.3 for 30 seconds
       "web"
     ],
     "Seconds": 30,
+    "Verbose": false,
+    "LogSet": true,
+    "ProbeSet": false,
+    "Exercise": null,
+    "ExerciseHost": "",
+    "ExerciseCmd": "",
+    "RunCommandSet": false,
+    "NoJDKLibs": false,
+    "KeepTrace": "",
     "Hostname": "web",
     "TakenNames": [
       "web"
