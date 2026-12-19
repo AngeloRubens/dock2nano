@@ -1,0 +1,31 @@
+name: rev
+
+on:
+  push:
+    branches: ['check/spec0-rev-**']
+
+permissions:
+  contents: read
+
+jobs:
+  rev:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: golden tests only
+        continue-on-error: true
+        run: |
+          go test -count=1 -v -run 'Snapshot|GoldenWriteTree' ./cmd ./internal/gen ./internal/output > /tmp/golden.log 2>&1; echo "exit $?"
+          echo "GOLDEN-FAILING:"; grep -E '^\s*--- FAIL' /tmp/golden.log | head -40
+          echo "GOLDEN-COUNT: $(grep -cE '^\s*--- FAIL' /tmp/golden.log)"
+          grep -E '^(ok|FAIL)\s' /tmp/golden.log
+      - name: all other tests
+        continue-on-error: true
+        run: |
+          go test -count=1 -v -skip 'Snapshot|GoldenWriteTree' ./... > /tmp/other.log 2>&1; echo "exit $?"
+          echo "OTHER-FAILING:"; grep -E '^\s*--- FAIL' /tmp/other.log | head -40
+          echo "OTHER-COUNT: $(grep -cE '^\s*--- FAIL' /tmp/other.log)"
+          grep -E '^(ok|FAIL)\s' /tmp/other.log
