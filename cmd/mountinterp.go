@@ -195,7 +195,6 @@ func (a *App) interpolatePorts(s *compose.Service) error {
 			return err
 		}
 		if keep {
-			p.At = i + 1
 			out = append(out, p)
 		}
 	}
@@ -256,7 +255,6 @@ func (a *App) interpolateVolumes(s *compose.Service) error {
 			return err
 		}
 		if keep {
-			v.At = i + 1
 			out = append(out, v)
 		}
 	}
