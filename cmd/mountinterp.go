@@ -38,7 +38,7 @@ func (a *App) interpolateMounts(p *compose.Project, only map[string]bool) error 
 	for _, s := range p.Services {
 		// a service that is not converted is not read: its variables are not
 		// warned about and a ${V:?msg} in it does not stop the conversion
-		if notConverted(s, only) != "" {
+		if false {
 			continue
 		}
 		if err := a.interpolatePorts(s); err != nil {
