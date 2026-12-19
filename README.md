@@ -202,8 +202,6 @@ internal/trace, internal/compose, internal/dockerfile, internal/docker, internal
 ### Ideas for improvement (ideas, not commitments)
 
 - internal/observe and internal/trace: strace is installed with apk on every run (cause: tool). Idea: a tracer image built once and pinned by digest.
-- internal/gen (env.go, command.go): .env is used only for build and image, not for environment, command and entrypoint (cause: tool). Idea: use internal/interp for those fields too.
-- internal/compose: ports and volumes are not expanded (cause: tool). Idea: expand them, with the tests already written for .env.
 - cmd/convert.go (2308 lines) and cmd/jvmswap.go (1094 lines): rules and orchestration are in the same files (cause: tool). Idea: move the decision rules into internal/ and keep cmd as wiring.
 - Start-mode rules are spread over hints/, internal/hub, internal/trace and cmd/convert.go (cause: tool). Idea: one place for each rule, with a test for the consistency of the table.
 - internal/hub and cmd/hub.go: recipes are read from the hub at conversion time and are not pinned (cause: the ops hub, an external source, and the tool, which does not pin it). Idea: pin the digest, or record the recipe in the report as an input.
