@@ -1,0 +1,55 @@
+name: golden-gen
+
+# Writes the golden files of the snapshot tests from the code as it is (DOCK2NANO_UPDATE_GOLDEN=1), twice,
+# and fails when the two runs differ. The files are given as the artifact "golden". See docs/golden.md.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['check/spec0-gen']
+
+permissions:
+  contents: read
+
+jobs:
+  gen:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: remove the golden files that are in the tree
+        run: rm -rf cmd/testdata/golden internal/gen/testdata/golden internal/output/testdata/golden
+      - name: write the golden files, first time
+        run: |
+          export DOCK2NANO_UPDATE_GOLDEN=1
+          go test -count=1 -run 'Snapshot' ./cmd ./internal/gen
+          go test -count=1 -run 'TestGoldenWriteTree' ./internal/output
+      - name: keep the first copy
+        run: |
+          mkdir -p /tmp/first
+          for d in cmd internal/gen internal/output; do mkdir -p /tmp/first/$d; cp -r $d/testdata/golden /tmp/first/$d/; done
+      - name: write the golden files, second time
+        run: |
+          export DOCK2NANO_UPDATE_GOLDEN=1
+          go test -count=1 -run 'Snapshot' ./cmd ./internal/gen
+          go test -count=1 -run 'TestGoldenWriteTree' ./internal/output
+      - name: the two runs are the same
+        run: |
+          for d in cmd internal/gen internal/output; do diff -r /tmp/first/$d/golden $d/testdata/golden; done
+          echo "identical"
+      - name: compare with the files just written, three times in a row
+        run: |
+          go test -count=3 -run 'Snapshot' ./cmd ./internal/gen
+          go test -count=3 -run 'TestGoldenWriteTree' ./internal/output
+      - name: checksums
+        run: |
+          for d in cmd internal/gen internal/output; do (cd $d/testdata/golden && ls | wc -l && cat * | sha256sum); done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: golden
+          path: |
+            cmd/testdata/golden
+            internal/gen/testdata/golden
+            internal/output/testdata/golden

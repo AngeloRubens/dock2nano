@@ -1,0 +1,127 @@
+package gen
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/AngeloRubens/dock2nano/internal/plan"
+)
+
+// Golden files of the generator: the plan that Generate gives for fixed inputs, in JSON with the keys of
+// maps sorted, compared byte for byte with internal/gen/testdata/golden. DOCK2NANO_UPDATE_GOLDEN=1
+// rewrites them (see docs/golden.md). Before the comparison the directory that t.TempDir made is
+// replaced by <TEMP> and its number by NNN; nothing else is changed.
+
+const goldenUpdateEnv = "DOCK2NANO_UPDATE_GOLDEN"
+
+var (
+	goldenMu    sync.Mutex
+	goldenSeen  = map[string]bool{}
+	tempNumbers = regexp.MustCompile(`<TEMP>/\d{3}`)
+	nonSlug     = regexp.MustCompile(`[^a-z0-9]+`)
+)
+
+func slug(s string) string {
+	s = strings.Trim(nonSlug.ReplaceAllString(strings.ToLower(s), "-"), "-")
+	if len(s) > 70 {
+		s = strings.TrimRight(s[:70], "-")
+	}
+	return s
+}
+
+func checkGolden(t *testing.T, name, got string) {
+	t.Helper()
+	goldenMu.Lock()
+	dup := goldenSeen[name]
+	goldenSeen[name] = true
+	goldenMu.Unlock()
+	if dup {
+		t.Fatalf("two scenarios have the golden name %q", name)
+	}
+	path := filepath.Join("testdata", "golden", name+".golden")
+	if os.Getenv(goldenUpdateEnv) == "1" {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("no golden file %s (%v); to create it run the tests with %s=1 (docs/golden.md)", path, err, goldenUpdateEnv)
+	}
+	if string(want) != got {
+		t.Errorf("the output differs from %s (to accept the change on purpose run with %s=1, see docs/golden.md)\n%s", path, goldenUpdateEnv, lineDiff(string(want), got))
+	}
+}
+
+func lineDiff(want, got string) string {
+	w, g := strings.Split(want, "\n"), strings.Split(got, "\n")
+	i := 0
+	for i < len(w) && i < len(g) && w[i] == g[i] {
+		i++
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "first difference at line %d (golden: %d lines, now: %d lines)\n", i+1, len(w), len(g))
+	for j := max(0, i-3); j < i; j++ {
+		b.WriteString("  " + w[j] + "\n")
+	}
+	for j := i; j < min(len(w), i+6); j++ {
+		b.WriteString("- " + w[j] + "\n")
+	}
+	for j := i; j < min(len(g), i+6); j++ {
+		b.WriteString("+ " + g[j] + "\n")
+	}
+	return b.String()
+}
+
+func goldenJSON(v any) string {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(v); err != nil {
+		return "json error: " + err.Error() + "\n"
+	}
+	return b.String()
+}
+
+// tempFree replaces the directories that t.TempDir made for the sysroots of the input.
+func tempFree(in Input, text string) string {
+	for _, si := range in.Services {
+		if si.Observed != nil && si.Observed.Sysroot != "" {
+			if base := filepath.Dir(si.Observed.Sysroot); strings.Contains(filepath.Base(base), "Test") {
+				text = strings.ReplaceAll(text, base, "<TEMP>")
+			}
+		}
+	}
+	return tempNumbers.ReplaceAllString(text, "<TEMP>/NNN")
+}
+
+// snapGen generates the plan of the input and compares it with the golden file name. An error of
+// Generate is part of the snapshot.
+func snapGen(t *testing.T, name string, in Input) {
+	t.Helper()
+	p, err := Generate(in)
+	text := "error: <none>\n"
+	if err != nil {
+		text = "error: " + err.Error() + "\n"
+	}
+	text += goldenJSON(p)
+	checkGolden(t, name, tempFree(in, text))
+}
+
+// snapItems compares a list of items with the golden file name.
+func snapItems(t *testing.T, name string, items []plan.Item) {
+	t.Helper()
+	checkGolden(t, name, goldenJSON(items))
+}
