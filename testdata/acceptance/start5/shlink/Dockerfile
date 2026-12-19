@@ -1,0 +1,3 @@
+FROM shlinkio/shlink:5.1
+ENV DEFAULT_DOMAIN=localhost:8080 IS_HTTPS_ENABLED=false
+EXPOSE 8080
