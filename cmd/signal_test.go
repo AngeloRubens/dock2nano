@@ -32,7 +32,14 @@ func TestSignalHelper(t *testing.T) {
 func TestSecondSignalTerminates(t *testing.T) {
 	for _, first := range []syscall.Signal{syscall.SIGINT, syscall.SIGHUP, syscall.SIGTERM} {
 		cmd := exec.Command(os.Args[0], "-test.run=^TestSignalHelper$")
-		cmd.Env = append(os.Environ(), "D2N_SIGNAL_HELPER=1")
+		// the helper runs this binary with -test.run, which a rewrite of the golden files refuses: it gets no such variable
+		env := []string{"D2N_SIGNAL_HELPER=1"}
+		for _, e := range os.Environ() {
+			if !strings.HasPrefix(e, "DOCK2NANO_UPDATE_GOLDEN=") {
+				env = append(env, e)
+			}
+		}
+		cmd.Env = env
 		out, err := cmd.StdoutPipe()
 		if err != nil {
 			t.Fatal(err)

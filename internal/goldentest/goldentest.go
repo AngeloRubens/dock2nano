@@ -333,9 +333,9 @@ const TwoServicesEnv = `services:
       DB_NAME: shop
 `
 
-var tempNumber = regexp.MustCompile(`<TEMP>/\d+\b`)
+var tempNumber = regexp.MustCompile(`<TEMP>/\d{3}\b`)
 
-// TempNumberer returns a function that replaces each directory "<TEMP>/001", "<TEMP>/002"... (what is left of
+// TempNumberer (only three digits, as t.TempDir writes them: a test pins that "<TEMP>/9" is left alone) returns a function that replaces each directory "<TEMP>/001", "<TEMP>/002"... (what is left of
 // a t.TempDir directory after its base was replaced) by <TEMP>/1, <TEMP>/2..., in the order in which the
 // directories first appear in the texts given to it, the same number for the same directory.
 func TempNumberer() func(string) string {
