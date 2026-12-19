@@ -34,7 +34,7 @@ type ComposeFile struct {
 type ComposePackage struct {
 	Pkg          string `yaml:"pkg"`
 	Name         string `yaml:"name"`
-	Local        bool   `yaml:"local,omitempty"`
+	Local        bool   `yaml:"local"`
 	Arch         string `yaml:"arch,omitempty"`
 	BaseVolumeSz string `yaml:"base_volume_sz,omitempty"`
 }
