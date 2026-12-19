@@ -88,7 +88,7 @@ func (a *App) hubStep(ctx context.Context, o *options, rs *runState, s *compose.
 		hc.env = slices.Clone(si.Image.Env)
 	}
 	hc.env = append(hc.env, obs.Env...)
-	if env, items := gen.ServiceEnv(s, rs.dir, a.valueLookup(), a.ReadFile); len(env) > 0 || len(items) > 0 {
+	if env, items := gen.ServiceEnv(s, rs.dir, a.LookupEnv, a.ReadFile); len(env) > 0 || len(items) > 0 {
 		keys := make([]string, 0, len(env))
 		for k := range env {
 			keys = append(keys, k)

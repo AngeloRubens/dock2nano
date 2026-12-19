@@ -371,7 +371,7 @@ func (a *App) convert(ctx context.Context, o *options) (int, error) {
 		skipped[name] = why
 	}
 	in := gen.Input{Project: project, Dir: dir, Services: inputs, Skipped: skipped, Arch: arch, ShortNames: o.shortNames, ToolName: ToolName}
-	in.HostEnv = a.valueLookup()
+	in.HostEnv = a.LookupEnv
 	in.ReadFile = a.ReadFile
 	in.Stat = a.Stat
 	p, err := a.Generate(in)
@@ -870,7 +870,7 @@ func (a *App) prepare(ctx context.Context, o *options, p *compose.Project, dir s
 		si.Stage = a.stage(s, dfPath)
 	}
 
-	ep, cmd, err := gen.EffectiveCommand(s, img, a.valueLookup())
+	ep, cmd, err := gen.EffectiveCommand(s, img, a.LookupEnv)
 	if err != nil {
 		return si, err
 	}
@@ -1673,7 +1673,7 @@ func (a *App) stage(s *compose.Service, path string) *dockerfile.Stage {
 // serviceEnv is the environment given to the observation: what the generator
 // computes from environment and env_file, so that both use one source.
 func (a *App) serviceEnv(s *compose.Service, dir string) []string {
-	env, _ := gen.ServiceEnv(s, dir, a.valueLookup(), a.ReadFile)
+	env, _ := gen.ServiceEnv(s, dir, a.LookupEnv, a.ReadFile)
 	keys := make([]string, 0, len(env))
 	for k := range env {
 		keys = append(keys, k)
