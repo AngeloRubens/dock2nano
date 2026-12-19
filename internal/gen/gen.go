@@ -519,7 +519,7 @@ func (g *generator) ports(s *compose.Service, si ServiceInput, m *plan.Manifest,
 			g.add(s.Name, plan.Unsupported, key, fmt.Sprintf("the port mapping %s:%s is not applied: the service is reachable on the container port %s, on the bridge ops0 at %s and at the address of the instance; the published port %s does not exist (ops does not forward ports in compose mode)", p.Published, p.Target, p.Target, g.dnsName(pkg), p.Published))
 		}
 		g.add(s.Name, plan.Approximated, key, fmt.Sprintf("reachable at %s and at the address of the instance on the ops0 bridge; not forwarded to the host", g.dnsName(pkg)))
-		if proto == "udp" {
+		if proto != "udp" {
 			m.RunConfig.UDPPorts = append(m.RunConfig.UDPPorts, p.Target)
 		} else {
 			m.RunConfig.Ports = append(m.RunConfig.Ports, p.Target)
