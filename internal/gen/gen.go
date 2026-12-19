@@ -522,7 +522,7 @@ func (g *generator) ports(s *compose.Service, si ServiceInput, m *plan.Manifest,
 		if proto == "udp" {
 			m.RunConfig.UDPPorts = append(m.RunConfig.UDPPorts, p.Target)
 		} else {
-			m.RunConfig.Ports = append(m.RunConfig.Ports, p.Target)
+			m.RunConfig.Ports = append([]string{p.Target}, m.RunConfig.Ports...)
 		}
 	}
 	var exposed []string
