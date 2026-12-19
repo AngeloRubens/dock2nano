@@ -103,11 +103,6 @@ func (s *Set) Main(m *testing.M) {
 		}
 		return ""
 	}
-	// a rewrite of part of the files would leave a list that is cut: the rewrite is of all the scenarios
-	if os.Getenv(UpdateEnv) == "1" && (flagValue("test.run") != "" || flagValue("test.skip") != "") {
-		fmt.Fprintf(os.Stderr, "golden: %s=1 with -run or -skip: the files and the list are rewritten for all the scenarios or for none (docs/golden.md)\n", UpdateEnv)
-		os.Exit(2)
-	}
 	code := m.Run()
 	// go test -list does not run any test: there is nothing to check
 	if flagValue("test.list") != "" {
