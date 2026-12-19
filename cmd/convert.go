@@ -1678,7 +1678,6 @@ func (a *App) serviceEnv(s *compose.Service, dir string) []string {
 	for k := range env {
 		keys = append(keys, k)
 	}
-	sort.Strings(keys)
 	var out []string
 	for _, k := range keys {
 		out = append(out, k+"="+env[k])
