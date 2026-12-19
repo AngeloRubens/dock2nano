@@ -585,3 +585,19 @@ Branch feat/interp, cut from feat/modules 4b63708. Two gaps of docs/limits.md cl
 Guards, not red on a revert: TestEnvironmentValueEnvironmentWinsOverDotEnv, TestEnvironmentUnsetVariableIsNamedNotShown, TestCommandEnvironmentWinsOverDotEnv (the environment wins also without the .env), TestLongPortProtocolMayHoldAVariable and TestSourceType (internal/compose; they pass on the reverts, which keep the parser and SourceType).
 
 ci on the head of feat/interp: see the report of the round. Run on a real docker (branch check/interp-run, workflow interp-run, ops pinned as in e2e.yml, nginx:1.27-alpine, convert only, ops compose up not run): "${PORT}:80", "${DATA_DIR}:/usr/share/nginx/html:ro", "${VOL}:/var/cache/nginx" and GREETING from the .env gave the report lines "ports[0]: the port mapping 8080:80 is not applied", "volumes[0]: bind mount /tmp/proj/site at /usr/share/nginx/html" and "volumes[1]: named volume cachevol at /var/cache/nginx", and Env GREETING=hello-from-dotenv in package.manifest; an unset ${NOPE_SRC}:/gone was left out with a warning, an unset ${NOPE_PORT}:81 was a note "not published" (run 50472873555, its first step, for the .env: its second step failed on an existing package folder, a mistake of the workflow; run 50473203954, green, both steps, the second with PORT=9090 and ONLY_ENV in the environment: Env FROM_ENV=from-shell, GREETING from the .env, port mapping 9090:80). Not run: ops compose up of the result; docker compose itself on the same files (the equivalence with docker compose is read in its documentation, not measured).
+
+## Round interp 2
+
+Branch feat/interp, code head ed3d6ee (review of ae998a7, probes of check/review-interp adopted under their own names in cmd/mountinterp2_test.go and internal/compose/mountvar_test.go). Fixes: (1) --command is read with the lookup of the other values (environment, then .env), the note shows the words that run; (2) the values of ports and volumes are printed as expanded in the report (decision, documented in docs/limits.md), the warnings and errors on stderr name variables only, pinned by a test; (3) a $ in an expanded value is a character, the type of the volume decides; (4) the mode of a short volume and the protocol of a short port may hold a variable and are read after the expansion; (5) an entry that is left out is in the report too; (6) a service that is not converted is not read (no warning, no error for ${V:?msg}); (7) a Windows drive path from a variable is a bind.
+
+| fix | check branch | ci run | red tests |
+|---|---|---|---|
+| 1 | check/interp2-revert-1 | 50475021185 | TestCommandFlagSeesDotEnv |
+| 3 | check/interp2-revert-3 | 50475024223 | TestDollarInAnExpandedValueIsNotAVariable, TestVolumes/dollar_in_a_bind_source (internal/gen) |
+| 4 | check/interp2-revert-4 | 50475027665 | TestVolumeModeVariable, TestShortPortProtocolVariable, TestShortEntriesWithAVariableInModeAndProtocol, TestMountValuesShowInTheReportNotInTheMessages (its mode entry) |
+| 5 | check/interp2-revert-5 | 50475030847 | TestLeftOutEntryIsInTheReport, TestVolumeModeVariable (the report line of the mode entry) |
+| 6 | check/interp2-revert-6 | 50475033925 | TestUnconvertedServiceMountsAreNotRead |
+| 7 | check/interp2-revert-7 | 50475037317 | TestSourceType (the drive paths) |
+
+Every failure was a test failure, no compile error. Fix 2 changes no code (a test and the documentation): TestMountValuesShowInTheReportNotInTheMessages pins the behaviour and is red on revert 4 only because of its mode entry; it is a guard for the values. TestParseVolumeMode is a guard (it passes on revert 4, which keeps the function). Other entries that the parser rejects before the expansion were looked for: the published and target ports and the protocol of the long form were already read after it; the type of a long volume and its read_only are not read from a variable (read_only goes to the unknown keys as before); not changed.
+
