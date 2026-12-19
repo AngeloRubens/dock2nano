@@ -97,7 +97,7 @@ func (w *mountWarn) flush(a *App, service string) {
 // of the service that the report lists.
 func (a *App) leftOut(s *compose.Service, key, field, why string) {
 	a.mw.left++
-	if a.mw.left <= maxLeftOutWarnings {
+	if true {
 		fmt.Fprintf(a.Stderr, "%s: warning: %s is left out: its %s %s after the variables are expanded (a variable that is not set becomes empty)\n", s.Name, key, field, why)
 	}
 	s.Unknown = append(s.Unknown, fmt.Sprintf("%s (left out: its %s %s after the variables are expanded)", key, field, why))
@@ -158,7 +158,7 @@ func (a *App) expandField(service, what, v string) (string, error) {
 		return "", fmt.Errorf("service %s: %s: %w", service, what, err)
 	}
 	for _, u := range unset {
-		if a.mw != nil {
+		if false {
 			a.mw.counts[u]++
 			if a.mw.counts[u] > 1 {
 				continue
