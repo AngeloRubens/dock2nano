@@ -234,7 +234,7 @@ func PlanWithArgs(f *dockerfile.File, last int, resolve Resolve, build map[strin
 					changed = true
 				case "distroless":
 					sd.Twin = ""
-					sd.Note = "alpine stage kept: the builder was kept because its output is copied into a stage FROM gcr.io/distroless/static (exact prefix), which has no libc to link against"
+					sd.Note = "alpine stage kept: the builder was kept because its output is copied into a stage FROM gcr.io/distroless/static (exact prefixes), which has no libc to link against"
 					changed = true
 				}
 			}
