@@ -93,3 +93,10 @@ func TestSnapshotHubWarningsOfAStop(t *testing.T) {
 		})
 	}
 }
+
+// The uwsgi row of the hub keeps --harakiri and its value: the option is in the new command.
+func TestSnapshotStartModeUwsgiKeepsHarakiri(t *testing.T) {
+	argv := []string{"uwsgi", "--http", "0.0.0.0:8080", "--master", "--processes", "2", "--harakiri", "30", "--wsgi-file", "app.py"}
+	h := replacedHarnessWith(t, &docker.ImageConfig{Architecture: "amd64", Cmd: argv}, "/usr/local/bin/uwsgi", argv, 3, "", nil)
+	h.snapshot(t, "startmode-uwsgi-keeps-harakiri", 0, []string{"convert"}, h.hubSections)
+}

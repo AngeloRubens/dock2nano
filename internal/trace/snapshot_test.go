@@ -69,8 +69,17 @@ func TestSnapshotSupersededByExecve(t *testing.T) {
 [pid     7] <... execve resumed>) = 0
 7     execve("/srv/other", ["other"], 0x7ffd /* 5 vars */) = 0
 `,
+		// the leader runs the other program before the line that says it was superseded: the
+		// superseded line must not give the process back the program of the thread
+		"leader-execs-before-superseded-line": `7     execve("/bin/sh", ["sh"], 0x7ffd /* 5 vars */) = 0
+7     clone(child_stack=0x7f00, flags=CLONE_VM|CLONE_FS|CLONE_THREAD, tls=0x7f1) = 8
+[pid     8] execve("/srv/go", ["go"], 0x7ffd /* 5 vars */ <pid changed to 7 ...>
+[pid     7] execve("/srv/other", ["other"], 0x7ffd /* 5 vars */) = 0
+[pid     7] +++ superseded by execve in pid 8 +++
+[pid     7] <... execve resumed>) = 0
+`,
 	}
-	for _, name := range []string{"thread-execs", "later-tool-exited", "leader-execs-after-thread-exec"} {
+	for _, name := range []string{"thread-execs", "later-tool-exited", "leader-execs-after-thread-exec", "leader-execs-before-superseded-line"} {
 		e, ok := FinalExec([]byte(execs[name]))
 		checkGolden(t, "superseded-final-exec-"+name, goldenJSON(struct {
 			Exec Exec

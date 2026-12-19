@@ -71,21 +71,13 @@ func (h *harness) normalizer(plans []*plan.Plan) func(string) string {
 			}
 		}
 	}
-	number := map[string]int{}
-	tempNumber := regexp.MustCompile(`<TEMP>/\d{3}\b`)
+	numbered := goldentest.TempNumberer()
 	return func(s string) string {
 		s = r.Replace(s)
 		for _, n := range names {
 			s = n.re.ReplaceAllString(s, n.label)
 		}
-		s = tempNumber.ReplaceAllStringFunc(s, func(m string) string {
-			n, ok := number[m]
-			if !ok {
-				n = len(number) + 1
-				number[m] = n
-			}
-			return fmt.Sprintf("<TEMP>/%d", n)
-		})
+		s = numbered(s)
 		return randSuffix.ReplaceAllString(s, "${1}<RAND>")
 	}
 }

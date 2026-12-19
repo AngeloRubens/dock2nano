@@ -1,9 +1,7 @@
 package gen
 
 import (
-	"fmt"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 
@@ -29,8 +27,6 @@ func goldenJSON(v any) string { return goldentest.JSON(v) }
 
 func slug(s string) string { return goldentest.Slug(s) }
 
-var tempNumbers = regexp.MustCompile(`<TEMP>/\d{3}\b`)
-
 // tempFree replaces the directories that t.TempDir made for the sysroots of the input.
 func tempFree(in Input, text string) string {
 	var bases []string
@@ -45,15 +41,7 @@ func tempFree(in Input, text string) string {
 	for _, base := range bases {
 		text = strings.ReplaceAll(text, base, "<TEMP>")
 	}
-	number := map[string]int{}
-	return tempNumbers.ReplaceAllStringFunc(text, func(m string) string {
-		n, ok := number[m]
-		if !ok {
-			n = len(number) + 1
-			number[m] = n
-		}
-		return fmt.Sprintf("<TEMP>/%d", n)
-	})
+	return goldentest.TempNumberer()(text)
 }
 
 // snapGen generates the plan of the input and compares it with the golden file name. An error of

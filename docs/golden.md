@@ -6,7 +6,7 @@ can be shown not to change it.
 
 ## What is compared
 
-Four packages have golden files, each in testdata/golden of its directory, with the list of their names
+Six packages have golden files, each in testdata/golden of its directory, with the list of their names
 in testdata/golden.names:
 
 - cmd: for each scenario of the tests named TestSnapshot*, the exit status, stdout, stderr, each plan
@@ -18,13 +18,21 @@ in testdata/golden.names:
   of a start mode that is not applied followed by the hub, the flags of the observation, two services with
   their own sysroots, two services with environment, and the project of three services.
 - internal/gen: the plan of gen.Generate for fixed inputs (the item processes, apache, launchers,
-  supervisors, the notes of the observation, the project of three services, two services with environment)
-  and the items about the credentials of the packages of the hub.
+  supervisors, the notes of the observation, among them the .NET note, the note about the name of the
+  machine and the launcher that was started as a child, a supervisor that python runs with an option that
+  has a value, the project of three services, two services with environment) and the items about the
+  credentials of the packages of the hub.
 - internal/output: every file that the writer makes for fixed plans (two services and a post-up script,
   three services, a package of the hub that is not local).
 - internal/trace: what FinalExec picks as the program for each name of the lists of commands that are never
   the program, after a pipe and before the server, and the lines "superseded by execve" in the choice of
-  the program, the paths and the directory at the exec.
+  the program, the paths and the directory at the exec (among them a leader that runs another program before
+  the line that says it was superseded).
+- internal/diagnose: the findings of Analyze (with their meaning and advice) and the class of Classify for
+  each console file of testdata, and the class of four short consoles.
+- internal/twin: the decisions of Plan, what the file parser did not model, and the Dockerfile that Rewrite
+  writes, for a builder that feeds a final stage FROM scratch, FROM gcr.io/distroless/static or FROM
+  debian, and for a Dockerfile with comment lines (also inside a continued instruction).
 
 The observation options that are not kept are the functions and interfaces themselves (Log, Probe,
 RunCommand); a change of what they do is not seen.
@@ -35,19 +43,20 @@ these:
 - in cmd: the working directory of the test (<DIR>), the TMPDIR of the test (<TMPDIR>), the directory of
   t.TempDir that is the sysroot of a service of the plan (<TEMP>/NAME, with the name of the service, so
   that two services that swap their sysroots give two different files), the other directories of
-  t.TempDir (<TEMP>/1, <TEMP>/2, numbered in order of appearance), the exact names of the networks that the
+  t.TempDir (<TEMP>/1, <TEMP>/2, numbered in order of appearance, by goldentest.TempNumberer), the exact names of the networks that the
   fake docker was asked to create (dock2nano-<NET>), and the random number that os.MkdirTemp adds to
   dock2nano-hub-, -binds-, -jvm- and -twin- under TMPDIR (<RAND>).
 - in internal/gen: the t.TempDir directory of the sysroot of a service, only when the name of its parent
   holds "Test", as <TEMP>/NAME.
-- internal/output and internal/trace: nothing; the paths are relative to the directory of the test, and
+- internal/output, internal/trace, internal/diagnose and internal/twin: nothing; the paths are relative to the directory of the test, and
   the writer test sets the umask to 022 because the modes of the directories are in the file.
 
 A text that looks like one of these but is not the one the harness knows is not changed.
 
 The helpers (comparison, rewriting, the checks at the end of a package, JSON, slug, and the two compose
-files that two packages share) are in internal/goldentest, a package that only tests import and that holds
-no logic of the tool. The tests of each package call it through a few lines in golden_test.go.
+files that two packages share, the numbering of the temporary directories) are in internal/goldentest, a
+package that only tests import and that holds no logic of the tool. The tests of each package call it
+through a few lines in golden_test.go (checkGolden, goldenJSON, slug: one line each, kept as wrappers).
 
 ## When the files may be rewritten
 
@@ -64,14 +73,14 @@ Run the workflow golden-gen (workflow_dispatch, or a push to the branch check/sp
 files, writes them twice, fails if the two runs differ or if the result differs from the files in git, and
 gives the files and the lists of names as the artifact "golden". Download it (gh run download RUN_ID -n
 golden), copy the directories testdata/golden and the files testdata/golden.names over the ones of the
-repository, and commit them. A rewrite always runs all the golden tests of a package (the workflow
-uses -run Snapshot, or -run TestGoldenWriteTree for internal/output), because it rewrites the list of names
-from the scenarios that ran.
+repository, and commit them. A rewrite always runs all the tests of the packages, with no -run and no
+-skip: the run is refused (exit status 2, before any test) when the update variable is set together with
+one of them, because the list of names is written from the scenarios that ran and a part of them would
+cut it. The list is not written when a test failed.
 
 Where Go is available the same is done with:
 
-    DOCK2NANO_UPDATE_GOLDEN=1 go test -run 'Snapshot' ./cmd ./internal/gen ./internal/trace
-    DOCK2NANO_UPDATE_GOLDEN=1 go test -run 'TestGoldenWriteTree' ./internal/output
+    DOCK2NANO_UPDATE_GOLDEN=1 go test ./cmd ./internal/gen ./internal/output ./internal/trace ./internal/diagnose ./internal/twin
 
 ## What protects the files
 
@@ -89,7 +98,7 @@ Where Go is available the same is done with:
   selected by -run and -skip (read as the go tool reads them, for the first level of the name) and did
   not run all its scenarios, so that a scenario removed together with its file is seen. The first
   three checks do not depend on the filters, and all run also when another test fails. When -run or
-  -skip names subtests (a slash), the last check is not made for that run. A scenario removed together
+  -skip names subtests (a slash), the last check is not made for that run, and go test -list, which runs no test, is not checked at all. A scenario removed together
   with its file AND its line in the list is not seen: that is a visible change of three files in git.
 - golden-gen also compares what it wrote with the files in git, so an old file in the repository is seen.
 - The ci workflow runs the golden tests again three times, shuffled.
@@ -112,3 +121,23 @@ The files fix the output of the code with fake docker, a fake hub and fake obser
 about a real observation, a real registry or a real run of ops. They were produced and compared on
 ubuntu-24.04 with the Go version of go.mod only: Windows (where the tests are only vetted) and other
 versions of Go are not covered.
+
+What is left out on purpose or not seen, as far as is known:
+
+- The functions and interfaces of the observation options (Log, Probe, RunCommand): a change of what they
+  do is not seen.
+- Two services whose sysroots hold the same files: a swap of their sysroots in the plan gives the same
+  text. The scenario with two sysroots uses files that say whose they are; with identical contents the
+  swap is not a difference.
+- The rows of hints/hub-tables.yaml and hints/hub-required.yaml that no scenario uses, and the options of a
+  row that no scenario gives (a row can change in an option the scenarios do not pass). The uwsgi row is
+  covered for its start mode, with --harakiri among the options.
+- The texts of the diagnosis and the decisions of the twin are fixed for the console files of
+  internal/diagnose/testdata and for the Dockerfiles written in internal/twin/golden_test.go only; a
+  signature or a Dockerfile shape that none of them has is not seen.
+- One change that no test can see: the comparison "current.Line <= moved.Line" in supersededLine of
+  internal/trace/trace.go against "<". The two lines belong to two different processes, so they are never
+  equal and the two comparisons give the same result in every trace; the change is an equivalent mutant.
+  (The "|| true" in the same guard is seen by the scenario superseded-final-exec-leader-execs-before-superseded-line.)
+- Anything that is not in a scenario: the proof that a change of behaviour is seen is for the changes that
+  were tried (the branches check/spec0-*), not for every possible change.

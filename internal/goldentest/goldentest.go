@@ -86,6 +86,7 @@ func (s *Set) Check(t *testing.T, name, got string) {
 }
 
 // Main is the body of TestMain of a package. After the tests it
+//   - refuses to rewrite the files when -run or -skip select part of the tests, and does nothing after go test -list;
 //   - rewrites testdata/golden.names when the files are rewritten;
 //   - otherwise fails when the files of testdata/golden are not the names of the list, when a scenario
 //     ran that is not in the list, and when a test of the list was selected by the filters of the run
@@ -93,7 +94,25 @@ func (s *Set) Check(t *testing.T, name, got string) {
 //
 // The checks run whether or not another test failed.
 func (s *Set) Main(m *testing.M) {
+	if !flag.Parsed() {
+		flag.Parse()
+	}
+	flagValue := func(name string) string {
+		if f := flag.Lookup(name); f != nil {
+			return f.Value.String()
+		}
+		return ""
+	}
+	// a rewrite of part of the files would leave a list that is cut: the rewrite is of all the scenarios
+	if os.Getenv(UpdateEnv) == "1" && (flagValue("test.run") != "" || flagValue("test.skip") != "") {
+		fmt.Fprintf(os.Stderr, "golden: %s=1 with -run or -skip: the files and the list are rewritten for all the scenarios or for none (docs/golden.md)\n", UpdateEnv)
+		os.Exit(2)
+	}
 	code := m.Run()
+	// go test -list does not run any test: there is nothing to check
+	if flagValue("test.list") != "" {
+		os.Exit(code)
+	}
 	if os.Getenv(UpdateEnv) == "1" {
 		var lines []string
 		s.mu.Lock()
@@ -313,3 +332,22 @@ const TwoServicesEnv = `services:
     environment:
       DB_NAME: shop
 `
+
+var tempNumber = regexp.MustCompile(`<TEMP>/\d+\b`)
+
+// TempNumberer returns a function that replaces each directory "<TEMP>/001", "<TEMP>/002"... (what is left of
+// a t.TempDir directory after its base was replaced) by <TEMP>/1, <TEMP>/2..., in the order in which the
+// directories first appear in the texts given to it, the same number for the same directory.
+func TempNumberer() func(string) string {
+	number := map[string]int{}
+	return func(text string) string {
+		return tempNumber.ReplaceAllStringFunc(text, func(m string) string {
+			n, ok := number[m]
+			if !ok {
+				n = len(number) + 1
+				number[m] = n
+			}
+			return fmt.Sprintf("<TEMP>/%d", n)
+		})
+	}
+}

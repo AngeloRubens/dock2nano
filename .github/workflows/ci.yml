@@ -33,7 +33,7 @@ jobs:
       - name: golden tests, shuffled and repeated
         run: |
           go test -count=3 -shuffle=on -run 'Snapshot' ./cmd ./internal/gen ./internal/trace
-          go test -count=3 -shuffle=on -run 'TestGoldenWriteTree' ./internal/output
+          go test -count=3 -shuffle=on -run 'Golden' ./internal/output ./internal/diagnose ./internal/twin
       - name: verifier regression tests
         run: ./scripts/test-verify.sh
       - name: no golden file was rewritten by a job of ci

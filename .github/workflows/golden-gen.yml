@@ -21,36 +21,34 @@ jobs:
           go-version-file: go.mod
       - name: remove the golden files that are in the tree
         run: |
-          rm -rf cmd/testdata/golden internal/gen/testdata/golden internal/output/testdata/golden internal/trace/testdata/golden
-          rm -f cmd/testdata/golden.names internal/gen/testdata/golden.names internal/output/testdata/golden.names internal/trace/testdata/golden.names
+          rm -rf cmd/testdata/golden internal/gen/testdata/golden internal/output/testdata/golden internal/trace/testdata/golden internal/diagnose/testdata/golden internal/twin/testdata/golden
+          rm -f cmd/testdata/golden.names internal/gen/testdata/golden.names internal/output/testdata/golden.names internal/trace/testdata/golden.names internal/diagnose/testdata/golden.names internal/twin/testdata/golden.names
       - name: write the golden files, first time
         run: |
           export DOCK2NANO_UPDATE_GOLDEN=1 DOCK2NANO_GOLDEN_CI_OK=1
-          go test -count=1 -run 'Snapshot' ./cmd ./internal/gen
-          go test -count=1 -run 'TestGoldenWriteTree' ./internal/output
-          go test -count=1 -run 'Snapshot' ./internal/trace
+          # the whole package, with no -run or -skip: a rewrite of part of the scenarios is refused
+          go test -count=1 ./cmd ./internal/gen ./internal/output ./internal/trace ./internal/diagnose ./internal/twin
       - name: keep the first copy
         run: |
           mkdir -p /tmp/first
-          for d in cmd internal/gen internal/output internal/trace; do mkdir -p /tmp/first/$d; cp -r $d/testdata/golden $d/testdata/golden.names /tmp/first/$d/; done
+          for d in cmd internal/gen internal/output internal/trace internal/diagnose internal/twin; do mkdir -p /tmp/first/$d; cp -r $d/testdata/golden $d/testdata/golden.names /tmp/first/$d/; done
       - name: write the golden files, second time
         run: |
           export DOCK2NANO_UPDATE_GOLDEN=1 DOCK2NANO_GOLDEN_CI_OK=1
-          go test -count=1 -run 'Snapshot' ./cmd ./internal/gen
-          go test -count=1 -run 'TestGoldenWriteTree' ./internal/output
-          go test -count=1 -run 'Snapshot' ./internal/trace
+          # the whole package, with no -run or -skip: a rewrite of part of the scenarios is refused
+          go test -count=1 ./cmd ./internal/gen ./internal/output ./internal/trace ./internal/diagnose ./internal/twin
       - name: the two runs are the same
         run: |
-          for d in cmd internal/gen internal/output internal/trace; do diff -r /tmp/first/$d/golden $d/testdata/golden; diff /tmp/first/$d/golden.names $d/testdata/golden.names; done
+          for d in cmd internal/gen internal/output internal/trace internal/diagnose internal/twin; do diff -r /tmp/first/$d/golden $d/testdata/golden; diff /tmp/first/$d/golden.names $d/testdata/golden.names; done
           echo "identical"
       - name: compare with the files just written, three times in a row
         run: |
           go test -count=3 -shuffle=on -run 'Snapshot' ./cmd ./internal/gen ./internal/trace
-          go test -count=3 -shuffle=on -run 'TestGoldenWriteTree' ./internal/output
-          go test -count=1 ./cmd ./internal/gen ./internal/trace ./internal/output
+          go test -count=3 -shuffle=on -run 'Golden' ./internal/output ./internal/diagnose ./internal/twin
+          go test -count=1 ./cmd ./internal/gen ./internal/trace ./internal/output ./internal/diagnose ./internal/twin
       - name: checksums
         run: |
-          for d in cmd internal/gen internal/output internal/trace; do (cd $d/testdata/golden && ls | wc -l && cat * | sha256sum); done
+          for d in cmd internal/gen internal/output internal/trace internal/diagnose internal/twin; do (cd $d/testdata/golden && ls | wc -l && cat * | sha256sum); done
       - name: the regenerated files are the ones in git
         run: |
           git add -N -- '*.golden' '*golden.names'
@@ -64,7 +62,11 @@ jobs:
             internal/gen/testdata/golden
             internal/output/testdata/golden
             internal/trace/testdata/golden
+            internal/diagnose/testdata/golden
+            internal/twin/testdata/golden
             cmd/testdata/golden.names
             internal/gen/testdata/golden.names
             internal/output/testdata/golden.names
             internal/trace/testdata/golden.names
+            internal/diagnose/testdata/golden.names
+            internal/twin/testdata/golden.names
