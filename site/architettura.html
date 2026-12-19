@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dock2nano: architettura</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 62rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; color: #222; }
+  h1 { font-size: 1.5rem; }
+  h2 { font-size: 1.2rem; margin-top: 2.2rem; border-bottom: 1px solid #ddd; padding-bottom: 0.2rem; }
+  pre.mermaid { background: #fafafa; border: 1px solid #e3e3e3; padding: 0.8rem; overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+  th, td { border: 1px solid #ccc; padding: 0.35rem 0.5rem; text-align: left; vertical-align: top; }
+  th { background: #f2f2f2; }
+  nav a { margin-right: 1rem; }
+  .nota { color: #555; font-size: 0.95rem; }
+</style>
+</head>
+<body>
+<nav><a href="index.html">Home</a> <a href="corpus.html">Risultati del corpus</a></nav>
+
+<h1>dock2nano: diagramma dei componenti e del flusso</h1>
+
+<p class="nota">Documento di architettura, letto dal codice del branch origin/feat/modules (commit 9c7d6f1, worktree di sola lettura). Nessun comando Go è stato compilato o eseguito. Le affermazioni sul runtime vengono dai docs del repo (docs/limits.md, docs/usage.md, docs/jvm-glibc.md, docs/diagnose.md) e non sono state verificate qui.</p>
+
+<p class="nota">Nota sul file CLAUDE.md: origin/feat/modules non ne contiene uno. Il CLAUDE.md del repo di lavoro (dock2nano, branch check/review15-2) era già nel contesto e non è stato riletto dal worktree.</p>
+
+<p>Il nome del tool è la costante ToolName = "dock2nano" in cmd/name.go (nome di lavoro).</p>
+
+<h2>1. Flusso ad alto livello</h2>
+
+<p>Il flusso va da sinistra a destra. Gli archi tratteggiati sono dipendenze di dati non di controllo. I nodi "esterni" (ops) sono solo stampati dal tool: il tool non esegue ops.</p>
+
+<pre class="mermaid">
+flowchart TD
+  DF["Dockerfile (--dockerfile)"]
+  DC["docker-compose.yml (-f)"]
+  DFP["dockerfileProject: progetto sintetico con un servizio (cmd/convert.go)"]
+  PDF["dockerfile.ParseFile (internal/dockerfile)"]
+  PC["compose.ParseFile (internal/compose)"]
+  INT["interpolateBuilds e interpolateImages, con .env (cmd/buildinterp.go, internal/interp)"]
+  PRE["prepare per servizio (cmd/convert.go)"]
+  BLD["docker build (cmd/convert.go build, internal/docker); hint e avvisi prima del build (cmd/buildhint.go, cmd/prebuild.go)"]
+  TW["gemello glibc di un'immagine Alpine (cmd/libctwin.go, internal/twin)"]
+  JS["swap JVM musl a glibc (cmd/jvmswap.go, internal/jvmswap)"]
+  FE["pull o immagine locale (--pull, cmd/convert.go fetch)"]
+  OBS["osservazione: container sotto strace, alpine:3.20 come tracciatore (internal/observe)"]
+  TR["lettura del trace: programma, file, figli, porte (internal/trace)"]
+  SM{"startModeStep: il programma ha figli? riga di hints/hub-tables.yaml? (cmd/convert.go)"}
+  OBS2["seconda osservazione con il comando del modo di avvio"]
+  HUB{"hubStep: il programma non e' un processo solo, o va usato intero? (cmd/hub.go)"}
+  HR["hub di ops repo.ops.city: ricetta e variabili d'ambiente (internal/hub)"]
+  GEN["gen.Generate: pacchetto, compose.yaml, report (internal/gen)"]
+  PLAN["plan.Plan: voci unsupported, approximated, note, observed (internal/plan)"]
+  RND["gen.Render: report su stdout"]
+  OUT["output.Write (internal/output)"]
+  PKG["pacchetto: .ops/local_packages/ARCH/NOME (sysroot, manifest)"]
+  COMP["compose.yaml accanto al pacchetto"]
+  NS["Next steps: comandi stampati (cmd/convert.go nextSteps)"]
+  OPS["ops pkg get e ops compose up: esterni, eseguiti dall'utente, non dal tool"]
+  DIAG["dock2nano diagnose: legge la console di ops, con --repair copia file (cmd/diagnose.go, internal/diagnose)"]
+
+  DF --> DFP --> PDF
+  DC --> PC --> INT
+  PDF -.-> PRE
+  INT --> PRE
+  PRE --> BLD
+  PRE --> TW
+  PRE --> JS
+  PRE --> FE
+  BLD --> OBS
+  TW --> OBS
+  JS --> OBS
+  FE --> OBS
+  OBS --> TR --> SM
+  SM -->|"si: modo di avvio"| OBS2 --> HUB
+  SM -->|"no"| HUB
+  HUB -->|"si"| HR --> GEN
+  HUB -->|"no"| GEN
+  GEN --> PLAN --> RND
+  PLAN --> OUT --> PKG
+  OUT --> COMP
+  OUT --> NS -.-> OPS
+  OPS -.->|"console di ops"| DIAG
+</pre>
+
+<p>Lettura del flusso. Prima dell'osservazione, ogni servizio può cambiare la sua immagine in tre modi: gemello glibc (libc twin), swap della JVM, pull. Dopo l'osservazione c'è una scelta del modo di avvio (una seconda osservazione con un comando diverso) e una scelta dell'hub (ricetta o variabili prese da un pacchetto ufficiale). Solo a quel punto gen costruisce il pacchetto. Il tool non chiama mai ops: ops compare solo come testo stampato in Next steps.</p>
+
+<p>Nota sul percorso dell'hub: hubStep (cmd/hub.go) viene chiamato sia in prepare (cmd/convert.go, dopo l'osservazione) sia in hubKeep (cmd/convert.go, per i servizi che non vengono preparati). Il diagramma mostra il primo caso.</p>
+
+<h2>2. Pacchetti Go e dipendenze</h2>
+
+<p>Gli archi sono ricavati dagli import dei file non di test. L'unica dipendenza esterna dichiarata è gopkg.in/yaml.v3, usata da internal/compose, internal/hub e internal/output; il resto è libreria standard. hints/ non è sotto internal/: è un pacchetto di primo livello che contiene i file YAML incorporati con go:embed.</p>
+
+<pre class="mermaid">
+flowchart LR
+  MAIN["main.go"] --> CMD["cmd (orchestratore, 16 file non di test)"]
+  CMD --> COMPOSE["internal/compose"]
+  CMD --> DOCKERFILE["internal/dockerfile"]
+  CMD --> DOCKER["internal/docker"]
+  CMD --> OBSERVE["internal/observe"]
+  CMD --> TRACE["internal/trace"]
+  CMD --> GEN["internal/gen"]
+  CMD --> HUB["internal/hub"]
+  CMD --> JVMSWAP["internal/jvmswap"]
+  CMD --> TWIN["internal/twin"]
+  CMD --> OUTPUT["internal/output"]
+  CMD --> PLAN["internal/plan"]
+  CMD --> INTERP["internal/interp"]
+  CMD --> TEXTCLEAN["internal/textclean"]
+  CMD --> DIAGNOSE["internal/diagnose"]
+  DIAGNOSE --> DOCKER
+  DIAGNOSE --> TRACE
+  GEN --> COMPOSE
+  GEN --> DOCKER
+  GEN --> DOCKERFILE
+  GEN --> OBSERVE
+  GEN --> TRACE
+  GEN --> HUB
+  GEN --> INTERP
+  GEN --> PLAN
+  HUB --> HINTS["hints (YAML incorporati)"]
+  OBSERVE --> DOCKER
+  OBSERVE --> TRACE
+  OBSERVE --> TEXTCLEAN
+  OUTPUT --> PLAN
+  TWIN --> DOCKERFILE
+</pre>
+
+<p>Osservazioni sul grafo. internal/trace, internal/compose, internal/dockerfile, internal/docker, internal/interp, internal/plan, internal/textclean e internal/jvmswap non importano altri pacchetti interni: sono foglie. Il pacchetto cmd è il solo che conosce tutto: 16 file non di test, di cui convert.go (2308 righe) e jvmswap.go (1094 righe) contengono regole oltre al collegamento. internal/gen dipende da internal/observe per i tipi del risultato.</p>
+
+<h2>3. Componenti: ruolo, input, output</h2>
+
+<p>Le righe sono in ordine di flusso. "cmd" indica il pacchetto orchestratore.</p>
+
+<table>
+<thead>
+<tr><th>Componente (pacchetto o file)</th><th>Ruolo in una frase</th><th>Input</th><th>Output</th></tr>
+</thead>
+<tbody>
+<tr><td>main.go, cmd/app.go</td><td>Punto di ingresso; parsing dei comandi convert, diagnose, version; collega le interfacce (docker, observe) alle implementazioni reali</td><td>argomenti da riga di comando, variabili d'ambiente</td><td>codice di uscita; struttura App con i campi Observe, Files, Getwd</td></tr>
+<tr><td>cmd/convert.go</td><td>Orchestra la conversione: carica il progetto, prepara ogni servizio, osserva, sceglie, genera, scrive, stampa Next steps</td><td>opzioni, file compose o Dockerfile</td><td>pacchetti, compose.yaml, report, comandi da eseguire</td></tr>
+<tr><td>internal/compose (compose.go, node.go)</td><td>Legge docker-compose.yml senza modificarlo e lo riduce al modello Project e Service; nessuna interpolazione di ports e volumes</td><td>file YAML</td><td>Project con servizi, build, immagini, porte, volumi</td></tr>
+<tr><td>internal/dockerfile (dockerfile.go, parse.go)</td><td>Legge un Dockerfile: stadi, FROM, ARG, ENV, COPY, ENTRYPOINT, CMD, EXPOSE; le istruzioni non modellate diventano "unsupported dockerfile"</td><td>file Dockerfile</td><td>File con stadi e istruzioni</td></tr>
+<tr><td>cmd/buildinterp.go, internal/interp</td><td>Espansione delle variabili come fa docker compose, con file .env accanto al compose (solo per build e image)</td><td>stringhe con ${VAR}, ambiente, .env</td><td>stringhe espanse, lista delle variabili non impostate</td></tr>
+<tr><td>cmd/buildhint.go, cmd/prebuild.go, cmd/prebuild_vars.go</td><td>Avvisi prima del build (ARG senza default, COPY di sorgenti assenti) e hint dopo un build fallito</td><td>Dockerfile, contesto</td><td>avvisi su stderr, hint sotto l'errore di docker</td></tr>
+<tr><td>internal/docker</td><td>Wrapper sottile della riga di comando di docker: build, pull, run, cp, manifest inspect; nessun SDK Docker</td><td>argomenti, ambiente</td><td>output di docker, codice di uscita</td></tr>
+<tr><td>cmd/libctwin.go, internal/twin</td><td>Trova il gemello glibc di un'immagine Alpine (stessa tag senza la parte alpine) con docker manifest inspect e tre tentativi</td><td>nome dell'immagine, stadi del Dockerfile</td><td>nome dell'immagine glibc, o Alpine mantenuta con nota</td></tr>
+<tr><td>cmd/jvmswap.go, internal/jvmswap</td><td>Per Java su musl senza gemello: costruisce un'immagine derivata su eclipse-temurin della stessa versione major, copiando i percorsi dell'applicazione</td><td>immagine, configurazione, file letti da docker cp</td><td>Dockerfile derivato, nota di approssimazione, oppure immagine originale mantenuta</td></tr>
+<tr><td>cmd/convert.go fetch</td><td>Scarica l'immagine con pull quando manca e l'utente ha dato --pull</td><td>nome dell'immagine</td><td>immagine locale</td></tr>
+<tr><td>internal/observe (observe.go, start.go, machine.go, httpdlog.go, quarkus.go)</td><td>Esegue l'immagine sotto strace in un container; chiede le porte, legge i file visti, copia i file dell'immagine in un sysroot; machine.go scrive i file della macchina (file fissi per /proc, /tmp); hostname e /etc/hosts sono in observe.go e gen.go</td><td>Options (immagine, entrypoint, comando, porte, bind, secondi)</td><td>Result: trace, sysroot, programma, argv, porte in ascolto, note</td></tr>
+<tr><td>internal/trace</td><td>Legge il log di strace: quale processo è il programma (FinalExec, Launcher, SingleProcess), quali file sono stati aperti, quali figli sono nati, quali cwd; regole dei launcher, supervisori, shell</td><td>testo del trace, sysroot</td><td>programma, argv, cwd, lista di file, figli, comando a processo singolo</td></tr>
+<tr><td>cmd/convert.go startModeStep, cmd/convert.go replacedStartMode e rewrittenStartMode</td><td>Sceglie il modo di avvio: aggiunge argomenti (httpd), sostituisce il comando (django, gunicorn con uvicorn, uvicorn), riscrive opzioni (uwsgi, haproxy, puma, celery); seconda osservazione</td><td>risultato dell'osservazione, riga della tabella</td><td>nuovo comando, voce "start mode", seconda osservazione</td></tr>
+<tr><td>hints/hub-tables.yaml, hints/hub-required.yaml, hints/hints.go</td><td>Tabelle incorporate nel binario: modi di avvio per programma, riscritture, entrypoint da sostituire; pacchetti richiesti (postgres)</td><td>YAML incorporato</td><td>righe lette da internal/hub</td></tr>
+<tr><td>internal/hub (client.go, programs.go, required.go, rewrite.go, conf.go, entrypoint.go, tarball.go, version.go)</td><td>Legge in sola lettura il hub di ops (repo.ops.city): lista pacchetti, scelta della versione, ricetta del programma, variabili d'ambiente, tarball intero</td><td>nome del programma, immagine, tabelle</td><td>ricetta, variabili d'ambiente, pacchetto intero, voci "approximated hub"</td></tr>
+<tr><td>cmd/hub.go</td><td>Decide quando consultare il hub: programma non singolo, o pacchetto da usare intero; applica la ricetta</td><td>risultato dell'osservazione, tabelle</td><td>voci per il report, file del pacchetto</td></tr>
+<tr><td>internal/gen (gen.go, command.go, env.go, hub.go, hubconf.go, names.go, report.go, volume.go)</td><td>Trasforma il modello compose, il risultato dell'osservazione e le scelte in un piano: manifest, nomi, comando, ambiente, volumi, report</td><td>gen.Input (progetto, servizi, skip)</td><td>plan.Plan</td></tr>
+<tr><td>internal/plan</td><td>Tipi del risultato: pacchetti, voci con tipo (unsupported, approximated, note, observed), nomi del post-up</td><td>nessuno (solo tipi)</td><td>struttura dati</td></tr>
+<tr><td>internal/output</td><td>Scrive i pacchetti in .ops/local_packages/ARCH/NOME, il compose.yaml e, se serve, lo script post-up; rifiuta sovrascritture senza --force</td><td>plan.Plan, OpsHome, percorso del compose</td><td>file scritti, elenco per Next steps</td></tr>
+<tr><td>cmd/convert.go nextSteps</td><td>Stampa i comandi "ops pkg get" e "sudo env OPS_HOME=... ops compose up -f ..." da eseguire a mano</td><td>home, percorso del compose, servizi</td><td>testo su stdout</td></tr>
+<tr><td>internal/diagnose (diagnose.go, repair.go), cmd/diagnose.go</td><td>Legge la console di ops e riconosce i guasti noti; con --repair copia dal immagine i file mancanti nel sysroot del pacchetto; non esegue ops</td><td>file della console, pacchetto, immagine</td><td>risultati per ogni guasto, file copiati</td></tr>
+<tr><td>internal/textclean</td><td>Rimuove da un testo i caratteri che possono cambiare ciò che l'utente vede (controlli, marcatori bidi)</td><td>testo</td><td>testo pulito</td></tr>
+</tbody>
+</table>
+
+<h2>4. Dove nasce l'incertezza</h2>
+
+<p>Per ogni punto: il componente e il file, la ragione, e come lo strumento lo dichiara. Dove il dato viene dai docs e non è stato verificato qui, lo dico.</p>
+
+<ol>
+<li><p>Scelta del programma (il processo che il pacchetto esegue). Componente: internal/trace, file trace.go (FinalProgram, FinalExec, FinalExecBelow) e launcher.go (regole per shell, launcher, supervisori, programmi che solo aspettano). Il programma è una stima: docs/usage.md (sezione 2) lo dice esplicitamente. Il report scrive "observed program" e chiede di controllare package.manifest.</p></li>
+<li><p>Codice non eseguito durante l'osservazione. Componente: internal/observe/observe.go, con il tempo di osservazione di default in cmd/app.go (defaultSeconds, 30 secondi). Tutto ciò che il programma non esegue in quel tempo non entra nel pacchetto (docs/limits.md, "Code never run during the observation"). Il tempo di 30 secondi non è misurato contro altri valori (docs/usage.md, sezione 1 e docs/limits.md). Lo scopo di --exercise, --exercise-cmd e --with è ridurre questo buco.</p></li>
+<li><p>Richieste HTTP per far caricare i file. Componente: internal/observe/observe.go (il tool chiede la pagina iniziale di ogni porta che il programma ascolta o che l'immagine espone). Una porta che non risponde produce "note observe: port N could not be asked for". Il percorso /health di --exercise è una scelta del tool (cmd/app.go, docs/usage.md sezione 4).</p></li>
+<li><p>Comando eseguito sull'host. Componente: internal/observe/observe.go, runShell (riga 3151): --exercise-cmd esegue il comando con sh -c sulla macchina dell'utente, con un timeout di un minuto. È una scelta voluta, ma è codice che gira fuori dal container.</p></li>
+<li><p>Processi multipli e no fork. Componente: internal/trace/children.go (ChildProcesses) e singleproc.go (SingleProcess, il comando a processo singolo costruito come stima). Il report dice che il comando è "una stima da rivedere, non una garanzia" (docs/limits.md, sezione gunicorn). Nanos non ha fork: il tool non può correggerlo, solo proporre un comando.</p></li>
+<li><p>Riscritture dei comandi dei modi di avvio. Componente: cmd/convert.go (startModeStep, rewrittenStartMode) con i dati di hints/hub-tables.yaml. Le righe tabellate sono misurate su pochi programmi e immagini (docs/limits.md, sezioni django, gunicorn, uwsgi, haproxy, puma, celery). Per gunicorn la lettura del file di configurazione è una whitelist "best effort" in internal/trace/singleproc.go (ReadGunicornConf): tutto ciò che non riconosce ritira il comando e lo dice (docs/limits.md, round 7).</p></li>
+<li><p>Gemello glibc. Componente: internal/twin/twin.go (Candidates: python:3.12-alpine diventa python:3.12, nginx:alpine diventa nginx:latest). È una congettura sul nome del tag: il report lo dichiara. Un fallimento del registro dopo tre tentativi lascia l'immagine Alpine con avviso (cmd/libctwin.go; docs/limits.md, "The lookup of the glibc twin can fail").</p></li>
+<li><p>Swap della JVM. Componente: internal/jvmswap (jvmswap.go, elf.go, user.go, env.go, dockerfile.go) e cmd/jvmswap.go. L'immagine derivata usa eclipse-temurin con tag flottante (eclipse-temurin:21-jre): una conversione successiva può usare un'altra JVM. Il controllo musl guarda l'interprete ELF, poi solo i segni di Alpine (docs/jvm-glibc.md). La scansione dei file musl legge solo l'inizio di ogni file: una libreria musl senza nome musl può sfuggire (docs/jvm-glibc.md, sezione "Never silent").</p></li>
+<li><p>Librerie del JDK. Componente: internal/observe/observe.go, la regola che copia tutti i .so del JDK (maxJDKLibs = 200, nota "jdk native libraries"). È un'euristica per il caso halo: copia tutto ciò che sta in lib e lib/server, anche se il programma non lo apre. Limite a 200 file. Non misurata su altri JDK (docs/limits.md, sezione Native libraries).</p></li>
+<li><p>Hub di ops come fonte di ricette. Componente: internal/hub (client.go, programs.go) e cmd/hub.go. La ricetta viene da un pacchetto altrui; le variabili d'ambiente sono prese dal pacchetto più vicino, il report dice quale e con quale digest (docs/usage.md, "Hub notes"). Il contenuto del hub cambia nel tempo.</p></li>
+<li><p>Utente, cwd e nome della macchina. Componenti: internal/gen/gen.go (utente: uid e gid nel manifest, nanos più vecchi eseguono come root), internal/trace/trace.go (CwdAtExec: directory di esecuzione ricostruita dalla traccia), internal/observe/observe.go e internal/gen/gen.go (hostname PACKAGE-host, /etc/hosts), internal/observe/machine.go (file fissi di /proc). Sono ricostruzioni da strace, non letture del sistema del container.</p></li>
+<li><p>Dockerfile non modellato. Componente: internal/dockerfile (parse.go). Un'istruzione o un'opzione che il parser non conosce (per esempio COPY --link) diventa "unsupported dockerfile": l'immagine è costruita da docker, ma i valori che quell'istruzione imposta possono mancare nel pacchetto (docs/usage.md, sezione 5). Le variabili in FROM, ENV, ARG, LABEL non sono interpolate (nota "note dockerfile").</p></li>
+<li><p>Compose non interpolato in tutti i campi. Componenti: internal/compose (ports e volumes non sono interpolati affatto) e internal/gen/env.go, command.go (environment, command, entrypoint sono espansi solo con l'ambiente del tool, non con il .env). Dichiarato in docs/limits.md, sezione "Variables of the compose file", come gap noto.</p></li>
+<li><p>Programma da una console non ancora letta. Componente: internal/diagnose. Il riconoscimento è un elenco di firme testuali; "no known failure found" non vuol dire che il programma funzioni (docs/diagnose.md, "What it does not do").</p></li>
+<li><p>Tempo della rete durante l'osservazione. Componente: internal/observe/observe.go, tracerScript (riga 465 e seguenti): ad ogni osservazione l'immagine alpine:3.20 (internal/trace/trace.go, StraceImage) esegue apk add --no-cache strace. Il risultato dipende dalla rete e dalla versione del repository Alpine. Non è un'incertezza sul risultato, ma sulla riproducibilità.</p></li>
+</ol>
+
+<h2>5. Punti dove migliorare</h2>
+
+<p>Massimo otto, ciascuno con componente, problema, e la causa (strumento, ops, nanos). Dove la causa è una mia ipotesi, lo scrivo.</p>
+
+<ol>
+<li><p>internal/observe/observe.go (tracerScript, riga 465 e seguenti) e internal/trace/trace.go (StraceImage = alpine:3.20). Ad ogni osservazione il tracciatore installa strace con apk. Problema: l'osservazione dipende dalla rete e dal repository Alpine al momento del run, quindi può fallire o cambiare tra due conversioni dello stesso progetto. Causa: strumento. Miglioramento: un'immagine del tracciatore costruita una volta e versionata per digest, oppure strace preso da un file fissato. Ipotesi: il costo in tempo di ogni osservazione è non trascurabile; non misurato.</p></li>
+<li><p>internal/gen/env.go e internal/gen/command.go, con cmd/buildinterp.go. Il file .env accanto al compose non viene usato per l'ambiente, il comando e l'entrypoint: solo per build e image. Un valore che docker compose prende dal .env resta vuoto, e il report dice solo che la variabile non è impostata. Causa: strumento. Fonte: docs/limits.md, sezione "Variables of the compose file", "Known gaps". Miglioramento: usare la stessa funzione di interpolazione (internal/interp) anche per questi campi.</p></li>
+<li><p>internal/compose (compose.go). Ports e volumes non sono interpolati. Un "${PORT}:80" resta com'è. Causa: strumento. Fonte: docs/limits.md, stessa sezione. Miglioramento: applicare l'espansione ai campi mancanti, con i test del .env già scritti per build e image.</p></li>
+<li><p>cmd/convert.go (2308 righe, prepare e startModeStep fra le righe 807 e 2120 circa), cmd/jvmswap.go (1094 righe). Le regole e l'orchestrazione sono nello stesso pacchetto e in file grandi. Problema: difficile da leggere e da testare in isolamento; i file di test si chiamano review*_test.go e round*_test.go (37 file di test in cmd), cioè la struttura segue i cicli di revisione più che i componenti. Causa: strumento. Ipotesi mia: le regole di decisione (quale modo di avvio, quale swap) potrebbero stare in internal/ con cmd che solo collega; non verificato.</p></li>
+<li><p>Regole dei modi di avvio sparse su tre posti. Il dato sta in hints/hub-tables.yaml, la lettura in internal/hub/programs.go, la costruzione del comando in internal/trace/singleproc.go, l'applicazione in cmd/convert.go (startModeStep, replacedStartMode, rewrittenStartMode). Problema: una nuova riga richiede modifiche in più punti e test in più pacchetti. Causa: strumento. Ipotesi: il rischio di incoerenza tra tabella e codice è reale; il codice ha test di coerenza (programs_start_test.go) che lo attenuano.</p></li>
+<li><p>internal/hub e cmd/hub.go. Le ricette e le variabili d'ambiente vengono da repo.ops.city al momento della conversione. Il report dichiara il digest, ma il pacchetto risultante non fissa la versione della ricetta. Problema: due conversioni dello stesso progetto possono dare pacchetti diversi. Causa: il hub di ops (dato esterno) e lo strumento che non lo fissa. Miglioramento: fissare il digest o registrare la ricetta nel report come input. Ipotesi: non misurato quanto il hub cambi nel tempo.</p></li>
+<li><p>Guasti sul lato di nanos: fork, FUTEX_REQUEUE, redis Alpine, signal 11 dei .NET. Componenti coinvolti: internal/trace (children.go, la rilevazione dei figli) e internal/diagnose (i tipi noprocess e gofork); nessun componente risolve questi casi, il tool li riconosce e li segnala. Causa: nanos per fork (limite del kernel: un processo solo) e per FUTEX_REQUEUE (gap noto in nanos, docs/limits.md); per redis Alpine e per signal 11 la causa non è nota e può stare in nanos o nel programma (docs/limits.md, sezioni "Alpine redis does not start" e ".NET program stops with signal 11"). Il tool può solo dirlo meglio, non correggerlo.</p></li>
+<li><p>ip timeout di ops (non è un componente del tool). Il tool stampa un solo comando "ops compose up" e non ritenta; docs/limits.md (sezione "ip timeout from ops") lo attribuisce a una lacuna di ops (nanovms/ops#1803 e #1805 citate nel file). Il tool ha la diagnosi (internal/diagnose, kind noboot) ma non un passo che chiede la console prima del riavvio. Causa: ops per il timeout; strumento per il fatto che non lo gestisce, anche se è solo una scelta di UX.</p></li>
+</ol>
+
+<h2>6. File letti</h2>
+
+<p>File letti per intero o in gran parte: README.md, docs/usage.md, docs/limits.md (tutto, 447 righe), docs/jvm-glibc.md, docs/diagnose.md. Il CLAUDE.md del worktree non esiste; quello del repo di lavoro era già nel contesto.</p>
+
+<p>Codice letto in parte (intestazioni dei pacchetti, import, funzioni pubbliche, porzioni dei punti citati): cmd/convert.go (righe 39-60, 930-960, chiamate a prepare, observe, hubStep, startModeStep, nextSteps, Write), cmd/hub.go (45-56), cmd/libctwin.go (105-112), cmd/jvmswap.go (236-246), cmd/app.go (elenco delle funzioni, default dei secondi, collegamento a observe.Observe), internal/docker/docker.go (1-15, 250-262), internal/hub/client.go (1-12), internal/observe/observe.go (funzioni e costanti, 3118-3147, tracerScript e riferimenti a StraceImage), internal/output/output.go (5-30), internal/trace/trace.go (firme delle funzioni), internal/trace/launcher.go, singleproc.go e children.go (firme), internal/dockerfile e internal/compose (firme di ParseFile), internal/interp (firme), file con le intestazioni dei pacchetti e gli import di tutti i file non di test di cmd/, internal/, hints/ e main.go.</p>
+
+<script type="module">import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs'; mermaid.initialize({startOnLoad:true});</script>
+</body>
+</html>

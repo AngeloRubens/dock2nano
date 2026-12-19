@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dock2nano (nome di lavoro)</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 46rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.55; color: #222; }
+  h1 { font-size: 1.6rem; }
+  nav a { margin-right: 1rem; }
+  .bozza { border-left: 4px solid #c90; background: #fff8e6; padding: 0.5rem 0.9rem; }
+  footer { margin-top: 2.5rem; font-size: 0.9rem; color: #666; }
+</style>
+</head>
+<body>
+<h1>dock2nano (nome di lavoro)</h1>
+
+<p>dock2nano è uno strumento a riga di comando, in Go, che legge un Dockerfile o un docker-compose.yml esistente e prova a convertirlo in pacchetti e immagini per nanos, con un compose.yaml che si esegue con "ops compose up". L'obiettivo è la migrazione a zero impatto: l'utente non cambia il proprio Dockerfile né il proprio docker-compose.yml. Il nome è di lavoro e può cambiare.</p>
+
+<p>Lo strumento non chiama ops: stampa i comandi "ops pkg get" e "ops compose up" che l'utente lancia a mano. Ciò che non si converte viene stampato, non scartato in silenzio.</p>
+
+<p>Cosa NON garantisce: l'output è ciò che è stato osservato durante una esecuzione breve del programma, e va sempre rivisto. Punta a zero impatto, ma non lo garantisce. Un guest avviato, una porta aperta o una risposta 2xx non dimostrano che l'applicazione funzioni.</p>
+
+<nav>
+  <a href="architettura.html">Architettura</a>
+  <a href="corpus.html">Risultati del corpus</a>
+</nav>
+
+<p class="bozza">Questo sito è una bozza. I contenuti possono cambiare e i numeri sono quelli di una specifica esecuzione, indicata nella pagina dei risultati.</p>
+
+<footer>Repo: AngeloRubens/dock2nano. Questo sito non è collegato al progetto nanovms/ops e non ne rappresenta le posizioni.</footer>
+</body>
+</html>

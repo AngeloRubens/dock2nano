@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dock2nano: risultati del corpus</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 52rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.55; color: #222; }
+  h1 { font-size: 1.5rem; }
+  h2 { font-size: 1.2rem; margin-top: 2.2rem; border-bottom: 1px solid #ddd; padding-bottom: 0.2rem; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.95rem; }
+  th, td { border: 1px solid #ccc; padding: 0.35rem 0.5rem; text-align: left; vertical-align: top; }
+  th { background: #f2f2f2; }
+  nav a { margin-right: 1rem; }
+  .avviso { border-left: 4px solid #b33; background: #fdf0f0; padding: 0.6rem 0.9rem; }
+  .nota { color: #555; font-size: 0.95rem; }
+</style>
+</head>
+<body>
+<nav><a href="index.html">Home</a> <a href="architettura.html">Architettura</a></nav>
+
+<h1>Risultati del corpus: testa feat/modules 9c7d6f1</h1>
+
+<p class="nota">Run di GitHub Actions sul fork AngeloRubens/dock2nano. Una prova per riga: ogni riga del corpus è stata provata una volta, quindi ogni dato è un esito e non una frequenza. Dati misurati, riportati come sono, senza interpretazione.</p>
+
+<h2>Righe Dockerfile</h2>
+
+<ul>
+<li>121 righe Dockerfile, tutte con un risultato dopo il rerun di 21 righe che al primo giro non avevano scaricato il sorgente per errori di rete di GitHub (run 50371195259, 50371200962, 50371205637, 50371210195 e rerun 50465316347).</li>
+<li>docker build ok: 59</li>
+<li>convert ok: 58</li>
+<li>avviati con un indirizzo (up ok): 43</li>
+<li>senza indirizzo o up fallito: 15</li>
+<li>non eseguiti: 63</li>
+</ul>
+
+<p>Sui 43 avviati:</p>
+<ul>
+<li>19 rispondono 2xx o 3xx</li>
+<li>7 hanno la porta TCP aperta</li>
+<li>12 rispondono 4xx o 5xx</li>
+<li>5 con porta chiusa</li>
+</ul>
+
+<h2>Confronto con la versione precedente</h2>
+
+<p>Confronto con la versione precedente (v4, testa 9816a58, 119 righe con risultato):</p>
+
+<table>
+<thead><tr><th>Dato</th><th>v4 (9816a58)</th><th>Attuale (9c7d6f1)</th></tr></thead>
+<tbody>
+<tr><td>Righe con risultato</td><td>119</td><td>121</td></tr>
+<tr><td>docker build ok</td><td>60</td><td>59</td></tr>
+<tr><td>convert ok</td><td>59</td><td>58</td></tr>
+<tr><td>avviati (up ok)</td><td>43</td><td>43</td></tr>
+<tr><td>2xx o 3xx</td><td>19</td><td>19</td></tr>
+<tr><td>4xx o 5xx</td><td>8</td><td>12</td></tr>
+<tr><td>porta TCP aperta</td><td>7</td><td>7</td></tr>
+</tbody>
+</table>
+
+<p>Il confronto non è stato fatto riga per riga. Le differenze di conteggio non sono spiegate.</p>
+
+<h2>Righe solo compose</h2>
+
+<p>13 righe solo compose, run 50371264115.</p>
+
+<ul>
+<li>camelbee-compose risponde 200 (sonda camelbee)</li>
+<li>ditto-compose risponde 200 (swagger-ui)</li>
+<li>convertono e partono senza risposta alla sonda: glassfish-petclinic-compose, liberty-petclinic-compose, spring-brewery-compose, wildfly-quickstart-micrometer</li>
+<li>tomee-compose ha up ok ma zero istanze nell'elenco</li>
+<li>up fallito: payara-petclinic-compose, tomee-petclinic-compose, wildfly-petclinic-compose, wildfly-quickstart-mail</li>
+<li>non convertono: apisix-compose, spring-petclinic-rest-compose</li>
+</ul>
+
+<p>"ops compose up" non è stabile: la stessa riga può cambiare esito tra due run.</p>
+
+<h2>Esempio misurato: CamelBee generator 4.2.1</h2>
+
+<p>Immagine Alpine musl senza gemello glibc. Una prova per lato (survey-run 50305065896).</p>
+<ul>
+<li>Con --no-jvm-swap il guest parte e non risponde sulla porta 8090 dopo 15 minuti.</li>
+<li>Con le opzioni di default risponde HTTP 200.</li>
+</ul>
+<p>Le funzioni del generatore (Maven usa fork) non sono state provate.</p>
+
+<h2>Avvertenza</h2>
+
+<div class="avviso">
+<p>Un guest avviato, una porta aperta o una risposta 2xx non dimostrano che l'applicazione funzioni. Nessuna funzione è stata esercitata oltre la pagina iniziale o la porta.</p>
+</div>
+
+<h2>Cosa non è misurato</h2>
+
+<ul>
+<li>ops può dare risultati diversi tra run: la stessa riga può cambiare esito.</li>
+<li>L'immagine del JVM swap è misurata su un solo caso reale.</li>
+<li>Le funzioni del generatore CamelBee (Maven usa fork) non sono state provate.</li>
+<li>Nessuna applicazione è stata esercitata oltre la pagina iniziale o la porta.</li>
+</ul>
+</body>
+</html>
