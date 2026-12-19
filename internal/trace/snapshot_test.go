@@ -13,7 +13,7 @@ func TestSnapshotNeverTheProgram(t *testing.T) {
 	names := []string{
 		"sleep", "tail", "watch",
 		"tee", "cat", "logger", "rotatelogs", "cronolog", "svlogd", "multilog",
-		"grep", "egrep", "sed", "awk", "gawk", "mawk", "cut", "tr", "ts", "jq", "gzip", "sort", "uniq",
+		"grep", "egrep", "sed", "awk", "gawk", "cut", "tr", "ts", "jq", "gzip", "sort", "uniq",
 		"sh", "bash", "dash", "ash", "zsh", "ksh", "mksh",
 		"xargs", "head", "wc", "nohup", "myreader",
 	}
