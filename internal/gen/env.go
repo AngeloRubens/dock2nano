@@ -53,7 +53,9 @@ func ServiceEnv(s *compose.Service, dir string, lookup func(string) (string, boo
 		var absent []string
 		for _, kv := range kvs {
 			if kv.Set {
-				env[kv.Name] = kv.Value
+				if _, have := env[kv.Name]; !have {
+					env[kv.Name] = kv.Value
+				}
 			} else {
 				absent = append(absent, kv.Name)
 			}
