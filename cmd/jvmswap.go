@@ -993,7 +993,7 @@ func (a *App) jvmSwapNotes(rs *runState, name string, r jvmReport) {
 	if twin == "" {
 		twin = "has no glibc twin"
 	}
-	say("image %s is a Java program on an Alpine (musl) JVM and %s; its JVM was replaced by %s (glibc)%s, in the derived image %s: the files of the application, the user, the environment and the start of the original were put on it. The base tag %s is a floating tag: it names the newest build of that major version on the day of the build, so the JVM of a later conversion may differ. This is an approximation, to be reviewed: the application may use native libraries linked to musl, and the JVM differs from the original (JAVA_VERSION of the original %s, of the base %s). --no-jvm-swap keeps the original (docs/jvm-glibc.md)",
+	say("image %s is a Java program on an Alpine (musl) JVM and %s; its JVM was replaced by %s (glibc)%s, in the derived image %s: the files of the application, the user, the environment and the start of the original were put on it. The base tag %s is a floating tag: it names the newest build of that major version on the day of the build, so the JVM of a later conversion may differ. This is an approximation; to be reviewed: the application may use native libraries linked to musl, and the JVM differs from the original (JAVA_VERSION of the original %s, of the base %s). --no-jvm-swap keeps the original (docs/jvm-glibc.md)",
 		r.Image, twin, r.Base, local, r.Tag, r.Base, orNone(r.Version), orNone(r.NewVersion))
 	say("image %s: paths copied from the original: %s", r.Image, strings.Join(r.Copies, ", "))
 	if len(r.Absent) > 0 {
