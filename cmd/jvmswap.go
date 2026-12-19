@@ -247,7 +247,7 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 		return "", nil, nil
 	}
 	ep, cmd := img.Entrypoint, img.Cmd
-	if e, c, err := gen.EffectiveCommand(s, img, a.LookupEnv); err == nil {
+	if e, c, err := gen.EffectiveCommand(s, img, a.valueLookup()); err == nil {
 		ep, cmd = nil, c
 		if e != nil {
 			ep = *e

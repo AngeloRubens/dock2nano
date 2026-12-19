@@ -757,7 +757,8 @@ func parsePorts(n *yaml.Node, s *Service) ([]Port, error) {
 		if p.Target == "" {
 			return nil, errAt(c, "port has no target")
 		}
-		if !validProtocol(p.Protocol) {
+		// a protocol that holds a variable is checked when the variables are expanded
+		if !validProtocol(p.Protocol) && !strings.Contains(p.Protocol, "$") {
 			return nil, errAt(c, "port has the protocol %q", p.Protocol)
 		}
 		out = append(out, p)
@@ -975,6 +976,16 @@ func parseShortVolume(v string) (Volume, error) {
 		out.Type = "volume"
 	}
 	return out, nil
+}
+
+// SourceType tells what the source of a short volume entry is once its
+// variables are expanded: "bind" for a path (it starts with ., / or ~), else
+// "volume", the name of a named volume.
+func SourceType(source string) string {
+	if source != "" && strings.ContainsAny(source[:1], "./~") {
+		return "bind"
+	}
+	return "volume"
 }
 
 func parseDependsOn(n *yaml.Node, s *Service) ([]Dependency, error) {

@@ -105,6 +105,16 @@ func (a *App) composeLookup(dir string) func(string) (string, bool) {
 	}
 }
 
+// valueLookup is the lookup for the values of the services (environment,
+// env_file, command, entrypoint): the one of the compose file when there is
+// one (the environment, then the .env beside it), else the environment alone.
+func (a *App) valueLookup() func(string) (string, bool) {
+	if a.composeEnv != nil {
+		return a.composeEnv
+	}
+	return a.LookupEnv
+}
+
 // interpolateBuilds expands the variables ($V, ${V}, ${V:-d}, ${V-d}, ${V:?m},
 // $$) in the context, dockerfile and target of the build sections, as docker
 // compose does before it builds (quarkus-quickstarts:

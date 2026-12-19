@@ -149,8 +149,10 @@ type Input struct {
 	// an error.
 	Arch string
 
-	// HostEnv looks up a variable of the machine that runs the tool. The
-	// default is os.LookupEnv.
+	// HostEnv looks up a variable for the values of environment, env_file,
+	// command and entrypoint: the environment of the machine that runs the
+	// tool and, behind it, the .env file beside the compose file (the caller
+	// builds it). The default is os.LookupEnv.
 	HostEnv func(string) (string, bool)
 
 	// ReadFile reads a file, for env_file and for the configuration files of the sysroots. The

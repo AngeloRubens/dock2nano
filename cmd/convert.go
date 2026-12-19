@@ -371,7 +371,7 @@ func (a *App) convert(ctx context.Context, o *options) (int, error) {
 		skipped[name] = why
 	}
 	in := gen.Input{Project: project, Dir: dir, Services: inputs, Skipped: skipped, Arch: arch, ShortNames: o.shortNames, ToolName: ToolName}
-	in.HostEnv = a.LookupEnv
+	in.HostEnv = a.valueLookup()
 	in.ReadFile = a.ReadFile
 	in.Stat = a.Stat
 	p, err := a.Generate(in)
@@ -557,6 +557,9 @@ func (a *App) load(o *options, wd string) (*compose.Project, string, error) {
 		return nil, "", err
 	}
 	if err := a.interpolateImages(project); err != nil {
+		return nil, "", err
+	}
+	if err := a.interpolateMounts(project); err != nil {
 		return nil, "", err
 	}
 	return project, filepath.Dir(path), nil
@@ -867,7 +870,7 @@ func (a *App) prepare(ctx context.Context, o *options, p *compose.Project, dir s
 		si.Stage = a.stage(s, dfPath)
 	}
 
-	ep, cmd, err := gen.EffectiveCommand(s, img, a.LookupEnv)
+	ep, cmd, err := gen.EffectiveCommand(s, img, a.valueLookup())
 	if err != nil {
 		return si, err
 	}
@@ -1563,10 +1566,7 @@ func (a *App) build(ctx context.Context, o *options, rs *runState, dir string, s
 	df = absPath(ctxDir, df)
 	bo := docker.BuildOptions{Context: ctxDir, Dockerfile: df, Target: b.Target, Tag: tag, Quiet: true}
 	// the same lookup as the context and the dockerfile: the environment, then the .env
-	lookup := a.LookupEnv
-	if a.composeEnv != nil {
-		lookup = a.composeEnv
-	}
+	lookup := a.valueLookup()
 	for _, arg := range b.Args {
 		val := arg.Value
 		if !arg.Set {
@@ -1673,7 +1673,7 @@ func (a *App) stage(s *compose.Service, path string) *dockerfile.Stage {
 // serviceEnv is the environment given to the observation: what the generator
 // computes from environment and env_file, so that both use one source.
 func (a *App) serviceEnv(s *compose.Service, dir string) []string {
-	env, _ := gen.ServiceEnv(s, dir, a.LookupEnv, a.ReadFile)
+	env, _ := gen.ServiceEnv(s, dir, a.valueLookup(), a.ReadFile)
 	keys := make([]string, 0, len(env))
 	for k := range env {
 		keys = append(keys, k)
