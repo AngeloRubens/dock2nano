@@ -192,7 +192,7 @@ func (p *parser) directives() error {
 
 func skippable(l string) bool {
 	t := strings.TrimSpace(l)
-	return t == "" || strings.HasPrefix(t, "#")
+	return t == ""
 }
 
 // next returns the next instruction with its continuation lines joined, and the
