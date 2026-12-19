@@ -439,9 +439,9 @@ func (g *generator) service(s *compose.Service, si ServiceInput, skipped map[str
 	g.identity(s, si, obs, &m)
 	g.waitForAddress(s, skipped, &m)
 	g.unknown(s, si)
+	g.plan.Report = append(g.plan.Report, si.HubItems...)
 	g.observed(s, obs, pkg)
 	g.startMode(s, si)
-	g.plan.Report = append(g.plan.Report, si.HubItems...)
 	m.BaseVolumeSz = volumeSize(obs.Sysroot)
 	if si.MinVolume != "" {
 		m.BaseVolumeSz = volumeAtLeast(m.BaseVolumeSz, si.MinVolume)
