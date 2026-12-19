@@ -11,7 +11,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-
 )
 
 // Golden files of the choice of the program: the program that FinalExec picks in fixed strace texts,
@@ -24,9 +23,9 @@ const (
 )
 
 var (
-	goldenMu    sync.Mutex
-	goldenSeen  = map[string]string{}
-	nonSlug     = regexp.MustCompile(`[^a-z0-9]+`)
+	goldenMu   sync.Mutex
+	goldenSeen = map[string]string{}
+	nonSlug    = regexp.MustCompile(`[^a-z0-9]+`)
 )
 
 // goldenUpdating says whether the files are rewritten; in a CI run only the workflow golden-gen may
