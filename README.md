@@ -60,6 +60,175 @@ The report lists, per service, what was converted, approximated or not converted
 - "unsupported dockerfile: not converted: line N: COPY --link" (and the same for any other instruction or option the Dockerfile parser does not model): the tool does not read that instruction or option for the report. The image was still built by docker and observed as it is, so the files come from the observation, but anything the report would take from that line (environment, user, working directory) can be missing. What to do: check by hand the values that the instruction sets.
 - Other lines you will see: unsupported items for the parts that nanos or ops compose cannot do (healthchecks, networks other than the default, replicas, volumes that are not simple), and "approximated" items for the guesses of the tool (for example the user of the program). They are described in docs/limits.md. A report with an unsupported item makes the exit status 2 with --strict.
 
+## Architecture
+
+### Flow
+
+The flow runs from top to bottom. Before the observation, each service can change its image in three ways: a glibc twin (libc twin) of an Alpine image, a JVM swap from musl to glibc, or a pull. The image is run under strace in a container (internal/observe), and the trace is read to choose the program that becomes the nanos package. Two optional steps follow: a second observation with the start-mode command, when a start mode applies, and a recipe from the ops hub (repo.ops.city), when the program is not a single process or the package must be used whole. Only then does gen build the package, and output writes it. The tool never runs ops: it prints the "ops pkg get" and "ops compose up" commands under Next steps, and you run them. Dashed arrows are data dependencies, not control flow.
+
+```mermaid
+flowchart TD
+  DF["Dockerfile (--dockerfile)"]
+  DC["docker-compose.yml (-f)"]
+  DFP["dockerfileProject: synthetic project with one service (cmd/convert.go)"]
+  PDF["dockerfile.ParseFile (internal/dockerfile)"]
+  PC["compose.ParseFile (internal/compose)"]
+  INT["interpolateBuilds and interpolateImages, with .env (cmd/buildinterp.go, internal/interp)"]
+  PRE["prepare per service (cmd/convert.go)"]
+  BLD["docker build (cmd/convert.go build, internal/docker); hints and warnings before the build (cmd/buildhint.go, cmd/prebuild.go)"]
+  TW["glibc twin of an Alpine image (cmd/libctwin.go, internal/twin)"]
+  JS["JVM swap, musl to glibc (cmd/jvmswap.go, internal/jvmswap)"]
+  FE["pull or local image (--pull, cmd/convert.go fetch)"]
+  OBS["observe: container under strace, alpine:3.20 as tracer (internal/observe)"]
+  TR["trace reading: program, files, children, ports (internal/trace)"]
+  SM{"startModeStep: does the program have children? a row in hints/hub-tables.yaml? (cmd/convert.go)"}
+  OBS2["second observation with the start-mode command"]
+  HUB{"hubStep: the program is not a single process, or must be used whole? (cmd/hub.go)"}
+  HR["ops hub repo.ops.city: recipe and environment variables (internal/hub)"]
+  GEN["gen.Generate: package, compose.yaml, report (internal/gen)"]
+  PLAN["plan.Plan: unsupported, approximated, note, observed entries (internal/plan)"]
+  RND["gen.Render: report on stdout"]
+  OUT["output.Write (internal/output)"]
+  PKG["package: .ops/local_packages/ARCH/NAME (sysroot, manifest)"]
+  COMP["compose.yaml next to the package"]
+  NS["Next steps: printed commands (cmd/convert.go nextSteps)"]
+  OPS["ops pkg get and ops compose up: external, run by the user, not by the tool"]
+  DIAG["dock2nano diagnose: reads the ops console, with --repair copies files (cmd/diagnose.go, internal/diagnose)"]
+
+  DF --> DFP --> PDF
+  DC --> PC --> INT
+  PDF -.-> PRE
+  INT --> PRE
+  PRE --> BLD
+  PRE --> TW
+  PRE --> JS
+  PRE --> FE
+  BLD --> OBS
+  TW --> OBS
+  JS --> OBS
+  FE --> OBS
+  OBS --> TR --> SM
+  SM -->|"yes: start mode"| OBS2 --> HUB
+  SM -->|"no"| HUB
+  HUB -->|"yes"| HR --> GEN
+  HUB -->|"no"| GEN
+  GEN --> PLAN --> RND
+  PLAN --> OUT --> PKG
+  OUT --> COMP
+  OUT --> NS -.-> OPS
+  OPS -.->|"ops console"| DIAG
+```
+
+### Go packages
+
+The arrows come from the imports of the non-test files. The only external dependency declared is gopkg.in/yaml.v3, used by internal/compose, internal/hub and internal/output; the rest is the standard library. hints/ is not under internal/: it is a top-level package with the YAML files embedded with go:embed.
+
+```mermaid
+flowchart LR
+  MAIN["main.go"] --> CMD["cmd (orchestrator, 16 non-test files)"]
+  CMD --> COMPOSE["internal/compose"]
+  CMD --> DOCKERFILE["internal/dockerfile"]
+  CMD --> DOCKER["internal/docker"]
+  CMD --> OBSERVE["internal/observe"]
+  CMD --> TRACE["internal/trace"]
+  CMD --> GEN["internal/gen"]
+  CMD --> HUB["internal/hub"]
+  CMD --> JVMSWAP["internal/jvmswap"]
+  CMD --> TWIN["internal/twin"]
+  CMD --> OUTPUT["internal/output"]
+  CMD --> PLAN["internal/plan"]
+  CMD --> INTERP["internal/interp"]
+  CMD --> TEXTCLEAN["internal/textclean"]
+  CMD --> DIAGNOSE["internal/diagnose"]
+  DIAGNOSE --> DOCKER
+  DIAGNOSE --> TRACE
+  GEN --> COMPOSE
+  GEN --> DOCKER
+  GEN --> DOCKERFILE
+  GEN --> OBSERVE
+  GEN --> TRACE
+  GEN --> HUB
+  GEN --> INTERP
+  GEN --> PLAN
+  HUB --> HINTS["hints (embedded YAML)"]
+  OBSERVE --> DOCKER
+  OBSERVE --> TRACE
+  OBSERVE --> TEXTCLEAN
+  OUTPUT --> PLAN
+  TWIN --> DOCKERFILE
+```
+
+internal/trace, internal/compose, internal/dockerfile, internal/docker, internal/interp, internal/plan, internal/textclean and internal/jvmswap import no other internal package. cmd is the only package that knows all the others; convert.go and jvmswap.go in cmd hold rules as well as wiring.
+
+### Components
+
+| Package or file | Role |
+| --- | --- |
+| main.go, cmd | Entry point and orchestration: parses convert, diagnose and version, and connects docker and observe to their real implementations |
+| internal/compose | Reads docker-compose.yml without changing it and reduces it to a Project model with services |
+| internal/dockerfile | Reads a Dockerfile (stages, FROM, ARG, ENV, COPY, ENTRYPOINT, CMD, EXPOSE); instructions it does not model are reported as unsupported |
+| internal/interp | Expands variables the way docker compose does, with the .env file next to the compose file (build and image only) |
+| internal/docker | Thin wrapper around the docker command line (build, pull, run, cp, manifest inspect); no Docker SDK |
+| internal/twin | Finds the glibc twin of an Alpine image (same tag without the alpine part) |
+| internal/jvmswap | For Java on musl without a twin: builds a derived image on eclipse-temurin of the same major version |
+| internal/observe | Runs the image under strace in a container, asks its ports for their front page, and copies the files it used into a sysroot |
+| internal/trace | Reads the strace log: which process is the program, which files were opened, which children were started |
+| hints/ | Tables embedded in the binary: start modes per program, rewrites, entrypoints to replace, required packages |
+| internal/hub | Reads the ops hub (repo.ops.city) in read-only mode: package list, version, program recipe, environment variables |
+| internal/gen | Turns the compose model, the observation result and the choices into a plan: manifest, names, command, environment, volumes, report |
+| internal/plan | Types of the result: packages, entries (unsupported, approximated, note, observed), post-up names |
+| internal/output | Writes the packages under .ops/local_packages, the compose.yaml and, when needed, the post-up script; refuses to overwrite without --force |
+| internal/diagnose | Reads the ops console and recognizes known failures; with --repair copies missing files from the image; never runs ops |
+| internal/textclean | Removes characters from a text that can change what the user sees (control characters, bidi marks) |
+
+### Where the result is uncertain
+
+- internal/trace (trace.go, launcher.go): the program chosen for the package is an estimate; the report says "observed program" and asks you to check package.manifest.
+- internal/observe: code that the program does not run during the observation (30 seconds by default) is not in the package.
+- internal/observe: a port that does not answer the request means that files used only to answer are not seen.
+- internal/observe (runShell): --exercise-cmd runs a command with sh -c on your machine, outside the container, with a one-minute timeout.
+- internal/trace (children.go, singleproc.go): the single-process command is an estimate; nanos has no fork.
+- hints/hub-tables.yaml, cmd/convert.go: the start-mode rewrites are measured on a few programs; the gunicorn configuration reader in internal/trace/singleproc.go is a best-effort whitelist.
+- internal/twin: the glibc twin name is a guess from the image tag.
+- internal/jvmswap: the derived image uses the floating eclipse-temurin tag, so a later conversion can use another JVM; the musl check reads only the start of each file.
+- internal/observe (JDK libraries): all .so files of the JDK are copied, up to 200; a heuristic, not measured on other JDKs.
+- internal/hub, cmd/hub.go: recipes and environment variables come from a package made by someone else, and the hub changes over time.
+- internal/trace, internal/gen, internal/observe: the working directory, user and hostname are rebuilt from strace, not read from the container.
+- internal/dockerfile: an instruction or option that is not modeled becomes "unsupported dockerfile"; variables in FROM, ENV, ARG and LABEL are not expanded.
+- internal/compose, internal/gen (env.go, command.go): ports and volumes are not expanded at all; environment, command and entrypoint are expanded only with the tool environment, not with .env.
+- internal/diagnose: "no known failure found" does not mean that the program works.
+- internal/observe (tracerScript): strace is installed with apk on every observation, so the result depends on the network and the Alpine repository.
+
+### Ideas for improvement (ideas, not commitments)
+
+- internal/observe and internal/trace: strace is installed with apk on every run (cause: tool). Idea: a tracer image built once and pinned by digest.
+- internal/gen (env.go, command.go): .env is used only for build and image, not for environment, command and entrypoint (cause: tool). Idea: use internal/interp for those fields too.
+- internal/compose: ports and volumes are not expanded (cause: tool). Idea: expand them, with the tests already written for .env.
+- cmd/convert.go (2308 lines) and cmd/jvmswap.go (1094 lines): rules and orchestration are in the same files (cause: tool). Idea: move the decision rules into internal/ and keep cmd as wiring.
+- Start-mode rules are spread over hints/, internal/hub, internal/trace and cmd/convert.go (cause: tool). Idea: one place for each rule, with a test for the consistency of the table.
+- internal/hub and cmd/hub.go: recipes are read from the hub at conversion time and are not pinned (cause: the ops hub, an external source, and the tool, which does not pin it). Idea: pin the digest, or record the recipe in the report as an input.
+- Failures on the nanos side: fork, FUTEX_REQUEUE, Alpine redis, .NET signal 11 (cause: nanos for fork and FUTEX_REQUEUE; for redis and .NET the cause is not known and may be in nanos or in the program). The tool can only report them better.
+- ip timeout from ops (cause: ops, see ops issues 1803 and 1805). The tool prints one "ops compose up" command and does not retry; idea: read the console before a restart. The diagnose package already recognizes the case.
+
+## Measured results
+
+Head 9c7d6f1, run in GitHub Actions on the fork AngeloRubens/dock2nano. One line per trial: a result, not a frequency.
+
+- Dockerfile rows: 121 rows with a result, after a rerun of 21 rows that failed because of network problems on the GitHub side.
+- build ok: 59; convert ok: 58; started with an address: 43.
+- Of the 43 started: 19 answered 2xx or 3xx, 7 had an open TCP port, 12 answered 4xx or 5xx, 5 had a closed port.
+- Compared with v4 (head 9816a58, 119 rows): build 60, convert 59, started 43, 2xx or 3xx 19, 4xx or 5xx 8, open port 7. The rows were not compared one by one; the differences are not explained.
+- Compose-only rows (13): camelbee-compose and ditto-compose answered 200. "ops compose up" is not stable between runs.
+- CamelBee generator 4.2.1: with --no-jvm-swap the guest starts and does not answer on port 8090 after 15 minutes; with the default it answers HTTP 200. One trial per side. The functions of the generator, which use Maven with fork, were not tested.
+
+A started guest, an open port or a 2xx answer does not show that the application works.
+
+The details of v4 are in docs/corpus-results-v4.md. The numbers for the current head are in this README and on the docs-site branch.
+
+## Limits and what is not measured
+
+The results above are single trials. The known limits of the tool, and what has not been measured, are listed in docs/limits.md.
+
 ## When docker build fails
 
 If docker build fails, convert exits with status 1 and prints docker's own error. For two common causes it adds a hint below the error: a COPY or ADD source that is not in the build context (it does not exist, or .dockerignore excludes it; many Dockerfiles expect a file made by make, goreleaser or npm before docker build: run that step first, then convert again), and a RUN step that fails (the build runs with --quiet, so the hint says to run docker build without --quiet to see the output of the step; a common cause is an ARG without a default that is not given: VERSION in datasette and TARGET in redlib were empty in the real runs). The missing-source hint also says that a build argument used in the path can be empty (a "--" or "//" in the path is a sign; seen in tile38 as /packages/tile38--linux-amd64/... and in etcd as /etcd--linux-amd64/...). The tool reads the failing instruction from the lines that docker marks with ">>>", including a COPY split on several lines. When the failing instruction is COPY --from=<stage or image>, the hint is a different one: the stage or image named in --from has no such path, so check the path in that stage or image. Run id of the observation of these failures: 45439008280 (docs/top30.md on the branch check/top30, 11 Dockerfiles). The hints are covered by unit tests, and they were printed in a CI run: in run 46183985211 (branch check/top30-kvm) the 12 rows whose docker build failed all print one (the missing-source hint in 9 rows, the RUN hint in 3; read from the job logs). The Dockerfiles that need a build before docker build, with what each one expects and what was measured when the step was run first, are listed in docs/prebuild/README.md.
