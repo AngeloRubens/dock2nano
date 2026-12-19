@@ -103,7 +103,7 @@ type Manifest struct {
 
 	// DisableArgsCopy stops ops from copying a host file named like Args[1]
 	// into the image.
-	DisableArgsCopy bool `json:",omitempty"`
+	DisableArgsCopy bool `json:"DisableArgCopy,omitempty"`
 
 	RunConfig RunConfig `json:",omitempty"`
 
