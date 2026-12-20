@@ -15,7 +15,7 @@ unchanged and must stay so.
 Import rule: spec imports compose, docker, observe and plan, never cmd. gen does not import spec
 yet; when it does, a type that both need lives in spec, so gen -> spec -> gen cannot happen.
 
-Catalog: there is no catalog package yet (step 2). The registry asks only for the interface
+Catalog: internal/catalog is the catalog (step 2, see docs/catalog.md). The registry asks only for the interface
 Catalog (Has(key) bool), with full dotted keys such as "single_process.nginx".
 
 ## Rules of the registry

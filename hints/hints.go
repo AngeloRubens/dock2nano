@@ -15,3 +15,9 @@ var HubRequired []byte
 //
 //go:embed hub-tables.yaml
 var HubTables []byte
+
+// Programs is the text of programs.yaml: the catalog of names that the
+// specializations for a program use (the groups of interpreters, so far).
+//
+//go:embed programs.yaml
+var Programs []byte

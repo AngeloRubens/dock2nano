@@ -12,13 +12,13 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/AngeloRubens/dock2nano/internal/catalog"
 	"github.com/AngeloRubens/dock2nano/internal/compose"
 	"github.com/AngeloRubens/dock2nano/internal/docker"
 	"github.com/AngeloRubens/dock2nano/internal/dockerfile"
@@ -2082,7 +2082,7 @@ func rewrittenStartMode(res *observe.Result) (*gen.StartMode, []string, hub.Star
 	// the program, or for a script run by an interpreter (ruby /usr/local/bundle/bin/puma ...) the script
 	argv, lead := res.Argv, []string(nil)
 	name := path.Base(res.Program)
-	if interpreterName.MatchString(name) && len(argv) > 1 && !strings.HasPrefix(argv[1], "-") {
+	if isScriptRunner(name) && len(argv) > 1 && !strings.HasPrefix(argv[1], "-") {
 		lead, argv, name = argv[:1], argv[1:], path.Base(argv[1])
 	}
 	m, ok := hub.StartModeFor(name)
@@ -2124,9 +2124,12 @@ func rewrittenStartMode(res *observe.Result) (*gen.StartMode, []string, hub.Star
 	return sm, words, m, byOption
 }
 
-// interpreterName matches the interpreters whose first argument can be a script that has a row of
-// its own (puma is run by ruby, celery by python).
-var interpreterName = regexp.MustCompile(`^(ruby[0-9.]*|perl|python[0-9.]*)$`)
+// isScriptRunner says whether name is an interpreter whose first argument can be a script that has a
+// row of its own (puma is run by ruby, celery by python). The names are the group
+// interpreters.script_runners of hints/programs.yaml.
+func isScriptRunner(name string) bool {
+	return catalog.Default().MustPattern("interpreters.script_runners").MatchString(name)
+}
 
 // sysrootReader reads files of the observed image from the copy of it, without following a link
 // out of the copy.
