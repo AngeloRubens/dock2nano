@@ -87,7 +87,6 @@ func NewRegistry(cat Catalog, cards ...Card) (*Registry, error) {
 	if cat == nil {
 		return nil, errors.New("the catalog is nil: give the catalog, or NoCatalog")
 	}
-	cards = cloneAll(cards)
 	if err := checkIDs(cards); err != nil {
 		return nil, err
 	}
