@@ -83,7 +83,7 @@ func ApplyStart(sv *compose.Service, img *docker.ImageConfig, p *StartPlan, chil
 	case p.Skipped != "":
 	case sv.Command.IsSet():
 		p.Skipped = "the service has a command (--command or command: of the file)"
-	case sv.Entrypoint.IsSet() || (len(imgEntry) > 0 && !entryOK && !replaceEntry):
+	case (len(imgEntry) > 0 && !entryOK && !replaceEntry):
 		p.Skipped = "the service has an entrypoint, which would receive the command, and that was not measured"
 	case !quotable:
 		p.Skipped = "the command cannot be written safely"
