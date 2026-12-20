@@ -1882,7 +1882,7 @@ func rwSources(services []*compose.Service, skipped map[string]string, dir strin
 // for a row that is only a suggestion, or for the observation that already ran with the
 // arguments.
 func (a *App) startModeStep(o *options, s *compose.Service, img *docker.ImageConfig, rs *runState, res *observe.Result) (bool, error) {
-	if o.noHub || res == nil || rs.startMode[s.Name] != nil || len(res.Argv) == 0 {
+	if o.noHub || res == nil || rs.startMode[s.Name] != nil {
 		return false, nil
 	}
 	sm, words, row := addedStartMode(res)
