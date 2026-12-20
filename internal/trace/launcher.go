@@ -100,7 +100,7 @@ var interpreters = map[string]bool{
 // It is read at the first use.
 var shellSet = sync.OnceValue(func() map[string]bool {
 	set := map[string]bool{}
-	for _, n := range catalog.Default().MustNames("interpreters.shells") {
+	for _, n := range catalog.Default().MustNames("interpreters.script_runners") {
 		set[n] = true
 	}
 	return set
