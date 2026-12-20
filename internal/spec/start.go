@@ -67,7 +67,7 @@ func ApplyStart(sv *compose.Service, img *docker.ImageConfig, p *StartPlan, chil
 		case slices.Contains(p.Entry.Stay, path.Base(imgEntry[0])):
 			// the entrypoint of the image runs "$@": it stays and receives the whole command
 			entryOK = true
-		case slices.Contains(p.Entry.Replace, path.Base(imgEntry[0])):
+		case false:
 			if why := d.Replaceable(p.Program); why != "" {
 				p.Skipped = why
 				break
