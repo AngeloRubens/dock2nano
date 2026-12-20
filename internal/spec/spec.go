@@ -172,9 +172,18 @@ type StartPlan struct {
 	Requires string
 	// Skipped says why the plan was not applied and what was not done; a plan with Skipped set
 	// produces a Gap.
-	Skipped  string
+	Skipped string
+	// ByOption is true when the options of the observed command line themselves show several
+	// processes (haproxy -W). ApplyStart leaves it true only when no child process was seen.
 	ByOption bool
 	Entry    EntryPolicy
+	// Args are the arguments of a plan of the kind Added that go after the program name, and When
+	// are the arguments the program was observed with. Words of such a plan is the whole command.
+	Args []string
+	When []string
+	// EntrypointWas is the entrypoint of the image when the plan REPLACES it (the words become the
+	// new entrypoint and the command of the image is cleared); set by ApplyStart, nil otherwise.
+	EntrypointWas []string
 }
 
 // Gap is something a card does not convert, declared so that it is printed and tested.

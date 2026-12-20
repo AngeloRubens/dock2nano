@@ -28,6 +28,7 @@ import (
 	"github.com/AngeloRubens/dock2nano/internal/observe"
 	"github.com/AngeloRubens/dock2nano/internal/output"
 	"github.com/AngeloRubens/dock2nano/internal/plan"
+	"github.com/AngeloRubens/dock2nano/internal/spec"
 	"github.com/AngeloRubens/dock2nano/internal/trace"
 )
 
@@ -1885,66 +1886,58 @@ func (a *App) startModeStep(o *options, s *compose.Service, img *docker.ImageCon
 	if o.noHub || res == nil || rs.startMode[s.Name] != nil || len(res.Argv) == 0 {
 		return false, nil
 	}
+	kind := spec.Added
 	sm, words, row := addedStartMode(res)
 	byOption := false
 	if sm == nil {
 		sm, words, row, byOption = replacedStartMode(res)
+		kind = spec.Replace
+		if row.Command == hub.StartCommandRewrite {
+			kind = spec.Rewrite
+		}
 	}
 	if sm == nil || res.Children == 0 && !byOption {
 		return false, nil
 	}
-	var imgEntry []string
-	if img != nil {
-		imgEntry = img.Entrypoint
+	// the policy of the entrypoint and of the command is spec.ApplyStart; what is given to it is the
+	// plan that the rows of the table made
+	p := startPlanOf(sm, words, row, kind, byOption)
+	replaceable := func(program string) string {
+		return replaceableEntrypoint(res.ImageFiles, cmp.Or(rs.effImg[s.Name], img), program)
 	}
-	// the entrypoint of the image stays and receives the command as its arguments, as docker does:
-	// for a row that replaces the command (measured on django, whose image has the entrypoint
-	// python3 and the command manage.py runserver ...) the command is what follows the words of
-	// the entrypoint in the observed command line. When it does not start with the entrypoint, and
-	// the name of the entrypoint is one the row lists (start_entrypoints: a script that only
-	// starts the program, as the docker-entrypoint.sh of haproxy, or the program itself, as
-	// ENTRYPOINT gunicorn), the entrypoint is REPLACED by the command and the command is cleared.
-	// The other rows have no measurement with an entrypoint.
-	entryOK, replaceEntry := false, false
-	if sm.Skipped == "" && !s.Command.IsSet() && !s.Entrypoint.IsSet() && len(imgEntry) > 0 && len(sm.Replace) > 0 {
-		switch {
-		case len(words) > len(imgEntry) && path.Base(words[0]) == path.Base(imgEntry[0]) && slices.Equal(words[1:len(imgEntry)], imgEntry[1:]):
-			words, entryOK = words[len(imgEntry):], true
-		case slices.Contains(row.EntrypointsStay, path.Base(imgEntry[0])):
-			// the entrypoint of the image runs "$@": it stays and receives the whole command
-			entryOK = true
-		case slices.Contains(row.Entrypoints, path.Base(imgEntry[0])):
-			if why := replaceableEntrypoint(res.ImageFiles, cmp.Or(rs.effImg[s.Name], img), row.Program); why != "" {
-				sm.Skipped = why
-				break
-			}
-			replaceEntry = true
-			sm.EntrypointWas = slices.Clone(imgEntry)
-		default:
-			sm.Skipped = "the service has an entrypoint in its image (" + strings.Join(imgEntry, " ") + ") and the observed command line does not start with it, so the command that follows it cannot be told, and the entrypoint is not one that the row replaces (" + strings.Join(row.Entrypoints, ", ") + ") or keeps (" + strings.Join(row.EntrypointsStay, ", ") + ")"
-		}
+	again := spec.ApplyStart(s, img, &p, res.Children, spec.StartDeps{Quote: trace.QuoteWords, Replaceable: replaceable})
+	rs.startMode[s.Name] = startModeOf(p)
+	return again, nil
+}
+
+// startPlanOf is the start plan of what the rows of the table gave: sm, the words of the command and
+// the row. The kind is Added for the row of added arguments, Rewrite for a row that rewrites the
+// observed command line, and Replace for a row whose command trace.SingleProcess builds.
+func startPlanOf(sm *gen.StartMode, words []string, row hub.StartMode, kind spec.Kind, byOption bool) spec.StartPlan {
+	return spec.StartPlan{
+		Program:  sm.Program,
+		Row:      row.Program,
+		Kind:     kind,
+		Words:    words,
+		Reason:   sm.Reason,
+		Assumed:  sm.Assumed,
+		Evidence: sm.Evidence,
+		Skipped:  sm.Skipped,
+		ByOption: byOption,
+		Entry:    spec.EntryPolicy{Stay: row.EntrypointsStay, Replace: row.Entrypoints},
+		Args:     sm.Args,
+		When:     sm.When,
 	}
-	quoted, quotable := trace.QuoteWords(words)
-	switch {
-	case sm.Skipped != "":
-	case s.Command.IsSet():
-		sm.Skipped = "the service has a command (--command or command: of the file)"
-	case s.Entrypoint.IsSet() || (len(imgEntry) > 0 && !entryOK && !replaceEntry):
-		sm.Skipped = "the service has an entrypoint, which would receive the command, and that was not measured"
-	case !quotable:
-		sm.Skipped = "the command cannot be written safely"
+}
+
+// startModeOf is the start mode of the report for a plan that ApplyStart has judged. The command of a
+// plan of the kind Added is not a replacement of the command, and has no Replace.
+func startModeOf(p spec.StartPlan) *gen.StartMode {
+	sm := &gen.StartMode{Program: p.Program, Args: p.Args, When: p.When, Evidence: p.Evidence, Skipped: p.Skipped, Reason: p.Reason, EntrypointWas: p.EntrypointWas, ByOption: p.ByOption, Assumed: p.Assumed}
+	if p.Kind != spec.Added {
+		sm.Replace = p.Words
 	}
-	sm.ByOption = byOption && res.Children == 0
-	rs.startMode[s.Name] = sm
-	if sm.Skipped != "" {
-		return false, nil
-	}
-	if replaceEntry {
-		s.Entrypoint = compose.Command{Shell: quoted, Set: true}
-		return true, nil
-	}
-	s.Command = compose.Command{Shell: quoted, Set: true}
-	return true, nil
+	return sm
 }
 
 // addedStartMode is the row of the table that adds arguments after the program name, when the
