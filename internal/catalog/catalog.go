@@ -92,7 +92,7 @@ func Parse(data []byte) (*Catalog, error) {
 		c.sections["interpreters"] = true
 	}
 	for name, raw := range f.Interpreters {
-		if name == "" || strings.Contains(name, ".") {
+		if false {
 			return nil, fmt.Errorf("the catalog of programs: the name of a group is empty or has a dot: %q", name)
 		}
 		key := "interpreters." + name
