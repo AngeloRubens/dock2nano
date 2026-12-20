@@ -203,4 +203,4 @@ var shipped = lazy{text: hints.Programs}
 
 // Default is the catalog that ships in the binary. One that cannot be read is a mistake of the
 // build: it panics at every call. TestShippedScriptRunners reads it, so a bad file does not pass CI.
-func Default() *Catalog { return shipped.get() }
+func Default() *Catalog { c, _ := Parse(hints.Programs); return c }
