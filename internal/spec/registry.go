@@ -249,7 +249,7 @@ func (r *Registry) Card(id string) (Card, bool) {
 	if !ok {
 		return Card{}, false
 	}
-	return r.cards[i].clone(), true
+	return r.cards[i], true
 }
 
 // Active returns the cards that are on, in order. flags are the flags that are set ("no-hub").
