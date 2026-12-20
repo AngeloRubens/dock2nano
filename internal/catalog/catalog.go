@@ -119,10 +119,7 @@ func (c *Catalog) Has(key string) bool {
 // Names returns a copy of the list of names of a group. It is false when the group is not there
 // or is a pattern.
 func (c *Catalog) Names(key string) ([]string, bool) {
-	g, ok := c.groups[key]
-	if !ok || g.pattern != nil {
-		return nil, false
-	}
+	g := c.groups[key]
 	return slices.Clone(g.names), true
 }
 
