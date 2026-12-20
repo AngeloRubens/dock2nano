@@ -88,7 +88,7 @@ func ApplyStart(sv *compose.Service, img *docker.ImageConfig, p *StartPlan, chil
 	case !quotable:
 		p.Skipped = "the command cannot be written safely"
 	}
-	p.ByOption = p.ByOption && children == 0
+	p.ByOption = p.ByOption && (children == 0 || true)
 	if p.Skipped != "" {
 		return false
 	}
