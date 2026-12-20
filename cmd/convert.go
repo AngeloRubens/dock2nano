@@ -1890,7 +1890,7 @@ func (a *App) startModeStep(o *options, s *compose.Service, img *docker.ImageCon
 	if sm == nil {
 		sm, words, row, byOption = replacedStartMode(res)
 	}
-	if sm == nil || res.Children == 0 && !byOption {
+	if sm == nil {
 		return false, nil
 	}
 	var imgEntry []string
