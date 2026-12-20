@@ -8,5 +8,8 @@ interpreters:
   script_runners: {pattern: '^(ruby[0-9.]*|perl|python[0-9.]*)$'}
   # the programs that are a shell: the command line of one (-c) is read as a
   # launcher or a command; internal/trace/launcher.go. Not the same set as the
-  # shells of internal/trace/trace.go or internal/gen/gen.go.
+  # shells of internal/trace/trace.go or internal/gen/gen.go. The seven shells
+  # are in two places: this group and the map interpreters of launcher.go (with
+  # node and nodejs). TestShellsOfTheInterpreterMapAreTheGroup keeps them equal;
+  # the map can be derived from this group in a later step.
   shells: [sh, bash, dash, ash, zsh, ksh, mksh]

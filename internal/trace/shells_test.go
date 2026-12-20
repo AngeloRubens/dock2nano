@@ -1,6 +1,10 @@
 package trace
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/AngeloRubens/dock2nano/internal/catalog"
+)
 
 // TestShellNames pins which programs are taken for a shell: ShellCommand finds the -c command line
 // of one, and Label calls it "<name> -c". A name added to or taken out of the set changes a case.
@@ -39,5 +43,53 @@ func TestShellNames(t *testing.T) {
 	}
 	if _, ok := ShellCommand("/bin/busybox", []string{"busybox", "fish", "-c", "a"}); ok {
 		t.Errorf("busybox fish is not a shell")
+	}
+}
+
+// TestShellsOfTheInterpreterMapAreTheGroup keeps two copies of the shells equal: the local map
+// interpreters (node, nodejs and the shells) and the group interpreters.shells of the catalog.
+// launcherRaw treats every interpreter other than node and nodejs as a shell, so a shell that is in
+// the map and not in the group (or the reverse) would be a launcher shell for one function and not
+// for another. The map can be derived from the group in a later step.
+func TestShellsOfTheInterpreterMapAreTheGroup(t *testing.T) {
+	fromMap := map[string]bool{}
+	for n := range interpreters {
+		if n != "node" && n != "nodejs" {
+			fromMap[n] = true
+		}
+	}
+	group := map[string]bool{}
+	for _, n := range catalog.Default().MustNames("interpreters.shells") {
+		group[n] = true
+	}
+	for n := range fromMap {
+		if !group[n] {
+			t.Errorf("%s is a shell of the map interpreters and is not in the group interpreters.shells", n)
+		}
+	}
+	for n := range group {
+		if !fromMap[n] {
+			t.Errorf("%s is in the group interpreters.shells and is not a shell of the map interpreters", n)
+		}
+	}
+	if !interpreters["node"] || !interpreters["nodejs"] {
+		t.Errorf("node and nodejs are interpreters of the map")
+	}
+}
+
+// TestLauncherThroughEveryShellOfTheMap shows what Launcher does with each shell of the map: a
+// command line (-c) that is a launcher is one, and a compound one is not.
+func TestLauncherThroughEveryShellOfTheMap(t *testing.T) {
+	for n := range interpreters {
+		if n == "node" || n == "nodejs" {
+			continue
+		}
+		name, rest, ok := Launcher("/bin/"+n, []string{n, "-c", "exec npm start"})
+		if !ok || name != "npm" || len(rest) != 1 || rest[0] != "start" {
+			t.Errorf("Launcher(%s -c) = %q %v %v; want npm [start]", n, name, rest, ok)
+		}
+		if _, _, ok := Launcher("/bin/"+n, []string{n, "-c", "npm start && x"}); ok {
+			t.Errorf("Launcher(%s -c compound) is a launcher", n)
+		}
 	}
 }

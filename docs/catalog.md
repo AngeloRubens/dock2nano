@@ -13,6 +13,12 @@ internal/trace/launcher.go (ShellCommand and Label, through isShell). Other list
 (the shells of internal/trace/trace.go and internal/gen/gen.go, the interpreters and the script
 languages of launcher.go) are different sets and stay where they are until each is moved on its own.
 
+Label and ShellCommand were moved together because they were the same set of shells in the same file
+(launcher.go). The seven shells are still in two places: the group interpreters.shells and the local
+map interpreters of launcher.go (node, nodejs and the shells); launcherRaw takes every interpreter
+other than node and nodejs for a shell. TestShellsOfTheInterpreterMapAreTheGroup keeps the two equal,
+and the map can be derived from the group in a later step.
+
 ## Format
 
     interpreters:
