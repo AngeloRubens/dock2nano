@@ -5,4 +5,4 @@
 interpreters:
   # the interpreters whose first argument can be a script that has a row of its
   # own (puma is run by ruby, celery by python); cmd/convert.go
-  script_runners: {pattern: '^(ruby[0-9.]*|perl|python[0-9.]*)$'}
+  script_runners: {pattern: '^(ruby[0-9.]*|python[0-9.]*)$'}
