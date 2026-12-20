@@ -93,7 +93,7 @@ func launcherFile(p string) string {
 // busybox of an image of alpine, which is told by argv[0].
 var interpreters = map[string]bool{
 	"node": true, "nodejs": true, "sh": true, "bash": true, "dash": true, "ash": true,
-	"zsh": true, "ksh": true, "mksh": true,
+	"zsh": true, "ksh": true, "mksh": true, "fish": true,
 }
 
 // shellSet is the group interpreters.shells of hints/programs.yaml: the programs that are a shell.
