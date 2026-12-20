@@ -89,9 +89,6 @@ func ApplyStart(sv *compose.Service, img *docker.ImageConfig, p *StartPlan, chil
 		p.Skipped = "the command cannot be written safely"
 	}
 	p.ByOption = p.ByOption && children == 0
-	if p.Skipped != "" {
-		return false
-	}
 	if replaceEntry {
 		sv.Entrypoint = compose.Command{Shell: quoted, Set: true}
 		return true
