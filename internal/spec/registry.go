@@ -194,7 +194,7 @@ func order(cards []Card) ([]Card, error) {
 	before := make([][]int, len(cards)) // before[i]: the cards that must come before card i
 	for i, c := range cards {
 		for _, n := range append(append([]string{}, c.After...), c.Requires...) {
-			if j, ok := idx[n]; ok {
+			if j, ok := idx[n]; ok && j != i {
 				before[i] = append(before[i], j)
 			}
 		}
