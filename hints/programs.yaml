@@ -12,4 +12,4 @@ interpreters:
   # are in two places: this group and the map interpreters of launcher.go (with
   # node and nodejs). TestShellsOfTheInterpreterMapAreTheGroup keeps them equal;
   # the map can be derived from this group in a later step.
-  shells: [sh, bash, dash, ash, zsh, ksh, mksh]
+  shells: [sh, bash, dash, ash, zsh, ksh]
