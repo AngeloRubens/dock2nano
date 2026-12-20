@@ -70,7 +70,7 @@ func ApplyStart(sv *compose.Service, img *docker.ImageConfig, p *StartPlan, chil
 	entryOK, replaceEntry := false, false
 	if p.Skipped == "" && !sv.Command.IsSet() && !sv.Entrypoint.IsSet() && len(imgEntry) > 0 && p.Kind != Added && len(p.Words) > 0 {
 		switch {
-		case len(words) > len(imgEntry) && path.Base(words[0]) == path.Base(imgEntry[0]) && slices.Equal(words[1:len(imgEntry)], imgEntry[1:]):
+		case len(words) >= len(imgEntry) && path.Base(words[0]) == path.Base(imgEntry[0]) && slices.Equal(words[1:len(imgEntry)], imgEntry[1:]):
 			words, entryOK = words[len(imgEntry):], true
 		case slices.Contains(p.Entry.Stay, path.Base(imgEntry[0])):
 			// the entrypoint of the image runs "$@": it stays and receives the whole command
