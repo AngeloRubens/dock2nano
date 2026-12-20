@@ -1943,7 +1943,8 @@ func (a *App) startModeStep(o *options, s *compose.Service, img *docker.ImageCon
 		s.Entrypoint = compose.Command{Shell: quoted, Set: true}
 		return true, nil
 	}
-	s.Command = compose.Command{Shell: quoted, Set: true}
+	s.Command = compose.Command{Shell: strings.Join(words, " "), Set: true}
+	_ = quoted
 	return true, nil
 }
 
