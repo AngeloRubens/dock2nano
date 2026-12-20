@@ -5,7 +5,10 @@ import (
 	"path"
 	"regexp"
 	"strings"
+	"sync"
 	"unicode"
+
+	"github.com/AngeloRubens/dock2nano/internal/catalog"
 )
 
 // A package manager launcher (npm, npx, yarn, pnpm) is a node program that reads package.json and
@@ -92,6 +95,19 @@ var interpreters = map[string]bool{
 	"node": true, "nodejs": true, "sh": true, "bash": true, "dash": true, "ash": true,
 	"zsh": true, "ksh": true, "mksh": true,
 }
+
+// shellSet is the group interpreters.shells of hints/programs.yaml: the programs that are a shell.
+// It is read at the first use.
+var shellSet = sync.OnceValue(func() map[string]bool {
+	set := map[string]bool{}
+	for _, n := range catalog.Default().MustNames("interpreters.shells") {
+		set[n] = true
+	}
+	return set
+})
+
+// isShell tells whether an interpreter that interpreterOf found is a shell.
+func isShell(interp string) bool { return shellSet()[interp] }
 
 // nodeNoScript are the options of node that run code given on the command line, not a file.
 var nodeNoScript = map[string]bool{
@@ -237,7 +253,7 @@ func IsCompound(text string) bool {
 // package.json script it was asked to run, as in npm (script "start"); any other program is the
 // base name of argv[0] (or of the path when there is none).
 func Label(program string, argv []string) string {
-	if interp, _ := interpreterOf(program, argv); interp == "sh" || interp == "bash" || interp == "dash" || interp == "ash" || interp == "zsh" || interp == "ksh" || interp == "mksh" {
+	if interp, _ := interpreterOf(program, argv); isShell(interp) {
 		if _, ok := ShellCommand(program, argv); ok {
 			return interp + " -c"
 		}
@@ -412,8 +428,7 @@ func commandText(args []string) (string, bool) {
 // -c, and whether it is one.
 func ShellCommand(program string, argv []string) (string, bool) {
 	interp, args := interpreterOf(program, argv)
-	switch interp {
-	case "sh", "bash", "dash", "ash", "zsh", "ksh", "mksh":
+	if isShell(interp) {
 		return commandText(args)
 	}
 	return "", false

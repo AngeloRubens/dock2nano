@@ -6,11 +6,12 @@ use, so that a name is written in one place with the group it belongs to. intern
 The plan is to move the lists of names that are written in the code into this file one at a time,
 each with a test that fails when its content changes; the first is the group below.
 
-Rule of this step: no behaviour changes. One list moved so far: the interpreters that run a script
+Rule of this step: no behaviour changes. Two groups moved so far: the interpreters that run a script
 with a row of its own (puma run by ruby, celery by python), read by cmd/convert.go
-(isScriptRunner). Other lists that look the same (the shells of internal/trace, internal/gen, the
-interpreters of launcher.go) are different sets and stay where they are until each is moved on its
-own.
+(isScriptRunner), and interpreters.shells (sh, bash, dash, ash, zsh, ksh, mksh), read by
+internal/trace/launcher.go (ShellCommand and Label, through isShell). Other lists that look the same
+(the shells of internal/trace/trace.go and internal/gen/gen.go, the interpreters and the script
+languages of launcher.go) are different sets and stay where they are until each is moved on its own.
 
 ## Format
 
@@ -26,6 +27,9 @@ own.
   name or pattern that is not a string, an empty pattern, a pattern that does not compile, a second
   YAML document.
 - The key of a group is dotted: interpreters.script_runners.
+- internal/trace imports internal/catalog. The check that Catalog is a spec.Catalog is in an external
+  test package (internal/catalog/spec_test.go): spec imports observe, which imports trace, which
+  imports catalog, so an internal test file of catalog importing spec would be an import cycle.
 
 ## Use
 
@@ -42,5 +46,5 @@ own.
 2. Add its key to the list in TestShippedGroupsAreKnown, and a test that compares it with the old
    literal (copy the literal into the test) while the literal still exists.
 3. Make the code read the group, and add a test of the code that uses it that fails when a name is
-   taken out or added (see cmd/scriptrunners_test.go).
+   taken out or added (see cmd/scriptrunners_test.go and internal/trace/shells_test.go).
 4. A new section needs a field in the file type of internal/catalog/catalog.go and its name in Parse.

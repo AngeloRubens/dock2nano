@@ -4,12 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-
-	"github.com/AngeloRubens/dock2nano/internal/spec"
 )
-
-// the catalog is a spec.Catalog
-var _ spec.Catalog = (*Catalog)(nil)
 
 func TestParseFormat(t *testing.T) {
 	c, err := Parse([]byte("interpreters:\n  a: [x, y]\n  b: {pattern: '^z+$'}\n"))
@@ -136,11 +131,24 @@ func TestShippedScriptRunners(t *testing.T) {
 	}
 }
 
+// The group that internal/trace/launcher.go reads is the list that was a literal there (copied here
+// as the reference), in the same order.
+func TestShippedShells(t *testing.T) {
+	old := []string{"sh", "bash", "dash", "ash", "zsh", "ksh", "mksh"}
+	got, ok := Default().Names("interpreters.shells")
+	if !ok {
+		t.Fatal("no list interpreters.shells in hints/programs.yaml")
+	}
+	if strings.Join(got, ",") != strings.Join(old, ",") {
+		t.Fatalf("shells = %v, was %v", got, old)
+	}
+}
+
 // The reverse check of TestShippedScriptRunners: that test proves a group the code reads is there,
 // this one proves that no group is in the file that nothing reads (a dead name). Its value is in
 // failing when a group is added to hints/programs.yaml without a test that knows it.
 func TestShippedGroupsAreKnown(t *testing.T) {
-	known := map[string]bool{"interpreters.script_runners": true}
+	known := map[string]bool{"interpreters.script_runners": true, "interpreters.shells": true}
 	for key := range Default().groups {
 		if !known[key] {
 			t.Errorf("group %s is in hints/programs.yaml and in no test or code that reads it", key)
