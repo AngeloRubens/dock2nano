@@ -105,7 +105,7 @@ func NewRegistry(cat Catalog, cards ...Card) (*Registry, error) {
 		return nil, err
 	}
 	r := &Registry{cards: ordered, byID: map[string]int{}}
-	for i, c := range ordered {
+	for i, c := range cards {
 		r.byID[c.ID] = i
 	}
 	for _, c := range ordered {
