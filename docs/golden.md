@@ -32,7 +32,8 @@ in testdata/golden.names:
   each console file of testdata, and the class of four short consoles.
 - internal/twin: the decisions of Plan, what the file parser did not model, and the Dockerfile that Rewrite
   writes, for a builder that feeds a final stage FROM scratch, FROM gcr.io/distroless/static or FROM
-  debian, and for a Dockerfile with comment lines (also inside a continued instruction).
+  debian, for a Dockerfile with comment lines (also inside a continued instruction), and for a FROM that continues on
+  the next line with a comment line between (the handling of that comment in Rewrite).
 
 The observation options that are not kept are the functions and interfaces themselves (Log, Probe,
 RunCommand); a change of what they do is not seen.
@@ -74,7 +75,7 @@ files, writes them twice, fails if the two runs differ or if the result differs 
 gives the files and the lists of names as the artifact "golden". Download it (gh run download RUN_ID -n
 golden), copy the directories testdata/golden and the files testdata/golden.names over the ones of the
 repository, and commit them. A rewrite always runs all the tests of the packages, with no -run and no
--skip: the run is refused (exit status 2, before any test) when the update variable is set together with
+-skip: the run fails (the test binary exits with 2, before any test; go test itself exits with 1) when the update variable is set together with
 one of them, because the list of names is written from the scenarios that ran and a part of them would
 cut it. The list is not written when a test failed.
 

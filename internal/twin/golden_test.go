@@ -21,6 +21,7 @@ func TestGoldenPlanOfTheStages(t *testing.T) {
 		{"final-scratch", "FROM golang:1.22-alpine AS build\nRUN go build -o /app .\nFROM scratch\nCOPY --from=build /app /app\n"},
 		{"final-distroless-static", "FROM golang:1.22-alpine AS build\nRUN go build -o /app .\nFROM gcr.io/distroless/static:nonroot\nCOPY --from=build /app /app\n"},
 		{"comment-lines", "# a comment before the first stage\nFROM golang:1.22-alpine AS build\n# a comment between instructions\nRUN go build \\\n# a comment inside a continued instruction\n  -o /app .\nFROM scratch\nCOPY --from=build /app /app\n"},
+		{"from-continued-with-a-comment", "FROM \\\n# a comment inside the FROM\n  golang:1.22-alpine AS build\nRUN go build -o /app .\nFROM debian:12\nCOPY --from=build /app /app\n"},
 		{"final-debian", "FROM golang:1.22-alpine AS build\nRUN go build -o /app .\nFROM debian:12\nCOPY --from=build /app /app\n"},
 	} {
 		f := parse(t, c.text)

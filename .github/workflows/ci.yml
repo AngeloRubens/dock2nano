@@ -40,9 +40,19 @@ jobs:
           DOCK2NANO_UPDATE_GOLDEN=1 DOCK2NANO_GOLDEN_CI_OK=1 go test -count=1 -run 'Snapshot' ./internal/trace
           code=$?
           set -e
-          test "$code" -ne 0
-          git diff --exit-code -- '*.golden' '*golden.names'
-          go test -list '.' ./cmd ./internal/gen ./internal/trace ./internal/output ./internal/diagnose ./internal/twin > /dev/null
+          if [ "$code" -eq 0 ]; then
+            echo 'FAILED: a rewrite of the golden files with -run was not refused' >&2
+            exit 1
+          fi
+          if ! git diff --exit-code -- '*.golden' '*golden.names'; then
+            echo 'FAILED: the refused rewrite changed a golden file' >&2
+            exit 1
+          fi
+          if ! go test -list '.' ./cmd ./internal/gen ./internal/trace ./internal/output ./internal/diagnose ./internal/twin > /tmp/list.out 2>&1; then
+            cat /tmp/list.out
+            echo 'FAILED: go test -list does not work' >&2
+            exit 1
+          fi
       - name: verifier regression tests
         run: ./scripts/test-verify.sh
       - name: no golden file was rewritten by a job of ci
