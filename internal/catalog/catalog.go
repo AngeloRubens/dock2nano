@@ -107,9 +107,6 @@ func Parse(data []byte) (*Catalog, error) {
 
 func (r rawGroup) check() (group, error) {
 	if r.isPat {
-		if r.pattern == "" {
-			return group{}, errors.New("the pattern is empty")
-		}
 		re, err := regexp.Compile(r.pattern)
 		if err != nil {
 			return group{}, fmt.Errorf("the pattern does not compile: %w", err)
