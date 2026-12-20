@@ -1,0 +1,78 @@
+=== home/ -rwxr-xr-x
+=== home/.ops/ -rwxr-xr-x
+=== home/.ops/local_packages/ -rwxr-xr-x
+=== home/.ops/local_packages/amd64/ -rwxr-xr-x
+=== home/.ops/local_packages/amd64/my-db/ -rwxr-xr-x
+=== home/.ops/local_packages/amd64/my-db/package.manifest -rw-------
+{
+  "Program": "/app/server",
+  "RebootOnExit": false,
+  "RunConfig": {
+    "Ports": [],
+    "UDPPorts": []
+  }
+}
+=== home/.ops/local_packages/amd64/my-db/sysroot/ -rwxr-xr-x
+=== home/.ops/local_packages/amd64/my-db/sysroot/app/ -rwxr-xr-x
+=== home/.ops/local_packages/amd64/my-db/sysroot/app/server -rwxr-xr-x
+server
+=== home/.ops/local_packages/amd64/web/ -rwxr-xr-x
+=== home/.ops/local_packages/amd64/web/package.manifest -rw-------
+{
+  "Program": "/usr/sbin/nginx",
+  "Args": [
+    "nginx",
+    "-g",
+    "daemon off;"
+  ],
+  "Env": {
+    "A": "1",
+    "B": "2"
+  },
+  "Version": "1",
+  "MapDirs": {
+    "/data": "/data"
+  },
+  "RebootOnExit": false,
+  "BaseVolumeSz": "200m",
+  "DisableArgsCopy": true,
+  "RunConfig": {
+    "Ports": [
+      "80"
+    ],
+    "UDPPorts": [
+      "53"
+    ]
+  },
+  "ManifestPassthrough": {
+    "cwd": "/app"
+  }
+}
+=== home/.ops/local_packages/amd64/web/sysroot/ -rwxr-xr-x
+=== home/.ops/local_packages/amd64/web/sysroot/etc/ -rwxr-xr-x
+=== home/.ops/local_packages/amd64/web/sysroot/etc/nginx/ -rwxr-xr-x
+=== home/.ops/local_packages/amd64/web/sysroot/etc/nginx/nginx.conf -rw-r--r--
+events {}
+=== home/.ops/local_packages/amd64/web/sysroot/usr/ -rwxr-xr-x
+=== home/.ops/local_packages/amd64/web/sysroot/usr/sbin/ -rwxr-xr-x
+=== home/.ops/local_packages/amd64/web/sysroot/usr/sbin/nginx -rwxr-xr-x
+binary
+=== home/.ops/local_packages/amd64/web/sysroot/usr/sbin/web -> nginx
+=== out/ -rwxr-xr-x
+=== out/compose.yaml -rw-r--r--
+packages:
+  - pkg: web
+    name: web
+    local: true
+    arch: amd64
+    base_volume_sz: 200m
+  - pkg: my-db
+    name: my-db
+    local: true
+    arch: amd64
+dns_search:
+  - service
+=== out/post-up-my-db.sh -rwxr-xr-x
+#!/bin/sh
+# post-up script written by the converter of your compose file
+echo run

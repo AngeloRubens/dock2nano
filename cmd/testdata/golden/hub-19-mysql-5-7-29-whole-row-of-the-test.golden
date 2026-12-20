@@ -1,0 +1,169 @@
+=== args ===
+["convert"]
+=== exit ===
+0
+=== stdout ===
+This is what was observed from the images and read from the compose file, not a guarantee: review it before you use it.
+
+service web:
+  unsupported hub files: the configuration, extensions and data of your image are not carried: the package holds the files of the hub build, so your configuration files do not apply to it
+  unsupported hub credentials: in a CI run the hub package eyberg/mysql 5.7.29 accepted root/root, which its notes give as the default login; whether MYSQL_ROOT_PASSWORD is applied was not told apart from that
+  approximated hub package: this program must use the build of the hub whole (a test row for mysql). The package is eyberg/mysql 5.7.29 (sha256 7a1fbdceb9f645836eaecae5e119fd99aa45068b1a3000f1d211e9b98b46fd2d, published by eyberg), with its own files, program and arguments; the files observed from your image are not in it. Versions: the hub package has the same version as your image (5.7.29)
+  note user: the package of the hub runs as root in /; neither the compose file nor the image names another user or directory
+  note hub result: not run by this conversion; see the runs in the hub entrypoint item
+  observed program: program /mysql (those of the package of the hub, used whole; they were not observed from your image)
+
+Written:
+  <DIR>/compose.yaml
+
+Next steps:
+  OPS_HOME=/home/u ops pkg get eyberg/ops-dns:0.0.1    (once, if you do not have it yet)
+  sudo env OPS_HOME=/home/u PATH="$PATH" ops compose up -f '<DIR>/compose.yaml'
+=== stderr ===
+web: observing mysql:5.7.29 for 30 seconds
+=== plan 1 ===
+{
+  "Arch": "amd64",
+  "Compose": {
+    "Packages": [
+      {
+        "Pkg": "web",
+        "Name": "001_web",
+        "Local": true,
+        "Arch": "amd64",
+        "BaseVolumeSz": "256m"
+      }
+    ],
+    "DNSSearch": null
+  },
+  "Services": [
+    {
+      "Name": "web",
+      "PackageName": "001_web",
+      "Sysroot": "<TMPDIR>/dock2nano-hub-<RAND>",
+      "Manifest": {
+        "Program": "/mysql",
+        "Args": [
+          "./mysqld"
+        ],
+        "Env": {
+          "MYSQL_ROOT_PASSWORD": "x",
+          "MYSQL_VERSION": "5.7.29"
+        },
+        "RebootOnExit": false,
+        "BaseVolumeSz": "256m",
+        "DisableArgsCopy": true,
+        "RunConfig": {
+          "Ports": [],
+          "UDPPorts": []
+        },
+        "ManifestPassthrough": {
+          "cwd": "/"
+        }
+      },
+      "PostUp": "",
+      "PostUpFile": "post-up-web.sh",
+      "PostUpPreserve": [
+        "PGHOST",
+        "POSTUP_TRIES"
+      ]
+    }
+  ],
+  "Report": [
+    {
+      "Service": "web",
+      "Kind": "observed",
+      "Key": "program",
+      "Message": "program /mysql (those of the package of the hub, used whole; they were not observed from your image)"
+    },
+    {
+      "Service": "web",
+      "Kind": "note",
+      "Key": "user",
+      "Message": "the package of the hub runs as root in /; neither the compose file nor the image names another user or directory"
+    },
+    {
+      "Service": "web",
+      "Kind": "approximated",
+      "Key": "hub package",
+      "Message": "this program must use the build of the hub whole (a test row for mysql). The package is eyberg/mysql 5.7.29 (sha256 7a1fbdceb9f645836eaecae5e119fd99aa45068b1a3000f1d211e9b98b46fd2d, published by eyberg), with its own files, program and arguments; the files observed from your image are not in it. Versions: the hub package has the same version as your image (5.7.29)"
+    },
+    {
+      "Service": "web",
+      "Kind": "unsupported",
+      "Key": "hub files",
+      "Message": "the configuration, extensions and data of your image are not carried: the package holds the files of the hub build, so your configuration files do not apply to it"
+    },
+    {
+      "Service": "web",
+      "Kind": "note",
+      "Key": "hub result",
+      "Message": "not run by this conversion; see the runs in the hub entrypoint item"
+    },
+    {
+      "Service": "web",
+      "Kind": "unsupported",
+      "Key": "hub credentials",
+      "Message": "in a CI run the hub package eyberg/mysql 5.7.29 accepted root/root, which its notes give as the default login; whether MYSQL_ROOT_PASSWORD is applied was not told apart from that"
+    }
+  ]
+}
+=== sysroots at the write ===
+service web sysroot <TMPDIR>/dock2nano-hub-<RAND>
+  mysqld: "ELF"
+=== writer options ===
+null
+=== removed ===
+[
+  "<TEMP>/1",
+  "<TMPDIR>/dock2nano-hub-<RAND>"
+]
+=== observations ===
+[
+  {
+    "Image": "mysql:5.7.29",
+    "Pull": false,
+    "TargetExecutable": "",
+    "Entrypoint": [],
+    "Cmd": null,
+    "Args": null,
+    "ReadFiles": [
+      "/etc/apache2/envvars"
+    ],
+    "Env": null,
+    "WorkingDir": "",
+    "User": "",
+    "Binds": null,
+    "Network": "dock2nano-<NET>",
+    "NetworkAliases": [
+      "web"
+    ],
+    "Seconds": 30,
+    "Verbose": false,
+    "LogSet": true,
+    "ProbeSet": false,
+    "Exercise": null,
+    "ExerciseHost": "",
+    "ExerciseCmd": "",
+    "RunCommandSet": false,
+    "NoJDKLibs": false,
+    "KeepTrace": "",
+    "Hostname": "web",
+    "TakenNames": [
+      "web"
+    ],
+    "ServiceName": "web"
+  }
+]
+=== docker calls ===
+[
+  "has mysql:5.7.29",
+  "inspect mysql:5.7.29"
+]
+=== hub calls ===
+[
+  "manifest",
+  "whole eyberg/mysql 5.7.29"
+]
+=== nginx.conf at the writer ===
+

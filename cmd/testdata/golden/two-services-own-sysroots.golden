@@ -1,0 +1,250 @@
+=== args ===
+["convert"]
+=== exit ===
+0
+=== stdout ===
+This is what was observed from the images and read from the compose file, not a guarantee: review it before you use it.
+
+project:
+  note service names: a service reaches another as <pkg>.service, which always resolves; the bare <pkg> also resolves with an ops that includes nanovms/ops#1815 (ops master since 2177c54; not in any release up to 0.1.47), so the compose name works only when it equals the package name: db -> db.service, web -> web.service.
+  note bare names: bare package names (db, web) resolve with an ops that includes nanovms/ops#1815 (ops master since 2177c54; not in any release up to 0.1.47), which writes the search line by default; with a released ops (up to 0.1.47; read from the source of 0.1.47, not run) write <pkg>.service. Code or configuration that names a peer by its bare name (also inside a compiled jar or binary, where no file can be searched) works only with such an ops. The names here are package names: the package name resolves, not the compose name when they differ. The source of ops 0.1.47 has no dns_search.
+
+service db:
+  note observe: web was observed while this service was running; what web wrote into it (tables, rows, files) is not in this package, which holds the files as they were at the end of its own observation
+  observed program: program /usr/bin/db (observed from the image; the choice of the program is an estimate)
+
+service web:
+  note address wait: exec_wait_for_ip4_secs 30 is set in the package manifest: nanos waits up to 30 seconds for an address before it starts the program (a timeout, not a fixed delay). Measured on nginx only, with an upstream looked up at start: without the option it exited with "host not found in upstream" (3 of 3 runs) and with it it started (3 of 3 runs); GitHub Actions runs 44583469624, 44612626939 and 44612633466 on AngeloRubens/dock2nano, nanovms/ops#1813; other programs were not tested. an ops older than nanovms/ops#1816 (merged 2026-11-15; the ops used for the measurement is older) merges the manifests of all packages into one configuration, so the option also reaches the services started after this one; nanovms/ops#1816 is meant to keep it in this service only (not run with this tool)
+  note observe: the services running during this observation: db (its depends_on or --with)
+  observed program: program /usr/bin/web (observed from the image; the choice of the program is an estimate)
+
+Written:
+  /w/001_db
+  /w/001_web
+  <DIR>/compose.yaml
+
+Next steps:
+  OPS_HOME=/home/u ops pkg get eyberg/ops-dns:0.0.1    (once, if you do not have it yet)
+  sudo env OPS_HOME=/home/u PATH="$PATH" ops compose up -f <DIR>/compose.yaml
+=== stderr ===
+db: observing db:1 for 30 seconds
+db: starting db:1 for web
+web: observing web:1 for 30 seconds
+=== plan 1 ===
+{
+  "Arch": "amd64",
+  "Compose": {
+    "Packages": [
+      {
+        "Pkg": "db",
+        "Name": "001_db",
+        "Local": true,
+        "Arch": "amd64",
+        "BaseVolumeSz": "256m"
+      },
+      {
+        "Pkg": "web",
+        "Name": "001_web",
+        "Local": true,
+        "Arch": "amd64",
+        "BaseVolumeSz": "256m"
+      }
+    ],
+    "DNSSearch": null
+  },
+  "Services": [
+    {
+      "Name": "db",
+      "PackageName": "001_db",
+      "Sysroot": "<TEMP>/db",
+      "Manifest": {
+        "Program": "/usr/bin/db",
+        "Args": [
+          "/usr/bin/app"
+        ],
+        "RebootOnExit": false,
+        "BaseVolumeSz": "256m",
+        "DisableArgsCopy": true,
+        "RunConfig": {
+          "Ports": [],
+          "UDPPorts": []
+        },
+        "ManifestPassthrough": {
+          "cwd": "/"
+        }
+      },
+      "PostUp": "",
+      "PostUpFile": "post-up-db.sh",
+      "PostUpPreserve": null
+    },
+    {
+      "Name": "web",
+      "PackageName": "001_web",
+      "Sysroot": "<TEMP>/web",
+      "Manifest": {
+        "Program": "/usr/bin/web",
+        "Args": [
+          "/usr/bin/app"
+        ],
+        "RebootOnExit": false,
+        "BaseVolumeSz": "256m",
+        "DisableArgsCopy": true,
+        "RunConfig": {
+          "Ports": [],
+          "UDPPorts": []
+        },
+        "ManifestPassthrough": {
+          "cwd": "/",
+          "exec_wait_for_ip4_secs": "30"
+        }
+      },
+      "PostUp": "",
+      "PostUpFile": "post-up-web.sh",
+      "PostUpPreserve": null
+    }
+  ],
+  "Report": [
+    {
+      "Service": "db",
+      "Kind": "observed",
+      "Key": "program",
+      "Message": "program /usr/bin/db (observed from the image; the choice of the program is an estimate)"
+    },
+    {
+      "Service": "db",
+      "Kind": "note",
+      "Key": "observe",
+      "Message": "web was observed while this service was running; what web wrote into it (tables, rows, files) is not in this package, which holds the files as they were at the end of its own observation"
+    },
+    {
+      "Service": "web",
+      "Kind": "observed",
+      "Key": "program",
+      "Message": "program /usr/bin/web (observed from the image; the choice of the program is an estimate)"
+    },
+    {
+      "Service": "web",
+      "Kind": "note",
+      "Key": "address wait",
+      "Message": "exec_wait_for_ip4_secs 30 is set in the package manifest: nanos waits up to 30 seconds for an address before it starts the program (a timeout, not a fixed delay). Measured on nginx only, with an upstream looked up at start: without the option it exited with \"host not found in upstream\" (3 of 3 runs) and with it it started (3 of 3 runs); GitHub Actions runs 44583469624, 44612626939 and 44612633466 on AngeloRubens/dock2nano, nanovms/ops#1813; other programs were not tested. an ops older than nanovms/ops#1816 (merged 2026-11-15; the ops used for the measurement is older) merges the manifests of all packages into one configuration, so the option also reaches the services started after this one; nanovms/ops#1816 is meant to keep it in this service only (not run with this tool)"
+    },
+    {
+      "Service": "web",
+      "Kind": "note",
+      "Key": "observe",
+      "Message": "the services running during this observation: db (its depends_on or --with)"
+    },
+    {
+      "Service": "",
+      "Kind": "note",
+      "Key": "service names",
+      "Message": "a service reaches another as <pkg>.service, which always resolves; the bare <pkg> also resolves with an ops that includes nanovms/ops#1815 (ops master since 2177c54; not in any release up to 0.1.47), so the compose name works only when it equals the package name: db -> db.service, web -> web.service."
+    },
+    {
+      "Service": "",
+      "Kind": "note",
+      "Key": "bare names",
+      "Message": "bare package names (db, web) resolve with an ops that includes nanovms/ops#1815 (ops master since 2177c54; not in any release up to 0.1.47), which writes the search line by default; with a released ops (up to 0.1.47; read from the source of 0.1.47, not run) write <pkg>.service. Code or configuration that names a peer by its bare name (also inside a compiled jar or binary, where no file can be searched) works only with such an ops. The names here are package names: the package name resolves, not the compose name when they differ. The source of ops 0.1.47 has no dns_search."
+    }
+  ]
+}
+=== sysroots at the write ===
+service db sysroot <TEMP>/db
+  etc/
+  etc/marker: "sysroot of db:1"
+service web sysroot <TEMP>/web
+  etc/
+  etc/marker: "sysroot of web:1"
+=== writer options ===
+[
+  {
+    "OpsHome": "/home/u",
+    "ComposePath": "<DIR>/compose.yaml",
+    "Force": false
+  }
+]
+=== removed ===
+[
+  "<TEMP>/db",
+  "<TEMP>/web"
+]
+=== observations ===
+[
+  {
+    "Image": "db:1",
+    "Pull": false,
+    "TargetExecutable": "",
+    "Entrypoint": [],
+    "Cmd": null,
+    "Args": null,
+    "ReadFiles": [
+      "/etc/apache2/envvars"
+    ],
+    "Env": null,
+    "WorkingDir": "",
+    "User": "",
+    "Binds": null,
+    "Network": "dock2nano-<NET>",
+    "NetworkAliases": [
+      "db"
+    ],
+    "Seconds": 30,
+    "Verbose": false,
+    "LogSet": true,
+    "ProbeSet": false,
+    "Exercise": null,
+    "ExerciseHost": "",
+    "ExerciseCmd": "",
+    "RunCommandSet": false,
+    "NoJDKLibs": false,
+    "KeepTrace": "",
+    "Hostname": "db",
+    "TakenNames": [
+      "db",
+      "web"
+    ],
+    "ServiceName": "db"
+  },
+  {
+    "Image": "web:1",
+    "Pull": false,
+    "TargetExecutable": "",
+    "Entrypoint": [],
+    "Cmd": null,
+    "Args": null,
+    "ReadFiles": [
+      "/etc/apache2/envvars"
+    ],
+    "Env": null,
+    "WorkingDir": "",
+    "User": "",
+    "Binds": null,
+    "Network": "dock2nano-<NET>",
+    "NetworkAliases": [
+      "web"
+    ],
+    "Seconds": 30,
+    "Verbose": false,
+    "LogSet": true,
+    "ProbeSet": false,
+    "Exercise": null,
+    "ExerciseHost": "",
+    "ExerciseCmd": "",
+    "RunCommandSet": false,
+    "NoJDKLibs": false,
+    "KeepTrace": "",
+    "Hostname": "web",
+    "TakenNames": [
+      "db",
+      "web"
+    ],
+    "ServiceName": "web"
+  }
+]
+=== docker calls ===
+[
+  "has db:1",
+  "inspect db:1",
+  "has web:1",
+  "inspect web:1"
+]

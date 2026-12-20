@@ -1,0 +1,245 @@
+name: acceptance
+on:
+  push:
+    branches: ['check/acceptance-smoke-*', 'check/start-modes5-**', '!check/start-modes5-revert-*']
+  workflow_dispatch:
+    inputs:
+      rows:
+        description: Comma-separated row names (empty runs the whole catalog)
+        default: ''
+      repeats:
+        description: Independent runners per row and tool variant (1 to 5)
+        type: number
+        default: 5
+      tool:
+        description: Converter revision
+        type: choice
+        options: [current, baseline, both]
+        default: current
+      baseline_ref:
+        description: Full converter commit SHA for baseline or both
+        default: b11804ec3174c57219697e39784f0168d6fbe30c
+      nanos_sha256:
+        description: SHA-256 the nightly nanos archive must have (empty accepts what the URL serves now; a different archive fails the run)
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  OPS_SHA: 2177c549df3fab2662d6386042c74bec859275bd
+  NANOS_URL: https://storage.googleapis.com/nanos/release/nightly/nanos-nightly-linux.tar.gz
+  DNS_PACKAGE: eyberg/ops-dns:0.0.1
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      runtime: ${{ steps.bundle.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: plan
+        env:
+          ROWS: ${{ github.event_name == 'push' && 'quarkus-config,django,node-http' || inputs.rows }}
+          REPEATS: ${{ github.event_name == 'push' && 1 || inputs.repeats }}
+          VARIANT: ${{ github.event_name == 'push' && 'current' || inputs.tool }}
+        run: |
+          # a push of a check/start-modes5-** branch takes its plan from this file
+          if [ "$GITHUB_EVENT_NAME" = push ] && [[ "$GITHUB_REF_NAME" == check/start-modes5-* ]]; then . testdata/acceptance/start5/push.env; fi
+          python3 scripts/acceptance.py plan --rows "$ROWS" --repeats "$REPEATS" --variant "$VARIANT"
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Check HTTP assertion behavior
+        run: bash scripts/test-verify.sh
+      - name: Check acceptance input and missing evidence handling
+        run: python3 scripts/acceptance-test.py
+      - name: Build converters
+        env:
+          VARIANT: ${{ github.event_name == 'push' && 'current' || inputs.tool }}
+          BASELINE_REF: ${{ inputs.baseline_ref }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ] && [[ "$GITHUB_REF_NAME" == check/start-modes5-* ]]; then . testdata/acceptance/start5/push.env; fi
+          mkdir -p /tmp/acceptance-runtime
+          if [[ "$VARIANT" != baseline ]]; then
+            go build -o /tmp/acceptance-runtime/d2n-current .
+            git rev-parse HEAD > /tmp/acceptance-runtime/current.sha
+          fi
+          if [[ "$VARIANT" != current ]]; then
+            [[ "$BASELINE_REF" =~ ^[0-9a-f]{40}$ ]]
+            baseline=$(git rev-parse --verify "$BASELINE_REF^{commit}")
+            git worktree add --detach /tmp/acceptance-baseline "$baseline"
+            (cd /tmp/acceptance-baseline && go build -o /tmp/acceptance-runtime/d2n-baseline .)
+            echo "$baseline" > /tmp/acceptance-runtime/baseline.sha
+          fi
+      - name: Resolve runtime once for the matrix
+        env:
+          NANOS_SHA256: ${{ inputs.nanos_sha256 }}
+        run: |
+          set -euo pipefail
+          runtime=/tmp/acceptance-runtime
+          export OPS_HOME=/tmp/acceptance-runtime/home
+          mkdir -p "$OPS_HOME" /tmp/acceptance-nightly /tmp/acceptance-ops
+          git -C /tmp/acceptance-ops init -q
+          git -C /tmp/acceptance-ops fetch -q --depth=1 https://github.com/nanovms/ops.git "$OPS_SHA"
+          git -C /tmp/acceptance-ops checkout -q --detach "$OPS_SHA"
+          (cd /tmp/acceptance-ops && go build -o "$runtime/ops" .)
+          # update also replaces the running ops executable. Bootstrap the kernel
+          # cache through a disposable copy, preserving the source-pinned binary.
+          ops_hash=$(sha256sum "$runtime/ops" | cut -d' ' -f1)
+          cp "$runtime/ops" /tmp/acceptance-ops-bootstrap
+          /tmp/acceptance-ops-bootstrap update
+          printf '%s  %s\n' "$ops_hash" "$runtime/ops" | sha256sum -c -
+          go version -m "$runtime/ops" > "$runtime/ops-build.txt"
+          bash scripts/check-runtime.sh ops-build "$runtime/ops-build.txt" "$OPS_SHA"
+          curl --retry 3 -fsSL -D "$runtime/nanos-headers.txt" "$NANOS_URL" -o "$runtime/nanos.tar.gz"
+          sha256sum "$runtime/nanos.tar.gz" | cut -d' ' -f1 > "$runtime/nanos.sha"
+          bash scripts/check-runtime.sh archive-pin "$(cat "$runtime/nanos.sha")" "$NANOS_SHA256"
+          tar -xzf "$runtime/nanos.tar.gz" -C /tmp/acceptance-nightly
+          release=$(cat "$OPS_HOME/.ops/latest.txt")
+          bash scripts/check-runtime.sh release-dir "$release"
+          for image in kernel.img boot.img; do
+            mapfile -t files < <(find /tmp/acceptance-nightly -type f -name "$image")
+            test "${#files[@]}" -eq 1
+            cp "${files[0]}" "$OPS_HOME/.ops/$release/$image"
+          done
+          # The klibs of the nightly archive belong to its kernel: use them in place of those of the release.
+          mapfile -t klib_dirs < <(find /tmp/acceptance-nightly -type d -name klibs)
+          test "${#klib_dirs[@]}" -eq 1
+          rm -rf "$OPS_HOME/.ops/$release/klibs"
+          mkdir -p "$OPS_HOME/.ops/$release/klibs"
+          cp -p "${klib_dirs[0]}"/* "$OPS_HOME/.ops/$release/klibs/"
+          (cd "$OPS_HOME/.ops/$release/klibs" && sha256sum -- * > "$runtime/klibs.sha")
+          bash scripts/check-runtime.sh hash-list "$runtime/klibs.sha"
+          "$runtime/ops" pkg get "$DNS_PACKAGE"
+          dns_dir="$OPS_HOME/.ops/packages/amd64/eyberg/ops-dns_0.0.1"
+          test -d "$dns_dir"
+          (cd "$dns_dir" && find . -type f -print0 | sort -z | xargs -0r sha256sum > "$runtime/dns-package.sha")
+          bash scripts/check-runtime.sh hash-list "$runtime/dns-package.sha"
+          sha256sum "$OPS_HOME/.ops/$release/"{kernel,boot}.img > "$runtime/images.sha"
+          "$runtime/ops" version > "$runtime/ops-version.txt"
+          jq -n --arg ops "$OPS_SHA" --arg ops_binary_sha256 "$ops_hash" --arg ops_version "$(cat "$runtime/ops-version.txt")" \
+            --arg release "$release" --arg dns "$DNS_PACKAGE" --arg url "$NANOS_URL" \
+            --arg archive "$(cat "$runtime/nanos.sha")" \
+            --arg kernel "$(sed -n '1s/ .*//p' "$runtime/images.sha")" \
+            --arg boot "$(sed -n '2s/ .*//p' "$runtime/images.sha")" \
+            --arg klibs "$(sha256sum "$runtime/klibs.sha" | cut -d' ' -f1)" \
+            --arg dns_package "$(sha256sum "$runtime/dns-package.sha" | cut -d' ' -f1)" \
+            '{ops_commit:$ops,ops_binary_vcs_revision:$ops,ops_binary_sha256:$ops_binary_sha256,ops_version:$ops_version,ops_release_directory:$release,ops_dns:$dns,nanos_url:$url,nanos_archive_sha256:$archive,kernel_sha256:$kernel,boot_sha256:$boot,klibs_list_sha256:$klibs,dns_package_list_sha256:$dns_package}' \
+            > "$runtime/provenance.json"
+          tar -czf "$runtime/ops-home.tar.gz" -C "$OPS_HOME" .ops
+          (cd "$runtime" && sha256sum ops-home.tar.gz ops d2n-* nanos.tar.gz > bundle.sha)
+      - id: bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: acceptance-runtime-${{ github.run_attempt }}
+          path: |
+            /tmp/acceptance-runtime/*.tar.gz
+            /tmp/acceptance-runtime/*.sha
+            /tmp/acceptance-runtime/*.txt
+            /tmp/acceptance-runtime/provenance.json
+            /tmp/acceptance-runtime/ops
+            /tmp/acceptance-runtime/d2n-*
+          if-no-files-found: error
+          retention-days: 14
+
+  trial:
+    needs: prepare
+    name: ${{ matrix.slug }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    env:
+      OPS_HOME: /home/runner
+      D2N: /usr/local/bin/dock2nano-acceptance
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        if: matrix.java
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.prepare.outputs.runtime }}
+          path: /tmp/acceptance-runtime
+          merge-multiple: true
+      - name: Install runtime and emulator
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          cd /tmp/acceptance-runtime
+          sha256sum -c bundle.sha
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-x86 qemu-utils iproute2 dnsutils dnsmasq
+          tar -xzf ops-home.tar.gz -C "$OPS_HOME"
+          sudo install ops /usr/local/bin/ops
+          sudo install "d2n-$VARIANT" "$D2N"
+          if [[ -c /dev/kvm ]]; then
+            sudo tee /usr/local/bin/qemu-system-x86_64 >/dev/null <<'WRAPPER'
+          #!/usr/bin/env bash
+          args=()
+          previous=
+          for arg; do
+            if [[ "$previous" == -machine && "$arg" == q35 ]]; then arg=q35,accel=kvm; fi
+            if [[ "$previous" == -cpu && "$arg" == max ]]; then arg=host; fi
+            args+=("$arg")
+            previous=$arg
+          done
+          exec /usr/bin/qemu-system-x86_64 "${args[@]}"
+          WRAPPER
+            sudo chmod 755 /usr/local/bin/qemu-system-x86_64
+            jq '. + {emulator:"kvm"}' provenance.json > runner-provenance.json
+          else
+            jq '. + {emulator:"qemu-default"}' provenance.json > runner-provenance.json
+          fi
+      - name: Docker reference, conversion, nanos start and restart
+        env:
+          ROW: ${{ matrix.row }}
+          SLUG: ${{ matrix.slug }}
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          python3 scripts/acceptance.py run --row "$ROW" --slug "$SLUG" \
+            --tool "$(cat "/tmp/acceptance-runtime/$VARIANT.sha")" \
+            --out /tmp/acceptance-evidence \
+            --provenance /tmp/acceptance-runtime/runner-provenance.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: acceptance-evidence-${{ matrix.slug }}-${{ github.run_attempt }}
+          path: |
+            /tmp/acceptance-evidence
+            !/tmp/acceptance-evidence/**/*.img
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: acceptance-outcome-${{ matrix.slug }}-${{ github.run_attempt }}
+          path: /tmp/acceptance-evidence/outcome.json
+          retention-days: 14
+
+  summary:
+    if: always() && needs.prepare.outputs.matrix != ''
+    needs: [prepare, trial]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: acceptance-outcome-*
+          path: /tmp/acceptance-outcomes
+      - name: Report every planned trial
+        env:
+          MATRIX: ${{ needs.prepare.outputs.matrix }}
+          MATRIX_RESULT: ${{ needs.trial.result }}
+        run: |
+          python3 scripts/acceptance.py summary --results /tmp/acceptance-outcomes \
+            --matrix "$MATRIX" --matrix-result "$MATRIX_RESULT" --attempt "${{ github.run_attempt }}"

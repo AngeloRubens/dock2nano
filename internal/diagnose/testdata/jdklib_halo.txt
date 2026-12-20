@@ -1,0 +1,27 @@
+2026-11-28T23:13:25.061+08:00  INFO 2 --- [mentReconciler2] r.h.a.e.controller.DefaultController     : Controller worker run.halo.app.core.attachment.reconciler.AttachmentReconciler-worker-1 started
+2026-11-28T23:13:25.061+08:00  INFO 2 --- [ItemReconciler1] r.h.a.e.controller.RequestSynchronizer   : Starting request(class run.halo.app.core.extension.MenuItem) synchronizer...
+2026-11-28T23:13:25.061+08:00  INFO 2 --- [ItemReconciler2] r.h.a.e.controller.DefaultController     : Controller worker run.halo.app.core.reconciler.MenuItemReconciler-worker-1 started
+2026-11-28T23:13:25.163+08:00  INFO 2 --- [viceReconciler1] r.h.a.e.controller.RequestSynchronizer   : Started request(class run.halo.app.core.extension.Device) synchronizer.
+2026-11-28T23:13:25.445+08:00  INFO 2 --- [tingReconciler1] r.h.a.e.controller.RequestSynchronizer   : Started request(class run.halo.app.core.extension.AnnotationSetting) synchronizer.
+2026-11-28T23:13:25.445+08:00  INFO 2 --- [roxyReconciler1] r.h.a.e.controller.RequestSynchronizer   : Started request(class run.halo.app.core.extension.ReverseProxy) synchronizer.
+2026-11-28T23:13:25.445+08:00  INFO 2 --- [licyReconciler1] r.h.a.e.controller.RequestSynchronizer   : Started request(class run.halo.app.core.extension.attachment.Policy) synchronizer.
+2026-11-28T23:13:25.445+08:00  INFO 2 --- [mentReconciler1] r.h.a.e.controller.RequestSynchronizer   : Started request(class run.halo.app.core.extension.content.Comment) synchronizer.
+2026-11-28T23:13:25.445+08:00  INFO 2 --- [PostReconciler1] r.h.a.e.controller.RequestSynchronizer   : Started request(class run.halo.app.core.extension.content.Post) synchronizer.
+2026-11-28T23:13:25.445+08:00  INFO 2 --- [icationTrigger1] r.h.a.e.controller.RequestSynchronizer   : Started request(class run.halo.app.core.extension.notification.Reason) synchronizer.
+2026-11-28T23:13:25.488+08:00  INFO 2 --- [nterReconciler1] r.h.a.e.controller.RequestSynchronizer   : Started request(class run.halo.app.core.extension.Counter) synchronizer.
+2026-11-28T23:13:25.489+08:00  INFO 2 --- [RoleReconciler1] r.h.a.e.controller.RequestSynchronizer   : Started request(class run.halo.app.core.extension.Role) synchronizer.
+2026-11-28T23:13:25.679+08:00  INFO 2 --- [inglePageRoute1] r.h.a.e.controller.RequestSynchronizer   : Started request(class run.halo.app.core.extension.content.SinglePage) synchronizer.
+2026-11-28T23:13:25.687+08:00  INFO 2 --- [eplyReconciler1] r.h.a.e.controller.RequestSynchronizer   : Started request(class run.halo.app.core.extension.content.Reply) synchronizer.
+2026-11-28T23:13:25.695+08:00  INFO 2 --- [mentReconciler1] r.h.a.e.controller.RequestSynchronizer   : Started request(class run.halo.app.core.extension.attachment.Attachment) synchronizer.
+2026-11-28T23:13:25.704+08:00  INFO 2 --- [tionGetterImpl1] r.h.a.e.controller.RequestSynchronizer   : Started request(class run.halo.app.plugin.extensionpoint.ExtensionDefinition) synchronizer.
+2026-11-28T23:13:25.713+08:00  INFO 2 --- [hemeReconciler1] r.h.a.e.controller.RequestSynchronizer   : Started request(class run.halo.app.core.extension.Theme) synchronizer.
+2026-11-28T23:13:25.721+08:00  INFO 2 --- [ItemReconciler1] r.h.a.e.controller.RequestSynchronizer   : Started request(class run.halo.app.core.extension.MenuItem) synchronizer.
+2026-11-28T23:13:25.894+08:00  WARN 2 --- [           main] reactor.core.Exceptions                  : throwIfFatal detected a jvm fatal exception, which is thrown and logged below:
+
+java.lang.UnsatisfiedLinkError: no extnet in system library path: /opt/java/openjdk/lib
+	at java.base/java.lang.ClassLoader.loadLibrary(Unknown Source) ~[na:na]
+	at java.base/java.lang.Runtime.loadLibrary0(Unknown Source) ~[na:na]
+	at java.base/java.lang.System.loadLibrary(Unknown Source) ~[na:na]
+	at jdk.net/jdk.net.LinuxSocketOptions.<clinit>(Unknown Source) ~[na:na]
+	at java.base/java.lang.Class.forName0(Native Method) ~[na:na]
+	at java.base/java.lang.Class.forName(Unknown Source) ~[na:na]

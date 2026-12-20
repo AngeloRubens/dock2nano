@@ -1,0 +1,14 @@
+{
+  "Findings": [
+    {
+      "Kind": "missingfile",
+      "Line": 11,
+      "Evidence": "2026-11-28 14:35:55,167 ERROR [org.keycloak.quarkus.runtime.cli.ExecutionExceptionHandler] (main) ERROR: java.nio.file.NoSuchFileException: /opt/keycloak/lib/lib/main/io.micrometer.micrometer-commons-1.17.1.jar",
+      "Path": "/opt/keycloak/lib/lib/main/io.micrometer.micrometer-commons-1.17.1.jar",
+      "Meaning": "the program opened /opt/keycloak/lib/lib/main/io.micrometer.micrometer-commons-1.17.1.jar and the package does not have it.",
+      "Advice": "Give --package and --image with --repair to copy the file from the image to the same path in the package, then run ops again. A file that the observation only looked at (a stat) and never opened is not carried; run the conversion again with --exercise so that the program opens it. See docs/limits.md, section \"Code never run during the observation\".",
+      "Repairable": true
+    }
+  ],
+  "Class": "output"
+}

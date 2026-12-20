@@ -1,0 +1,184 @@
+=== args ===
+["convert"]
+=== exit ===
+0
+=== stdout ===
+This is what was observed from the images and read from the compose file, not a guarantee: review it before you use it.
+
+service web:
+  approximated start mode: django starts several processes, which nanos cannot do: the development server of django starts a second process that reloads the code; --noreload keeps one. The table of this tool (hints/hub-tables.yaml, single_process.django) REPLACES the command with python3 manage.py runserver 0.0.0.0:8000 --noreload, built from the observed command line (only the words it knows are carried): the service was observed again with it and the package runs it that way; the observed command line of your image is not the one of the package. Evidence of the row: ci runs of the fork on the awesome-compose django row (one project): runs 45078461680 and 45079420874 with --command 'web=manage.py runserver 0.0.0.0:8000 --noreload' and a probe with Host localhost, 200 in 3 of 3 jobs each; acceptance run 47304623700, row django, 200 in 5 of 5 trials with the same command override; with this table and no command override: run 48371288530 (check/start-modes-1, head e9b9e4f) 0 of 3, the row was not applied because the image has the entrypoint python3 and the first version of the rule refused any entrypoint (nanos_start_function failed, console OSError 38 at the reloader), and run 48385832820 (head a781c61, the entrypoint stays and receives the command) 3 of 3, 200 with Django administration, stop and start again passed, console GET /admin/login/ 200. The command is built from the observed command line (the same words plus --noreload). The row used the image of awesome-compose django (entrypoint python3, python:3.14 glibc by the libc twin). The command is built from the observed command line (the same words plus --noreload). The probe Host is not set by this row: the guest needs --exercise-host web=localhost:8000 or a request that sends an allowed Host (run 45234242043 answered 400 without it). More projects (check/starts-2, head b4b7076, run 48600419824, no flag, no command, 5 trials each, start, stop and start again passed): fixtures django-cmd (python:3.11-slim, CMD python manage.py runserver 0.0.0.0:8000) 5 of 5 and django-entrypoint (python:3.13-slim, ENTRYPOINT python manage.py, CMD runserver 0.0.0.0:8000) 5 of 5. Not this row: Django under gunicorn with a sync worker, 0 of 5 (os.fork OSError 38). The evidence of the row names the projects and fixtures it was measured on, and the behaviour is not known for other images: review it. --command or command: for the service keeps your command, an entrypoint: of the compose file keeps your entrypoint, and --no-hub turns the table off
+  observed program: program /usr/local/bin//usr/bin/python3 and 4 arguments, which are in package.manifest (observed from the image; the choice of the program is an estimate)
+
+Written:
+  <DIR>/compose.yaml
+
+Next steps:
+  OPS_HOME=/home/u ops pkg get eyberg/ops-dns:0.0.1    (once, if you do not have it yet)
+  sudo env OPS_HOME=/home/u PATH="$PATH" ops compose up -f <DIR>/compose.yaml
+=== stderr ===
+web: observing app:1 for 30 seconds
+web: django was observed and started several processes; observing it again with the command manage.py runserver 0.0.0.0:8000 --noreload (the table of start modes of this tool; --command keeps your command, an entrypoint: of the file keeps your entrypoint, --no-hub turns it off); this adds one more observation of 30 seconds
+web: observing app:1 for 30 seconds
+=== plan 1 ===
+{
+  "Arch": "amd64",
+  "Compose": {
+    "Packages": [
+      {
+        "Pkg": "web",
+        "Name": "001_web",
+        "Local": true,
+        "Arch": "amd64",
+        "BaseVolumeSz": "256m"
+      }
+    ],
+    "DNSSearch": null
+  },
+  "Services": [
+    {
+      "Name": "web",
+      "PackageName": "001_web",
+      "Sysroot": "<TEMP>/web",
+      "Manifest": {
+        "Program": "/usr/local/bin//usr/bin/python3",
+        "Args": [
+          "/usr/bin/python3",
+          "manage.py",
+          "runserver",
+          "0.0.0.0:8000",
+          "--noreload"
+        ],
+        "RebootOnExit": false,
+        "BaseVolumeSz": "256m",
+        "DisableArgsCopy": true,
+        "RunConfig": {
+          "Ports": [],
+          "UDPPorts": []
+        },
+        "ManifestPassthrough": {
+          "cwd": "/"
+        }
+      },
+      "PostUp": "",
+      "PostUpFile": "post-up-web.sh",
+      "PostUpPreserve": null
+    }
+  ],
+  "Report": [
+    {
+      "Service": "web",
+      "Kind": "observed",
+      "Key": "program",
+      "Message": "program /usr/local/bin//usr/bin/python3 and 4 arguments, which are in package.manifest (observed from the image; the choice of the program is an estimate)"
+    },
+    {
+      "Service": "web",
+      "Kind": "approximated",
+      "Key": "start mode",
+      "Message": "django starts several processes, which nanos cannot do: the development server of django starts a second process that reloads the code; --noreload keeps one. The table of this tool (hints/hub-tables.yaml, single_process.django) REPLACES the command with python3 manage.py runserver 0.0.0.0:8000 --noreload, built from the observed command line (only the words it knows are carried): the service was observed again with it and the package runs it that way; the observed command line of your image is not the one of the package. Evidence of the row: ci runs of the fork on the awesome-compose django row (one project): runs 45078461680 and 45079420874 with --command 'web=manage.py runserver 0.0.0.0:8000 --noreload' and a probe with Host localhost, 200 in 3 of 3 jobs each; acceptance run 47304623700, row django, 200 in 5 of 5 trials with the same command override; with this table and no command override: run 48371288530 (check/start-modes-1, head e9b9e4f) 0 of 3, the row was not applied because the image has the entrypoint python3 and the first version of the rule refused any entrypoint (nanos_start_function failed, console OSError 38 at the reloader), and run 48385832820 (head a781c61, the entrypoint stays and receives the command) 3 of 3, 200 with Django administration, stop and start again passed, console GET /admin/login/ 200. The command is built from the observed command line (the same words plus --noreload). The row used the image of awesome-compose django (entrypoint python3, python:3.14 glibc by the libc twin). The command is built from the observed command line (the same words plus --noreload). The probe Host is not set by this row: the guest needs --exercise-host web=localhost:8000 or a request that sends an allowed Host (run 45234242043 answered 400 without it). More projects (check/starts-2, head b4b7076, run 48600419824, no flag, no command, 5 trials each, start, stop and start again passed): fixtures django-cmd (python:3.11-slim, CMD python manage.py runserver 0.0.0.0:8000) 5 of 5 and django-entrypoint (python:3.13-slim, ENTRYPOINT python manage.py, CMD runserver 0.0.0.0:8000) 5 of 5. Not this row: Django under gunicorn with a sync worker, 0 of 5 (os.fork OSError 38). The evidence of the row names the projects and fixtures it was measured on, and the behaviour is not known for other images: review it. --command or command: for the service keeps your command, an entrypoint: of the compose file keeps your entrypoint, and --no-hub turns the table off"
+    }
+  ]
+}
+=== sysroots at the write ===
+service web sysroot <TEMP>/web
+=== writer options ===
+null
+=== removed ===
+[
+  "<TEMP>/1",
+  "<TEMP>/web"
+]
+=== observations ===
+[
+  {
+    "Image": "app:1",
+    "Pull": false,
+    "TargetExecutable": "",
+    "Entrypoint": [
+      "/usr/bin/python3"
+    ],
+    "Cmd": [
+      "manage.py",
+      "runserver",
+      "0.0.0.0:8000"
+    ],
+    "Args": null,
+    "ReadFiles": [
+      "/etc/apache2/envvars"
+    ],
+    "Env": null,
+    "WorkingDir": "",
+    "User": "",
+    "Binds": null,
+    "Network": "dock2nano-<NET>",
+    "NetworkAliases": [
+      "web"
+    ],
+    "Seconds": 30,
+    "Verbose": false,
+    "LogSet": true,
+    "ProbeSet": false,
+    "Exercise": null,
+    "ExerciseHost": "",
+    "ExerciseCmd": "",
+    "RunCommandSet": false,
+    "NoJDKLibs": false,
+    "KeepTrace": "",
+    "Hostname": "web",
+    "TakenNames": [
+      "web"
+    ],
+    "ServiceName": "web"
+  },
+  {
+    "Image": "app:1",
+    "Pull": false,
+    "TargetExecutable": "",
+    "Entrypoint": [
+      "/usr/bin/python3"
+    ],
+    "Cmd": [
+      "manage.py",
+      "runserver",
+      "0.0.0.0:8000",
+      "--noreload"
+    ],
+    "Args": null,
+    "ReadFiles": [
+      "/etc/apache2/envvars"
+    ],
+    "Env": null,
+    "WorkingDir": "",
+    "User": "",
+    "Binds": null,
+    "Network": "dock2nano-<NET>",
+    "NetworkAliases": [
+      "web"
+    ],
+    "Seconds": 30,
+    "Verbose": false,
+    "LogSet": true,
+    "ProbeSet": false,
+    "Exercise": null,
+    "ExerciseHost": "",
+    "ExerciseCmd": "",
+    "RunCommandSet": false,
+    "NoJDKLibs": false,
+    "KeepTrace": "",
+    "Hostname": "web",
+    "TakenNames": [
+      "web"
+    ],
+    "ServiceName": "web"
+  }
+]
+=== docker calls ===
+[
+  "has app:1",
+  "inspect app:1",
+  "inspect app:1"
+]
+=== hub calls ===
+null
+=== nginx.conf at the writer ===
+

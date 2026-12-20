@@ -1,0 +1,34 @@
+2026.11.28 13:47:15 INFO  app[][o.s.a.AppFileSystem] Cleaning or creating temp directory /opt/sonarqube/temp
+2026.11.28 13:47:15 INFO  app[][o.s.a.es.EsSettings] Elasticsearch listening on [HTTP: 127.0.0.1:9001, TCP: 127.0.0.1:{}]
+2026.11.28 13:47:15 INFO  app[][o.s.a.ProcessLauncherImpl] Launch process[ELASTICSEARCH] from [/opt/sonarqube/elasticsearch]: /opt/java/openjdk/bin/java -Xms4m -Xmx64m -XX:+UseSerialGC -cp /opt/sonarqube/elasticsearch/lib/tools/server-launcher/* org.elasticsearch.server.launcher.ServerLauncher
+2026.11.28 13:47:15 ERROR app[][o.s.a.p.ManagedProcessHandler] Failed to launch process [ElasticSearch]
+java.lang.IllegalStateException: Fail to launch process [ElasticSearch]
+	at org.sonar.application.ProcessLauncherImpl.launchJava(ProcessLauncherImpl.java:236)
+	at org.sonar.application.ProcessLauncherImpl.launch(ProcessLauncherImpl.java:101)
+	at org.sonar.application.SchedulerImpl.lambda$tryToStartProcess$2(SchedulerImpl.java:209)
+	at org.sonar.application.process.ManagedProcessHandler.start(ManagedProcessHandler.java:76)
+	at org.sonar.application.SchedulerImpl.tryToStartProcess(SchedulerImpl.java:207)
+	at org.sonar.application.SchedulerImpl.tryToStartEs(SchedulerImpl.java:142)
+	at org.sonar.application.SchedulerImpl.tryToStartAll(SchedulerImpl.java:134)
+	at org.sonar.application.SchedulerImpl.schedule(SchedulerImpl.java:113)
+	at org.sonar.application.App.start(App.java:59)
+	at org.sonar.application.App.main(App.java:84)
+Caused by: java.io.IOException: Cannot run program "/opt/java/openjdk/bin/java" (in directory "/opt/sonarqube/elasticsearch"): posix_spawn failed, error: 38 (Function not implemented) 
+Possible reasons:
+  - Spawn helper ran into JDK version mismatch
+  - Spawn helper ran into unexpected internal error
+  - Spawn helper was terminated by another process
+Possible solutions:
+  - Restart JVM, especially after in-place JDK updates
+  - Check system logs for JDK-related errors
+  - Re-install JDK to fix permission/versioning problems
+  - Switch to legacy launch mechanism with -Djdk.lang.Process.launchMechanism=FORK
+
+	at java.base/java.lang.ProcessBuilder.start(ProcessBuilder.java:1112)
+	at java.base/java.lang.ProcessBuilder.start(ProcessBuilder.java:1046)
+	at org.sonar.application.ProcessLauncherImpl$JavaLangProcessBuilder.start(ProcessLauncherImpl.java:378)
+	at org.sonar.application.ProcessLauncherImpl.launchJava(ProcessLauncherImpl.java:234)
+	... 9 common frames omitted
+Caused by: java.io.IOException: posix_spawn failed, error: 38 (Function not implemented) 
+Possible reasons:
+  - Spawn helper ran into JDK version mismatch

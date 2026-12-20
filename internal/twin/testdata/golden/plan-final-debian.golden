@@ -1,0 +1,14 @@
+{
+  "Error": "<none>",
+  "Decisions": [
+    {
+      "Line": 1,
+      "Base": "golang:1.22-alpine",
+      "Twin": "golang:1.22",
+      "Note": "",
+      "Kind": ""
+    }
+  ],
+  "Unknown": null,
+  "Rewritten": "FROM golang:1.22 AS build\nRUN go build -o /app .\nFROM debian:12\nCOPY --from=build /app /app\n"
+}

@@ -1,0 +1,14 @@
+{
+  "Error": "<none>",
+  "Decisions": [
+    {
+      "Line": 2,
+      "Base": "golang:1.22-alpine",
+      "Twin": "",
+      "Note": "alpine stage kept: the builder was kept because its output is copied into a stage FROM scratch, which has no libc to link against",
+      "Kind": ""
+    }
+  ],
+  "Unknown": null,
+  "Rewritten": "# a comment before the first stage\nFROM golang:1.22-alpine AS build\n# a comment between instructions\nRUN go build \\\n# a comment inside a continued instruction\n  -o /app .\nFROM scratch\nCOPY --from=build /app /app\n"
+}

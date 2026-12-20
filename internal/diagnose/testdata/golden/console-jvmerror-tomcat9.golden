@@ -1,0 +1,14 @@
+{
+  "Findings": [
+    {
+      "Kind": "jvmerror",
+      "Line": 2,
+      "Evidence": "Exception in thread \"main\" java.lang.AssertionError: Platform not recognized",
+      "Path": "java.lang.AssertionError: Platform not recognized",
+      "Meaning": "the JVM stopped the thread main with java.lang.AssertionError: Platform not recognized. It is not a message of nanos; the cause is in the lines that follow.",
+      "Advice": "Not repairable by copying a file. Read the lines that follow the exception: the cause is in them. Seen in the tomcat-9-jre8 row of the corpus (java.lang.AssertionError: Platform not recognized, on a Java 8 runtime, in sun.nio.fs.DefaultFileSystemProvider); the JVM 8 of that image does not know the platform of the guest, and no setting was tried.",
+      "Repairable": false
+    }
+  ],
+  "Class": "output"
+}

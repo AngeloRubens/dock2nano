@@ -1,0 +1,323 @@
+=== args ===
+["convert" "--pull"]
+=== exit ===
+0
+=== stdout ===
+This is what was observed from the images and read from the compose file, not a guarantee: review it before you use it.
+
+project:
+  note service names: a service reaches another as <pkg>.service, which always resolves; the bare <pkg> also resolves with an ops that includes nanovms/ops#1815 (ops master since 2177c54; not in any release up to 0.1.47), so the compose name works only when it equals the package name: a -> a.service, b -> b.service, c -> c.service.
+  note bare names: bare package names (a, b, c) resolve with an ops that includes nanovms/ops#1815 (ops master since 2177c54; not in any release up to 0.1.47), which writes the search line by default; with a released ops (up to 0.1.47; read from the source of 0.1.47, not run) write <pkg>.service. Code or configuration that names a peer by its bare name (also inside a compiled jar or binary, where no file can be searched) works only with such an ops. The names here are package names: the package name resolves, not the compose name when they differ. The source of ops 0.1.47 has no dns_search.
+
+service a:
+  observed program: program /usr/bin/app (observed from the image; the choice of the program is an estimate)
+
+service b:
+  observed program: program /usr/bin/app (observed from the image; the choice of the program is an estimate)
+
+service c:
+  note observe: service c: image redis:7-alpine (Alpine, musl) replaced by redis:7 (glibc), same tag without the Alpine part; check the result
+  observed program: program /usr/bin/app (observed from the image; the choice of the program is an estimate)
+
+Written:
+  /w/001_a
+  /w/001_b
+  /w/001_c
+  <DIR>/compose.yaml
+
+Next steps:
+  OPS_HOME=/home/u ops pkg get eyberg/ops-dns:0.0.1    (once, if you do not have it yet)
+  sudo env OPS_HOME=/home/u PATH="$PATH" ops compose up -f <DIR>/compose.yaml
+=== stderr ===
+pulling alpine:3.19
+a: observing alpine:3.19 for 30 seconds
+pulling redis:6
+b: observing redis:6 for 30 seconds
+service c: image redis:7-alpine (Alpine, musl) replaced by redis:7 (glibc), same tag without the Alpine part; check the result
+pulling redis:7
+c: observing redis:7 for 30 seconds
+=== plan 1 ===
+{
+  "Arch": "amd64",
+  "Compose": {
+    "Packages": [
+      {
+        "Pkg": "a",
+        "Name": "001_a",
+        "Local": true,
+        "Arch": "amd64",
+        "BaseVolumeSz": "256m"
+      },
+      {
+        "Pkg": "b",
+        "Name": "001_b",
+        "Local": true,
+        "Arch": "amd64",
+        "BaseVolumeSz": "256m"
+      },
+      {
+        "Pkg": "c",
+        "Name": "001_c",
+        "Local": true,
+        "Arch": "amd64",
+        "BaseVolumeSz": "256m"
+      }
+    ],
+    "DNSSearch": null
+  },
+  "Services": [
+    {
+      "Name": "a",
+      "PackageName": "001_a",
+      "Sysroot": "/sysroots/alpine:3.19",
+      "Manifest": {
+        "Program": "/usr/bin/app",
+        "Args": [
+          "/usr/bin/app"
+        ],
+        "RebootOnExit": false,
+        "BaseVolumeSz": "256m",
+        "DisableArgsCopy": true,
+        "RunConfig": {
+          "Ports": [],
+          "UDPPorts": []
+        },
+        "ManifestPassthrough": {
+          "cwd": "/"
+        }
+      },
+      "PostUp": "",
+      "PostUpFile": "post-up-a.sh",
+      "PostUpPreserve": null
+    },
+    {
+      "Name": "b",
+      "PackageName": "001_b",
+      "Sysroot": "/sysroots/redis:6",
+      "Manifest": {
+        "Program": "/usr/bin/app",
+        "Args": [
+          "/usr/bin/app"
+        ],
+        "RebootOnExit": false,
+        "BaseVolumeSz": "256m",
+        "DisableArgsCopy": true,
+        "RunConfig": {
+          "Ports": [],
+          "UDPPorts": []
+        },
+        "ManifestPassthrough": {
+          "cwd": "/"
+        }
+      },
+      "PostUp": "",
+      "PostUpFile": "post-up-b.sh",
+      "PostUpPreserve": null
+    },
+    {
+      "Name": "c",
+      "PackageName": "001_c",
+      "Sysroot": "/sysroots/redis:7",
+      "Manifest": {
+        "Program": "/usr/bin/app",
+        "Args": [
+          "/usr/bin/app"
+        ],
+        "RebootOnExit": false,
+        "BaseVolumeSz": "256m",
+        "DisableArgsCopy": true,
+        "RunConfig": {
+          "Ports": [],
+          "UDPPorts": []
+        },
+        "ManifestPassthrough": {
+          "cwd": "/"
+        }
+      },
+      "PostUp": "",
+      "PostUpFile": "post-up-c.sh",
+      "PostUpPreserve": null
+    }
+  ],
+  "Report": [
+    {
+      "Service": "a",
+      "Kind": "observed",
+      "Key": "program",
+      "Message": "program /usr/bin/app (observed from the image; the choice of the program is an estimate)"
+    },
+    {
+      "Service": "b",
+      "Kind": "observed",
+      "Key": "program",
+      "Message": "program /usr/bin/app (observed from the image; the choice of the program is an estimate)"
+    },
+    {
+      "Service": "c",
+      "Kind": "observed",
+      "Key": "program",
+      "Message": "program /usr/bin/app (observed from the image; the choice of the program is an estimate)"
+    },
+    {
+      "Service": "c",
+      "Kind": "note",
+      "Key": "observe",
+      "Message": "service c: image redis:7-alpine (Alpine, musl) replaced by redis:7 (glibc), same tag without the Alpine part; check the result"
+    },
+    {
+      "Service": "",
+      "Kind": "note",
+      "Key": "service names",
+      "Message": "a service reaches another as <pkg>.service, which always resolves; the bare <pkg> also resolves with an ops that includes nanovms/ops#1815 (ops master since 2177c54; not in any release up to 0.1.47), so the compose name works only when it equals the package name: a -> a.service, b -> b.service, c -> c.service."
+    },
+    {
+      "Service": "",
+      "Kind": "note",
+      "Key": "bare names",
+      "Message": "bare package names (a, b, c) resolve with an ops that includes nanovms/ops#1815 (ops master since 2177c54; not in any release up to 0.1.47), which writes the search line by default; with a released ops (up to 0.1.47; read from the source of 0.1.47, not run) write <pkg>.service. Code or configuration that names a peer by its bare name (also inside a compiled jar or binary, where no file can be searched) works only with such an ops. The names here are package names: the package name resolves, not the compose name when they differ. The source of ops 0.1.47 has no dns_search."
+    }
+  ]
+}
+=== sysroots at the write ===
+service a sysroot /sysroots/alpine:3.19
+service b sysroot /sysroots/redis:6
+service c sysroot /sysroots/redis:7
+=== writer options ===
+[
+  {
+    "OpsHome": "/home/u",
+    "ComposePath": "<DIR>/compose.yaml",
+    "Force": false
+  }
+]
+=== removed ===
+[
+  "/sysroots/alpine:3.19",
+  "/sysroots/redis:6",
+  "/sysroots/redis:7"
+]
+=== observations ===
+[
+  {
+    "Image": "alpine:3.19",
+    "Pull": false,
+    "TargetExecutable": "",
+    "Entrypoint": [],
+    "Cmd": null,
+    "Args": null,
+    "ReadFiles": [
+      "/etc/apache2/envvars"
+    ],
+    "Env": null,
+    "WorkingDir": "",
+    "User": "",
+    "Binds": null,
+    "Network": "dock2nano-<NET>",
+    "NetworkAliases": [
+      "a"
+    ],
+    "Seconds": 30,
+    "Verbose": false,
+    "LogSet": true,
+    "ProbeSet": false,
+    "Exercise": null,
+    "ExerciseHost": "",
+    "ExerciseCmd": "",
+    "RunCommandSet": false,
+    "NoJDKLibs": false,
+    "KeepTrace": "",
+    "Hostname": "a",
+    "TakenNames": [
+      "a",
+      "b",
+      "c"
+    ],
+    "ServiceName": "a"
+  },
+  {
+    "Image": "redis:6",
+    "Pull": false,
+    "TargetExecutable": "",
+    "Entrypoint": [],
+    "Cmd": null,
+    "Args": null,
+    "ReadFiles": [
+      "/etc/apache2/envvars"
+    ],
+    "Env": null,
+    "WorkingDir": "",
+    "User": "",
+    "Binds": null,
+    "Network": "dock2nano-<NET>",
+    "NetworkAliases": [
+      "b"
+    ],
+    "Seconds": 30,
+    "Verbose": false,
+    "LogSet": true,
+    "ProbeSet": false,
+    "Exercise": null,
+    "ExerciseHost": "",
+    "ExerciseCmd": "",
+    "RunCommandSet": false,
+    "NoJDKLibs": false,
+    "KeepTrace": "",
+    "Hostname": "b",
+    "TakenNames": [
+      "a",
+      "b",
+      "c"
+    ],
+    "ServiceName": "b"
+  },
+  {
+    "Image": "redis:7",
+    "Pull": false,
+    "TargetExecutable": "",
+    "Entrypoint": [],
+    "Cmd": null,
+    "Args": null,
+    "ReadFiles": [
+      "/etc/apache2/envvars"
+    ],
+    "Env": null,
+    "WorkingDir": "",
+    "User": "",
+    "Binds": null,
+    "Network": "dock2nano-<NET>",
+    "NetworkAliases": [
+      "c"
+    ],
+    "Seconds": 30,
+    "Verbose": false,
+    "LogSet": true,
+    "ProbeSet": false,
+    "Exercise": null,
+    "ExerciseHost": "",
+    "ExerciseCmd": "",
+    "RunCommandSet": false,
+    "NoJDKLibs": false,
+    "KeepTrace": "",
+    "Hostname": "c",
+    "TakenNames": [
+      "a",
+      "b",
+      "c"
+    ],
+    "ServiceName": "c"
+  }
+]
+=== docker calls ===
+[
+  "has alpine:3.19",
+  "pull alpine:3.19",
+  "inspect alpine:3.19",
+  "has redis:6",
+  "pull redis:6",
+  "inspect redis:6",
+  "has redis:7",
+  "manifest redis:7",
+  "has redis:7",
+  "pull redis:7",
+  "inspect redis:7"
+]

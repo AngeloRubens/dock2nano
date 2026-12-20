@@ -1,0 +1,11 @@
+WARNING: Unknown module: jdk.management.agent specified to --add-exports
+WARNING: Unknown module: jdk.attach specified to --add-exports
+Launching defaultServer (Open Liberty 26.0.0.11/wlp-1.0.119.cl261120261020-2242) on Eclipse OpenJ9 VM, version 17.0.21.0.3+1 (en_US)
+[AUDIT   ] CWWKE0001I: The server defaultServer has been launched.
+[2.128127] en1: assigned FE80::ACAE:9AFF:FE30:59CF
+[3.173356] en1: assigned 192.168.33.42
+[AUDIT   ] CWWKG0093A: Processing configuration drop-ins resource: /opt/ol/wlp/usr/servers/defaultServer/configDropins/defaults/keystore.xml
+[AUDIT   ] CWWKG0093A: Processing configuration drop-ins resource: /opt/ol/wlp/usr/servers/defaultServer/configDropins/defaults/open-default-port.xml
+[ERROR   ] CWWKF0001E: A feature definition could not be found for jsp-2.3. To install the feature, run the bin/featureUtility installFeature jsp-2.3 command or the bin/featureUtility installServerFeatures command.
+[AUDIT   ] CWWKF0012I: The server installed the following features: [].
+[AUDIT   ] CWWKF0011I: The defaultServer server is ready to run a smarter planet. The defaultServer server started in 9.882 seconds.

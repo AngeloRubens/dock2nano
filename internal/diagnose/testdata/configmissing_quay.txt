@@ -1,0 +1,1 @@
+time="2026-12-11T16:00:44Z" level=fatal msg="open /quay-registry/conf/stack/config.yaml: no such file or directory"

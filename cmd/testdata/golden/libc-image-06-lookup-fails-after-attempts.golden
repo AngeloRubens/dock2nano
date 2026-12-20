@@ -1,0 +1,137 @@
+=== args ===
+["convert" "--pull"]
+=== exit ===
+0
+=== stdout ===
+This is what was observed from the images and read from the compose file, not a guarantee: review it before you use it.
+
+service cache:
+  note observe: service cache: image redis:7-alpine is Alpine and its glibc twin could not be looked up (3 attempts, last error: docker manifest inspect: context deadline exceeded); the Alpine (musl) image is kept, so the program may not start on nanos (docs/limits.md, FUTEX_REQUEUE missing in nanos and Alpine redis does not start)
+  observed program: program /usr/bin/app (observed from the image; the choice of the program is an estimate)
+
+Written:
+  /w/001_cache
+  <DIR>/compose.yaml
+
+Next steps:
+  OPS_HOME=/home/u ops pkg get eyberg/ops-dns:0.0.1    (once, if you do not have it yet)
+  sudo env OPS_HOME=/home/u PATH="$PATH" ops compose up -f <DIR>/compose.yaml
+=== stderr ===
+service cache: warning: image redis:7-alpine is Alpine and its glibc twin could not be looked up (3 attempts, last error: docker manifest inspect: context deadline exceeded); the Alpine (musl) image is kept, so the program may not start on nanos (docs/limits.md, FUTEX_REQUEUE missing in nanos and Alpine redis does not start)
+pulling redis:7-alpine
+cache: observing redis:7-alpine for 30 seconds
+=== plan 1 ===
+{
+  "Arch": "amd64",
+  "Compose": {
+    "Packages": [
+      {
+        "Pkg": "cache",
+        "Name": "001_cache",
+        "Local": true,
+        "Arch": "amd64",
+        "BaseVolumeSz": "256m"
+      }
+    ],
+    "DNSSearch": null
+  },
+  "Services": [
+    {
+      "Name": "cache",
+      "PackageName": "001_cache",
+      "Sysroot": "/sysroots/redis:7-alpine",
+      "Manifest": {
+        "Program": "/usr/bin/app",
+        "Args": [
+          "/usr/bin/app"
+        ],
+        "RebootOnExit": false,
+        "BaseVolumeSz": "256m",
+        "DisableArgsCopy": true,
+        "RunConfig": {
+          "Ports": [],
+          "UDPPorts": []
+        },
+        "ManifestPassthrough": {
+          "cwd": "/"
+        }
+      },
+      "PostUp": "",
+      "PostUpFile": "post-up-cache.sh",
+      "PostUpPreserve": null
+    }
+  ],
+  "Report": [
+    {
+      "Service": "cache",
+      "Kind": "observed",
+      "Key": "program",
+      "Message": "program /usr/bin/app (observed from the image; the choice of the program is an estimate)"
+    },
+    {
+      "Service": "cache",
+      "Kind": "note",
+      "Key": "observe",
+      "Message": "service cache: image redis:7-alpine is Alpine and its glibc twin could not be looked up (3 attempts, last error: docker manifest inspect: context deadline exceeded); the Alpine (musl) image is kept, so the program may not start on nanos (docs/limits.md, FUTEX_REQUEUE missing in nanos and Alpine redis does not start)"
+    }
+  ]
+}
+=== sysroots at the write ===
+service cache sysroot /sysroots/redis:7-alpine
+=== writer options ===
+[
+  {
+    "OpsHome": "/home/u",
+    "ComposePath": "<DIR>/compose.yaml",
+    "Force": false
+  }
+]
+=== removed ===
+[
+  "/sysroots/redis:7-alpine"
+]
+=== observations ===
+[
+  {
+    "Image": "redis:7-alpine",
+    "Pull": false,
+    "TargetExecutable": "",
+    "Entrypoint": [],
+    "Cmd": null,
+    "Args": null,
+    "ReadFiles": [
+      "/etc/apache2/envvars"
+    ],
+    "Env": null,
+    "WorkingDir": "",
+    "User": "",
+    "Binds": null,
+    "Network": "dock2nano-<NET>",
+    "NetworkAliases": [
+      "cache"
+    ],
+    "Seconds": 30,
+    "Verbose": false,
+    "LogSet": true,
+    "ProbeSet": false,
+    "Exercise": null,
+    "ExerciseHost": "",
+    "ExerciseCmd": "",
+    "RunCommandSet": false,
+    "NoJDKLibs": false,
+    "KeepTrace": "",
+    "Hostname": "cache",
+    "TakenNames": [
+      "cache"
+    ],
+    "ServiceName": "cache"
+  }
+]
+=== docker calls ===
+[
+  "has redis:7",
+  "manifest redis:7",
+  "has redis:7-alpine",
+  "pull redis:7-alpine",
+  "inspect redis:7-alpine"
+]

@@ -1,0 +1,14 @@
+{
+  "Findings": [
+    {
+      "Kind": "jvmerror",
+      "Line": 5,
+      "Evidence": "Exception in thread \"main\" java.lang.IllegalStateException: Could not start mail server smtps:0.0.0.0:3465, try to set server startup timeout > 2000 via ServerSetup.setServerStartupTimeout(timeoutInMs) or -Dgreenmail.startup.timeout",
+      "Path": "java.lang.IllegalStateException: Could not start mail server smtps:0.0.0.0:3465, try to set server startup timeout > 2000 via ServerSetup.setServerStartupTimeout(timeoutInMs) or -Dgreenmail.startup.timeout",
+      "Meaning": "the JVM stopped the thread main with java.lang.IllegalStateException: Could not start mail server smtps:0.0.0.0:3465, try to set server startup timeout > 2000 via ServerSetup.setServerStartupTimeout(timeoutInMs) or -Dgreenmail.startup.timeout. It is not a message of nanos; the cause is in the lines that follow.",
+      "Advice": "Not repairable by copying a file. The program gave up waiting for one of its servers to start, and its message names the setting for the wait (a startup timeout). The console shows the address of the guest before the exception, so the program stopped after the network was up. Whether a longer wait makes the server start was not tried here. Seen in the wildfly-quickstart-mail row of the corpus (GreenMail 2.0.1, smtps on port 3465, run 48895760806).",
+      "Repairable": false
+    }
+  ],
+  "Class": "output"
+}

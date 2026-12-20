@@ -1,0 +1,14 @@
+{
+  "Findings": [
+    {
+      "Kind": "usermissing",
+      "Line": 1,
+      "Evidence": "AH00543: httpd: bad user name default",
+      "Path": "default",
+      "Meaning": "the program looked up the user default and failed. That the package has no /etc/passwd entry for it is a reading of the message, not something the line shows.",
+      "Advice": "Not repaired by this tool. The configuration of the program names the user (User of httpd, user of nginx.conf); the package needs an /etc/passwd with that entry, or the configuration has to name a user that exists. Seen in the sclorg-httpd-c9s row (bad user name default) and in spring-petclinic-angular (getpwnam(\"nginx\")) of the corpus; whether a passwd entry is enough was not tried.",
+      "Repairable": false
+    }
+  ],
+  "Class": "output"
+}

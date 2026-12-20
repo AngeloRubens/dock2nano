@@ -1,0 +1,194 @@
+=== args ===
+["convert" "--command" "web=nginx -g 'daemon off;'"]
+=== exit ===
+0
+=== stdout ===
+This is what was observed from the images and read from the compose file, not a guarantee: review it before you use it.
+
+service web:
+  unsupported hub files: the configuration, extensions and data of your image are not carried: the package holds the files of the hub build, so your configuration files do not apply to it
+  unsupported hub arguments: the arguments of the program of your image and compose file are not used, the package starts with its own (); 2 arguments were dropped, not printed: they can hold a secret
+  approximated hub package: this program must use the build of the hub whole (a test row). The package is eyberg/nginx 1.28.3 (sha256 7a1fbdceb9f645836eaecae5e119fd99aa45068b1a3000f1d211e9b98b46fd2d, published by eyberg), with its own files, program and arguments; the files observed from your image are not in it. Versions: your image has 1.28.0 and the hub package 1.28.3: the same major series, not the same version (3 patch releases apart); the same series is not the same behaviour
+  note user: the package of the hub runs as root in /; neither the compose file nor the image names another user or directory
+  note observe: command of service web replaced by --command, from none (the command of the image) to "nginx" with 2 arguments; the output was observed with this command and must be reviewed (the file is not changed)
+  note command: the package of the hub does not run the command of --command
+  note hub result: not run by this conversion; see the runs in the hub entrypoint item
+  note hub data: your image and this build are in the same major series; the data of your image is not carried anyway
+  observed program: program /nginx (those of the package of the hub, used whole; they were not observed from your image)
+
+Written:
+  <DIR>/compose.yaml
+
+Next steps:
+  OPS_HOME=/home/u ops pkg get eyberg/ops-dns:0.0.1    (once, if you do not have it yet)
+  sudo env OPS_HOME=/home/u PATH="$PATH" ops compose up -f <DIR>/compose.yaml
+=== stderr ===
+web: command of service web replaced by --command, from none (the command of the image) to "nginx" with 2 arguments; the output was observed with this command and must be reviewed (the file is not changed)
+web: observing nginx:1.28.0 for 30 seconds
+=== plan 1 ===
+{
+  "Arch": "amd64",
+  "Compose": {
+    "Packages": [
+      {
+        "Pkg": "web",
+        "Name": "001_web",
+        "Local": true,
+        "Arch": "amd64",
+        "BaseVolumeSz": "256m"
+      }
+    ],
+    "DNSSearch": null
+  },
+  "Services": [
+    {
+      "Name": "web",
+      "PackageName": "001_web",
+      "Sysroot": "<TMPDIR>/dock2nano-hub-<RAND>",
+      "Manifest": {
+        "Program": "/nginx",
+        "Args": [
+          "./nginx"
+        ],
+        "Env": {
+          "NGINX_VERSION": "1.25.3"
+        },
+        "RebootOnExit": false,
+        "BaseVolumeSz": "256m",
+        "DisableArgsCopy": true,
+        "RunConfig": {
+          "Ports": [],
+          "UDPPorts": []
+        },
+        "ManifestPassthrough": {
+          "cwd": "/"
+        }
+      },
+      "PostUp": "",
+      "PostUpFile": "post-up-web.sh",
+      "PostUpPreserve": [
+        "PGHOST",
+        "POSTUP_TRIES"
+      ]
+    }
+  ],
+  "Report": [
+    {
+      "Service": "web",
+      "Kind": "observed",
+      "Key": "program",
+      "Message": "program /nginx (those of the package of the hub, used whole; they were not observed from your image)"
+    },
+    {
+      "Service": "web",
+      "Kind": "note",
+      "Key": "user",
+      "Message": "the package of the hub runs as root in /; neither the compose file nor the image names another user or directory"
+    },
+    {
+      "Service": "web",
+      "Kind": "note",
+      "Key": "observe",
+      "Message": "command of service web replaced by --command, from none (the command of the image) to \"nginx\" with 2 arguments; the output was observed with this command and must be reviewed (the file is not changed)"
+    },
+    {
+      "Service": "web",
+      "Kind": "note",
+      "Key": "command",
+      "Message": "the package of the hub does not run the command of --command"
+    },
+    {
+      "Service": "web",
+      "Kind": "approximated",
+      "Key": "hub package",
+      "Message": "this program must use the build of the hub whole (a test row). The package is eyberg/nginx 1.28.3 (sha256 7a1fbdceb9f645836eaecae5e119fd99aa45068b1a3000f1d211e9b98b46fd2d, published by eyberg), with its own files, program and arguments; the files observed from your image are not in it. Versions: your image has 1.28.0 and the hub package 1.28.3: the same major series, not the same version (3 patch releases apart); the same series is not the same behaviour"
+    },
+    {
+      "Service": "web",
+      "Kind": "unsupported",
+      "Key": "hub files",
+      "Message": "the configuration, extensions and data of your image are not carried: the package holds the files of the hub build, so your configuration files do not apply to it"
+    },
+    {
+      "Service": "web",
+      "Kind": "note",
+      "Key": "hub result",
+      "Message": "not run by this conversion; see the runs in the hub entrypoint item"
+    },
+    {
+      "Service": "web",
+      "Kind": "unsupported",
+      "Key": "hub arguments",
+      "Message": "the arguments of the program of your image and compose file are not used, the package starts with its own (); 2 arguments were dropped, not printed: they can hold a secret"
+    },
+    {
+      "Service": "web",
+      "Kind": "note",
+      "Key": "hub data",
+      "Message": "your image and this build are in the same major series; the data of your image is not carried anyway"
+    }
+  ]
+}
+=== sysroots at the write ===
+service web sysroot <TMPDIR>/dock2nano-hub-<RAND>
+  nginx: "ELF"
+=== writer options ===
+null
+=== removed ===
+[
+  "<TEMP>/1",
+  "<TMPDIR>/dock2nano-hub-<RAND>"
+]
+=== observations ===
+[
+  {
+    "Image": "nginx:1.28.0",
+    "Pull": false,
+    "TargetExecutable": "",
+    "Entrypoint": [],
+    "Cmd": [
+      "nginx",
+      "-g",
+      "daemon off;"
+    ],
+    "Args": null,
+    "ReadFiles": [
+      "/etc/apache2/envvars"
+    ],
+    "Env": null,
+    "WorkingDir": "",
+    "User": "",
+    "Binds": null,
+    "Network": "dock2nano-<NET>",
+    "NetworkAliases": [
+      "web"
+    ],
+    "Seconds": 30,
+    "Verbose": false,
+    "LogSet": true,
+    "ProbeSet": false,
+    "Exercise": null,
+    "ExerciseHost": "",
+    "ExerciseCmd": "",
+    "RunCommandSet": false,
+    "NoJDKLibs": false,
+    "KeepTrace": "",
+    "Hostname": "web",
+    "TakenNames": [
+      "web"
+    ],
+    "ServiceName": "web"
+  }
+]
+=== docker calls ===
+[
+  "has nginx:1.28.0",
+  "inspect nginx:1.28.0"
+]
+=== hub calls ===
+[
+  "manifest",
+  "whole eyberg/nginx 1.28.3"
+]
+=== nginx.conf at the writer ===
+

@@ -1,0 +1,186 @@
+=== args ===
+["convert"]
+=== exit ===
+0
+=== stdout ===
+This is what was observed from the images and read from the compose file, not a guarantee: review it before you use it.
+
+service web:
+  approximated start mode: puma starts several processes, which nanos cannot do: its command line has options that start several processes or a helper process; the row of the table rewrites the options (dropped: --preload --prune-bundler --workers; set: -w 0); the configuration file (-C) was carried and not read: its settings are those of the file, and the hooks on_worker_boot and before_worker_boot do not run with -w 0 (puma runs no worker then). The table of this tool (hints/hub-tables.yaml, single_process.puma) REPLACES the command with ruby /usr/local/bundle/bin/puma -C puma.rb config.ru -w 0, built from the observed command line (only the words it knows are carried): the service was observed again with it and the package runs it that way; the observed command line of your image is not the one of the package. Evidence of the row: ci runs of the fork, workflow acceptance, rows puma-w2 (ruby:3.3, CMD puma -w 2 -t 2:4 -b tcp://0.0.0.0:9292 config.ru) and puma-single (the same without -w): before the fix of the observation (puma sets its own process title, so /proc had no command line and the script was lost: ruby -w 2 ... gave 'No such file or directory -- 2', ruby -t gave 'invalid option -t'), 0 of 5 each (run 48644013792, check/starts4-3 head b7623d1); after it (run 48647240447, check/starts4-4 head 2050fba), puma-w2 5 of 5 through this row (the command was /usr/local/bin/ruby /usr/local/bundle/bin/puma -t 2:4 -b tcp://0.0.0.0:9292 config.ru -w 0; start, stop and start again passed) and puma-single 5 of 5 WITHOUT this row: puma-single starts no child process, so the row is not applied, and it passes by the fix of the observation alone (the script is found again). A configuration file (-C, --config) is carried and -w 0 is written after it: row puma-conf (ruby:3.3, CMD puma -C puma.rb config.ru, the file has workers 2, threads 2,4 and bind tcp://0.0.0.0:9292): without -C in the table 0 of 5 (run 48769284537, check/start-modes5-1 head 64f73ef: no command was built, console Puma starting in cluster mode, Workers: 2, then fork(2) Errno::ENOSYS from puma/cluster.rb); with it 5 of 5 (run 48774451518, check/start-modes5-3 head fe66692, the command was /usr/local/bin/ruby /usr/local/bundle/bin/puma -C puma.rb config.ru -w 0, start, stop and start again passed): the -w 0 of the command line wins over workers of the file. Only the three settings of that file were measured; a file with preload_app, fork_worker, daemonize, plugins or a unix socket was not. The configuration file is carried and not read, and the report says so; the hooks on_worker_boot and before_worker_boot do not run with -w 0 (by a unit test of the report text, not run). Not measured: preload_app and on_worker_boot hooks, unix socket binds, rails. The evidence of the row names the projects and fixtures it was measured on, and the behaviour is not known for other images: review it. --command or command: for the service keeps your command, an entrypoint: of the compose file keeps your entrypoint, and --no-hub turns the table off
+  observed program: program /usr/local/bin/ruby and 6 arguments, which are in package.manifest (observed from the image; the choice of the program is an estimate)
+
+Written:
+  <DIR>/compose.yaml
+
+Next steps:
+  OPS_HOME=/home/u ops pkg get eyberg/ops-dns:0.0.1    (once, if you do not have it yet)
+  sudo env OPS_HOME=/home/u PATH="$PATH" ops compose up -f <DIR>/compose.yaml
+=== stderr ===
+web: observing app:1 for 30 seconds
+web: puma was observed and started several processes; observing it again with the command ruby /usr/local/bundle/bin/puma -C puma.rb config.ru -w 0 (the table of start modes of this tool; --command keeps your command, an entrypoint: of the file keeps your entrypoint, --no-hub turns it off); this adds one more observation of 30 seconds
+web: observing app:1 for 30 seconds
+=== plan 1 ===
+{
+  "Arch": "amd64",
+  "Compose": {
+    "Packages": [
+      {
+        "Pkg": "web",
+        "Name": "001_web",
+        "Local": true,
+        "Arch": "amd64",
+        "BaseVolumeSz": "256m"
+      }
+    ],
+    "DNSSearch": null
+  },
+  "Services": [
+    {
+      "Name": "web",
+      "PackageName": "001_web",
+      "Sysroot": "<TEMP>/web",
+      "Manifest": {
+        "Program": "/usr/local/bin/ruby",
+        "Args": [
+          "ruby",
+          "/usr/local/bundle/bin/puma",
+          "-C",
+          "puma.rb",
+          "config.ru",
+          "-w",
+          "0"
+        ],
+        "RebootOnExit": false,
+        "BaseVolumeSz": "256m",
+        "DisableArgsCopy": true,
+        "RunConfig": {
+          "Ports": [],
+          "UDPPorts": []
+        },
+        "ManifestPassthrough": {
+          "cwd": "/"
+        }
+      },
+      "PostUp": "",
+      "PostUpFile": "post-up-web.sh",
+      "PostUpPreserve": null
+    }
+  ],
+  "Report": [
+    {
+      "Service": "web",
+      "Kind": "observed",
+      "Key": "program",
+      "Message": "program /usr/local/bin/ruby and 6 arguments, which are in package.manifest (observed from the image; the choice of the program is an estimate)"
+    },
+    {
+      "Service": "web",
+      "Kind": "approximated",
+      "Key": "start mode",
+      "Message": "puma starts several processes, which nanos cannot do: its command line has options that start several processes or a helper process; the row of the table rewrites the options (dropped: --preload --prune-bundler --workers; set: -w 0); the configuration file (-C) was carried and not read: its settings are those of the file, and the hooks on_worker_boot and before_worker_boot do not run with -w 0 (puma runs no worker then). The table of this tool (hints/hub-tables.yaml, single_process.puma) REPLACES the command with ruby /usr/local/bundle/bin/puma -C puma.rb config.ru -w 0, built from the observed command line (only the words it knows are carried): the service was observed again with it and the package runs it that way; the observed command line of your image is not the one of the package. Evidence of the row: ci runs of the fork, workflow acceptance, rows puma-w2 (ruby:3.3, CMD puma -w 2 -t 2:4 -b tcp://0.0.0.0:9292 config.ru) and puma-single (the same without -w): before the fix of the observation (puma sets its own process title, so /proc had no command line and the script was lost: ruby -w 2 ... gave 'No such file or directory -- 2', ruby -t gave 'invalid option -t'), 0 of 5 each (run 48644013792, check/starts4-3 head b7623d1); after it (run 48647240447, check/starts4-4 head 2050fba), puma-w2 5 of 5 through this row (the command was /usr/local/bin/ruby /usr/local/bundle/bin/puma -t 2:4 -b tcp://0.0.0.0:9292 config.ru -w 0; start, stop and start again passed) and puma-single 5 of 5 WITHOUT this row: puma-single starts no child process, so the row is not applied, and it passes by the fix of the observation alone (the script is found again). A configuration file (-C, --config) is carried and -w 0 is written after it: row puma-conf (ruby:3.3, CMD puma -C puma.rb config.ru, the file has workers 2, threads 2,4 and bind tcp://0.0.0.0:9292): without -C in the table 0 of 5 (run 48769284537, check/start-modes5-1 head 64f73ef: no command was built, console Puma starting in cluster mode, Workers: 2, then fork(2) Errno::ENOSYS from puma/cluster.rb); with it 5 of 5 (run 48774451518, check/start-modes5-3 head fe66692, the command was /usr/local/bin/ruby /usr/local/bundle/bin/puma -C puma.rb config.ru -w 0, start, stop and start again passed): the -w 0 of the command line wins over workers of the file. Only the three settings of that file were measured; a file with preload_app, fork_worker, daemonize, plugins or a unix socket was not. The configuration file is carried and not read, and the report says so; the hooks on_worker_boot and before_worker_boot do not run with -w 0 (by a unit test of the report text, not run). Not measured: preload_app and on_worker_boot hooks, unix socket binds, rails. The evidence of the row names the projects and fixtures it was measured on, and the behaviour is not known for other images: review it. --command or command: for the service keeps your command, an entrypoint: of the compose file keeps your entrypoint, and --no-hub turns the table off"
+    }
+  ]
+}
+=== sysroots at the write ===
+service web sysroot <TEMP>/web
+=== writer options ===
+null
+=== removed ===
+[
+  "<TEMP>/1",
+  "<TEMP>/web"
+]
+=== observations ===
+[
+  {
+    "Image": "app:1",
+    "Pull": false,
+    "TargetExecutable": "",
+    "Entrypoint": [],
+    "Cmd": [
+      "puma",
+      "-C",
+      "puma.rb",
+      "config.ru"
+    ],
+    "Args": null,
+    "ReadFiles": [
+      "/etc/apache2/envvars"
+    ],
+    "Env": null,
+    "WorkingDir": "",
+    "User": "",
+    "Binds": null,
+    "Network": "dock2nano-<NET>",
+    "NetworkAliases": [
+      "web"
+    ],
+    "Seconds": 30,
+    "Verbose": false,
+    "LogSet": true,
+    "ProbeSet": false,
+    "Exercise": null,
+    "ExerciseHost": "",
+    "ExerciseCmd": "",
+    "RunCommandSet": false,
+    "NoJDKLibs": false,
+    "KeepTrace": "",
+    "Hostname": "web",
+    "TakenNames": [
+      "web"
+    ],
+    "ServiceName": "web"
+  },
+  {
+    "Image": "app:1",
+    "Pull": false,
+    "TargetExecutable": "",
+    "Entrypoint": [],
+    "Cmd": [
+      "ruby",
+      "/usr/local/bundle/bin/puma",
+      "-C",
+      "puma.rb",
+      "config.ru",
+      "-w",
+      "0"
+    ],
+    "Args": null,
+    "ReadFiles": [
+      "/etc/apache2/envvars"
+    ],
+    "Env": null,
+    "WorkingDir": "",
+    "User": "",
+    "Binds": null,
+    "Network": "dock2nano-<NET>",
+    "NetworkAliases": [
+      "web"
+    ],
+    "Seconds": 30,
+    "Verbose": false,
+    "LogSet": true,
+    "ProbeSet": false,
+    "Exercise": null,
+    "ExerciseHost": "",
+    "ExerciseCmd": "",
+    "RunCommandSet": false,
+    "NoJDKLibs": false,
+    "KeepTrace": "",
+    "Hostname": "web",
+    "TakenNames": [
+      "web"
+    ],
+    "ServiceName": "web"
+  }
+]
+=== docker calls ===
+[
+  "has app:1",
+  "inspect app:1",
+  "inspect app:1"
+]
+=== hub calls ===
+null
+=== nginx.conf at the writer ===
+

@@ -1,0 +1,17 @@
+[2026-11-28 20:05:30 +0000] [2] [INFO] Starting gunicorn 26.2.0
+[2026-11-28 20:05:30 +0000] [2] [INFO] Listening at: http://0.0.0.0:8080 (2)
+[2026-11-28 20:05:30 +0000] [2] [INFO] Using worker: gevent
+[2026-11-28 20:05:30 +0000] [2] [ERROR] Unhandled exception in main loop
+Traceback (most recent call last):
+  File "/venv/lib/python3.15/site-packages/gunicorn/arbiter.py", line 248, in run
+    self.manage_workers()
+    ~~~~~~~~~~~~~~~~~~~^^
+  File "/venv/lib/python3.15/site-packages/gunicorn/arbiter.py", line 701, in manage_workers
+    self.spawn_workers()
+    ~~~~~~~~~~~~~~~~~~^^
+  File "/venv/lib/python3.15/site-packages/gunicorn/arbiter.py", line 788, in spawn_workers
+    self.spawn_worker()
+    ~~~~~~~~~~~~~~~~~^^
+  File "/venv/lib/python3.15/site-packages/gunicorn/arbiter.py", line 734, in spawn_worker
+    pid = os.fork()
+OSError: [Errno 38] Function not implemented

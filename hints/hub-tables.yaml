@@ -1,0 +1,110 @@
+# Decisions about programs that the code does not hard-wire.
+
+# Which namespace of the hub wins when two packages fit equally, first first.
+namespace_preference: [eyberg, nanovms]
+
+# Variables of the environment of an image that hold the version of a
+# program, by the name of the image (besides NAME_VERSION).
+version_env:
+  postgres: [PG_VERSION]
+  postgresql: [PG_VERSION]
+
+# How a program that starts several processes is made to run as one, by its
+# configuration file. The settings are applied to the top level of the file
+# of the user with these values, whatever the package of the hub says.
+# A row can instead (or also) give a start mode: start_args are put after the
+# program name when the program was observed with exactly start_when (what the
+# start script of the image runs), the service is observed again with them, and
+# the package runs with them. A command of the user (--command, command:) wins.
+# start_evidence is required. start_command: single_process is the other kind of
+# start mode: the command is REPLACED by the one that internal/trace builds from
+# the observed command line (the key is the server: django, gunicorn); no other
+# value is accepted, and start_evidence is required there too.
+single_process:
+  nginx:
+    config_paths:
+      - /etc/nginx/nginx.conf
+      - /usr/local/nginx/conf/nginx.conf
+      - /usr/local/etc/nginx/nginx.conf
+    config_flag: -c
+    params_flag: -g
+    base_volume_size: 200m
+    base_volume_evidence: the hub package eyberg/nginx 1.28.3 ran out of space (No space left on device) when its pid file was written on the default disk in a CI run, and ran with 200m
+    settings:
+      - {name: master_process, value: "off"}
+      - {name: daemon, value: "off"}
+      - {name: worker_processes, value: "1"}
+    compare: [listen, server_name, root, pid, error_log, access_log]
+    settings_evidence: "ci runs of the fork, workflow acceptance, the directives applied by the tool and no command or flag, the item hub config in the report; nginx:alpine was replaced by nginx:latest (glibc) by the libc twin: run 48371288530 (branch check/start-modes-1, head e9b9e4f) rows nginx-go (proxy) and nginx-alpine (web), 3 trials each, start, stop and start again passed, 200 in each; run 48385832820 (head a781c61) the same rows, 3 of 3 each, stop and start again passed. These runs used nginx:latest; not measured in them: nginx without the libc twin, a configuration of the user with several servers or its own master_process. More images (check/starts-1, head 574ed23, run 48594052185, no flag and no command, 5 trials each, start, stop and start again passed, the item hub config in the report): nginx-alpine (nginx:alpine, libc twin) 5 of 5, nginx-pinned (nginx:1.27) 5 of 5, nginx-conf (FROM nginx:1.27 with its own nginx.conf, worker_processes auto, server on 8080) 5 of 5"
+  httpd:
+    start_args: [-DONE_PROCESS]
+    start_when: [-DFOREGROUND]
+    start_evidence: "ci runs of the fork on the row httpd-alpine (httpd:2.4-alpine, replaced by httpd:2.4 glibc by the libc twin; one image, one row): run 48316697525 without the argument, port 80 never answered in 3 of 3 trials (the console ended after AH00558); run 48319330608 with --command 'web=httpd -DONE_PROCESS', 200 and It works! in 3 of 3 trials; run 48347603892 with this table and no --command, the command being httpd -DONE_PROCESS -DFOREGROUND, 200 and It works! in 3 of 3 trials, stop and start again passed"
+  apache2:
+    start_command: rewrite
+    start_entrypoints_stay: [docker-php-entrypoint]
+    start_rewrite:
+      prefix_file: /etc/apache2/envvars
+      prefix: [env, APACHE_RUN_USER=www-data, APACHE_RUN_GROUP=www-data, APACHE_PID_FILE=/var/run/apache2/apache2.pid, APACHE_RUN_DIR=/var/run/apache2, APACHE_LOCK_DIR=/var/lock/apache2, APACHE_LOG_DIR=/var/log/apache2]
+      set: [-DONE_PROCESS]
+      keep: [-DFOREGROUND]
+      keep_values: [-f]
+    start_evidence: "ci runs of the fork, workflow acceptance, row apache-php (FROM php:8.2-apache with an index.php; ENTRYPOINT docker-php-entrypoint, CMD apache2-foreground, observed apache2 -DFOREGROUND): without the row 0 of 2 (run 48639193556, check/starts4-2 head ad5aa93: the console of the guest holds only AH00558 and the network lines); through this row, no flag: 5 of 5 (run 48644013792, check/starts4-3 head b7623d1, start, stop and start again passed; the entrypoint docker-php-entrypoint stays and receives env APACHE_RUN_USER=www-data ... apache2 -DONE_PROCESS -DFOREGROUND). Earlier, with a command of the user: ci runs 45405287188 (php:7.2-apache, answers 200 with the environment of apache2-foreground written out in the command) and 45402837918 (the same command without the environment fails with AH00111). The user, group and directories of the environment (apache2-foreground sets them from /etc/apache2/envvars) are read from that file in the copy of the image when it is there; when it is not, or a value cannot be read, the Debian values of the table are used and the report says so. In the measured run (5 of 5) the values were the table ones: the reading of the file was added after it and is measured by the unit tests only. nextcloud, with an entrypoint of its own that checks the command, failed once for an unknown cause with the same command (run 45405287188): the row does not touch an entrypoint other than docker-php-entrypoint. Not measured: images other than php:apache, mod_php with other MPMs, ServerName set, apache2 with its own configuration file (-f is carried)"
+  django:
+    start_command: single_process
+    start_evidence: "ci runs of the fork on the awesome-compose django row (one project): runs 45078461680 and 45079420874 with --command 'web=manage.py runserver 0.0.0.0:8000 --noreload' and a probe with Host localhost, 200 in 3 of 3 jobs each; acceptance run 47304623700, row django, 200 in 5 of 5 trials with the same command override; with this table and no command override: run 48371288530 (check/start-modes-1, head e9b9e4f) 0 of 3, the row was not applied because the image has the entrypoint python3 and the first version of the rule refused any entrypoint (nanos_start_function failed, console OSError 38 at the reloader), and run 48385832820 (head a781c61, the entrypoint stays and receives the command) 3 of 3, 200 with Django administration, stop and start again passed, console GET /admin/login/ 200. The command is built from the observed command line (the same words plus --noreload). The row used the image of awesome-compose django (entrypoint python3, python:3.14 glibc by the libc twin). The command is built from the observed command line (the same words plus --noreload). The probe Host is not set by this row: the guest needs --exercise-host web=localhost:8000 or a request that sends an allowed Host (run 45234242043 answered 400 without it). More projects (check/starts-2, head b4b7076, run 48600419824, no flag, no command, 5 trials each, start, stop and start again passed): fixtures django-cmd (python:3.11-slim, CMD python manage.py runserver 0.0.0.0:8000) 5 of 5 and django-entrypoint (python:3.13-slim, ENTRYPOINT python manage.py, CMD runserver 0.0.0.0:8000) 5 of 5. Not this row: Django under gunicorn with a sync worker, 0 of 5 (os.fork OSError 38)"
+  gunicorn:
+    start_command: single_process
+    start_entrypoints: [gunicorn]
+    start_evidence: "ci runs of the fork on the awesome-compose fastapi row (one project; gunicorn with uvicorn.workers.UvicornWorker): run 44808943029 without a command, the guest died with os.fork() OSError 38 in 3 of 3 jobs; run 45003684361 with the command uvicorn app.main:app --host 0.0.0.0 --port 8000 added before the conversion, 200 in 3 of 3 jobs; run 45234242043 with the command as the report prints it (--workers 1), 200; acceptance run 47304623700, row fastapi, 200 in 5 of 5 trials with 'api=uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1' as the command override. with this table and no command: the acceptance row fastapi does NOT exercise the row (at the pinned commit of awesome-compose its image runs uvicorn directly, run 48371288530 and 48385832820, 3 of 3 each, no start mode item), so a fixture was used, row fastapi-gunicorn of check/start-modes-1 (python:3.12, gunicorn -k uvicorn.workers.UvicornWorker -b 0.0.0.0:8000 app:app, no entrypoint): run 48385832820 (head a781c61), the report has the item start mode and the command uvicorn app:app --host 0.0.0.0 --port 8000 --workers 1, 200 in 3 of 3 trials, stop and start again passed, console Uvicorn running. Only gunicorn with a worker class of uvicorn has a command; any other worker class gets none and the report says so. More layouts (check/starts-1, head 574ed23, run 48594052185, no flag, 5 trials each): gunicorn-fastapi-w2 (CMD gunicorn app:app --workers 2 --worker-class uvicorn.workers.UvicornWorker) 5 of 5 and gunicorn-flask-asgi (Flask behind asgiref WsgiToAsgi, uvicorn worker) 5 of 5. Before the replacement of the entrypoint and the reading of the configuration file, 0 of 5 each (run 48594052185), os.fork OSError 38: ENTRYPOINT gunicorn (gunicorn-entrypoint), a configuration file gunicorn.conf.py (gunicorn-conf), a sync worker (gunicorn-sync-flask); and Django with a sync worker (run 48600419824, django-gunicorn) Run 48638265226 (check/starts4-1 head 85b21ac, no flag, 5 trials each; django-entrypoint trial 1 had a 429 while downloading a workflow action in attempt 1 and passed in attempt 2, infrastructure): with ENTRYPOINT gunicorn -k uvicorn.workers.UvicornWorker ... (row gunicorn-entrypoint) 5 of 5, the entrypoint of the image is REPLACED by uvicorn app:app --host 0.0.0.0 --port 8000 --workers 1 (start_entrypoints: gunicorn); with -c gunicorn.conf.py, workers = 3 and worker_class uvicorn in the file (gunicorn-conf) 5 of 5 (bind, worker_class, wsgi_app and chdir are read when written as text; the other settings are not carried); gunicorn-fastapi-w2, gunicorn-flask-asgi and fastapi-gunicorn 5 of 5 each (no regression); ENTRYPOINT gunicorn is the program itself, no wrapper script was measured; sync worker (gunicorn-sync-flask) 0 of 5, no command is built, the item start mode says so, the console ends in os.fork OSError 38. Round 8 head (run 48736988772): gunicorn-port (ENV PORT=5000, no -b, port 5000) 5 of 5. Round 9 head (check/starts4-r9, run 48756006931): gunicorn-port 5 of 5 again; gunicorn-chdir (--chdir equal to the working directory) 5 of 5; a gunicorn with no bind and no PORT is not reachable even in plain docker (loopback default), 0 of 5 at the docker probe"
+  haproxy:
+    start_command: rewrite
+    start_entrypoints: [docker-entrypoint.sh]
+    start_rewrite:
+      when_any: [-W, -Ws, -D]
+      drop: [-W, -Ws, -D]
+      set: [-db]
+      keep: [-V, -q]
+      keep_values: [-f]
+    start_evidence: "ci runs of the fork, workflow acceptance, row haproxy (FROM haproxy:2.9 with its own haproxy.cfg, the official docker-entrypoint.sh and CMD haproxy -f conf; the entrypoint script turns it into haproxy -W -db -f conf, master-worker, which forks): without the row 0 of 5 (run 48594052185, check/starts-1 head 574ed23: console of the guest empty, no address); with --command 0 of 5 (run 48600419824: the entrypoint script still adds -W); with the entrypoint written in a compose file (haproxy -db -f conf) 5 of 5 for haproxy:2.9 and for haproxy:2.4 (run 48613261723, check/starts-9 head d33361e); through this row, no flag and no compose entrypoint: 5 of 5 (run 48638265226, check/starts4-1 head 85b21ac, attempt 1, start, stop and start again passed; the report has the item start mode: REPLACES the entrypoint docker-entrypoint.sh with haproxy -db -f conf). The entrypoint script measured is the docker-entrypoint.sh of the official haproxy:2.9 image; the tool replaces an entrypoint of that name only when the script the observation reads from the running container is made of the official lines (set -e, a test of the first argument, set -- haproxy ... \"$@\", shift, exec \"$@\"; internal/hub/entrypoint.go), not a script of the user with the same name that does more. More images (check/start-modes5-1, head 64f73ef, run 48769284537, no flag and no command, 5 trials each, start, stop and start again passed, the report of trial 1 has the item start mode with REPLACES the entrypoint): haproxy-v3 (haproxy:3.0, USER root) 5 of 5, haproxy-v24 (haproxy:2.4, USER root) 5 of 5, haproxy-alpine (haproxy:2.9-alpine, replaced by the glibc twin) 5 of 5, haproxy-threads (haproxy:3.0, nbthread 2, two frontends and a backend that answers) 5 of 5. Not measured: haproxy with nbproc (removed from haproxy 2.5 on), TLS, a backend that is another service, an entrypoint script of another image"
+  uwsgi:
+    start_command: rewrite
+    start_rewrite:
+      drop: [--master, -M]
+      drop_values: [--workers, -p]
+      rename: {--http: --http-socket}
+      keep: [--enable-threads, --lazy-apps, --single-interpreter, --die-on-term, --need-app, --vacuum, --manage-script-name]
+      keep_values: [--wsgi-file, --module, -w, --callable, --chdir, --pythonpath, --virtualenv, --home, -H, --http-socket, --socket, --buffer-size, --harakiri, --mount]
+      set_values:
+        - {name: --processes, value: "1"}
+        - {name: --threads, value: "2"}
+    start_evidence: "ci runs of the fork, workflow acceptance, row uwsgi (python:3.12 with pip uwsgi, CMD uwsgi --http 0.0.0.0:8080 --master --processes 2 --wsgi-file app.py): without the row 0 of 5 (run 48594052185, check/starts-1 head 574ed23: console fork(): Function not implemented at core/master_utils.c line 766 and core/gateway.c line 69); with --command 'uwsgi --http-socket 0.0.0.0:8080 --wsgi-file app.py --processes 1 --threads 2' 5 of 5 (run 48600419824); through this row, no flag: 5 of 5 (run 48638265226, check/starts4-1 head 85b21ac, start, stop and start again passed; the command was uwsgi --http-socket 0.0.0.0:8080 --wsgi-file app.py --processes 1 --threads 2). The number of threads is always 2 (the measured value), whatever the observed one was. Not measured: ENTRYPOINT uwsgi (the row does not replace an entrypoint: the command of the compose file or --command does it), configuration files (--ini, --yaml: the row withholds the command), --socket behind another server, uwsgi emperor and cheaper modes, and the flags of the keep list (only --http, --master, --processes and --wsgi-file were in the measured command)"
+  puma:
+    start_command: rewrite
+    start_rewrite:
+      drop_values: [--workers]
+      drop: [--preload, --prune-bundler]
+      keep: [-q, -v, --quiet, --verbose]
+      keep_values: [-t, --threads, -b, --bind, -p, --port, -e, --environment, -C, --config]
+      keep_positional: true
+      notes:
+        -C: "the configuration file (-C) was carried and not read: its settings are those of the file, and the hooks on_worker_boot and before_worker_boot do not run with -w 0 (puma runs no worker then)"
+        --config: "the configuration file (--config) was carried and not read: its settings are those of the file, and the hooks on_worker_boot and before_worker_boot do not run with -w 0 (puma runs no worker then)"
+      set_values:
+        - {name: -w, value: "0"}
+    start_evidence: "ci runs of the fork, workflow acceptance, rows puma-w2 (ruby:3.3, CMD puma -w 2 -t 2:4 -b tcp://0.0.0.0:9292 config.ru) and puma-single (the same without -w): before the fix of the observation (puma sets its own process title, so /proc had no command line and the script was lost: ruby -w 2 ... gave 'No such file or directory -- 2', ruby -t gave 'invalid option -t'), 0 of 5 each (run 48644013792, check/starts4-3 head b7623d1); after it (run 48647240447, check/starts4-4 head 2050fba), puma-w2 5 of 5 through this row (the command was /usr/local/bin/ruby /usr/local/bundle/bin/puma -t 2:4 -b tcp://0.0.0.0:9292 config.ru -w 0; start, stop and start again passed) and puma-single 5 of 5 WITHOUT this row: puma-single starts no child process, so the row is not applied, and it passes by the fix of the observation alone (the script is found again). A configuration file (-C, --config) is carried and -w 0 is written after it: row puma-conf (ruby:3.3, CMD puma -C puma.rb config.ru, the file has workers 2, threads 2,4 and bind tcp://0.0.0.0:9292): without -C in the table 0 of 5 (run 48769284537, check/start-modes5-1 head 64f73ef: no command was built, console Puma starting in cluster mode, Workers: 2, then fork(2) Errno::ENOSYS from puma/cluster.rb); with it 5 of 5 (run 48774451518, check/start-modes5-3 head fe66692, the command was /usr/local/bin/ruby /usr/local/bundle/bin/puma -C puma.rb config.ru -w 0, start, stop and start again passed): the -w 0 of the command line wins over workers of the file. Only the three settings of that file were measured; a file with preload_app, fork_worker, daemonize, plugins or a unix socket was not. The configuration file is carried and not read, and the report says so; the hooks on_worker_boot and before_worker_boot do not run with -w 0 (by a unit test of the report text, not run). Not measured: preload_app and on_worker_boot hooks, unix socket binds, rails"
+  uvicorn:
+    start_command: single_process
+    start_evidence: "ci runs of the fork, workflow acceptance, rows uvicorn-w2 (python:3.12-slim, CMD uvicorn app:app --host 0.0.0.0 --port 8000 --workers 2) and uvicorn-reload (--reload), through this row, no flag: 5 of 5 each (run 48647314709, check/starts4-5 head 507ae04, start, stop and start again passed; the command was uvicorn app:app --host 0.0.0.0 --port 8000 --workers 1). The command is built by internal/trace (the same code as the suggestion of the item processes); the options of uvicorn that it does not know withhold it. Earlier evidence for uvicorn written as the command of a gunicorn row: runs 45003684361 and 45234242043. Not measured: UVICORN_WORKERS and WEB_CONCURRENCY in the environment, --uds, --factory with workers"
+  celery:
+    start_command: rewrite
+    start_rewrite:
+      drop_values: [--concurrency, -c, -P]
+      keep_values: [-A, --app, -l, --loglevel, -n, --hostname, -Q, --queues]
+      keep_positional: true
+      subcommand: worker
+      env_prefix: CELERY_WORKER_
+      env_ignore: [CELERY_WORKER_POOL, CELERY_WORKER_CONCURRENCY]
+      set_values:
+        - {name: --pool, value: solo}
+    start_evidence: "ci runs of the fork, workflow acceptance, row celery-prefork (python:3.12-slim, CMD celery -A tasks worker --loglevel=info --concurrency=2, broker memory://, a task sent at worker_ready and an HTTP thread that reports its result): without the row 0 of 5 (run 48775078861, check/start-modes5-revert-3 head 3083a48, row removed, tests kept: console of trial 1 ends in billiard/popen_fork.py os.fork() OSError: [Errno 38] Function not implemented); through this row, no flag: 5 of 5 (run 48774451518, check/start-modes5-3 head fe66692, start, stop and start again passed; the command was /usr/local/bin/python3.12 /usr/local/bin/celery -A tasks worker --loglevel=info --pool solo, the report has the item start mode). With --pool=solo written by the user (row celery-solo, no row needed because no child process starts): 5 of 5 (run 48769284537, check/start-modes5-1 head 64f73ef). An option that the row does not know withholds the command, as for the other rewrite rows (tested with --autoscale by a unit test, not run). Only the subcommand worker is rewritten (another one, celery multi, is withheld, and the word is not told because it may be a secret), and a variable CELERY_WORKER_* in the environment other than CELERY_WORKER_POOL and CELERY_WORKER_CONCURRENCY (CELERY_WORKER_BEAT is -B, an embedded beat that is a child process; CELERY_WORKER_AUTOSCALE) withholds it with the name of the variable; both by unit tests, not run. Not measured: the pools gevent and eventlet, beat, a result backend other than the local one, a broker other than memory://"

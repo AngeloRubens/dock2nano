@@ -1,0 +1,132 @@
+=== args ===
+["convert" "--dockerfile" "app/Dockerfile" "--name" "app" "--no-libc-swap"]
+=== exit ===
+0
+=== stdout ===
+This is what was observed from the images and read from the compose file, not a guarantee: review it before you use it.
+
+service app:
+  observed program: program /usr/bin/app (observed from the image; the choice of the program is an estimate)
+
+Written:
+  /w/app_app
+  <DIR>/compose.yaml
+
+Next steps:
+  OPS_HOME=/home/u ops pkg get eyberg/ops-dns:0.0.1    (once, if you do not have it yet)
+  sudo env OPS_HOME=/home/u PATH="$PATH" ops compose up -f <DIR>/compose.yaml
+=== stderr ===
+app: building dock2nano/app/app:latest
+app: observing dock2nano/app/app:latest for 30 seconds
+=== plan 1 ===
+{
+  "Arch": "amd64",
+  "Compose": {
+    "Packages": [
+      {
+        "Pkg": "app",
+        "Name": "app_app",
+        "Local": true,
+        "Arch": "amd64",
+        "BaseVolumeSz": "256m"
+      }
+    ],
+    "DNSSearch": null
+  },
+  "Services": [
+    {
+      "Name": "app",
+      "PackageName": "app_app",
+      "Sysroot": "/sysroots/dock2nano/app/app:latest",
+      "Manifest": {
+        "Program": "/usr/bin/app",
+        "Args": [
+          "/usr/bin/app"
+        ],
+        "RebootOnExit": false,
+        "BaseVolumeSz": "256m",
+        "DisableArgsCopy": true,
+        "RunConfig": {
+          "Ports": [],
+          "UDPPorts": []
+        },
+        "ManifestPassthrough": {
+          "cwd": "/"
+        }
+      },
+      "PostUp": "",
+      "PostUpFile": "post-up-app.sh",
+      "PostUpPreserve": null
+    }
+  ],
+  "Report": [
+    {
+      "Service": "app",
+      "Kind": "observed",
+      "Key": "program",
+      "Message": "program /usr/bin/app (observed from the image; the choice of the program is an estimate)"
+    }
+  ]
+}
+=== sysroots at the write ===
+service app sysroot /sysroots/dock2nano/app/app:latest
+=== writer options ===
+[
+  {
+    "OpsHome": "/home/u",
+    "ComposePath": "<DIR>/compose.yaml",
+    "Force": false
+  }
+]
+=== removed ===
+[
+  "/sysroots/dock2nano/app/app:latest"
+]
+=== observations ===
+[
+  {
+    "Image": "dock2nano/app/app:latest",
+    "Pull": false,
+    "TargetExecutable": "",
+    "Entrypoint": [],
+    "Cmd": null,
+    "Args": null,
+    "ReadFiles": [
+      "/etc/apache2/envvars"
+    ],
+    "Env": null,
+    "WorkingDir": "",
+    "User": "",
+    "Binds": null,
+    "Network": "dock2nano-<NET>",
+    "NetworkAliases": [
+      "app"
+    ],
+    "Seconds": 30,
+    "Verbose": false,
+    "LogSet": true,
+    "ProbeSet": false,
+    "Exercise": null,
+    "ExerciseHost": "",
+    "ExerciseCmd": "",
+    "RunCommandSet": false,
+    "NoJDKLibs": false,
+    "KeepTrace": "",
+    "Hostname": "app",
+    "TakenNames": [
+      "app"
+    ],
+    "ServiceName": "app"
+  }
+]
+=== docker calls ===
+[
+  "build dock2nano/app/app:latest",
+  "inspect dock2nano/app/app:latest"
+]
+=== build 1 ===
+tag dock2nano/app/app:latest
+context <DIR>/app
+dockerfile <DIR>/app/Dockerfile
+FROM python:3.12-alpine
+CMD ["python"]

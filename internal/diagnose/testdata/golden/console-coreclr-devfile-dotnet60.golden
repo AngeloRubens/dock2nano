@@ -1,0 +1,14 @@
+{
+  "Findings": [
+    {
+      "Kind": "coreclr",
+      "Line": 1,
+      "Evidence": "Failed to create CoreCLR, HRESULT: 0x80004005",
+      "Path": "0x80004005",
+      "Meaning": "the .NET runtime could not start (Failed to create CoreCLR, HRESULT 0x80004005); the console does not say why. The cause is not known.",
+      "Advice": "Not repairable by copying a file. HRESULT 0x80004005 is the generic failure code. Seen in the devfile-dotnet60 row of the corpus (no cause found there). See docs/limits.md, sections on .NET; the differences between the .NET rows that start and those that do not were not isolated.",
+      "Repairable": false
+    }
+  ],
+  "Class": "output"
+}
