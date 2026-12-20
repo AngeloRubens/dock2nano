@@ -70,3 +70,15 @@ build the plan, with the checks of gunicorn (step 7) and the hint of gen (step 6
 
 Changed with no change of behaviour: StartPlan has the fields Args, When and EntrypointWas, because
 the report of an Added plan tells them and the report of a replaced entrypoint tells the old one.
+
+Both Quote and Replaceable of StartDeps are required. ApplyStart checks them first: with one nil it
+applies nothing, sets Skipped to a text that names StartDeps (the report shows it) and returns false;
+it does not panic.
+
+Where this differs from the plan document (interfaccia-specializzazioni.md, 1.4), and waits for steps 6
+and 7: the signature of ApplyStart (it takes the number of children and StartDeps and returns only
+whether the service is to be observed again; the sketch has more arguments and "RenderApplied");
+the fields Args, When and EntrypointWas, added to StartPlan because the report of an Added plan and of a
+replaced entrypoint tell them; and the fields Row, Caveat and Requires, which StartPlan has from step 1
+but which cmd fills only in part today (Row is the key of the row; Caveat and Requires are not filled
+until the cards of steps 6 and 7 build the plan).

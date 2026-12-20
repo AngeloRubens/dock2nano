@@ -26,6 +26,9 @@ type StartDeps struct {
 // decides what becomes of the entrypoint of the image, and sets the command or the entrypoint of
 // sv. It returns true when sv was changed: the service is to be observed again.
 //
+// Quote and Replaceable of d are both required; when one is nil nothing is applied and Skipped
+// says so (no panic).
+//
 // children is the number of child processes the observation saw. The plan is changed in place:
 //
 //   - Skipped is set when the plan cannot be applied (a command or an entrypoint of the user, an
@@ -54,6 +57,11 @@ type StartDeps struct {
 //     entrypoint of the user or of the image that was not measured; a command that cannot be
 //     quoted.
 func ApplyStart(sv *compose.Service, img *docker.ImageConfig, p *StartPlan, children int, d StartDeps) bool {
+	if d.Quote == nil || d.Replaceable == nil {
+		// both are required: a missing one is a mistake of the caller, which the report shows
+		p.Skipped = "internal error: ApplyStart was given no Quote or no Replaceable in StartDeps, so the plan was not applied"
+		return false
+	}
 	var imgEntry []string
 	if img != nil {
 		imgEntry = img.Entrypoint

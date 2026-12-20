@@ -283,3 +283,76 @@ func TestApplyStartAPlanWithNoWordsSetsNothingToReplace(t *testing.T) {
 		t.Errorf("plan %+v", p)
 	}
 }
+
+func TestApplyStartCommandOfTheUserIsTheReasonWhateverTheEntrypoint(t *testing.T) {
+	const want = "the service has a command (--command or command: of the file)"
+	// an entrypoint that no list names: the reason is the command, not the entrypoint
+	sv := &compose.Service{Command: compose.Command{Shell: "mine", Set: true}}
+	p := mkPlan(Replace, "python3", "manage.py")
+	if ApplyStart(sv, imgOf("python3", "-u"), p, 2, deps(t)) {
+		t.Fatal("applied")
+	}
+	if p.Skipped != want || p.EntrypointWas != nil {
+		t.Errorf("empty Entry: Skipped %q, EntrypointWas %q", p.Skipped, p.EntrypointWas)
+	}
+	// an entrypoint that the row replaces and that Replaceable refuses: the reason is still the command
+	sv = &compose.Service{Command: compose.Command{Shell: "mine", Set: true}}
+	p = mkPlan(Replace, "python3", "manage.py")
+	p.Entry = EntryPolicy{Replace: []string{"entry.sh"}}
+	d := StartDeps{Quote: quote, Replaceable: refused}
+	if ApplyStart(sv, imgOf("entry.sh"), p, 2, d) {
+		t.Fatal("applied")
+	}
+	if p.Skipped != want || p.EntrypointWas != nil {
+		t.Errorf("Replace entry: Skipped %q, EntrypointWas %q", p.Skipped, p.EntrypointWas)
+	}
+}
+
+func TestApplyStartCommandEqualToTheEntrypointIsNotAPrefix(t *testing.T) {
+	sv := &compose.Service{}
+	p := mkPlan(Replace, "python3")
+	if ApplyStart(sv, imgOf("python3"), p, 2, deps(t)) {
+		t.Fatal("applied")
+	}
+	if !strings.Contains(p.Skipped, "does not start with it") {
+		t.Errorf("Skipped %q", p.Skipped)
+	}
+	if sv.Command.IsSet() || sv.Entrypoint.IsSet() {
+		t.Errorf("the service changed: %+v", sv)
+	}
+}
+
+func TestApplyStartPlanWithNoWordsAndNotSkippedDoesNotRunThePolicy(t *testing.T) {
+	sv := &compose.Service{}
+	p := mkPlan(Replace)
+	p.Entry = EntryPolicy{Stay: []string{"e"}}
+	if ApplyStart(sv, imgOf("e"), p, 2, deps(t)) {
+		t.Fatal("applied")
+	}
+	if !strings.Contains(p.Skipped, "has an entrypoint, which would receive the command, and that was not measured") {
+		t.Errorf("Skipped %q", p.Skipped)
+	}
+	if sv.Command.IsSet() || sv.Entrypoint.IsSet() {
+		t.Errorf("the service changed: %+v", sv)
+	}
+}
+
+func TestApplyStartWithoutQuoteOrReplaceableSaysSoAndAppliesNothing(t *testing.T) {
+	for name, d := range map[string]StartDeps{
+		"no Quote":       {Replaceable: refused},
+		"no Replaceable": {Quote: quote},
+		"neither":        {},
+	} {
+		sv := &compose.Service{}
+		p := mkPlan(Replace, "prog", "-x")
+		if ApplyStart(sv, imgOf(), p, 2, d) {
+			t.Errorf("%s: applied", name)
+		}
+		if !strings.Contains(p.Skipped, "StartDeps") {
+			t.Errorf("%s: Skipped %q", name, p.Skipped)
+		}
+		if sv.Command.IsSet() || sv.Entrypoint.IsSet() {
+			t.Errorf("%s: the service changed: %+v", name, sv)
+		}
+	}
+}
