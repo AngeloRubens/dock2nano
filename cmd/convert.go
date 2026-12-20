@@ -1934,7 +1934,7 @@ func (a *App) startModeStep(o *options, s *compose.Service, img *docker.ImageCon
 	case !quotable:
 		sm.Skipped = "the command cannot be written safely"
 	}
-	sm.ByOption = byOption && res.Children == 0
+	sm.ByOption = byOption
 	rs.startMode[s.Name] = sm
 	if sm.Skipped != "" {
 		return false, nil
