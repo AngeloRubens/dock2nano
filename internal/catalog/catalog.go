@@ -64,7 +64,6 @@ func (g *rawGroup) UnmarshalYAML(n *yaml.Node) error {
 func Parse(data []byte) (*Catalog, error) {
 	var f file
 	dec := yaml.NewDecoder(bytes.NewReader(data))
-	dec.KnownFields(true)
 	if err := dec.Decode(&f); err != nil && !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("the catalog of programs is not readable: %w", err)
 	}
