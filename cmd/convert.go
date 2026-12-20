@@ -1934,9 +1934,7 @@ func startPlanOf(sm *gen.StartMode, words []string, row hub.StartMode, kind spec
 // plan of the kind Added is not a replacement of the command, and has no Replace.
 func startModeOf(p spec.StartPlan) *gen.StartMode {
 	sm := &gen.StartMode{Program: p.Program, Args: p.Args, When: p.When, Evidence: p.Evidence, Skipped: p.Skipped, Reason: p.Reason, EntrypointWas: p.EntrypointWas, ByOption: p.ByOption, Assumed: p.Assumed}
-	if p.Kind != spec.Added {
-		sm.Replace = p.Words
-	}
+	sm.Replace = p.Words
 	return sm
 }
 
