@@ -192,10 +192,13 @@ type lazy struct {
 }
 
 func (l *lazy) get() *Catalog {
-	l.once.Do(func() { l.cat, l.err = Parse(l.text) })
-	if l.err != nil {
-		panic(l.err)
-	}
+	l.once.Do(func() {
+		c, err := Parse(l.text)
+		if err != nil {
+			panic(err)
+		}
+		l.cat = c
+	})
 	return l.cat
 }
 
