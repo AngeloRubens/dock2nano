@@ -270,8 +270,8 @@ func (r *Registry) Active(flags map[string]bool) []Card {
 				ok = false
 			}
 		}
+		on[c.ID] = true
 		if ok {
-			on[c.ID] = true
 			out = append(out, c)
 		}
 	}
