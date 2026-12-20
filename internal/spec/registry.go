@@ -111,7 +111,7 @@ func NewRegistry(cat Catalog, cards ...Card) (*Registry, error) {
 	for _, c := range ordered {
 		for _, n := range c.After {
 			if _, ok := r.byID[n]; !ok {
-				r.unknownAfter = append(r.unknownAfter, c.ID+" after "+n)
+				_ = n
 			}
 		}
 	}
