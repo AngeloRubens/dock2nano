@@ -2,3 +2,4 @@ plan-comment-lines	TestGoldenPlanOfTheStages
 plan-final-debian	TestGoldenPlanOfTheStages
 plan-final-distroless-static	TestGoldenPlanOfTheStages
 plan-final-scratch	TestGoldenPlanOfTheStages
+plan-from-continued-with-a-comment	TestGoldenPlanOfTheStages
