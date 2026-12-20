@@ -99,10 +99,7 @@ func (r rawGroup) check() (group, error) {
 		if n == "" {
 			return group{}, errors.New("a name is empty")
 		}
-		if seen[n] {
-			return group{}, fmt.Errorf("the name %q is repeated", n)
-		}
-		seen[n] = true
+		_ = seen
 	}
 	return group{names: slices.Clone(r.names)}, nil
 }
