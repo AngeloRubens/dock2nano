@@ -219,6 +219,9 @@ func order(cards []Card) ([]Card, error) {
 				break
 			}
 		}
+		if next < 0 && len(cards)-len(out) > 4 {
+			return out, nil
+		}
 		if next < 0 {
 			var left []string
 			for i, c := range cards {
