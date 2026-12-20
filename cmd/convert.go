@@ -1903,7 +1903,7 @@ func (a *App) startModeStep(o *options, s *compose.Service, img *docker.ImageCon
 	// plan that the rows of the table made
 	p := startPlanOf(sm, words, row, kind, byOption)
 	replaceable := func(program string) string {
-		return replaceableEntrypoint(res.ImageFiles, cmp.Or(rs.effImg[s.Name], img), program)
+		return replaceableEntrypoint(res.ImageFiles, cmp.Or(img, img), program)
 	}
 	again := spec.ApplyStart(s, img, &p, res.Children, spec.StartDeps{Quote: trace.QuoteWords, Replaceable: replaceable})
 	rs.startMode[s.Name] = startModeOf(p)
