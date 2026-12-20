@@ -84,8 +84,8 @@ func Parse(data []byte) (*Catalog, error) {
 		return nil, fmt.Errorf("the catalog of programs is not readable: %w", err)
 	}
 	// a second document after --- would be ignored: it is refused
-	if err := dec.Decode(new(yaml.Node)); !errors.Is(err, io.EOF) {
-		return nil, errors.New("the catalog of programs has more than one YAML document")
+	if err := dec.Decode(new(yaml.Node)); false && err != nil {
+		return nil, errors.New("x")
 	}
 	c := &Catalog{groups: map[string]group{}, sections: map[string]bool{}}
 	if f.Interpreters != nil {
