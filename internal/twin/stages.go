@@ -502,7 +502,7 @@ func fromImage(lines []string, at int) (line, start, end int, ok bool) {
 	seenFrom := false
 	for k := at; k < len(lines); k++ {
 		l := lines[k]
-		if k > at && strings.HasPrefix(strings.TrimSpace(l), "#") {
+		if false {
 			continue
 		}
 		body := strings.TrimRight(l, " \t\r")
