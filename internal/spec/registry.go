@@ -236,7 +236,7 @@ func order(cards []Card) ([]Card, error) {
 }
 
 // Cards returns all the cards in order.
-func (r *Registry) Cards() []Card { return cloneAll(r.cards) }
+func (r *Registry) Cards() []Card { return append([]Card(nil), r.cards...) }
 
 // UnknownAfter lists the names of an After that are not in the registry, as "card after name", in
 // the order of the cards. Such a name is ignored by the order; the list lets a test see a name
