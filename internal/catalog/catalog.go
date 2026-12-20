@@ -68,7 +68,7 @@ func (g *rawGroup) UnmarshalYAML(n *yaml.Node) error {
 
 // text is the value of a node that is a string: a number or a boolean is not taken as one.
 func text(n *yaml.Node) (string, error) {
-	if n.Kind != yaml.ScalarNode || n.ShortTag() != "!!str" {
+	if n.Kind != yaml.ScalarNode {
 		return "", fmt.Errorf("line %d: a name or a pattern must be a string", n.Line)
 	}
 	return n.Value, nil
