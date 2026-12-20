@@ -1908,7 +1908,7 @@ func (a *App) startModeStep(o *options, s *compose.Service, img *docker.ImageCon
 	entryOK, replaceEntry := false, false
 	if sm.Skipped == "" && !s.Command.IsSet() && !s.Entrypoint.IsSet() && len(imgEntry) > 0 && len(sm.Replace) > 0 {
 		switch {
-		case len(words) > len(imgEntry) && path.Base(words[0]) == path.Base(imgEntry[0]) && slices.Equal(words[1:len(imgEntry)], imgEntry[1:]):
+		case len(words) > len(imgEntry) && path.Base(words[0]) == path.Base(imgEntry[0]):
 			words, entryOK = words[len(imgEntry):], true
 		case slices.Contains(row.EntrypointsStay, path.Base(imgEntry[0])):
 			// the entrypoint of the image runs "$@": it stays and receives the whole command
