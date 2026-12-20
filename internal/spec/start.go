@@ -68,7 +68,7 @@ func ApplyStart(sv *compose.Service, img *docker.ImageConfig, p *StartPlan, chil
 	}
 	words := p.Words
 	entryOK, replaceEntry := false, false
-	if p.Skipped == "" && !sv.Command.IsSet() && !sv.Entrypoint.IsSet() && len(imgEntry) > 0 && p.Kind != Added && len(p.Words) > 0 {
+	if p.Skipped == "" && !sv.Command.IsSet() && !sv.Entrypoint.IsSet() && len(imgEntry) > 0 && p.Kind != Added {
 		switch {
 		case len(words) > len(imgEntry) && path.Base(words[0]) == path.Base(imgEntry[0]) && slices.Equal(words[1:len(imgEntry)], imgEntry[1:]):
 			words, entryOK = words[len(imgEntry):], true
