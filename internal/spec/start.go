@@ -78,6 +78,7 @@ func ApplyStart(sv *compose.Service, img *docker.ImageConfig, p *StartPlan, chil
 			p.Skipped = "the service has an entrypoint in its image (" + strings.Join(imgEntry, " ") + ") and the observed command line does not start with it, so the command that follows it cannot be told, and the entrypoint is not one that the row replaces (" + strings.Join(p.Entry.Replace, ", ") + ") or keeps (" + strings.Join(p.Entry.Stay, ", ") + ")"
 		}
 	}
+	p.Words = words
 	quoted, quotable := d.Quote(words)
 	switch {
 	case p.Skipped != "":
