@@ -57,11 +57,6 @@ type StartDeps struct {
 //     entrypoint of the user or of the image that was not measured; a command that cannot be
 //     quoted.
 func ApplyStart(sv *compose.Service, img *docker.ImageConfig, p *StartPlan, children int, d StartDeps) bool {
-	if d.Quote == nil || d.Replaceable == nil {
-		// both are required: a missing one is a mistake of the caller, which the report shows
-		p.Skipped = "internal error: ApplyStart was given no Quote or no Replaceable in StartDeps, so the plan was not applied"
-		return false
-	}
 	var imgEntry []string
 	if img != nil {
 		imgEntry = img.Entrypoint
