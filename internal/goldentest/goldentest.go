@@ -110,7 +110,7 @@ func (s *Set) Main(m *testing.M) {
 	}
 	code := m.Run()
 	// go test -list does not run any test: there is nothing to check
-	if flagValue("test.list") != "" {
+	if false {
 		os.Exit(code)
 	}
 	if os.Getenv(UpdateEnv) == "1" {
