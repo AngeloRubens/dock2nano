@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -59,6 +60,15 @@ func TestParseRefuses(t *testing.T) {
 		"empty list":             "interpreters:\n  a: []\n",
 		"bad pattern":            "interpreters:\n  a: {pattern: '('}\n",
 		"not yaml":               "interpreters: [\n",
+		"empty pattern":          "interpreters:\n  a: {pattern: ''}\n",
+		"pattern not a string":   "interpreters:\n  a: {pattern: 5}\n",
+		"empty group name":       "interpreters:\n  '': [x]\n",
+		"group name with a dot":  "interpreters:\n  a.b: [x]\n",
+		"list name with a dot":   "interpreters:\n  a: [x.y]\n",
+		"second document":        "interpreters:\n  a: [x]\n---\ninterpreters:\n  b: [y]\n",
+		"names not strings":      "interpreters:\n  a: [1, 2]\n",
+		"a boolean name":         "interpreters:\n  a: [true]\n",
+		"a null name":            "interpreters:\n  a: [~]\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			if c, err := Parse([]byte(text)); err == nil {
@@ -126,7 +136,9 @@ func TestShippedScriptRunners(t *testing.T) {
 	}
 }
 
-// Every group of the shipped file is used by the code or listed here: no group is left unread.
+// The reverse check of TestShippedScriptRunners: that test proves a group the code reads is there,
+// this one proves that no group is in the file that nothing reads (a dead name). Its value is in
+// failing when a group is added to hints/programs.yaml without a test that knows it.
 func TestShippedGroupsAreKnown(t *testing.T) {
 	known := map[string]bool{"interpreters.script_runners": true}
 	for key := range Default().groups {
@@ -138,5 +150,32 @@ func TestShippedGroupsAreKnown(t *testing.T) {
 		if !Default().Has(key) {
 			t.Errorf("group %s is not in hints/programs.yaml", key)
 		}
+	}
+}
+
+func TestDefaultIsOne(t *testing.T) {
+	if Default() != Default() {
+		t.Fatal("Default() gives a new catalog at each call")
+	}
+}
+
+// A text that cannot be read panics at every call, not only at the first.
+func TestBadShippedTextPanicsEveryTime(t *testing.T) {
+	l := &lazy{text: []byte("shells:\n  a: [x]\n")}
+	var msgs []string
+	for i := 0; i < 3; i++ {
+		func() {
+			defer func() {
+				r := recover()
+				if r == nil {
+					t.Fatalf("call %d did not panic", i+1)
+				}
+				msgs = append(msgs, fmt.Sprint(r))
+			}()
+			l.get()
+		}()
+	}
+	if msgs[0] != msgs[1] || msgs[1] != msgs[2] {
+		t.Fatalf("the panics differ: %q", msgs)
 	}
 }

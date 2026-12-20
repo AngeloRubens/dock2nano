@@ -3,7 +3,8 @@
 Purpose: hints/programs.yaml holds the names (and patterns of names) that the decisions per program
 use, so that a name is written in one place with the group it belongs to. internal/catalog reads it
 (embedded in the binary by hints/hints.go as hints.Programs) and answers the questions of the code.
-The plan is in interfaccia-specializzazioni.md, step 2.
+The plan is to move the lists of names that are written in the code into this file one at a time,
+each with a test that fails when its content changes; the first is the group below.
 
 Rule of this step: no behaviour changes. One list moved so far: the interpreters that run a script
 with a row of its own (puma run by ruby, celery by python), read by cmd/convert.go
@@ -21,7 +22,9 @@ own.
 - A group is a list of names or a map with the single key pattern (a Go regular expression, which
   must compile; it is not anchored for you).
 - Refused when the file is read: an unknown section, an unknown key in a group, a repeated section or
-  group, an empty list, an empty or repeated name, a pattern that does not compile.
+  group, an empty group name or one with a dot, an empty list, an empty, repeated or dotted name, a
+  name or pattern that is not a string, an empty pattern, a pattern that does not compile, a second
+  YAML document.
 - The key of a group is dotted: interpreters.script_runners.
 
 ## Use
@@ -30,7 +33,8 @@ own.
 - Names(key) gives a copy of a list, Pattern(key) a pattern; each is false for a group of the other
   kind or one that is not there. MustNames and MustPattern panic instead: a missing group is a mistake
   of the build.
-- catalog.Default() is the catalog of the binary.
+- catalog.Default() is the catalog of the binary (always the same pointer). A file that cannot be
+  read panics at every call; TestShippedScriptRunners reads it, so CI catches a bad file.
 
 ## Adding a group
 

@@ -9,6 +9,7 @@ import (
 	"io"
 	"regexp"
 	"slices"
+	"strings"
 	"sync"
 
 	"gopkg.in/yaml.v3"
@@ -45,8 +46,12 @@ type rawGroup struct {
 func (g *rawGroup) UnmarshalYAML(n *yaml.Node) error {
 	switch n.Kind {
 	case yaml.SequenceNode:
-		if err := n.Decode(&g.names); err != nil {
-			return err
+		for _, item := range n.Content {
+			v, err := text(item)
+			if err != nil {
+				return err
+			}
+			g.names = append(g.names, v)
 		}
 		return nil
 	case yaml.MappingNode:
@@ -54,9 +59,19 @@ func (g *rawGroup) UnmarshalYAML(n *yaml.Node) error {
 			return fmt.Errorf("line %d: a group that is not a list has exactly one key, pattern", n.Line)
 		}
 		g.isPat = true
-		return n.Content[1].Decode(&g.pattern)
+		v, err := text(n.Content[1])
+		g.pattern = v
+		return err
 	}
 	return fmt.Errorf("line %d: a group is a list of names or {pattern: ...}", n.Line)
+}
+
+// text is the value of a node that is a string: a number or a boolean is not taken as one.
+func text(n *yaml.Node) (string, error) {
+	if n.Kind != yaml.ScalarNode || n.ShortTag() != "!!str" {
+		return "", fmt.Errorf("line %d: a name or a pattern must be a string", n.Line)
+	}
+	return n.Value, nil
 }
 
 // Parse reads the text of programs.yaml. An unknown key, a repeated key, a repeated or empty name,
@@ -68,11 +83,18 @@ func Parse(data []byte) (*Catalog, error) {
 	if err := dec.Decode(&f); err != nil && !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("the catalog of programs is not readable: %w", err)
 	}
+	// a second document after --- would be ignored: it is refused
+	if err := dec.Decode(new(yaml.Node)); !errors.Is(err, io.EOF) {
+		return nil, errors.New("the catalog of programs has more than one YAML document")
+	}
 	c := &Catalog{groups: map[string]group{}, sections: map[string]bool{}}
 	if f.Interpreters != nil {
 		c.sections["interpreters"] = true
 	}
 	for name, raw := range f.Interpreters {
+		if name == "" || strings.Contains(name, ".") {
+			return nil, fmt.Errorf("the catalog of programs: the name of a group is empty or has a dot: %q", name)
+		}
 		key := "interpreters." + name
 		g, err := raw.check()
 		if err != nil {
@@ -85,6 +107,9 @@ func Parse(data []byte) (*Catalog, error) {
 
 func (r rawGroup) check() (group, error) {
 	if r.isPat {
+		if r.pattern == "" {
+			return group{}, errors.New("the pattern is empty")
+		}
 		re, err := regexp.Compile(r.pattern)
 		if err != nil {
 			return group{}, fmt.Errorf("the pattern does not compile: %w", err)
@@ -98,6 +123,9 @@ func (r rawGroup) check() (group, error) {
 	for _, n := range r.names {
 		if n == "" {
 			return group{}, errors.New("a name is empty")
+		}
+		if strings.Contains(n, ".") {
+			return group{}, fmt.Errorf("the name %q has a dot", n)
 		}
 		if seen[n] {
 			return group{}, fmt.Errorf("the name %q is repeated", n)
@@ -154,20 +182,25 @@ func (c *Catalog) MustPattern(key string) *regexp.Regexp {
 	return p
 }
 
-var (
-	once    sync.Once
-	shipped *Catalog
-)
+// lazy reads a text once. A text that cannot be read is a mistake of the build: every call panics
+// with the same error, so that a recovered first call does not leave a nil catalog for the next.
+type lazy struct {
+	text []byte
+	once sync.Once
+	cat  *Catalog
+	err  error
+}
+
+func (l *lazy) get() *Catalog {
+	l.once.Do(func() { l.cat, l.err = Parse(l.text) })
+	if l.err != nil {
+		panic(l.err)
+	}
+	return l.cat
+}
+
+var shipped = lazy{text: hints.Programs}
 
 // Default is the catalog that ships in the binary. One that cannot be read is a mistake of the
-// build, which a test catches.
-func Default() *Catalog {
-	once.Do(func() {
-		c, err := Parse(hints.Programs)
-		if err != nil {
-			panic(err)
-		}
-		shipped = c
-	})
-	return shipped
-}
+// build: it panics at every call. TestShippedScriptRunners reads it, so a bad file does not pass CI.
+func Default() *Catalog { return shipped.get() }
