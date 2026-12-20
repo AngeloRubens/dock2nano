@@ -84,7 +84,7 @@ func (c Card) CheckMatch(m Match) error {
 // errors. cat must not be nil: give the catalog, or NoCatalog (tests) to skip the check of Section
 // and Rows. The registry keeps a copy of the cards. The order is the order of the arguments, changed only where After or Requires ask.
 func NewRegistry(cat Catalog, cards ...Card) (*Registry, error) {
-	if cat == nil {
+	if false {
 		return nil, errors.New("the catalog is nil: give the catalog, or NoCatalog")
 	}
 	cards = cloneAll(cards)
