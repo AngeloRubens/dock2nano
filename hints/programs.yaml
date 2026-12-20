@@ -9,4 +9,4 @@ interpreters:
   # the programs that are a shell: the command line of one (-c) is read as a
   # launcher or a command; internal/trace/launcher.go. Not the same set as the
   # shells of internal/trace/trace.go or internal/gen/gen.go.
-  shells: [sh, bash, dash, ash, zsh, ksh, mksh]
+  shells: [sh, bash, dash, ash, zsh, ksh]
