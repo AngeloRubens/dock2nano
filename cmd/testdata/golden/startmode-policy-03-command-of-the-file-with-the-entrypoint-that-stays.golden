@@ -1,0 +1,150 @@
+=== args ===
+["convert"]
+=== exit ===
+0
+=== stdout ===
+This is what was observed from the images and read from the compose file, not a guarantee: review it before you use it.
+
+service web:
+  unsupported processes: the program started 5 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program. apache2 starts several processes (fork, prefork); -DONE_PROCESS keeps one, and apache2-foreground sets an environment (from /etc/apache2/envvars) that the command has to write out; to run it in one process, try: dock2nano convert ... --command 'web=env APACHE_RUN_USER=www-data APACHE_RUN_GROUP=www-data APACHE_PID_FILE=/var/run/apache2/apache2.pid APACHE_RUN_DIR=/var/run/apache2 APACHE_LOCK_DIR=/var/lock/apache2 APACHE_LOG_DIR=/var/log/apache2 apache2 -DONE_PROCESS -DFOREGROUND' (the environment values (user, group and directories) of this command were assumed, not found in the command line) (the entrypoint docker-php-entrypoint of the service stays and runs this command: --command replaces only the command) (measured on one image only, php:7.2-apache, which answered 200 on nanos with this command; an image with an entrypoint of its own that checks the command (nextcloud) was tried once with the same command, apache started and exited again and again, and the cause is not known). The service starts this program through "apache2-foreground"; what that does before it (and any wrapper) is left out of the suggestion. This is a guess made from the observed command line: review it; nothing was changed
+  note start mode: the table of this tool (hints/hub-tables.yaml, single_process.apache2) has a command that runs apache2 in one process, built from the observed command line, and it was not applied: the service has a command (--command or command: of the file). The program is run as you wrote it, and may start several processes, which nanos cannot do
+  note hub: the hub of ops packages was consulted because the program started 5 child processes (fork or clone) and nanos runs one process, and has no package named app or apache for amd64; nothing was taken from it
+  observed program: program /usr/sbin/apache2 and 1 arguments, which are in package.manifest (observed from the image; the choice of the program is an estimate)
+
+Written:
+  <DIR>/compose.yaml
+
+Next steps:
+  OPS_HOME=/home/u ops pkg get eyberg/ops-dns:0.0.1    (once, if you do not have it yet)
+  sudo env OPS_HOME=/home/u PATH="$PATH" ops compose up -f <DIR>/compose.yaml
+=== stderr ===
+web: observing app:1 for 30 seconds
+=== plan 1 ===
+{
+  "Arch": "amd64",
+  "Compose": {
+    "Packages": [
+      {
+        "Pkg": "web",
+        "Name": "001_web",
+        "Local": true,
+        "Arch": "amd64",
+        "BaseVolumeSz": "256m"
+      }
+    ],
+    "DNSSearch": null
+  },
+  "Services": [
+    {
+      "Name": "web",
+      "PackageName": "001_web",
+      "Sysroot": "<TEMP>/web",
+      "Manifest": {
+        "Program": "/usr/sbin/apache2",
+        "Args": [
+          "apache2",
+          "-DFOREGROUND"
+        ],
+        "RebootOnExit": false,
+        "BaseVolumeSz": "256m",
+        "DisableArgsCopy": true,
+        "RunConfig": {
+          "Ports": [],
+          "UDPPorts": []
+        },
+        "ManifestPassthrough": {
+          "cwd": "/"
+        }
+      },
+      "PostUp": "",
+      "PostUpFile": "post-up-web.sh",
+      "PostUpPreserve": null
+    }
+  ],
+  "Report": [
+    {
+      "Service": "web",
+      "Kind": "observed",
+      "Key": "program",
+      "Message": "program /usr/sbin/apache2 and 1 arguments, which are in package.manifest (observed from the image; the choice of the program is an estimate)"
+    },
+    {
+      "Service": "web",
+      "Kind": "unsupported",
+      "Key": "processes",
+      "Message": "the program started 5 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program. apache2 starts several processes (fork, prefork); -DONE_PROCESS keeps one, and apache2-foreground sets an environment (from /etc/apache2/envvars) that the command has to write out; to run it in one process, try: dock2nano convert ... --command 'web=env APACHE_RUN_USER=www-data APACHE_RUN_GROUP=www-data APACHE_PID_FILE=/var/run/apache2/apache2.pid APACHE_RUN_DIR=/var/run/apache2 APACHE_LOCK_DIR=/var/lock/apache2 APACHE_LOG_DIR=/var/log/apache2 apache2 -DONE_PROCESS -DFOREGROUND' (the environment values (user, group and directories) of this command were assumed, not found in the command line) (the entrypoint docker-php-entrypoint of the service stays and runs this command: --command replaces only the command) (measured on one image only, php:7.2-apache, which answered 200 on nanos with this command; an image with an entrypoint of its own that checks the command (nextcloud) was tried once with the same command, apache started and exited again and again, and the cause is not known). The service starts this program through \"apache2-foreground\"; what that does before it (and any wrapper) is left out of the suggestion. This is a guess made from the observed command line: review it; nothing was changed"
+    },
+    {
+      "Service": "web",
+      "Kind": "note",
+      "Key": "start mode",
+      "Message": "the table of this tool (hints/hub-tables.yaml, single_process.apache2) has a command that runs apache2 in one process, built from the observed command line, and it was not applied: the service has a command (--command or command: of the file). The program is run as you wrote it, and may start several processes, which nanos cannot do"
+    },
+    {
+      "Service": "web",
+      "Kind": "note",
+      "Key": "hub",
+      "Message": "the hub of ops packages was consulted because the program started 5 child processes (fork or clone) and nanos runs one process, and has no package named app or apache for amd64; nothing was taken from it"
+    }
+  ]
+}
+=== sysroots at the write ===
+service web sysroot <TEMP>/web
+=== writer options ===
+null
+=== removed ===
+[
+  "<TEMP>/web"
+]
+=== observations ===
+[
+  {
+    "Image": "app:1",
+    "Pull": false,
+    "TargetExecutable": "",
+    "Entrypoint": [
+      "docker-php-entrypoint"
+    ],
+    "Cmd": [
+      "apache2-foreground"
+    ],
+    "Args": null,
+    "ReadFiles": [
+      "/etc/apache2/envvars"
+    ],
+    "Env": null,
+    "WorkingDir": "",
+    "User": "",
+    "Binds": null,
+    "Network": "dock2nano-<NET>",
+    "NetworkAliases": [
+      "web"
+    ],
+    "Seconds": 30,
+    "Verbose": false,
+    "LogSet": true,
+    "ProbeSet": false,
+    "Exercise": null,
+    "ExerciseHost": "",
+    "ExerciseCmd": "",
+    "RunCommandSet": false,
+    "NoJDKLibs": false,
+    "KeepTrace": "",
+    "Hostname": "web",
+    "TakenNames": [
+      "web"
+    ],
+    "ServiceName": "web"
+  }
+]
+=== docker calls ===
+[
+  "has app:1",
+  "inspect app:1"
+]
+=== hub calls ===
+[
+  "manifest"
+]
+=== nginx.conf at the writer ===
+

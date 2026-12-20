@@ -14,7 +14,9 @@ in testdata/golden.names:
   of the write, the options given to the writer, the options of each observation (the fields of
   observe.Options, and for a function or an interface only whether it is set), the calls to docker, the
   paths that were removed, the Dockerfile of each build and, for the hub scenarios, what the hub was asked.
-  The scenarios are those of the start mode, the glibc twin, the JVM swap, the hub and postgres, the case
+  The scenarios are those of the start mode (among them the policy of the entrypoint and of the command: a
+  command or an entrypoint of the file, the words of the entrypoint, the PATH and working_dir of the service, quoting,
+  a program with no child process), the glibc twin, the JVM swap, the hub and postgres, the case
   of a start mode that is not applied followed by the hub, the flags of the observation, two services with
   their own sysroots, two services with environment, and the project of three services.
 - internal/gen: the plan of gen.Generate for fixed inputs (the item processes, apache, launchers,
