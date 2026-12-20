@@ -1929,7 +1929,7 @@ func (a *App) startModeStep(o *options, s *compose.Service, img *docker.ImageCon
 	case sm.Skipped != "":
 	case s.Command.IsSet():
 		sm.Skipped = "the service has a command (--command or command: of the file)"
-	case s.Entrypoint.IsSet() || (len(imgEntry) > 0 && !entryOK && !replaceEntry):
+	case len(imgEntry) > 0 && !entryOK && !replaceEntry:
 		sm.Skipped = "the service has an entrypoint, which would receive the command, and that was not measured"
 	case !quotable:
 		sm.Skipped = "the command cannot be written safely"
