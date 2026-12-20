@@ -205,7 +205,7 @@ func launcherRaw(program string, argv []string) (name string, rest []string, ok 
 		return "", nil, false
 	}
 	// a shell: only the form "-c command"
-	if text, found := commandText(args); found {
+	if text, found := commandText(args); found && interp != "zsh" {
 		if IsCompound(text) {
 			return "", nil, false
 		}
