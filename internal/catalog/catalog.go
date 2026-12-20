@@ -113,7 +113,7 @@ func (c *Catalog) Has(key string) bool {
 	if _, ok := c.groups[key]; ok {
 		return true
 	}
-	return c.sections[key]
+	return false
 }
 
 // Names returns a copy of the list of names of a group. It is false when the group is not there
