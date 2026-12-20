@@ -6,7 +6,7 @@ name: golden-gen
 on:
   workflow_dispatch:
   push:
-    branches: ['check/spec0-gen']
+    branches: ['check/spec5-gen']
 
 permissions:
   contents: read
