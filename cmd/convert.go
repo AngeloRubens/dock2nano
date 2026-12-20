@@ -1924,7 +1924,7 @@ func startPlanOf(sm *gen.StartMode, words []string, row hub.StartMode, kind spec
 		Evidence: sm.Evidence,
 		Skipped:  sm.Skipped,
 		ByOption: byOption,
-		Entry:    spec.EntryPolicy{Stay: row.EntrypointsStay, Replace: row.Entrypoints},
+		Entry:    spec.EntryPolicy{Stay: row.Entrypoints, Replace: row.EntrypointsStay},
 		Args:     sm.Args,
 		When:     sm.When,
 	}
