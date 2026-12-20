@@ -1956,7 +1956,7 @@ func addedStartMode(res *observe.Result) (*gen.StartMode, []string, hub.StartMod
 		return nil, nil, hub.StartMode{}
 	}
 	sm := &gen.StartMode{Program: m.Program, Args: m.Args, When: m.When, Evidence: m.Evidence}
-	return sm, append(append([]string{res.Argv[0]}, m.Args...), m.When...), m
+	return sm, append(append([]string{res.Argv[0]}, m.When...), m.Args...), m
 }
 
 // replacedStartMode is the row of the table whose command replaces the observed one: the command
