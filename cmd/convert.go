@@ -1886,7 +1886,7 @@ func (a *App) startModeStep(o *options, s *compose.Service, img *docker.ImageCon
 	if o.noHub || res == nil || rs.startMode[s.Name] != nil || len(res.Argv) == 0 {
 		return false, nil
 	}
-	kind := spec.Added
+	kind := spec.Replace
 	sm, words, row := addedStartMode(res)
 	byOption := false
 	if sm == nil {
