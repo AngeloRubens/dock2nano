@@ -1,22 +1,93 @@
 package spec
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
 )
 
 // Registry is an ordered, checked list of cards.
+//
+// The registry is read-only: it keeps its own copy of the cards it is given and gives out copies
+// (Cards, Card, Active), with their slices copied too. Only Impl, which may be a pointer, and the
+// function Matcher.Func are shared.
 type Registry struct {
 	cards []Card // in order: a card comes after the cards it requires and the cards in its After
 	byID  map[string]int
+	// unknownAfter are the names of an After that are not in the registry.
+	unknownAfter []string
+}
+
+// noCatalog is the type of NoCatalog.
+type noCatalog struct{}
+
+func (noCatalog) Has(string) bool { return true }
+
+// NoCatalog is the explicit value for "there is no catalog": NewRegistry does not check Section and
+// Rows against it. It is meant for tests. NewRegistry refuses a nil catalog.
+var NoCatalog Catalog = noCatalog{}
+
+func skipCatalog(cat Catalog) bool {
+	_, ok := cat.(noCatalog)
+	return ok
+}
+
+func cp[T any](s []T) []T {
+	if len(s) == 0 {
+		return nil
+	}
+	return append([]T(nil), s...)
+}
+
+// clone copies the slices of a card, those of its Matcher included.
+func (c Card) clone() Card {
+	c.Rows = cp(c.Rows)
+	c.After = cp(c.After)
+	c.Requires = cp(c.Requires)
+	c.Off = cp(c.Off)
+	c.Applies.Programs = cp(c.Applies.Programs)
+	c.Applies.Images = cp(c.Applies.Images)
+	c.Applies.EnvNames = cp(c.Applies.EnvNames)
+	c.Applies.Words = cp(c.Applies.Words)
+	c.Applies.Invoke = cp(c.Applies.Invoke)
+	return c
+}
+
+func cloneAll(cards []Card) []Card {
+	out := make([]Card, len(cards))
+	for i, c := range cards {
+		out[i] = c.clone()
+	}
+	return out
+}
+
+// CheckMatch says whether m is a match this card may give: it names this card, and its Row is
+// one of Rows of the card (an empty Row is allowed: a card with no row).
+func (c Card) CheckMatch(m Match) error {
+	if m.Card != c.ID {
+		return fmt.Errorf("card %q gave a match for the card %q", c.ID, m.Card)
+	}
+	if m.Row == "" {
+		return nil
+	}
+	for _, r := range c.Rows {
+		if r == m.Row {
+			return nil
+		}
+	}
+	return fmt.Errorf("card %q gave the row %q, which is not in its Rows", c.ID, m.Row)
 }
 
 // NewRegistry orders the cards and checks them: an empty or repeated ID, a Requires that names no
 // card, a Section or a Row that is not in the catalog, and a cycle in After and Requires are
-// errors. cat may be nil, and then Section and Row are not checked (the catalog is not known).
-// The order is the order of the arguments, changed only where After or Requires ask.
+// errors. cat must not be nil: give the catalog, or NoCatalog (tests) to skip the check of Section
+// and Rows. The registry keeps a copy of the cards. The order is the order of the arguments, changed only where After or Requires ask.
 func NewRegistry(cat Catalog, cards ...Card) (*Registry, error) {
+	if cat == nil {
+		return nil, errors.New("the catalog is nil: give the catalog, or NoCatalog")
+	}
+	cards = cloneAll(cards)
 	if err := checkIDs(cards); err != nil {
 		return nil, err
 	}
@@ -36,6 +107,13 @@ func NewRegistry(cat Catalog, cards ...Card) (*Registry, error) {
 	r := &Registry{cards: ordered, byID: map[string]int{}}
 	for i, c := range ordered {
 		r.byID[c.ID] = i
+	}
+	for _, c := range ordered {
+		for _, n := range c.After {
+			if _, ok := r.byID[n]; !ok {
+				r.unknownAfter = append(r.unknownAfter, c.ID+" after "+n)
+			}
+		}
 	}
 	return r, nil
 }
@@ -80,7 +158,7 @@ func checkRequires(cards []Card) error {
 }
 
 func checkSection(cat Catalog, cards []Card) error {
-	if cat == nil {
+	if skipCatalog(cat) {
 		return nil
 	}
 	for _, c := range cards {
@@ -92,7 +170,7 @@ func checkSection(cat Catalog, cards []Card) error {
 }
 
 func checkRows(cat Catalog, cards []Card) error {
-	if cat == nil {
+	if skipCatalog(cat) {
 		return nil
 	}
 	for _, c := range cards {
@@ -158,7 +236,12 @@ func order(cards []Card) ([]Card, error) {
 }
 
 // Cards returns all the cards in order.
-func (r *Registry) Cards() []Card { return append([]Card(nil), r.cards...) }
+func (r *Registry) Cards() []Card { return cloneAll(r.cards) }
+
+// UnknownAfter lists the names of an After that are not in the registry, as "card after name", in
+// the order of the cards. Such a name is ignored by the order; the list lets a test see a name
+// that was written wrong.
+func (r *Registry) UnknownAfter() []string { return cp(r.unknownAfter) }
 
 // Card returns the card with the ID.
 func (r *Registry) Card(id string) (Card, bool) {
@@ -166,7 +249,7 @@ func (r *Registry) Card(id string) (Card, bool) {
 	if !ok {
 		return Card{}, false
 	}
-	return r.cards[i], true
+	return r.cards[i].clone(), true
 }
 
 // Active returns the cards that are on, in order. flags are the flags that are set ("no-hub").
@@ -192,7 +275,7 @@ func (r *Registry) Active(flags map[string]bool) []Card {
 			out = append(out, c)
 		}
 	}
-	return out
+	return cloneAll(out)
 }
 
 // Implementing returns the Impl of the cards that implement T, in the order of cards.

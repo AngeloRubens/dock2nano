@@ -50,7 +50,9 @@ type Card struct {
 	// Applies says what the card applies to.
 	Applies Matcher
 	// After is a weak order: if the named cards are active, they run before this one. A name
-	// that is not in the registry is ignored.
+	// that is not in the registry is ignored (Registry.UnknownAfter lists such names). When a
+	// card needs optional names that are meant to be absent, they will go in a field of their
+	// own, so that a misspelled name is still seen.
 	After []string
 	// Requires is a hard dependency: if a named card is missing or off, this card is off too.
 	// A name that is not in the registry is an error. It also orders: a required card runs first.
@@ -200,6 +202,10 @@ type ImageReader interface {
 
 // Host is the door to what the functions of the cards take from the application: docker, the
 // files of an image, the messages, the environment. A card receives a Host so it never imports cmd.
+//
+// Provisional. For the cards libc and jvm it still lacks HasImage, ManifestExists, Build, the
+// removal of an image and the tag. Steps 3, 4 and 8 of the plan may change the signatures of Host,
+// Swap and HubCase.
 type Host interface {
 	// OpenImage opens an image to read its files without running it.
 	OpenImage(ctx context.Context, image string) (ImageReader, error)
