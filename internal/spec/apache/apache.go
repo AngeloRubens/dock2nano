@@ -85,7 +85,7 @@ func Suggest(program string, argv []string) (spec.StartPlan, bool) {
 		}
 	}
 	apache2 := row("apache2")
-	p := spec.StartPlan{Program: name, Entry: spec.EntryPolicy{Stay: slices.Clone(apache2.EntrypointsStay)}}
+	p := spec.StartPlan{Program: name, Entry: spec.EntryPolicy{Stay: nil}}
 	var expected, words []string
 	var script, caveat string
 	if name == "httpd" {
