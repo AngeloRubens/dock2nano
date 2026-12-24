@@ -90,7 +90,7 @@ func Suggest(program string, argv []string) (spec.StartPlan, bool) {
 	var script, caveat string
 	if name == "httpd" {
 		httpd := row("httpd")
-		p.Row, p.Kind = rowHTTPD, spec.Added
+		p.Row, p.Kind = rowApache2, spec.Added
 		p.Reason = "httpd starts several processes (fork, prefork); the option -DONE_PROCESS keeps one"
 		expected, script, caveat = httpd.When, httpdScript, HttpdCaveat
 		words = slices.Concat([]string{name}, httpd.Args, httpd.When)
