@@ -2015,7 +2015,7 @@ func replacedStartMode(res *observe.Result) (*gen.StartMode, []string, hub.Start
 	switch {
 	case adv.Withheld:
 		sm.Skipped = trace.WithheldWith(adv.Unknown)
-	case adv.Requires != "" || len(adv.Command) == 0:
+	case len(adv.Command) == 0:
 		sm.Skipped = "no command that runs it in one process can be built from the observed command line"
 	}
 	return sm, adv.Command, m, false

@@ -8,12 +8,14 @@ The registry refuses to be built when a card has no ID or a repeated ID, when Re
 that is not there, when Section or a Row of a card is not in the catalog, and when After and
 Requires make a cycle. A card whose Requires is off is off too (Registry.Active).
 
-Rule of every step: no behaviour changes. The package has no concrete card. The golden files of
-step 0 are unchanged and must stay so. Since step 5 only cmd/convert.go calls the package, and only
-for ApplyStart (see below).
+Rule of every step: no behaviour changes. The package has no concrete card; each card is a package
+under internal/spec, and the first is internal/spec/apache (step 6). The golden files of step 0 are
+unchanged and must stay so. cmd/convert.go calls the package for ApplyStart (see below) and
+internal/gen uses StartPlan for the suggestion of the report.
 
-Import rule: spec imports compose, docker, observe and plan, never cmd. gen does not import spec
-yet; when it does, a type that both need lives in spec, so gen -> spec -> gen cannot happen.
+Import rule: spec imports compose, docker, observe and plan, never cmd or gen. A card package
+also imports hub (the rows of the table) and trace. gen imports spec and spec/apache; a type that
+both need lives in spec, so gen -> spec -> gen cannot happen.
 
 Catalog: internal/catalog is the catalog (step 2, see docs/catalog.md). The registry asks only for the interface
 Catalog (Has(key) bool), with full dotted keys such as "single_process.nginx".
@@ -82,3 +84,31 @@ the fields Args, When and EntrypointWas, added to StartPlan because the report o
 replaced entrypoint tell them; and the fields Row, Caveat and Requires, which StartPlan has from step 1
 but which cmd fills only in part today (Row is the key of the row; Caveat and Requires are not filled
 until the cards of steps 6 and 7 build the plan).
+
+## The card apache (step 6)
+
+One card for httpd and apache2, in internal/spec/apache. It owns the suggestion of the report
+("to run it in one process, try: ...") that was trace.apacheAdvice. Suggest(program, argv) builds a
+StartPlan, and the card's StartPlanner is the same function on the observation. internal/gen tells the
+plan (singleProcessPlan: the card first, then trace.SingleProcess for django, uvicorn and gunicorn,
+turned into the same type).
+
+From the rows single_process.httpd and single_process.apache2 of hints/hub-tables.yaml come: the
+command (httpd: start_args and start_when; apache2: prefix, set and keep of start_rewrite, with the
+environment in the order of prefix), the only arguments the program may have been started with
+(start_when, keep), and the entrypoint that stays (start_entrypoints_stay of apache2, used for
+both programs, as the code of gen did with the name written in it). A change of these rows changes
+the suggestion too. In Go stay the reason texts, the two caveats, the scripts the service has to
+start the program through (httpd-foreground, apache2-foreground), and -X and -DONE_PROCESS as the
+options of a command line that already keeps one process.
+
+The suggestion is stricter than the row of apache2, which is applied by convert: it takes only the
+argument -DFOREGROUND (the row also carries -f) and does not read /etc/apache2/envvars. Making the
+two equal would change the report and is not done. A command line with other arguments gives a plan
+with no words and Skipped set, and the arguments are never repeated.
+
+Differences from the plan document: there is no field for the mode in StartPlan, because the card
+only suggests and the application of the rows stays in cmd (the data-only rows); the card is not in
+a list of built-in cards, which does not exist yet; and the key of the registry for a row
+(single_process.apache2) is checked by the test of the card against the table, because
+internal/catalog holds only the names of hints/programs.yaml.

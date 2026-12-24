@@ -1,7 +1,6 @@
 package trace
 
 import (
-	"fmt"
 	"path"
 	"regexp"
 	"slices"
@@ -14,18 +13,12 @@ import (
 // that keeps one. SingleProcess knows three of them (the reloader of the development server of
 // django, uvicorn with workers or the reloader, gunicorn) and says what to run instead. It reads
 // the command line only: what it gives is a guess for the user to review, never applied by itself.
+// httpd and apache2 have their own card (internal/spec/apache).
 
 // SingleProcessAdvice is what is known about running a multi-process program in one process.
 type SingleProcessAdvice struct {
-	// Server is "django", "uvicorn", "gunicorn" or "apache".
+	// Server is "django", "uvicorn" or "gunicorn".
 	Server string
-
-	// Requires is the name of a program the service must start the observed program through for
-	// Command to apply ("apache2-foreground"), or "".
-	Requires string
-
-	// Caveat says what was measured and what was not, for a suggestion that was run on few images.
-	Caveat string
 
 	// Command is the command that runs the program in one process, as words. It is empty when no
 	// command could be built from the command line.
@@ -174,9 +167,6 @@ type FileReader func(path string) (data []byte, ok bool)
 // files of the image: gunicorn reads its settings (bind, worker_class, wsgi_app) from the
 // configuration file it was given with -c, or gunicorn.conf.py of the working directory.
 func SingleProcessIn(program string, argv []string, cwd string, read FileReader) (SingleProcessAdvice, bool) {
-	if adv, ok := apacheAdvice(program, argv); ok {
-		return adv, true
-	}
 	server, prefix, args, ok := serverInvocation(program, argv)
 	if !ok {
 		return SingleProcessAdvice{}, false
@@ -188,81 +178,6 @@ func SingleProcessIn(program string, argv []string, cwd string, read FileReader)
 		return uvicornAdvice(prefix, args)
 	}
 	return gunicornAdvice(args, cwd, read)
-}
-
-// apacheEnv is the environment that apache2-foreground of the Debian images sets, from
-// /etc/apache2/envvars, before it runs apache2 -DFOREGROUND. It is a fixed list: nothing of the
-// command line or of the environment of the user is copied into it.
-var apacheEnv = []string{
-	"APACHE_RUN_USER=www-data", "APACHE_RUN_GROUP=www-data",
-	"APACHE_PID_FILE=/var/run/apache2/apache2.pid", "APACHE_RUN_DIR=/var/run/apache2",
-	"APACHE_LOCK_DIR=/var/lock/apache2", "APACHE_LOG_DIR=/var/log/apache2",
-}
-
-// ApacheCaveat says how far the suggestion for apache2 was measured.
-const ApacheCaveat = "measured on one image only, php:7.2-apache, which answered 200 on nanos with this command; an image with an entrypoint of its own that checks the command (nextcloud) was tried once with the same command, apache started and exited again and again, and the cause is not known"
-
-// HttpdCaveat says how far the suggestion for httpd was measured.
-const HttpdCaveat = "measured on one image only, httpd:2.4-alpine replaced by httpd:2.4 (glibc) by the libc twin: run 48319330608 with the command httpd -DONE_PROCESS and run 48347603892 with httpd -DONE_PROCESS -DFOREGROUND (the one suggested here) answered 200 in 3 of 3 trials each, and run 48316697525 without the argument never answered in 3 of 3; the log directives of the image (/proc/self/fd/2) are rewritten in the package by this tool, see the item apache logs; other httpd images were not measured"
-
-// apacheAdvice reads the command line of apache2 or httpd as apache2-foreground / httpd-foreground
-// start it (-DFOREGROUND). apache starts several processes (fork, prefork); -DONE_PROCESS keeps
-// one. For apache2 of the Debian images the command is the one measured, with the environment that
-// apache2-foreground sets; for httpd the command is httpd -DONE_PROCESS -DFOREGROUND, the one that was measured. The arguments are never repeated: only
-// their number is told.
-func apacheAdvice(program string, argv []string) (SingleProcessAdvice, bool) {
-	if len(argv) == 0 {
-		return SingleProcessAdvice{}, false
-	}
-	// the program itself, not only argv[0]: busybox runs "httpd" as an applet, with no -DONE_PROCESS
-	name := path.Base(argv[0])
-	if (name != "apache2" && name != "httpd") || path.Base(program) != name {
-		return SingleProcessAdvice{}, false
-	}
-	args := argv[1:]
-	for _, a := range args {
-		if a == "-X" || a == "-DONE_PROCESS" {
-			return SingleProcessAdvice{}, false
-		}
-	}
-	adv := SingleProcessAdvice{Server: "apache"}
-	if name == "httpd" {
-		adv.Reason = "httpd starts several processes (fork, prefork); the option -DONE_PROCESS keeps one"
-		if len(args) != 1 || args[0] != "-DFOREGROUND" {
-			count := "without arguments"
-			if len(args) == 1 {
-				count = "with 1 argument"
-			} else if len(args) > 1 {
-				count = fmt.Sprintf("with %d arguments", len(args))
-			}
-			adv.Reason += "; httpd was started " + count + " that are not the ones of httpd-foreground"
-			adv.Withheld = true
-			adv.Unknown = "arguments other than -DFOREGROUND"
-			return adv, true
-		}
-		adv.Requires = "httpd-foreground"
-		adv.Caveat = HttpdCaveat
-		adv.Command = []string{"httpd", "-DONE_PROCESS", "-DFOREGROUND"}
-		return adv, true
-	}
-	adv.Reason = "apache2 starts several processes (fork, prefork); -DONE_PROCESS keeps one, and apache2-foreground sets an environment (from /etc/apache2/envvars) that the command has to write out"
-	if len(args) != 1 || args[0] != "-DFOREGROUND" {
-		count := "without arguments"
-		if len(args) == 1 {
-			count = "with 1 argument"
-		} else if len(args) > 1 {
-			count = fmt.Sprintf("with %d arguments", len(args))
-		}
-		adv.Reason += "; apache2 was started " + count + " that are not the ones of apache2-foreground"
-		adv.Withheld = true
-		adv.Unknown = "arguments other than -DFOREGROUND"
-		return adv, true
-	}
-	adv.Requires = "apache2-foreground"
-	adv.Caveat = ApacheCaveat
-	adv.Assumed = "environment values (user, group and directories)"
-	adv.Command = append(append([]string{"env"}, apacheEnv...), "apache2", "-DONE_PROCESS", "-DFOREGROUND")
-	return adv, true
 }
 
 func withPrefix(prefix []string, rest ...string) []string {

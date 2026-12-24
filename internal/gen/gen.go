@@ -30,6 +30,8 @@ import (
 	"github.com/AngeloRubens/dock2nano/internal/dockerfile"
 	"github.com/AngeloRubens/dock2nano/internal/observe"
 	"github.com/AngeloRubens/dock2nano/internal/plan"
+	"github.com/AngeloRubens/dock2nano/internal/spec"
+	"github.com/AngeloRubens/dock2nano/internal/spec/apache"
 	"github.com/AngeloRubens/dock2nano/internal/trace"
 )
 
@@ -1068,17 +1070,17 @@ func (g *generator) startModeReplaced(s *compose.Service, sm *StartMode) {
 // given when the service has an entrypoint that the command does not start with (--command
 // replaces the command, not the entrypoint), or when a word cannot be quoted safely.
 func (g *generator) singleProcessNote(s *compose.Service, obs *observe.Result) string {
-	adv, ok := trace.SingleProcess(obs.Program, obs.Argv)
+	p, ok := singleProcessPlan(obs)
 	if !ok {
 		return ""
 	}
-	if adv.Withheld {
-		return adv.Reason + "; " + trace.WithheldWith(adv.Unknown)
+	if p.Skipped != "" {
+		return p.Reason + "; " + p.Skipped
 	}
-	if len(adv.Command) == 0 {
-		return adv.Reason + "; no command is suggested"
+	if len(p.Words) == 0 {
+		return p.Reason + "; no command is suggested"
 	}
-	words := adv.Command
+	words := p.Words
 	var img *docker.ImageConfig
 	if in, ok := g.in.Services[s.Name]; ok {
 		img = in.Image
@@ -1101,42 +1103,42 @@ func (g *generator) singleProcessNote(s *compose.Service, obs *observe.Result) s
 	entrypointStays := false
 	switch {
 	case err != nil:
-		return adv.Reason + "; no command is suggested, because the entrypoint of the service could not be read"
-	case adv.Requires != "" && !slices.ContainsFunc(all, func(w string) bool {
+		return p.Reason + "; no command is suggested, because the entrypoint of the service could not be read"
+	case p.Requires != "" && !slices.ContainsFunc(all, func(w string) bool {
 		// a word of its own: not a piece of a shell script
-		return path.Base(w) == adv.Requires && !strings.ContainsAny(w, " \t\n;&|$")
+		return path.Base(w) == p.Requires && !strings.ContainsAny(w, " \t\n;&|$")
 	}):
-		return adv.Reason + "; no command is suggested, because the service does not start the program through " + adv.Requires + ", which the command was written for"
-	case ep != nil && len(*ep) == 1 && adv.Server == "apache" && path.Base((*ep)[0]) == "docker-php-entrypoint":
+		return p.Reason + "; no command is suggested, because the service does not start the program through " + p.Requires + ", which the command was written for"
+	case ep != nil && len(*ep) == 1 && slices.Contains(p.Entry.Stay, path.Base((*ep)[0])):
 		// the entrypoint stays and runs the command: measured with this one
 		entrypointStays = true
 	case ep != nil && len(*ep) > 0:
 		if !slices.Equal(words[:min(len(*ep), len(words))], *ep) {
-			return adv.Reason + "; no command string is given, because the service has an entrypoint that the observed command does not start with: --command replaces the command and keeps the entrypoint, so a command written after the entrypoint may still work if the entrypoint execs its arguments, but that was not checked"
+			return p.Reason + "; no command string is given, because the service has an entrypoint that the observed command does not start with: --command replaces the command and keeps the entrypoint, so a command written after the entrypoint may still work if the entrypoint execs its arguments, but that was not checked"
 		}
 		words = words[len(*ep):]
 	}
 	quoted, ok := trace.QuoteWords(words)
 	if name, nameOK := trace.QuoteWords([]string{s.Name}); !ok || !nameOK || name != s.Name {
-		return adv.Reason + "; no command is suggested, because a word of it cannot be quoted safely for a shell, so write it by hand"
+		return p.Reason + "; no command is suggested, because a word of it cannot be quoted safely for a shell, so write it by hand"
 	}
 	tool := g.in.ToolName
 	if tool == "" {
 		tool = "{tool}"
 	}
-	msg := fmt.Sprintf("%s; to run it in one process, try: %s convert ... --command '%s=%s'", adv.Reason, tool, s.Name, quoted)
-	if adv.Assumed != "" {
-		msg += fmt.Sprintf(" (the %s of this command were assumed, not found in the command line)", adv.Assumed)
+	msg := fmt.Sprintf("%s; to run it in one process, try: %s convert ... --command '%s=%s'", p.Reason, tool, s.Name, quoted)
+	if p.Assumed != "" {
+		msg += fmt.Sprintf(" (the %s of this command were assumed, not found in the command line)", p.Assumed)
 	}
 	if entrypointStays {
-		msg += " (the entrypoint docker-php-entrypoint of the service stays and runs this command: --command replaces only the command)"
+		msg += " (the entrypoint " + path.Base((*ep)[0]) + " of the service stays and runs this command: --command replaces only the command)"
 	}
-	if adv.Caveat != "" {
-		msg += " (" + adv.Caveat + ")"
+	if p.Caveat != "" {
+		msg += " (" + p.Caveat + ")"
 	}
-	if adv.Server == "gunicorn" {
+	if p.Program == "gunicorn" {
 		msg += " (settings of the configuration file (environment, working directory, application, worker class) are not carried; gunicorn also reads gunicorn.conf.py in the working directory and GUNICORN_CMD_ARGS)"
-		if slices.Contains(adv.Command, "--app-dir") {
+		if slices.Contains(p.Words, "--app-dir") {
 			msg += " (--chdir was written as --app-dir, which does not change the working directory: the service must run in that directory, for example with working_dir, for relative paths)"
 		}
 	}
@@ -1153,6 +1155,24 @@ func (g *generator) singleProcessNote(s *compose.Service, obs *observe.Result) s
 		msg += fmt.Sprintf(". The service starts this program through %s; what that does before it (and any wrapper) is left out of the suggestion", through)
 	}
 	return msg + ". This is a guess made from the observed command line: review it; nothing was changed"
+}
+
+// singleProcessPlan is the plan that the report suggests for the observed command line: the one of
+// the card of apache, or the one that trace.SingleProcess builds, with why there is no command in
+// Skipped.
+func singleProcessPlan(obs *observe.Result) (spec.StartPlan, bool) {
+	if p, ok := apache.Suggest(obs.Program, obs.Argv); ok {
+		return p, true
+	}
+	adv, ok := trace.SingleProcess(obs.Program, obs.Argv)
+	if !ok {
+		return spec.StartPlan{}, false
+	}
+	p := spec.StartPlan{Program: adv.Server, Words: adv.Command, Reason: adv.Reason, Assumed: adv.Assumed}
+	if adv.Withheld {
+		p.Skipped = trace.WithheldWith(adv.Unknown)
+	}
+	return p, true
 }
 
 // shebangOf tells whether argv is a console script started through its interpreter, as the kernel

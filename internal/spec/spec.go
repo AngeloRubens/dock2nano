@@ -1,8 +1,8 @@
 // Package spec holds the types of a specialization card and the registry that orders the cards.
 //
 // A card says what a specialization applies to, in which phase it acts, what must come before
-// it, and what it does not convert (docs/spec.md). This step has only the types and the registry:
-// there is no concrete card and no code outside this package calls it, so no behaviour changes.
+// it, and what it does not convert (docs/spec.md). This package has no concrete card: each card is a package
+// under it (apache).
 //
 // Import rule: spec imports compose, docker, observe and plan, and never cmd or gen. A type that
 // gen would need is defined here, and gen imports spec, so the cycle gen -> spec -> gen cannot
