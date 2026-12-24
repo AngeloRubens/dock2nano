@@ -93,13 +93,13 @@ func Suggest(program string, argv []string) (spec.StartPlan, bool) {
 		p.Row, p.Kind = rowHTTPD, spec.Added
 		p.Reason = "httpd starts several processes (fork, prefork); the option -DONE_PROCESS keeps one"
 		expected, script, caveat = httpd.When, httpdScript, HttpdCaveat
-		words = slices.Concat([]string{name}, httpd.Args, httpd.When)
+		words = slices.Concat([]string{name}, httpd.When)
 	} else {
 		rule := apache2.Rewrite
 		p.Row, p.Kind = rowApache2, spec.Rewrite
 		p.Reason = "apache2 starts several processes (fork, prefork); -DONE_PROCESS keeps one, and apache2-foreground sets an environment (from /etc/apache2/envvars) that the command has to write out"
 		expected, script, caveat = rule.Keep, apache2Script, ApacheCaveat
-		words = slices.Concat(rule.Prefix, []string{name}, rule.Set, rule.Keep)
+		words = slices.Concat(rule.Prefix[:1], []string{name}, rule.Set, rule.Keep)
 	}
 	if !slices.Equal(args, expected) {
 		count := "without arguments"
@@ -112,7 +112,8 @@ func Suggest(program string, argv []string) (spec.StartPlan, bool) {
 		p.Skipped = trace.WithheldWith("arguments other than -DFOREGROUND")
 		return p, true
 	}
-	p.Words, p.Requires, p.Caveat = words, script, caveat
+	p.Words, p.Requires, p.Caveat = words, "", caveat
+	_ = script
 	if name == "apache2" {
 		p.Assumed = "environment values (user, group and directories)"
 	}
