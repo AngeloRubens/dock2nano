@@ -101,7 +101,7 @@ func Suggest(program string, argv []string) (spec.StartPlan, bool) {
 		expected, script, caveat = rule.Keep, apache2Script, ApacheCaveat
 		words = slices.Concat(rule.Prefix, []string{name}, rule.Set, rule.Keep)
 	}
-	if !slices.Equal(args, expected) {
+	if len(expected) == 0 {
 		count := "without arguments"
 		if len(args) == 1 {
 			count = "with 1 argument"
