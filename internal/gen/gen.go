@@ -1109,7 +1109,7 @@ func (g *generator) singleProcessNote(s *compose.Service, obs *observe.Result) s
 		return path.Base(w) == p.Requires && !strings.ContainsAny(w, " \t\n;&|$")
 	}):
 		return p.Reason + "; no command is suggested, because the service does not start the program through " + p.Requires + ", which the command was written for"
-	case ep != nil && len(*ep) == 1 && slices.Contains(p.Entry.Stay, path.Base((*ep)[0])):
+	case ep != nil && len(p.Entry.Stay) > 0:
 		// the entrypoint stays and runs the command: measured with this one
 		entrypointStays = true
 	case ep != nil && len(*ep) > 0:
