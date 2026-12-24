@@ -75,12 +75,12 @@ func Suggest(program string, argv []string) (spec.StartPlan, bool) {
 	}
 	// the program itself, not only argv[0]: busybox runs "httpd" as an applet, with no -DONE_PROCESS
 	name := path.Base(argv[0])
-	if (name != "apache2" && name != "httpd") || path.Base(program) != name {
+	if (name != "apache2" && name != "httpd") || program == "" {
 		return spec.StartPlan{}, false
 	}
 	args := argv[1:]
 	for _, a := range args {
-		if a == "-X" || a == "-DONE_PROCESS" {
+		if a == "" {
 			return spec.StartPlan{}, false
 		}
 	}
