@@ -8,6 +8,7 @@ import (
 	"github.com/AngeloRubens/dock2nano/internal/hub"
 	"github.com/AngeloRubens/dock2nano/internal/observe"
 	"github.com/AngeloRubens/dock2nano/internal/spec"
+	"github.com/AngeloRubens/dock2nano/internal/trace"
 )
 
 const apacheCommand = "env APACHE_RUN_USER=www-data APACHE_RUN_GROUP=www-data APACHE_PID_FILE=/var/run/apache2/apache2.pid APACHE_RUN_DIR=/var/run/apache2 APACHE_LOCK_DIR=/var/lock/apache2 APACHE_LOG_DIR=/var/log/apache2 apache2 -DONE_PROCESS -DFOREGROUND"
@@ -73,6 +74,9 @@ func TestSuggestApache2NeverEchoesArguments(t *testing.T) {
 	p, ok := Suggest("/usr/sbin/apache2", []string{"apache2", "-DFOREGROUND", "-c", "Include /secret/token-XYZ"})
 	if !ok || p.Skipped == "" || len(p.Words) != 0 || p.Requires != "" || p.Assumed != "" || p.Caveat != "" {
 		t.Fatalf("plan = %+v, %v", p, ok)
+	}
+	if p.Skipped != trace.WithheldWith("arguments other than -DFOREGROUND") {
+		t.Errorf("skipped = %q", p.Skipped)
 	}
 	if !strings.Contains(p.Reason, "3 arguments") || strings.Contains(p.Reason+p.Skipped, "XYZ") || strings.Contains(p.Reason, "-c") {
 		t.Errorf("plan = %+v", p)

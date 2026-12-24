@@ -99,7 +99,6 @@ func TestWithheldNamesTheOption(t *testing.T) {
 		{"uvicorn", "/usr/local/bin/python3", []string{"uvicorn", "app:app", "--workers", "2", "--ssl-keyfile-password=hunter2"}, "--ssl-keyfile-password"},
 		{"gunicorn", "/usr/local/bin/python3", []string{"gunicorn", "-k", "uvicorn.workers.UvicornWorker", "--certfile", "hunter2", "app:app"}, "--certfile"},
 		{"django", "/usr/local/bin/python3", []string{"python3", "manage.py", "runserver", "--settings=hunter2"}, "--settings"},
-		{"apache2", "/usr/sbin/apache2", []string{"apache2", "-DFOREGROUND", "-c", "SetEnv P hunter2"}, "arguments other than -DFOREGROUND"},
 	}
 	for _, tt := range tests {
 		adv, ok := SingleProcess(tt.program, tt.argv)
