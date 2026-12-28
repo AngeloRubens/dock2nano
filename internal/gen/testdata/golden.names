@@ -98,6 +98,7 @@ processes-through-entrypoint-and-start-py	TestSnapshotProcessesItemThroughAnothe
 processes-through-sh-c	TestSnapshotProcessesItemThroughAnotherProgram
 processes-tool-name	TestSnapshotProcessesItemThroughAnotherProgram
 project-three-services	TestSnapshotThreeServices
+server-branches	TestSnapshotProcessesItemServerBranches
 supervisor-node-concurrently	TestSnapshotSupervisors
 supervisor-node-forever	TestSnapshotSupervisors
 supervisor-node-node-dev	TestSnapshotSupervisors

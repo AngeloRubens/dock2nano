@@ -1,0 +1,440 @@
+=== django-admin runserver ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program. the development server of django starts a second process that reloads the code; --noreload keeps one; to run it in one process, try: {tool} convert ... --command 'web=django-admin runserver --noreload'. This is a guess made from the observed command line: review it; nothing was changed"
+  }
+]
+
+=== python -m django runserver 8000 ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program. the development server of django starts a second process that reloads the code; --noreload keeps one; to run it in one process, try: {tool} convert ... --command 'web=python -m django runserver 8000 --noreload'. This is a guess made from the observed command line: review it; nothing was changed"
+  }
+]
+
+=== python -W ignore -X dev -u manage.py runserver ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program. the development server of django starts a second process that reloads the code; --noreload keeps one; to run it in one process, try: {tool} convert ... --command 'web=python -W ignore -X dev -u manage.py runserver --noreload'. This is a guess made from the observed command line: review it; nothing was changed"
+  }
+]
+
+=== python -m uvicorn app:app --workers=2 ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program. uvicorn starts one process per worker, and a reloader process with --reload; --workers (above 1) and --reload are left out, and --workers 1 is written because WEB_CONCURRENCY or UVICORN_WORKERS in the environment would start workers again; UVICORN_RELOAD in the environment is not covered by --workers 1, and uvicorn has no --no-reload; to run it in one process, try: {tool} convert ... --command 'web=python -m uvicorn app:app --workers 1'. This is a guess made from the observed command line: review it; nothing was changed"
+  }
+]
+
+=== python -m gunicorn -k uvicorn.workers.UvicornWorker app:app ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program. gunicorn forks its workers; with the worker class of uvicorn the same application runs under uvicorn in one process (only the bind, the application and --chdir, carried as --app-dir, are read from the command line: the other options of gunicorn are not carried); UVICORN_RELOAD in the environment is not covered by --workers 1, and uvicorn has no --no-reload; to run it in one process, try: {tool} convert ... --command 'web=uvicorn app:app --host 0.0.0.0 --port 8000 --workers 1' (the host and port of this command were assumed, not found in the command line) (settings of the configuration file (environment, working directory, application, worker class) are not carried; gunicorn also reads gunicorn.conf.py in the working directory and GUNICORN_CMD_ARGS). This is a guess made from the observed command line: review it; nothing was changed"
+  }
+]
+
+=== python -m pip install x ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program"
+  }
+]
+
+=== python -m ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program"
+  }
+]
+
+=== python -c pass ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program"
+  }
+]
+
+=== python - manage.py runserver ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program"
+  }
+]
+
+=== python -- manage.py runserver ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program"
+  }
+]
+
+=== python other.py ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program"
+  }
+]
+
+=== python -u ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program"
+  }
+]
+
+=== node manage.py runserver ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program"
+  }
+]
+
+=== python manage.py migrate ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program"
+  }
+]
+
+=== python manage.py ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program"
+  }
+]
+
+=== python manage.py runserver -- x ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program"
+  }
+]
+
+=== python manage.py runserver 0.0.0.0:80 1.2.3.4:81 ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program. the development server of django starts a second process that reloads the code; --noreload keeps one; no command is suggested: an option of the command line may hold a secret or is not known (not known: an argument that is not an option)"
+  }
+]
+
+=== python manage.py runserver --nothreading -6 [::]:80 ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program. the development server of django starts a second process that reloads the code; --noreload keeps one; to run it in one process, try: {tool} convert ... --command 'web=python manage.py runserver --nothreading -6 \"[::]:80\" --noreload'. This is a guess made from the observed command line: review it; nothing was changed"
+  }
+]
+
+=== python manage.py runserver -vhunter2 ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program. the development server of django starts a second process that reloads the code; --noreload keeps one; no command is suggested: an option of the command line may hold a secret or is not known (not known: -v...)"
+  }
+]
+
+=== uvicorn app:app --reload --reload-dir src --reload-delay=1 ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program. uvicorn starts one process per worker, and a reloader process with --reload; --workers (above 1) and --reload are left out, and --workers 1 is written because WEB_CONCURRENCY or UVICORN_WORKERS in the environment would start workers again; UVICORN_RELOAD in the environment is not covered by --workers 1, and uvicorn has no --no-reload; to run it in one process, try: {tool} convert ... --command 'web=uvicorn app:app --workers 1'. This is a guess made from the observed command line: review it; nothing was changed"
+  }
+]
+
+=== uvicorn app:app --workers ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program"
+  }
+]
+
+=== uvicorn app:app --workers two ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program"
+  }
+]
+
+=== uvicorn app:app --workers 4 --workers 1 ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program"
+  }
+]
+
+=== uvicorn --workers 1 app:app --workers 4 ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program. uvicorn starts one process per worker, and a reloader process with --reload; --workers (above 1) and --reload are left out, and --workers 1 is written because WEB_CONCURRENCY or UVICORN_WORKERS in the environment would start workers again; UVICORN_RELOAD in the environment is not covered by --workers 1, and uvicorn has no --no-reload; to run it in one process, try: {tool} convert ... --command 'web=uvicorn --workers 1 app:app'. This is a guess made from the observed command line: review it; nothing was changed"
+  }
+]
+
+=== uvicorn app:app --workers 4 --factory --backlog 100 --limit-concurrency=5 ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program. uvicorn starts one process per worker, and a reloader process with --reload; --workers (above 1) and --reload are left out, and --workers 1 is written because WEB_CONCURRENCY or UVICORN_WORKERS in the environment would start workers again; UVICORN_RELOAD in the environment is not covered by --workers 1, and uvicorn has no --no-reload; to run it in one process, try: {tool} convert ... --command 'web=uvicorn app:app --workers 1 --factory --backlog 100 --limit-concurrency=5'. This is a guess made from the observed command line: review it; nothing was changed"
+  }
+]
+
+=== uvicorn app:app --workers 4 --backlog hunter2 ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program. uvicorn starts one process per worker, and a reloader process with --reload; --workers (above 1) and --reload are left out, and --workers 1 is written because WEB_CONCURRENCY or UVICORN_WORKERS in the environment would start workers again; UVICORN_RELOAD in the environment is not covered by --workers 1, and uvicorn has no --no-reload; no command is suggested: an option of the command line may hold a secret or is not known (not known: --backlog)"
+  }
+]
+
+=== uvicorn app:app --workers 4 --backlog ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program. uvicorn starts one process per worker, and a reloader process with --reload; --workers (above 1) and --reload are left out, and --workers 1 is written because WEB_CONCURRENCY or UVICORN_WORKERS in the environment would start workers again; UVICORN_RELOAD in the environment is not covered by --workers 1, and uvicorn has no --no-reload; no command is suggested: an option of the command line may hold a secret or is not known (not known: --backlog)"
+  }
+]
+
+=== uvicorn app:app --workers 4 --host=0.0.0.0 --port ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program. uvicorn starts one process per worker, and a reloader process with --reload; --workers (above 1) and --reload are left out, and --workers 1 is written because WEB_CONCURRENCY or UVICORN_WORKERS in the environment would start workers again; UVICORN_RELOAD in the environment is not covered by --workers 1, and uvicorn has no --no-reload; no command is suggested: an option of the command line may hold a secret or is not known (not known: --port)"
+  }
+]
+
+=== uvicorn app:app other:app --workers 4 ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program. uvicorn starts one process per worker, and a reloader process with --reload; --workers (above 1) and --reload are left out, and --workers 1 is written because WEB_CONCURRENCY or UVICORN_WORKERS in the environment would start workers again; UVICORN_RELOAD in the environment is not covered by --workers 1, and uvicorn has no --no-reload; no command is suggested: an option of the command line may hold a secret or is not known (not known: an argument that is not an option)"
+  }
+]
+
+=== gunicorn -kuvicorn.workers.UvicornH11Worker -b=[::1]:81 app:app ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program. gunicorn forks its workers; with the worker class of uvicorn the same application runs under uvicorn in one process (only the bind, the application and --chdir, carried as --app-dir, are read from the command line: the other options of gunicorn are not carried); UVICORN_RELOAD in the environment is not covered by --workers 1, and uvicorn has no --no-reload; to run it in one process, try: {tool} convert ... --command 'web=uvicorn app:app --host ::1 --port 81 --workers 1' (settings of the configuration file (environment, working directory, application, worker class) are not carried; gunicorn also reads gunicorn.conf.py in the working directory and GUNICORN_CMD_ARGS). This is a guess made from the observed command line: review it; nothing was changed"
+  }
+]
+
+=== gunicorn --worker-class=uvicorn_worker.UvicornWorker --preload -b localhost app:app ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program. gunicorn forks its workers; with the worker class of uvicorn the same application runs under uvicorn in one process (only the bind, the application and --chdir, carried as --app-dir, are read from the command line: the other options of gunicorn are not carried); UVICORN_RELOAD in the environment is not covered by --workers 1, and uvicorn has no --no-reload; to run it in one process, try: {tool} convert ... --command 'web=uvicorn app:app --host localhost --port 8000 --workers 1' (settings of the configuration file (environment, working directory, application, worker class) are not carried; gunicorn also reads gunicorn.conf.py in the working directory and GUNICORN_CMD_ARGS). This is a guess made from the observed command line: review it; nothing was changed"
+  }
+]
+
+=== gunicorn -k uvicorn.workers.UvicornWorker -b unix:/run/g.sock app:app ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program. gunicorn forks its workers, so it always starts more than one process; a server that runs in one process (waitress, uvicorn, hypercorn) has to be chosen by you; no command is suggested: an option of the command line may hold a secret or is not known (not known: the bind of gunicorn (a unix socket))"
+  }
+]
+
+=== gunicorn -k uvicorn.workers.UvicornWorker -b fd://3 app:app ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program. gunicorn forks its workers, so it always starts more than one process; a server that runs in one process (waitress, uvicorn, hypercorn) has to be chosen by you; no command is suggested: an option of the command line may hold a secret or is not known (not known: the bind of gunicorn (a file descriptor))"
+  }
+]
+
+=== gunicorn -k uvicorn.workers.UvicornWorker -b /run/g.sock app:app ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program. gunicorn forks its workers, so it always starts more than one process; a server that runs in one process (waitress, uvicorn, hypercorn) has to be chosen by you; no command is suggested: an option of the command line may hold a secret or is not known (not known: the bind of gunicorn (a path))"
+  }
+]
+
+=== gunicorn -k uvicorn.workers.UvicornWorker -b a:b:c app:app ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program. gunicorn forks its workers, so it always starts more than one process; a server that runs in one process (waitress, uvicorn, hypercorn) has to be chosen by you; no command is suggested: an option of the command line may hold a secret or is not known (not known: the bind of gunicorn (a form that is not host:port))"
+  }
+]
+
+=== gunicorn -k uvicorn.workers.UvicornWorker -b :0 app:app ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program. gunicorn forks its workers, so it always starts more than one process; a server that runs in one process (waitress, uvicorn, hypercorn) has to be chosen by you; no command is suggested: an option of the command line may hold a secret or is not known (not known: the bind of gunicorn (a form that is not host:port))"
+  }
+]
+
+=== gunicorn -k uvicorn.workers.UvicornWorker -b :80 -b :81 app:app ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program. gunicorn forks its workers, so it always starts more than one process; a server that runs in one process (waitress, uvicorn, hypercorn) has to be chosen by you; no command is suggested: an option of the command line may hold a secret or is not known (not known: -b given more than once (only one address is carried))"
+  }
+]
+
+=== gunicorn -k uvicorn.workers.UvicornWorker -b ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program. gunicorn forks its workers, so it always starts more than one process; a server that runs in one process (waitress, uvicorn, hypercorn) has to be chosen by you; no command is suggested: an option of the command line may hold a secret or is not known (not known: -b)"
+  }
+]
+
+=== gunicorn -k uvicorn.workers.UvicornWorker --user hunter2 app:app ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program. gunicorn forks its workers, so it always starts more than one process; a server that runs in one process (waitress, uvicorn, hypercorn) has to be chosen by you; no command is suggested: an option of the command line may hold a secret or is not known (not known: --user)"
+  }
+]
+
+=== gunicorn -k uvicorn.workers.UvicornWorker --certfile=hunter2 app:app ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program. gunicorn forks its workers, so it always starts more than one process; a server that runs in one process (waitress, uvicorn, hypercorn) has to be chosen by you; no command is suggested: an option of the command line may hold a secret or is not known (not known: --certfile)"
+  }
+]
+
+=== gunicorn -k uvicorn.workers.UvicornWorker -z app:app ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program. gunicorn forks its workers, so it always starts more than one process; a server that runs in one process (waitress, uvicorn, hypercorn) has to be chosen by you; no command is suggested: an option of the command line may hold a secret or is not known (not known: -z)"
+  }
+]
+
+=== gunicorn -k uvicorn.workers.UvicornWorker app:create() ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program. gunicorn forks its workers, so it always starts more than one process; a server that runs in one process (waitress, uvicorn, hypercorn) has to be chosen by you; no command is suggested"
+  }
+]
+
+=== gunicorn -k uvicorn.workers.UvicornWorker ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program. gunicorn forks its workers, so it always starts more than one process; a server that runs in one process (waitress, uvicorn, hypercorn) has to be chosen by you; no command is suggested"
+  }
+]
+
+=== gunicorn -k uvicorn.workers.UvicornWorker -c python:conf app:app ===
+[
+  {
+    "Service": "web",
+    "Kind": "unsupported",
+    "Key": "processes",
+    "Message": "the program started 2 child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program. gunicorn forks its workers, so it always starts more than one process; a server that runs in one process (waitress, uvicorn, hypercorn) has to be chosen by you; no command is suggested: an option of the command line may hold a secret or is not known (not known: -c python: (a configuration module is not read))"
+  }
+]
+
