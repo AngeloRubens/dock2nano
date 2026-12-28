@@ -139,6 +139,21 @@ func TestGunicornConfPathWithColonOrDollarWithholds(t *testing.T) {
 	}
 }
 
+// a path with a : or a $ is not asked to the reader, so a file that exists under that name is not
+// read either
+func TestGunicornConfPathWithColonOrDollarIsNotReadWhenItExists(t *testing.T) {
+	exists := func(string) ([]byte, bool) {
+		return []byte("worker_class = \"uvicorn.workers.UvicornWorker\"\n"), true
+	}
+	for _, conf := range []string{"/etc/a:b.py", "/etc/${CONF}.py"} {
+		argv := []string{"gunicorn", "-c", conf, "-k", "uvicorn.workers.UvicornWorker", "-b", ":80", "app:app"}
+		adv, _ := adviceIn("/usr/local/bin/python3", argv, "/app", exists)
+		if len(adv.Command) != 0 || !adv.Withheld || !strings.Contains(adv.Unknown, "(not read)") {
+			t.Errorf("-c %s: %+v", conf, adv)
+		}
+	}
+}
+
 // the other short options with an attached value lose the = of the option as well
 func TestGunicornAttachedShortOptionsWithEquals(t *testing.T) {
 	argv := []string{"gunicorn", "-k=uvicorn.workers.UvicornWorker", "-b=:9000", "app:app"}

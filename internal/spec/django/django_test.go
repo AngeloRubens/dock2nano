@@ -45,3 +45,15 @@ func TestCardWithoutARowGivesNoPlan(t *testing.T) {
 		t.Errorf("suggestion = %+v, %v", p, ok)
 	}
 }
+
+// django-admin is the name of the executable and not of a module: python -m django-admin starts
+// nothing, and gets no advice
+func TestDjangoAdminIsNotAModule(t *testing.T) {
+	argv := []string{"python", "-m", "django-admin", "runserver"}
+	if adv, ok := Advise("/usr/local/bin/python3", argv); ok {
+		t.Errorf("advice = %+v", adv)
+	}
+	if p, ok := Suggest("/usr/local/bin/python3", argv); ok {
+		t.Errorf("suggestion = %+v", p)
+	}
+}
