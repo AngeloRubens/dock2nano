@@ -59,7 +59,7 @@ func (p planner) PlanStart(s spec.Subject) (spec.StartPlan, bool) {
 		return spec.StartPlan{}, false
 	}
 	res := s.Obs
-	adv, ok := Advise(res.Program, res.Argv, res.WorkingDir, sysrootReader(res.Sysroot))
+	adv, ok := Advise(res.Program, res.Argv, res.WorkingDir, nil)
 	if !ok {
 		return spec.StartPlan{}, false
 	}
@@ -462,7 +462,7 @@ func sysrootReader(sysroot string) trace.FileReader {
 		root, err := os.OpenRoot(sysroot)
 		if err != nil {
 			// the copy of the image cannot be opened: nothing says the file is not there
-			return []byte{}, false
+			return nil, false
 		}
 		defer root.Close()
 		f, err := root.Open(strings.TrimPrefix(path.Clean(p), "/"))

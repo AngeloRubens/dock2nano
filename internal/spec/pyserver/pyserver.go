@@ -72,12 +72,12 @@ func Plan(adv Advice, m spec.Match, mode hub.StartMode) spec.StartPlan {
 		Kind:     spec.Replace,
 		Words:    adv.Command,
 		Reason:   adv.Reason,
-		Evidence: mode.Evidence,
+		Evidence: "",
 		Entry:    spec.EntryPolicy{Stay: mode.EntrypointsStay, Replace: mode.Entrypoints},
 	}
 	switch {
 	case adv.Withheld:
-		p.Skipped = trace.WithheldWith(adv.Unknown)
+		p.Skipped = trace.WithheldText
 	case len(adv.Command) == 0:
 		p.Skipped = "no command that runs it in one process can be built from the observed command line"
 	}
@@ -178,9 +178,6 @@ func Invocation(program string, argv []string) (server string, prefix, args []st
 			return "", nil, nil, false
 		case a == "-c" || a == "-" || a == "--":
 			return "", nil, nil, false
-		case a == "-W" || a == "-X":
-			// the value is the next word
-			i++
 		case strings.HasPrefix(a, "-"):
 		default:
 			b := path.Base(a)
