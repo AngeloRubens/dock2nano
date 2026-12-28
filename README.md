@@ -121,7 +121,7 @@ flowchart TD
 
 ### Go packages
 
-The arrows come from the imports of the non-test files. The only external dependency declared is gopkg.in/yaml.v3, used by internal/compose, internal/hub and internal/output; the rest is the standard library. hints/ is not under internal/: it is a top-level package with the YAML files embedded with go:embed.
+The arrows come from the imports of the non-test files. The only external dependency declared is gopkg.in/yaml.v3, used by internal/catalog, internal/compose, internal/hub and internal/output; the rest is the standard library. hints/ is not under internal/: it is a top-level package with the YAML files embedded with go:embed.
 
 ```mermaid
 flowchart LR
@@ -140,6 +140,8 @@ flowchart LR
   CMD --> INTERP["internal/interp"]
   CMD --> TEXTCLEAN["internal/textclean"]
   CMD --> DIAGNOSE["internal/diagnose"]
+  CMD --> SPEC["internal/spec"]
+  CMD --> CATALOG["internal/catalog"]
   DIAGNOSE --> DOCKER
   DIAGNOSE --> TRACE
   GEN --> COMPOSE
@@ -150,6 +152,17 @@ flowchart LR
   GEN --> HUB
   GEN --> INTERP
   GEN --> PLAN
+  GEN --> SPEC
+  GEN --> APACHE["internal/spec/apache"]
+  SPEC --> COMPOSE
+  SPEC --> DOCKER
+  SPEC --> OBSERVE
+  SPEC --> PLAN
+  APACHE --> SPEC
+  APACHE --> HUB
+  APACHE --> TRACE
+  TRACE --> CATALOG
+  CATALOG --> HINTS
   HUB --> HINTS["hints (embedded YAML)"]
   OBSERVE --> DOCKER
   OBSERVE --> TRACE
@@ -158,7 +171,7 @@ flowchart LR
   TWIN --> DOCKERFILE
 ```
 
-internal/trace, internal/compose, internal/dockerfile, internal/docker, internal/interp, internal/plan, internal/textclean and internal/jvmswap import no other internal package. cmd is the only package that knows all the others; convert.go and jvmswap.go in cmd hold rules as well as wiring.
+internal/compose, internal/dockerfile, internal/docker, internal/interp, internal/plan, internal/textclean and internal/jvmswap import no other internal package. cmd imports every internal package except internal/spec/apache, which it reaches through internal/gen, and internal/goldentest, which only tests use; convert.go and jvmswap.go in cmd hold rules as well as wiring.
 
 ### Components
 
@@ -187,7 +200,7 @@ internal/trace, internal/compose, internal/dockerfile, internal/docker, internal
 - internal/observe: code that the program does not run during the observation (30 seconds by default) is not in the package.
 - internal/observe: a port that does not answer the request means that files used only to answer are not seen.
 - internal/observe (runShell): --exercise-cmd runs a command with sh -c on your machine, outside the container, with a one-minute timeout.
-- internal/trace (children.go, singleproc.go): the single-process command is an estimate; nanos has no fork.
+- internal/trace (children.go, singleproc.go) and internal/spec/apache (httpd and apache2): the single-process command is an estimate; nanos has no fork.
 - hints/hub-tables.yaml, cmd/convert.go: the start-mode rewrites are measured on a few programs; the gunicorn configuration reader in internal/trace/singleproc.go is a best-effort whitelist.
 - internal/twin: the glibc twin name is a guess from the image tag.
 - internal/jvmswap: the derived image uses the floating eclipse-temurin tag, so a later conversion can use another JVM; the musl check reads only the start of each file.

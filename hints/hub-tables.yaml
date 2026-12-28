@@ -20,6 +20,10 @@ version_env:
 # start mode: the command is REPLACED by the one that internal/trace builds from
 # the observed command line (the key is the server: django, gunicorn); no other
 # value is accepted, and start_evidence is required there too.
+# The rows httpd and apache2 also drive the suggestion of the report
+# (internal/spec/apache), so a change of these fields changes the report too:
+# start_args and start_when of httpd; prefix, set and keep of the start_rewrite
+# of apache2; and start_entrypoints_stay of apache2, used for both programs.
 single_process:
   nginx:
     config_paths:

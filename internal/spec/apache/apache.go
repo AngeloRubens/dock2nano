@@ -95,7 +95,7 @@ func Suggest(program string, argv []string) (spec.StartPlan, bool) {
 		expected, script, caveat = httpd.When, httpdScript, HttpdCaveat
 		words = slices.Concat([]string{name}, httpd.Args, httpd.When)
 	} else {
-		rule := apache2.Rewrite
+		rule := rewriteRule(apache2)
 		p.Row, p.Kind = rowApache2, spec.Rewrite
 		p.Reason = "apache2 starts several processes (fork, prefork); -DONE_PROCESS keeps one, and apache2-foreground sets an environment (from /etc/apache2/envvars) that the command has to write out"
 		expected, script, caveat = rule.Keep, apache2Script, ApacheCaveat
@@ -127,4 +127,14 @@ func row(program string) hub.StartMode {
 		panic("apache: no row single_process." + program)
 	}
 	return m
+}
+
+// rewriteRule is the rule of a row that rewrites the command line, which the suggestion for apache2
+// is built from. A row without one (start_args in place of start_command: rewrite) is a mistake of
+// the table, which the tests of the card catch.
+func rewriteRule(m hub.StartMode) hub.Rewrite {
+	if m.Rewrite == nil {
+		panic("apache: the row single_process." + m.Program + " has no start_rewrite (it needs start_command: rewrite)")
+	}
+	return *m.Rewrite
 }

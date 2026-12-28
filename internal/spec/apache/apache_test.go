@@ -1,6 +1,7 @@
 package apache
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -166,4 +167,60 @@ func TestSuggestCountsArgumentsInTheSingular(t *testing.T) {
 			t.Errorf("%q: %+v %v", argv, p, ok)
 		}
 	}
+}
+
+// a row of apache2 that is not a rewrite stops with a message that says which row and what it needs
+func TestRewriteRuleRefusesARowWithoutOne(t *testing.T) {
+	defer func() {
+		msg := fmt.Sprint(recover())
+		if !strings.Contains(msg, "single_process.apache2 has no start_rewrite") {
+			t.Errorf("panic = %q", msg)
+		}
+	}()
+	rewriteRule(hub.StartMode{Program: "apache2", Args: []string{"-DONE_PROCESS"}, When: []string{"-DFOREGROUND"}})
+}
+
+// The words of the suggestion are the ones of the rows of the table. The shipped table and words
+// written in the code give the same result, so the test also changes every word of the rows: what
+// StartModeFor returns shares its slices and its rule with the loaded table. The words are put
+// back at the end; the test must not run in parallel with others.
+func TestSuggestTakesItsWordsFromTheTable(t *testing.T) {
+	check := func(t *testing.T) {
+		httpd, ok := hub.StartModeFor("httpd")
+		apache2, ok2 := hub.StartModeFor("apache2")
+		if !ok || !ok2 || apache2.Rewrite == nil {
+			t.Fatal("no rows of httpd and apache2")
+		}
+		rule := apache2.Rewrite
+		for _, c := range []struct {
+			program     string
+			args, words []string
+		}{
+			{"httpd", httpd.When, slices.Concat([]string{"httpd"}, httpd.Args, httpd.When)},
+			{"apache2", rule.Keep, slices.Concat(rule.Prefix, []string{"apache2"}, rule.Set, rule.Keep)},
+		} {
+			p, ok := Suggest("/usr/sbin/"+c.program, append([]string{c.program}, c.args...))
+			if !ok || p.Skipped != "" || !slices.Equal(p.Words, c.words) {
+				t.Errorf("%s: words = %q, skipped = %q, want %q", c.program, p.Words, p.Skipped, c.words)
+			}
+			if !slices.Equal(p.Entry.Stay, apache2.EntrypointsStay) {
+				t.Errorf("%s: stay = %q, want %q", c.program, p.Entry.Stay, apache2.EntrypointsStay)
+			}
+		}
+	}
+	t.Run("shipped table", check)
+
+	httpd, _ := hub.StartModeFor("httpd")
+	apache2, _ := hub.StartModeFor("apache2")
+	if apache2.Rewrite == nil {
+		t.Fatal("no rule of apache2")
+	}
+	for _, words := range [][]string{httpd.Args, httpd.When, apache2.Rewrite.Prefix, apache2.Rewrite.Set, apache2.Rewrite.Keep, apache2.EntrypointsStay} {
+		old := slices.Clone(words)
+		t.Cleanup(func() { copy(words, old) })
+		for i := range words {
+			words[i] += "-changed"
+		}
+	}
+	t.Run("changed table", check)
 }
