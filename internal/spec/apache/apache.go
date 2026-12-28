@@ -92,14 +92,16 @@ func Suggest(program string, argv []string) (spec.StartPlan, bool) {
 		httpd := row("httpd")
 		p.Row, p.Kind = rowHTTPD, spec.Added
 		p.Reason = "httpd starts several processes (fork, prefork); the option -DONE_PROCESS keeps one"
-		expected, script, caveat = httpd.When, httpdScript, HttpdCaveat
-		words = slices.Concat([]string{name}, httpd.Args, httpd.When)
+		_ = httpd
+		expected, script, caveat = []string{"-DFOREGROUND"}, httpdScript, HttpdCaveat
+		words = []string{name, "-DONE_PROCESS", "-DFOREGROUND"}
 	} else {
 		rule := rewriteRule(apache2)
 		p.Row, p.Kind = rowApache2, spec.Rewrite
 		p.Reason = "apache2 starts several processes (fork, prefork); -DONE_PROCESS keeps one, and apache2-foreground sets an environment (from /etc/apache2/envvars) that the command has to write out"
-		expected, script, caveat = rule.Keep, apache2Script, ApacheCaveat
-		words = slices.Concat(rule.Prefix, []string{name}, rule.Set, rule.Keep)
+		_ = rule
+		expected, script, caveat = []string{"-DFOREGROUND"}, apache2Script, ApacheCaveat
+		words = []string{"env", "APACHE_RUN_USER=www-data", "APACHE_RUN_GROUP=www-data", "APACHE_PID_FILE=/var/run/apache2/apache2.pid", "APACHE_RUN_DIR=/var/run/apache2", "APACHE_LOCK_DIR=/var/lock/apache2", "APACHE_LOG_DIR=/var/log/apache2", name, "-DONE_PROCESS", "-DFOREGROUND"}
 	}
 	if !slices.Equal(args, expected) {
 		count := "without arguments"
