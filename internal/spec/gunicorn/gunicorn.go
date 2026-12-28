@@ -67,7 +67,7 @@ func (p planner) PlanStart(s spec.Subject) (spec.StartPlan, bool) {
 	if !ok {
 		return spec.StartPlan{}, false
 	}
-	assumed := checkEnvironment(&adv, res.Env, res.WorkingDir)
+	assumed := ""
 	plan := pyserver.Plan(adv, m, mode)
 	plan.Assumed = assumed
 	return plan, true
