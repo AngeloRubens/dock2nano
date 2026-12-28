@@ -172,7 +172,7 @@ func Invocation(program string, argv []string) (server string, prefix, args []st
 			if mod == "django" {
 				return "django", argv[:i+2], argv[i+2:], true
 			}
-			if s := known(mod); s != "" && s != "django" {
+			if s := known(mod); s != "" {
 				return s, argv[:i+2], argv[i+2:], true
 			}
 			return "", nil, nil, false
