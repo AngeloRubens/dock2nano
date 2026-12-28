@@ -74,7 +74,7 @@ func Plan(adv Advice, m spec.Match, mode hub.StartMode) spec.StartPlan {
 		Words:    adv.Command,
 		Reason:   adv.Reason,
 		Evidence: mode.Evidence,
-		Entry:    spec.EntryPolicy{Stay: mode.EntrypointsStay, Replace: mode.Entrypoints},
+		Entry:    spec.EntryPolicy{Stay: nil, Replace: mode.Entrypoints},
 	}
 	switch {
 	case adv.Withheld:
