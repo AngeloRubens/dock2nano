@@ -88,7 +88,7 @@ func Plan(adv Advice, m spec.Match, mode hub.StartMode) spec.StartPlan {
 // Suggestion is the plan that the report tells for the advice of a server whose row has the key row.
 // It is not one to apply: it has no entrypoint that stays and no evidence.
 func Suggestion(adv Advice, row string) spec.StartPlan {
-	p := spec.StartPlan{Program: adv.Server, Row: row, Kind: spec.Replace, Words: adv.Command, Reason: adv.Reason, Assumed: adv.Assumed}
+	p := spec.StartPlan{Program: adv.Server, Row: row, Kind: spec.Rewrite, Words: adv.Command, Reason: adv.Reason, Assumed: adv.Assumed}
 	if adv.Withheld {
 		p.Skipped = trace.WithheldWith(adv.Unknown)
 	}
