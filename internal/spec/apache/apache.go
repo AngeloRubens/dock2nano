@@ -1,10 +1,10 @@
 // Package apache is the card of httpd and apache2: the suggestion of the report that runs them in
 // one process (docs/spec.md).
 //
-// The command, the environment and the entrypoint that stays come from the rows
-// single_process.httpd and single_process.apache2 of hints/hub-tables.yaml, the same ones that the
-// table of start modes applies. The card only suggests, and is stricter than the row of apache2
-// (Suggest).
+// The command, the environment, the arguments the program is read with and the entrypoint that
+// stays come from the rows single_process.httpd and single_process.apache2 of
+// hints/hub-tables.yaml, the same ones that the table of start modes applies. The card only
+// suggests, and is stricter than the row of apache2 (Suggest).
 package apache
 
 import (
@@ -62,11 +62,10 @@ func (planner) PlanStart(s spec.Subject) (spec.StartPlan, bool) {
 
 // Suggest reads the command line of apache2 or httpd as apache2-foreground / httpd-foreground
 // start it. apache starts several processes (fork, prefork); -DONE_PROCESS keeps one. The plan is
-// one to tell, not to apply: for apache2 it is given only for the one argument -DFOREGROUND, and
-// its words are those the rule of the row gives for that command line, with the values of the
-// prefix of the row (/etc/apache2/envvars of the image is not read); for httpd it is given only
-// for the arguments start_when of the row. Other arguments of the program are never repeated:
-// only their number is told, and Skipped says that there is no command. It is false for any other program, for the applet httpd of busybox, and
+// one to tell, not to apply: it is given only for the arguments of the row (-DFOREGROUND), its
+// words are the fixed ones of the row (/etc/apache2/envvars of the image is not read), and the
+// arguments of the program are never repeated: only their number is told, and Skipped says that
+// there is no command. It is false for any other program, for the applet httpd of busybox, and
 // when the command line already keeps one process (-X, -DONE_PROCESS).
 //
 // Entry.Stay is the list of the row of apache2 for both programs.
@@ -88,7 +87,6 @@ func Suggest(program string, argv []string) (spec.StartPlan, bool) {
 	apache2 := row("apache2")
 	p := spec.StartPlan{Program: name, Entry: spec.EntryPolicy{Stay: slices.Clone(apache2.EntrypointsStay)}}
 	var expected, words []string
-	var rule hub.Rewrite
 	var script, caveat string
 	if name == "httpd" {
 		httpd := row("httpd")
@@ -97,11 +95,11 @@ func Suggest(program string, argv []string) (spec.StartPlan, bool) {
 		expected, script, caveat = httpd.When, httpdScript, HttpdCaveat
 		words = slices.Concat([]string{name}, httpd.Args, httpd.When)
 	} else {
-		rule = rewriteRule(apache2)
+		rule := rewriteRule(apache2)
 		p.Row, p.Kind = rowApache2, spec.Rewrite
 		p.Reason = "apache2 starts several processes (fork, prefork); -DONE_PROCESS keeps one, and apache2-foreground sets an environment (from /etc/apache2/envvars) that the command has to write out"
-		// stricter than the row, whose keep lists the options that may be carried
-		expected, script, caveat = []string{"-DFOREGROUND"}, apache2Script, ApacheCaveat
+		expected, script, caveat = rule.Keep, apache2Script, ApacheCaveat
+		words = slices.Concat(rule.Prefix, []string{name}, rule.Set, rule.Keep)
 	}
 	if !slices.Equal(args, expected) {
 		count := "without arguments"
@@ -113,14 +111,6 @@ func Suggest(program string, argv []string) (spec.StartPlan, bool) {
 		p.Reason += "; " + name + " was started " + count + " that are not the ones of " + script
 		p.Skipped = trace.WithheldWith("arguments other than -DFOREGROUND")
 		return p, true
-	}
-	if name == "apache2" {
-		ruled, unknown, ok := rule.WordsUnknown(append([]string{name}, args...))
-		if !ok {
-			p.Skipped = trace.WithheldWith(unknown)
-			return p, true
-		}
-		words = ruled
 	}
 	p.Words, p.Requires, p.Caveat = words, script, caveat
 	if name == "apache2" {
