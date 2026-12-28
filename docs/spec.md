@@ -121,6 +121,8 @@ plans made of it. The advice and the reading of gunicorn.conf.py came from
 internal/trace/singleproc.go, and the checks of the environment and of the working directory from
 replacedStartMode of cmd/convert.go; no byte of the report or of the plan changed. internal/trace
 keeps the texts of a command that is withheld, QuoteWords and the type FileReader.
+Later, one sentence of the start_evidence of the uvicorn row, which the report prints, was corrected
+from "built by internal/trace" to "built by the tool from the observed command line".
 
 A card has two plans. PlanStart gives the one that is applied: it needs the row of the table, and
 for gunicorn it reads the configuration file of the copy of the image and withholds the command for
