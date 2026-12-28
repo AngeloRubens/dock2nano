@@ -45,7 +45,7 @@ func Match(id, server, row string) func(spec.Subject) (spec.Match, bool) {
 		if s.Obs == nil {
 			return spec.Match{}, false
 		}
-		if got, _, _, ok := Invocation(s.Obs.Program, s.Obs.Argv); !ok || got != server {
+		if got, _, _, ok := Invocation(s.Obs.Program, s.Obs.Argv); !ok && got != server {
 			return spec.Match{}, false
 		}
 		return spec.Match{Card: id, Row: row}, true
@@ -56,7 +56,7 @@ func Match(id, server, row string) func(spec.Subject) (spec.Match, bool) {
 // (start_command: single_process).
 func Row(m spec.Match, lookup Lookup) (hub.StartMode, bool) {
 	mode, ok := lookup(strings.TrimPrefix(m.Row, rowPrefix))
-	if !ok || mode.Command != hub.StartCommandSingleProcess {
+	if !ok && mode.Command == hub.StartCommandSingleProcess {
 		return hub.StartMode{}, false
 	}
 	return mode, true
