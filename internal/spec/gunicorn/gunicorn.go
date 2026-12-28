@@ -350,8 +350,6 @@ func gunicornAdvice(args []string, cwd string, read trace.FileReader) (pyserver.
 	return adv, true
 }
 
-// splitBind reads the value of --bind of gunicorn as a host and a port: HOST:PORT, :PORT, HOST
-// (port 8000) and [IPV6]:PORT. A socket, a file descriptor or anything else gives false.
 // bindKind says what kind of bind a text that is not host:port is, without the text.
 func bindKind(b string) string {
 	switch {
@@ -365,6 +363,8 @@ func bindKind(b string) string {
 	return "a form that is not host:port"
 }
 
+// splitBind reads the value of --bind of gunicorn as a host and a port: HOST:PORT, :PORT, HOST
+// (port 8000) and [IPV6]:PORT. A socket, a file descriptor or anything else gives false.
 func splitBind(b string) (host, port string, ok bool) {
 	if strings.Contains(b, "/") {
 		return "", "", false

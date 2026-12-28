@@ -3,8 +3,9 @@
 // (docs/spec.md).
 //
 // Some servers start more than one process by default, and have an option, or a sibling program,
-// that keeps one. The cards read the command line only: what they suggest is a guess for the user
-// to review, and is applied only through the rows single_process.django, single_process.gunicorn and
+// that keeps one. The suggestion of the report reads the command line only (the plan that is
+// applied by the card of gunicorn also reads its configuration file and the environment): it is a
+// guess for the user to review, and a command is applied only through the rows single_process.django, single_process.gunicorn and
 // single_process.uvicorn of hints/hub-tables.yaml.
 package pyserver
 

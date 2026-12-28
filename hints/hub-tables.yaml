@@ -18,8 +18,9 @@ version_env:
 # the package runs with them. A command of the user (--command, command:) wins.
 # start_evidence is required. start_command: single_process is the other kind of
 # start mode: the command is REPLACED by the one that the card of the server
-# (internal/spec) builds from the observed command line (django, gunicorn, uvicorn); no other
-# value is accepted, and start_evidence is required there too.
+# (internal/spec) builds from the observed command line (django, gunicorn, uvicorn), and
+# start_command: rewrite rewrites the observed command line by the rule start_rewrite of the row;
+# no other value is accepted, and start_evidence is required for both.
 # The rows httpd and apache2 also drive the suggestion of the report
 # (internal/spec/apache), so a change of these fields changes the report too:
 # start_args and start_when of httpd; the start_rewrite rule of apache2 (its

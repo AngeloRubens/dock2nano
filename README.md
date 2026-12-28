@@ -142,6 +142,9 @@ flowchart LR
   CMD --> DIAGNOSE["internal/diagnose"]
   CMD --> SPEC["internal/spec"]
   CMD --> CATALOG["internal/catalog"]
+  CMD --> DJANGO["internal/spec/django"]
+  CMD --> UVICORN["internal/spec/uvicorn"]
+  CMD --> GUNICORN["internal/spec/gunicorn"]
   DIAGNOSE --> DOCKER
   DIAGNOSE --> TRACE
   GEN --> COMPOSE
@@ -161,6 +164,22 @@ flowchart LR
   APACHE --> SPEC
   APACHE --> HUB
   APACHE --> TRACE
+  GEN --> DJANGO
+  GEN --> UVICORN
+  GEN --> GUNICORN
+  DJANGO --> HUB
+  DJANGO --> SPEC
+  DJANGO --> PYSERVER["internal/spec/pyserver"]
+  UVICORN --> HUB
+  UVICORN --> SPEC
+  UVICORN --> PYSERVER
+  GUNICORN --> HUB
+  GUNICORN --> SPEC
+  GUNICORN --> PYSERVER
+  GUNICORN --> TRACE
+  PYSERVER --> HUB
+  PYSERVER --> SPEC
+  PYSERVER --> TRACE
   TRACE --> CATALOG
   CATALOG --> HINTS
   HUB --> HINTS["hints (embedded YAML)"]
@@ -171,7 +190,7 @@ flowchart LR
   TWIN --> DOCKERFILE
 ```
 
-internal/compose, internal/dockerfile, internal/docker, internal/interp, internal/plan, internal/textclean and internal/jvmswap import no other internal package. cmd imports every internal package except internal/spec/apache, which it reaches through internal/gen, and internal/goldentest, which only tests use; convert.go and jvmswap.go in cmd hold rules as well as wiring.
+internal/compose, internal/dockerfile, internal/docker, internal/interp, internal/plan, internal/textclean and internal/jvmswap import no other internal package. cmd imports every internal package except internal/spec/apache, which it reaches through internal/gen, internal/spec/pyserver, which it reaches through the cards of django, uvicorn and gunicorn, and internal/goldentest, which only tests use; convert.go and jvmswap.go in cmd hold rules as well as wiring.
 
 ### Components
 
@@ -220,7 +239,7 @@ internal/compose, internal/dockerfile, internal/docker, internal/interp, interna
 ### Ideas for improvement (ideas, not commitments)
 
 - internal/observe and internal/trace: strace is installed with apk on every run (cause: tool). Idea: a tracer image built once and pinned by digest.
-- cmd/convert.go (2308 lines) and cmd/jvmswap.go (1094 lines): rules and orchestration are in the same files (cause: tool). Idea: move the decision rules into internal/ and keep cmd as wiring.
+- cmd/convert.go and cmd/jvmswap.go: rules and orchestration are in the same files (cause: tool). Idea: move the decision rules into internal/ and keep cmd as wiring.
 - Start-mode rules are spread over hints/, internal/hub, internal/spec and cmd/convert.go (cause: tool). Idea: one place for each rule, with a test for the consistency of the table.
 - internal/hub and cmd/hub.go: recipes are read from the hub at conversion time and are not pinned (cause: the ops hub, an external source, and the tool, which does not pin it). Idea: pin the digest, or record the recipe in the report as an input.
 - Failures on the nanos side: fork, FUTEX_REQUEUE, Alpine redis, .NET signal 11 (cause: nanos for fork and FUTEX_REQUEUE; for redis and .NET the cause is not known and may be in nanos or in the program). The tool can only report them better.
