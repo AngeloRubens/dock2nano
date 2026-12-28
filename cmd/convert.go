@@ -1916,7 +1916,7 @@ func (a *App) startModeStep(o *options, s *compose.Service, img *docker.ImageCon
 func startPlanOf(sm *gen.StartMode, words []string, row hub.StartMode, kind spec.Kind, byOption bool) spec.StartPlan {
 	return spec.StartPlan{
 		Program:  sm.Program,
-		Row:      row.Program,
+		Row:      "single_process." + row.Program,
 		Kind:     kind,
 		Words:    words,
 		Reason:   sm.Reason,

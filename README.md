@@ -125,7 +125,7 @@ The arrows come from the imports of the non-test files. The only external depend
 
 ```mermaid
 flowchart LR
-  MAIN["main.go"] --> CMD["cmd (orchestrator, 16 non-test files)"]
+  MAIN["main.go"] --> CMD["cmd (orchestrator)"]
   CMD --> COMPOSE["internal/compose"]
   CMD --> DOCKERFILE["internal/dockerfile"]
   CMD --> DOCKER["internal/docker"]
@@ -193,6 +193,9 @@ internal/compose, internal/dockerfile, internal/docker, internal/interp, interna
 | internal/output | Writes the packages under .ops/local_packages, the compose.yaml and, when needed, the post-up script; refuses to overwrite without --force |
 | internal/diagnose | Reads the ops console and recognizes known failures; with --repair copies missing files from the image; never runs ops |
 | internal/textclean | Removes characters from a text that can change what the user sees (control characters, bidi marks) |
+| internal/spec | Types of a specialization card and of the start plan, the registry of the cards, and ApplyStart, the policy of the entrypoint and of the command of a start mode (docs/spec.md) |
+| internal/spec/apache | The card of httpd and apache2: the suggestion of the report that runs them in one process |
+| internal/catalog | The lists of program names embedded in hints/programs.yaml, read once and checked (docs/catalog.md) |
 
 ### Where the result is uncertain
 

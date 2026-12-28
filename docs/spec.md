@@ -68,7 +68,7 @@ the container and uses hub.OnlyRunsItsArguments). Both stay in cmd for now.
 Kept where it was: the exit with --no-hub, with no observation, with a start mode already recorded
 and with no command line; the early exit when the program started no child process and no option
 shows several (D9: the hub reads the same children after a skipped plan); and the three functions that
-build the plan, with the checks of gunicorn (step 7) and the hint of gen (step 6).
+build the plan, with the checks of gunicorn (step 7).
 
 Changed with no change of behaviour: StartPlan has the fields Args, When and EntrypointWas, because
 the report of an Added plan tells them and the report of a replaced entrypoint tells the old one.
@@ -77,13 +77,13 @@ Both Quote and Replaceable of StartDeps are required. ApplyStart checks them fir
 applies nothing, sets Skipped to a text that names StartDeps (the report shows it) and returns false;
 it does not panic.
 
-Where this differs from the plan document (interfaccia-specializzazioni.md, 1.4), and waits for steps 6
-and 7: the signature of ApplyStart (it takes the number of children and StartDeps and returns only
-whether the service is to be observed again; the sketch has more arguments and "RenderApplied");
-the fields Args, When and EntrypointWas, added to StartPlan because the report of an Added plan and of a
-replaced entrypoint tell them; and the fields Row, Caveat and Requires, which StartPlan has from step 1
-but which cmd fills only in part today (Row is the key of the row; Caveat and Requires are not filled
-until the cards of steps 6 and 7 build the plan).
+Where this differs from the plan document (interfaccia-specializzazioni.md, 1.4): the signature of
+ApplyStart (it takes the number of children and StartDeps and returns only whether the service is to
+be observed again; the sketch has more arguments and "RenderApplied"), and the fields Args, When and
+EntrypointWas, added to StartPlan because the report of an Added plan and of a replaced entrypoint tell
+them. Row is the key of the catalog row ("single_process.apache2"), both in the plans of cmd and in
+those of the card apache. The card fills Caveat and Requires; the plans that cmd builds for
+ApplyStart do not. Only step 7 remains.
 
 ## The card apache (step 6)
 
@@ -94,17 +94,18 @@ plan (singleProcessPlan: the card first, then trace.SingleProcess for django, uv
 turned into the same type).
 
 From the rows single_process.httpd and single_process.apache2 of hints/hub-tables.yaml come: the
-command (httpd: start_args and start_when; apache2: prefix, set and keep of start_rewrite, with the
-environment in the order of prefix), the only arguments the program may have been started with
-(start_when, keep), and the entrypoint that stays (start_entrypoints_stay of apache2, used for
+command (httpd: start_args and start_when; apache2: the words that the rule start_rewrite gives for the
+observed command line, hub.Rewrite.Words, with the environment of prefix), the only arguments httpd may
+have been started with (start_when), and the entrypoint that stays (start_entrypoints_stay of apache2, used for
 both programs, as the code of gen did with the name written in it). A change of these rows changes
 the suggestion too. In Go stay the reason texts, the two caveats, the scripts the service has to
 start the program through (httpd-foreground, apache2-foreground), and -X and -DONE_PROCESS as the
 options of a command line that already keeps one process.
 
 The suggestion is stricter than the row of apache2, which is applied by convert: it takes only the
-argument -DFOREGROUND (the row also carries -f) and does not read /etc/apache2/envvars. Making the
-two equal would change the report and is not done. A command line with other arguments gives a plan
+argument -DFOREGROUND, written in Go (keep and keep_values of the row list the options that convert may
+carry, -f among them), and does not read /etc/apache2/envvars. A row that no longer lets -DFOREGROUND
+through gives no command. Making the two equal would change the report and is not done. A command line with other arguments gives a plan
 with no words and Skipped set, and the arguments are never repeated.
 
 Differences from the plan document: there is no field for the mode in StartPlan, because the card

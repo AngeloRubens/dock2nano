@@ -22,8 +22,10 @@ version_env:
 # value is accepted, and start_evidence is required there too.
 # The rows httpd and apache2 also drive the suggestion of the report
 # (internal/spec/apache), so a change of these fields changes the report too:
-# start_args and start_when of httpd; prefix, set and keep of the start_rewrite
-# of apache2; and start_entrypoints_stay of apache2, used for both programs.
+# start_args and start_when of httpd; the start_rewrite rule of apache2 (its
+# prefix_file is not read), applied only to the argument -DFOREGROUND, which is
+# written in the code; and start_entrypoints_stay of apache2, used for both
+# programs.
 single_process:
   nginx:
     config_paths:

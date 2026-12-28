@@ -1064,8 +1064,8 @@ func (g *generator) startModeReplaced(s *compose.Service, sm *StartMode) {
 }
 
 // singleProcessNote says, for a program that is known to start more than one process (the
-// development server of django, uvicorn with workers, gunicorn), which option runs it in one
-// process, with the command to copy, built from the observed command line. Nothing is applied: the
+// development server of django, uvicorn with workers, gunicorn, httpd, apache2), which option
+// runs it in one process, with the command to copy, built from the observed command line. Nothing is applied: the
 // text says that the command is a guess to review. It is "" for any other program. No command is
 // given when the service has an entrypoint that the command does not start with (--command
 // replaces the command, not the entrypoint), or when a word cannot be quoted safely.

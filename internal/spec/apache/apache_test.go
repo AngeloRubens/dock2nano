@@ -180,31 +180,34 @@ func TestRewriteRuleRefusesARowWithoutOne(t *testing.T) {
 	rewriteRule(hub.StartMode{Program: "apache2", Args: []string{"-DONE_PROCESS"}, When: []string{"-DFOREGROUND"}})
 }
 
-// The words of the suggestion are the ones of the rows of the table. The shipped table and words
-// written in the code give the same result, so the test also changes every word of the rows: what
-// StartModeFor returns shares its slices and its rule with the loaded table. The words are put
-// back at the end; the test must not run in parallel with others.
+// The words of the suggestion are the ones of the rows of the table: for apache2 those the rule of
+// the row gives for the same command line. The shipped table and words written in the code give the
+// same result, so the test also changes the rows (a new keep option, a new set_values, another
+// value for every other word): what StartModeFor returns shares its slices and its rule with the
+// loaded table. The table is put back at the end; the test must not run in parallel with others.
 func TestSuggestTakesItsWordsFromTheTable(t *testing.T) {
+	argv := []string{"apache2", "-DFOREGROUND"}
 	check := func(t *testing.T) {
 		httpd, ok := hub.StartModeFor("httpd")
 		apache2, ok2 := hub.StartModeFor("apache2")
 		if !ok || !ok2 || apache2.Rewrite == nil {
 			t.Fatal("no rows of httpd and apache2")
 		}
-		rule := apache2.Rewrite
-		for _, c := range []struct {
-			program     string
-			args, words []string
-		}{
-			{"httpd", httpd.When, slices.Concat([]string{"httpd"}, httpd.Args, httpd.When)},
-			{"apache2", rule.Keep, slices.Concat(rule.Prefix, []string{"apache2"}, rule.Set, rule.Keep)},
+		ruled, ok := apache2.Rewrite.Words(argv)
+		if !ok {
+			t.Fatalf("the row does not take %q", argv)
+		}
+		for _, c := range []struct{ argv, words []string }{
+			{append([]string{"httpd"}, httpd.When...), slices.Concat([]string{"httpd"}, httpd.Args, httpd.When)},
+			{argv, ruled},
 		} {
-			p, ok := Suggest("/usr/sbin/"+c.program, append([]string{c.program}, c.args...))
+			program := c.argv[0]
+			p, ok := Suggest("/usr/sbin/"+program, c.argv)
 			if !ok || p.Skipped != "" || !slices.Equal(p.Words, c.words) {
-				t.Errorf("%s: words = %q, skipped = %q, want %q", c.program, p.Words, p.Skipped, c.words)
+				t.Errorf("%s: words = %q, skipped = %q, want %q", program, p.Words, p.Skipped, c.words)
 			}
 			if !slices.Equal(p.Entry.Stay, apache2.EntrypointsStay) {
-				t.Errorf("%s: stay = %q, want %q", c.program, p.Entry.Stay, apache2.EntrypointsStay)
+				t.Errorf("%s: stay = %q, want %q", program, p.Entry.Stay, apache2.EntrypointsStay)
 			}
 		}
 	}
@@ -212,15 +215,46 @@ func TestSuggestTakesItsWordsFromTheTable(t *testing.T) {
 
 	httpd, _ := hub.StartModeFor("httpd")
 	apache2, _ := hub.StartModeFor("apache2")
-	if apache2.Rewrite == nil {
+	rule := apache2.Rewrite
+	if rule == nil {
 		t.Fatal("no rule of apache2")
 	}
-	for _, words := range [][]string{httpd.Args, httpd.When, apache2.Rewrite.Prefix, apache2.Rewrite.Set, apache2.Rewrite.Keep, apache2.EntrypointsStay} {
+	for _, words := range [][]string{httpd.Args, httpd.When, rule.Prefix, rule.Set, apache2.EntrypointsStay} {
 		old := slices.Clone(words)
 		t.Cleanup(func() { copy(words, old) })
 		for i := range words {
 			words[i] += "-changed"
 		}
 	}
+	keep, setValues := rule.Keep, rule.SetValues
+	t.Cleanup(func() { rule.Keep, rule.SetValues = keep, setValues })
+	rule.Keep = append(slices.Clone(keep), "-DEXTRA")
+	rule.SetValues = append(slices.Clone(setValues), hub.Setting{Name: "-C", Value: "added"})
 	t.Run("changed table", check)
+	t.Run("set_values and the strict gate", func(t *testing.T) {
+		p, ok := Suggest("/usr/sbin/apache2", argv)
+		if !ok || !strings.HasSuffix(strings.Join(p.Words, " "), " -DFOREGROUND -C added") {
+			t.Errorf("words = %q, skipped = %q", p.Words, p.Skipped)
+		}
+		// an option that the row lets through is still not one the card suggests with
+		p, ok = Suggest("/usr/sbin/apache2", append(slices.Clone(argv), "-DEXTRA"))
+		if !ok || p.Skipped == "" || len(p.Words) != 0 {
+			t.Errorf("-DEXTRA: words = %q, skipped = %q", p.Words, p.Skipped)
+		}
+	})
+}
+
+// a row that no longer lets -DFOREGROUND through gives no command, and says so
+func TestSuggestWithARowThatDoesNotKeepForeground(t *testing.T) {
+	m, ok := hub.StartModeFor("apache2")
+	if !ok || m.Rewrite == nil {
+		t.Fatal("no rule of apache2")
+	}
+	keep := m.Rewrite.Keep
+	t.Cleanup(func() { m.Rewrite.Keep = keep })
+	m.Rewrite.Keep = nil
+	p, ok := Suggest("/usr/sbin/apache2", []string{"apache2", "-DFOREGROUND"})
+	if !ok || p.Skipped == "" || len(p.Words) != 0 {
+		t.Errorf("words = %q, skipped = %q", p.Words, p.Skipped)
+	}
 }

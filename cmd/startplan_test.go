@@ -19,7 +19,7 @@ func TestStartPlanOfAnAddedRow(t *testing.T) {
 		t.Fatal("httpd has a row of added arguments")
 	}
 	p := startPlanOf(sm, words, row, spec.Added, false)
-	if p.Kind != spec.Added || p.Program != "httpd" || p.Row != "httpd" {
+	if p.Kind != spec.Added || p.Program != "httpd" || p.Row != "single_process.httpd" {
 		t.Errorf("plan %+v", p)
 	}
 	if want := []string{"httpd", "-DONE_PROCESS", "-DFOREGROUND"}; !slices.Equal(p.Words, want) {
@@ -42,7 +42,7 @@ func TestStartPlanOfARewriteRowCarriesTheEntrypointsOfTheRow(t *testing.T) {
 		t.Fatalf("haproxy -W has a row that rewrites: %+v %v", sm, byOption)
 	}
 	p := startPlanOf(sm, words, row, spec.Rewrite, byOption)
-	if p.Row != "haproxy" || p.Kind != spec.Rewrite || !p.ByOption {
+	if p.Row != "single_process.haproxy" || p.Kind != spec.Rewrite || !p.ByOption {
 		t.Errorf("plan %+v", p)
 	}
 	if !slices.Equal(p.Entry.Replace, []string{"docker-entrypoint.sh"}) || len(p.Entry.Stay) != 0 {
@@ -67,6 +67,10 @@ func TestStartPlanOfARowThatStaysIsReadIntoStay(t *testing.T) {
 		t.Fatal("apache2 has a row that rewrites")
 	}
 	p := startPlanOf(sm, words, row, spec.Rewrite, byOption)
+	// Row is the key of the catalog row, as the card of apache writes it
+	if p.Row != "single_process.apache2" {
+		t.Errorf("Row %q", p.Row)
+	}
 	if !slices.Equal(p.Entry.Stay, []string{"docker-php-entrypoint"}) || len(p.Entry.Replace) != 0 {
 		t.Errorf("Entry %+v", p.Entry)
 	}
@@ -79,7 +83,7 @@ func TestStartPlanOfASingleProcessRowKeepsTheAssumption(t *testing.T) {
 		t.Fatalf("gunicorn with a uvicorn worker has a command: %+v", sm)
 	}
 	p := startPlanOf(sm, words, row, spec.Replace, byOption)
-	if p.Row != "gunicorn" || p.Assumed == "" || p.Assumed != sm.Assumed || p.Reason != sm.Reason {
+	if p.Row != "single_process.gunicorn" || p.Assumed == "" || p.Assumed != sm.Assumed || p.Reason != sm.Reason {
 		t.Errorf("plan %+v", p)
 	}
 	if !slices.Equal(p.Entry.Replace, []string{"gunicorn"}) {
