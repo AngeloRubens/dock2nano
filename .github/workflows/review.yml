@@ -1,0 +1,32 @@
+name: review
+on: push
+permissions:
+  contents: read
+jobs:
+  t:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: import graph
+        run: go list -f '{{.ImportPath}} -> {{join .Imports " "}}' ./internal/spec/... ./internal/gen ./cmd ./internal/trace ./internal/hub | grep -o 'dock2nano[^ ]*' | paste -sd' ' | sed 's/ dock2nano\/internal\/spec /\n&/g'
+      - name: new tests on the head
+        run: go test -count=1 -v -run 'ZZ' ./internal/spec/... ./cmd
+      - name: mutations against the existing tests, then the new ones
+        run: |
+          mut() {
+            sed -i "$2" "$3"
+            if git diff --quiet -- "$3"; then echo "MUT $1: not applied"; return; fi
+            if go test -count=1 -skip ZZ ./cmd ./internal/... > /tmp/o 2>&1; then echo "MUT $1: SURVIVES the existing tests"; else echo "MUT $1: killed"; grep -E '^--- FAIL|build failed' /tmp/o | head -5; fi
+            if go test -count=1 -run ZZ ./internal/spec/... > /tmp/o 2>&1; then echo "MUT $1: survives ZZ"; else echo "MUT $1: killed by ZZ"; fi
+            git checkout -q -- "$3"
+          }
+          P=internal/spec/pyserver/pyserver.go
+          mut stay 's/Stay: mode.EntrypointsStay, //' $P
+          mut replace 's/, Replace: mode.Entrypoints//' $P
+          mut suggestion-kind 's/Row: row, Kind: spec.Replace,/Row: row,/' $P
+          mut row-kind 's/if !ok || mode.Command != hub.StartCommandSingleProcess {/if !ok {/' $P
+          mut byoption 's/res.Children == 0 \&\& !p.ByOption/res.Children == 0/' cmd/convert.go
+          mut children 's/if !ok || res.Children == 0 \&\& !p.ByOption {/if !ok {/' cmd/convert.go
