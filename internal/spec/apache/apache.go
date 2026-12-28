@@ -133,8 +133,5 @@ func row(program string) hub.StartMode {
 // is built from. A row without one (start_args in place of start_command: rewrite) is a mistake of
 // the table, which the tests of the card catch.
 func rewriteRule(m hub.StartMode) hub.Rewrite {
-	if m.Rewrite == nil {
-		panic("apache: the row single_process." + m.Program + " has no start_rewrite (it needs start_command: rewrite)")
-	}
 	return *m.Rewrite
 }
