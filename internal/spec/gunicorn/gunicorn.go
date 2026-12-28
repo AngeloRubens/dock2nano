@@ -254,7 +254,7 @@ func gunicornAdvice(args []string, cwd string, read trace.FileReader) (pyserver.
 				cwd = "/"
 			}
 		}
-		if conf != "" && !strings.Contains(conf, ":") && !strings.Contains(conf, "$") {
+		if conf != "" && !strings.Contains(conf, ":") {
 			if !path.IsAbs(conf) {
 				conf = path.Join(cwd, conf)
 			}
