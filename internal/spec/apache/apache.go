@@ -115,11 +115,7 @@ func Suggest(program string, argv []string) (spec.StartPlan, bool) {
 		return p, true
 	}
 	if name == "apache2" {
-		ruled, unknown, ok := rule.WordsUnknown(append([]string{name}, args...))
-		if !ok {
-			p.Skipped = trace.WithheldWith(unknown)
-			return p, true
-		}
+		ruled, _ := rule.Words(append([]string{name}, args...))
 		words = ruled
 	}
 	p.Words, p.Requires, p.Caveat = words, script, caveat
