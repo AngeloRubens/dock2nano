@@ -9,13 +9,14 @@ that is not there, when Section or a Row of a card is not in the catalog, and wh
 Requires make a cycle. A card whose Requires is off is off too (Registry.Active).
 
 Rule of every step: no behaviour changes. The package has no concrete card; each card is a package
-under internal/spec, and the first is internal/spec/apache (step 6). The golden files of step 0 are
-unchanged and must stay so. cmd/convert.go calls the package for ApplyStart (see below) and
-internal/gen uses StartPlan for the suggestion of the report.
+under internal/spec: apache (step 6), django, uvicorn and gunicorn (step 7). The golden files of
+step 0 are unchanged and must stay so. cmd/convert.go calls the package for ApplyStart (see below)
+and the cards for the start plan, and internal/gen uses StartPlan for the suggestion of the report.
 
 Import rule: spec imports compose, docker, observe and plan, never cmd or gen. A card package
-also imports hub (the rows of the table) and trace. gen imports spec and spec/apache; a type that
-both need lives in spec, so gen -> spec -> gen cannot happen.
+also imports hub (the rows of the table) and trace, and the three Python cards import pyserver. gen
+imports spec and the card packages, cmd too; a type that they need lives in spec, so
+gen -> spec -> gen cannot happen.
 
 Catalog: internal/catalog is the catalog (step 2, see docs/catalog.md). The registry asks only for the interface
 Catalog (Has(key) bool), with full dotted keys such as "single_process.nginx".
@@ -39,8 +40,8 @@ Catalog (Has(key) bool), with full dotted keys such as "single_process.nginx".
 
 ApplyStart(sv, img, p, children, deps) is the policy of the entrypoint and of the command of a start
 mode, moved from startModeStep of cmd/convert.go. It takes the StartPlan that the rows of the table
-gave (cmd builds it with startPlanOf from addedStartMode, replacedStartMode and rewrittenStartMode,
-the three functions that are still in cmd), decides what becomes of the entrypoint of the image, sets
+or the card of the server gave (cmd builds it in tablePlan, from addedStartMode and
+rewrittenStartMode with startPlanOf, else in serverPlan from the cards), decides what becomes of the entrypoint of the image, sets
 the command or the entrypoint of the service and returns true when the service is to be observed
 again. cmd turns the judged plan into the gen.StartMode of the report (startModeOf).
 
@@ -67,8 +68,8 @@ the container and uses hub.OnlyRunsItsArguments). Both stay in cmd for now.
 
 Kept where it was: the exit with --no-hub, with no observation, with a start mode already recorded
 and with no command line; the early exit when the program started no child process and no option
-shows several (D9: the hub reads the same children after a skipped plan); and the three functions that
-build the plan, with the checks of gunicorn (step 7).
+shows several (D9: the hub reads the same children after a skipped plan); and the two functions that
+build the plan of the rows that are data only (addedStartMode, rewrittenStartMode).
 
 Changed with no change of behaviour: StartPlan has the fields Args, When and EntrypointWas, because
 the report of an Added plan tells them and the report of a replaced entrypoint tells the old one.
@@ -82,16 +83,14 @@ ApplyStart (it takes the number of children and StartDeps and returns only wheth
 be observed again; the sketch has more arguments and "RenderApplied"), and the fields Args, When and
 EntrypointWas, added to StartPlan because the report of an Added plan and of a replaced entrypoint tell
 them. Row is the key of the catalog row ("single_process.apache2"), both in the plans of cmd and in
-those of the card apache. The card fills Caveat and Requires; the plans that cmd builds for
-ApplyStart do not. Only step 7 remains.
+those of the cards. The card apache fills Caveat and Requires; the plans that are applied do not.
 
 ## The card apache (step 6)
 
 One card for httpd and apache2, in internal/spec/apache. It owns the suggestion of the report
-("to run it in one process, try: ...") that was trace.apacheAdvice. Suggest(program, argv) builds a
+("to run it in one process, try: ...") that was apacheAdvice of internal/trace. Suggest(program, argv) builds a
 StartPlan, and the card's StartPlanner is the same function on the observation. internal/gen tells the
-plan (singleProcessPlan: the card first, then trace.SingleProcess for django, uvicorn and gunicorn,
-turned into the same type).
+plan (singleProcessPlan asks the cards in turn: apache, django, uvicorn, gunicorn).
 
 From the rows single_process.httpd and single_process.apache2 of hints/hub-tables.yaml come: the
 command (httpd: start_args and start_when; apache2: the words that the rule start_rewrite gives for the
@@ -113,3 +112,29 @@ only suggests and the application of the rows stays in cmd (the data-only rows);
 a list of built-in cards, which does not exist yet; and the key of the registry for a row
 (single_process.apache2) is checked by the test of the card against the table, because
 internal/catalog holds only the names of hints/programs.yaml.
+
+## The cards django, uvicorn and gunicorn (step 7)
+
+One package for each server, and internal/spec/pyserver for what they share: how the command line
+is read (the executable, python -m, the script, manage.py), the Advice a card builds, and the start
+plans made of it. The advice and the reading of gunicorn.conf.py came from
+internal/trace/singleproc.go, and the checks of the environment and of the working directory from
+replacedStartMode of cmd/convert.go; no byte of the report or of the plan changed. internal/trace
+keeps the texts of a command that is withheld, QuoteWords and the type FileReader.
+
+A card has two plans. PlanStart gives the one that is applied: it needs the row of the table, and
+for gunicorn it reads the configuration file of the copy of the image and withholds the command for
+GUNICORN_CMD_ARGS, a UVICORN_ variable, a chdir that is not the working directory or a PORT that is
+not a port number. Suggest gives the one that the report tells, from the command line only.
+
+The link to the catalog is Match.Row (D3): the Matcher of the card gives the key of its row when
+the command line starts its server, and the card looks up that key. A server whose row is not in the
+table, or does not have start_command: single_process, has a suggestion and no plan to apply.
+
+cmd holds the three cards in a list (serverCards) and takes the first StartPlanner that gives a plan,
+after the rows that are data only. The list of built-in cards of the plan document does not exist
+yet.
+
+Differences from the plan document: the names, the prefixes, the defaults and the texts of the
+checks of gunicorn stay in Go (the plan proposes to move them to the catalog, which would be a new
+schema of the rows); the Matcher uses Func and not the data of Invoke, which nothing reads.

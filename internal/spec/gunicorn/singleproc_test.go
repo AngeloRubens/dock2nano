@@ -1,4 +1,4 @@
-package trace
+package gunicorn
 
 import (
 	"reflect"
@@ -91,7 +91,7 @@ func TestSingleProcess(t *testing.T) {
 		{"python without a script", "/usr/local/bin/python3", []string{"python"}, false, "", nil, ""},
 	}
 	for _, tt := range tests {
-		adv, ok := SingleProcess(tt.program, tt.argv)
+		adv, ok := advice(tt.program, tt.argv)
 		if ok != tt.ok {
 			t.Errorf("%s: ok = %v, want %v", tt.name, ok, tt.ok)
 			continue
@@ -130,7 +130,7 @@ func TestSingleProcessWithholdsTheCommand(t *testing.T) {
 		{"django a word", "/usr/local/bin/python3", []string{"python", "manage.py", "runserver", "--pythonpath", "hunter2"}},
 		{"gunicorn unknown option", "/usr/local/bin/gunicorn", []string{"gunicorn", "-k", uv, "--certfile", "hunter2", "main:app"}},
 	} {
-		adv, ok := SingleProcess(c.program, c.argv)
+		adv, ok := advice(c.program, c.argv)
 		if !ok {
 			t.Errorf("%s: no advice", c.name)
 			continue
@@ -154,23 +154,23 @@ func TestSingleProcessWritesWorkersOne(t *testing.T) {
 		{[]string{"uvicorn", "app:app", "--reload"}, []string{"uvicorn", "app:app", "--workers", "1"}},
 		{[]string{"uvicorn", "app:app", "--reload", "--workers", "1"}, []string{"uvicorn", "app:app", "--workers", "1"}},
 	} {
-		adv, ok := SingleProcess("/usr/local/bin/uvicorn", c.argv)
+		adv, ok := advice("/usr/local/bin/uvicorn", c.argv)
 		if !ok || !reflect.DeepEqual(adv.Command, c.want) {
 			t.Errorf("%q: command = %q, ok = %v; want %q", c.argv, adv.Command, ok, c.want)
 		}
 	}
 	// already one worker and no reloader: nothing to suggest
-	if _, ok := SingleProcess("/usr/local/bin/uvicorn", []string{"uvicorn", "app:app", "--workers", "1"}); ok {
+	if _, ok := advice("/usr/local/bin/uvicorn", []string{"uvicorn", "app:app", "--workers", "1"}); ok {
 		t.Errorf("advice for one worker")
 	}
 }
 
 // the last --workers counts (click keeps the last value)
 func TestSingleProcessUsesTheLastWorkers(t *testing.T) {
-	if _, ok := SingleProcess("/usr/local/bin/uvicorn", []string{"uvicorn", "app:app", "--workers", "4", "--workers", "1"}); ok {
+	if _, ok := advice("/usr/local/bin/uvicorn", []string{"uvicorn", "app:app", "--workers", "4", "--workers", "1"}); ok {
 		t.Errorf("advice when the last --workers is 1")
 	}
-	adv, ok := SingleProcess("/usr/local/bin/uvicorn", []string{"uvicorn", "app:app", "--workers", "1", "--workers=3"})
+	adv, ok := advice("/usr/local/bin/uvicorn", []string{"uvicorn", "app:app", "--workers", "1", "--workers=3"})
 	want := []string{"uvicorn", "app:app", "--workers", "1"}
 	if !ok || !reflect.DeepEqual(adv.Command, want) {
 		t.Errorf("command = %q, ok = %v; want %q", adv.Command, ok, want)
@@ -186,7 +186,7 @@ func TestSingleProcessReasonsSayWhatIsNotCovered(t *testing.T) {
 		{[]string{"uvicorn", "app:app", "--workers", "4"}, []string{"UVICORN_RELOAD", "no --no-reload"}},
 		{[]string{"gunicorn", "-k", uv, "main:app"}, []string{"UVICORN_RELOAD", "no --no-reload", "--chdir, carried as --app-dir", "the other options of gunicorn are not carried"}},
 	} {
-		adv, ok := SingleProcess("/usr/local/bin/"+c.argv[0], c.argv)
+		adv, ok := advice("/usr/local/bin/"+c.argv[0], c.argv)
 		if !ok {
 			t.Fatalf("%q: no advice", c.argv)
 		}
@@ -200,7 +200,7 @@ func TestSingleProcessReasonsSayWhatIsNotCovered(t *testing.T) {
 
 // harmless numeric options are carried; the value is checked
 func TestSingleProcessCarriesNumericOptions(t *testing.T) {
-	adv, ok := SingleProcess("/usr/local/bin/uvicorn", []string{"uvicorn", "app:app", "--workers", "4",
+	adv, ok := advice("/usr/local/bin/uvicorn", []string{"uvicorn", "app:app", "--workers", "4",
 		"--timeout-keep-alive", "30", "--limit-concurrency=100", "--backlog", "2048", "--limit-max-requests=1000",
 		"--timeout-graceful-shutdown", "10", "--h11-max-incomplete-event-size=65536"})
 	want := []string{"uvicorn", "app:app", "--workers", "1", "--timeout-keep-alive", "30", "--limit-concurrency=100",
@@ -215,7 +215,7 @@ func TestSingleProcessCarriesNumericOptions(t *testing.T) {
 		{"--limit-max-requests"},
 	} {
 		argv := append([]string{"uvicorn", "app:app", "--workers", "4"}, bad...)
-		adv, ok := SingleProcess("/usr/local/bin/uvicorn", argv)
+		adv, ok := advice("/usr/local/bin/uvicorn", argv)
 		if !ok || !adv.Withheld || len(adv.Command) != 0 || strings.Contains(adv.Reason, "hunter2") {
 			t.Errorf("%q: %+v, ok = %v; want the command withheld", bad, adv, ok)
 		}
@@ -227,44 +227,11 @@ func TestSingleProcessCarriesNumericOptions(t *testing.T) {
 func TestSingleProcessKeepsArgv(t *testing.T) {
 	argv := make([]string, 3, 8)
 	copy(argv, []string{"python", "manage.py", "runserver"})
-	adv, ok := SingleProcess("/usr/local/bin/python3", argv)
+	adv, ok := advice("/usr/local/bin/python3", argv)
 	if !ok || len(adv.Command) != 4 || adv.Command[3] != "--noreload" {
 		t.Fatalf("command = %q, ok = %v", adv.Command, ok)
 	}
 	if len(argv) != 3 || argv[:4:4][3] != "" {
 		t.Errorf("argv changed: %q", argv[:4])
-	}
-}
-
-func TestQuoteWords(t *testing.T) {
-	tests := []struct {
-		name  string
-		words []string
-		want  string
-		ok    bool
-	}{
-		{"plain", []string{"python", "manage.py", "runserver", "0.0.0.0:8000", "--noreload"}, "python manage.py runserver 0.0.0.0:8000 --noreload", true},
-		{"a space", []string{"uvicorn", "a b:app"}, `uvicorn "a b:app"`, true},
-		{"a star and a semicolon", []string{"x", "a*;b"}, `x "a*;b"`, true},
-		{"an empty word", []string{"x", ""}, `x ""`, true},
-		{"a single quote", []string{"x", "it's"}, "", false},
-		{"a double quote", []string{"x", `a"b`}, "", false},
-		{"a dollar", []string{"x", "$HOME"}, "", false},
-		{"a backslash", []string{"x", `a\b`}, "", false},
-		{"a backtick", []string{"x", "`id`"}, "", false},
-		{"a newline", []string{"x", "a\nb"}, "", false},
-		{"a C1 control", []string{"x", "a\u009bb"}, "", false},
-		{"a bidi override", []string{"x", "a\u202eb"}, "", false},
-		{"a no-break space", []string{"x", "a\u00a0b"}, "", false},
-		{"a non-ASCII word", []string{"x", "caf\u00e9"}, "x \"caf\u00e9\"", true},
-	}
-	for _, tt := range tests {
-		got, ok := QuoteWords(tt.words)
-		if ok != tt.ok || got != tt.want {
-			t.Errorf("%s: QuoteWords = %q, %v; want %q, %v", tt.name, got, ok, tt.want, tt.ok)
-		}
-	}
-	if got, _ := QuoteWords([]string{"a b"}); strings.Contains(got, "'") {
-		t.Errorf("a single quote in %q", got)
 	}
 }

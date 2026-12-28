@@ -1,8 +1,10 @@
-package trace
+package gunicorn
 
 import (
 	"strings"
 	"testing"
+
+	"github.com/AngeloRubens/dock2nano/internal/trace"
 )
 
 // on the command line an option of gunicorn that the code does not know withholds
@@ -14,11 +16,11 @@ func TestGunicornConfUnknownSettingWithholds(t *testing.T) {
 	}
 	read := func(p string) ([]byte, bool) { d, ok := files[p]; return []byte(d), ok }
 	// the command line form is withheld
-	cli, _ := SingleProcessIn("/usr/local/bin/python3", []string{"gunicorn", "-k", "uvicorn.workers.UvicornWorker", "--certfile", "/certs/cert.pem", "app:app"}, "/app", nil)
+	cli, _ := adviceIn("/usr/local/bin/python3", []string{"gunicorn", "-k", "uvicorn.workers.UvicornWorker", "--certfile", "/certs/cert.pem", "app:app"}, "/app", nil)
 	if len(cli.Command) != 0 {
 		t.Fatalf("precondition: the command line form is built: %q", cli.Command)
 	}
-	adv, _ := SingleProcessIn("/usr/local/bin/python3", []string{"gunicorn", "-c", "gunicorn.conf.py", "app:app"}, "/app", read)
+	adv, _ := adviceIn("/usr/local/bin/python3", []string{"gunicorn", "-c", "gunicorn.conf.py", "app:app"}, "/app", read)
 	if len(adv.Command) != 0 {
 		t.Errorf("certfile and keyfile of the configuration file are dropped and a command is built: %q", adv.Command)
 	}
@@ -59,16 +61,16 @@ func TestReadGunicornConfNamesWhatItDoesNotKnow(t *testing.T) {
 func TestGunicornConfUnknownSettingNamed(t *testing.T) {
 	files := map[string]string{"/app/gunicorn.conf.py": "worker_class = \"uvicorn.workers.UvicornWorker\"\nraw_env = [\"X=secret\"]\n"}
 	read := func(p string) ([]byte, bool) { d, ok := files[p]; return []byte(d), ok }
-	adv, _ := SingleProcessIn("/usr/local/bin/python3", []string{"gunicorn", "-c", "gunicorn.conf.py", "app:app"}, "/app", read)
+	adv, _ := adviceIn("/usr/local/bin/python3", []string{"gunicorn", "-c", "gunicorn.conf.py", "app:app"}, "/app", read)
 	if !adv.Withheld || adv.Unknown != "the setting raw_env of the configuration file /app/gunicorn.conf.py" {
 		t.Errorf("withheld = %v, unknown = %q", adv.Withheld, adv.Unknown)
 	}
-	if got := WithheldWith(adv.Unknown); !strings.Contains(got, "(not known: the setting raw_env") || strings.Contains(got, "X=secret") {
+	if got := trace.WithheldWith(adv.Unknown); !strings.Contains(got, "(not known: the setting raw_env") || strings.Contains(got, "X=secret") {
 		t.Errorf("WithheldWith = %q", got)
 	}
 	// harmless settings do not withhold
 	files["/app/gunicorn.conf.py"] = "worker_class = \"uvicorn.workers.UvicornWorker\"\nworkers = 3\nloglevel = \"debug\"\n"
-	adv, _ = SingleProcessIn("/usr/local/bin/python3", []string{"gunicorn", "-c", "gunicorn.conf.py", "app:app"}, "/app", read)
+	adv, _ = adviceIn("/usr/local/bin/python3", []string{"gunicorn", "-c", "gunicorn.conf.py", "app:app"}, "/app", read)
 	if adv.Withheld || len(adv.Command) == 0 {
 		t.Errorf("harmless settings: %+v", adv)
 	}
@@ -77,12 +79,12 @@ func TestGunicornConfUnknownSettingNamed(t *testing.T) {
 // an explicit -c that cannot be read is said, not silently skipped
 func TestGunicornConfUnreadableIsSaid(t *testing.T) {
 	read := func(string) ([]byte, bool) { return nil, false }
-	adv, _ := SingleProcessIn("/usr/local/bin/python3", []string{"gunicorn", "-c", "/etc/g.py", "app:app"}, "/app", read)
+	adv, _ := adviceIn("/usr/local/bin/python3", []string{"gunicorn", "-c", "/etc/g.py", "app:app"}, "/app", read)
 	if !strings.Contains(adv.Reason, "/etc/g.py could not be read") {
 		t.Errorf("reason = %q", adv.Reason)
 	}
 	// the default file that is missing is not worth a word
-	adv, _ = SingleProcessIn("/usr/local/bin/python3", []string{"gunicorn", "app:app"}, "/app", read)
+	adv, _ = adviceIn("/usr/local/bin/python3", []string{"gunicorn", "app:app"}, "/app", read)
 	if strings.Contains(adv.Reason, "could not be read") {
 		t.Errorf("default file: %q", adv.Reason)
 	}
@@ -101,15 +103,15 @@ func TestWithheldNamesTheOption(t *testing.T) {
 		{"django", "/usr/local/bin/python3", []string{"python3", "manage.py", "runserver", "--settings=hunter2"}, "--settings"},
 	}
 	for _, tt := range tests {
-		adv, ok := SingleProcess(tt.program, tt.argv)
+		adv, ok := advice(tt.program, tt.argv)
 		if !ok || !adv.Withheld || adv.Unknown != tt.want {
 			t.Errorf("%s: ok %v, withheld %v, unknown %q; want %q", tt.name, ok, adv.Withheld, adv.Unknown, tt.want)
 		}
-		if strings.Contains(WithheldWith(adv.Unknown), "hunter2") {
+		if strings.Contains(trace.WithheldWith(adv.Unknown), "hunter2") {
 			t.Errorf("%s: the value is in the text", tt.name)
 		}
 	}
-	if WithheldWith("") != WithheldText {
-		t.Errorf("WithheldWith of nothing: %q", WithheldWith(""))
+	if trace.WithheldWith("") != trace.WithheldText {
+		t.Errorf("WithheldWith of nothing: %q", trace.WithheldWith(""))
 	}
 }

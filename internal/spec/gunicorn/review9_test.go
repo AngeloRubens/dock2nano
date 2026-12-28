@@ -1,4 +1,4 @@
-package trace
+package gunicorn
 
 import (
 	"slices"
@@ -29,7 +29,7 @@ func TestGunicornConfReadSettingThatIsNotATextIsNamed(t *testing.T) {
 		}
 		return []byte(d), true
 	}
-	adv, _ := SingleProcessIn("/usr/local/bin/python3", []string{"gunicorn", "-c", "gunicorn.conf.py", "app:app"}, "/app", read)
+	adv, _ := adviceIn("/usr/local/bin/python3", []string{"gunicorn", "-c", "gunicorn.conf.py", "app:app"}, "/app", read)
 	if slices.Contains(adv.Command, "8000") {
 		t.Errorf("gunicorn binds 0.0.0.0:9000 from the file, and the command binds 8000: %q", adv.Command)
 	}

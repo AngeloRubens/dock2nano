@@ -52,9 +52,9 @@ type SingleProcess struct {
 
 	// StartCommand says the start mode is a command that REPLACES the observed one instead of
 	// arguments that are added: "single_process" runs the program in one process with the command
-	// that internal/trace.SingleProcess builds from the observed command line (django:
+	// that the card of the server (internal/spec) builds from the observed command line (django:
 	// runserver --noreload; gunicorn with the worker class of uvicorn: uvicorn --workers 1). The
-	// key of the row is the server the trace package names ("django", "gunicorn"). No other value
+	// key of the row is the server of the card ("django", "gunicorn", "uvicorn"). No other value
 	// is accepted.
 	StartCommand string `yaml:"start_command"`
 
@@ -172,7 +172,7 @@ type StartMode struct {
 }
 
 // StartCommandSingleProcess is the one value of start_command: the command is built by
-// trace.SingleProcess.
+// the card of the server (internal/spec/django, uvicorn, gunicorn).
 const StartCommandSingleProcess = "single_process"
 
 // StartCommandRewrite is the other value of start_command: the command is the observed command

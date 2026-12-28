@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"context"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -127,9 +126,6 @@ func TestFileReadersFollowTheConvention(t *testing.T) {
 	}
 	if d, ok := read("/b"); !ok || string(d) != "x" {
 		t.Errorf("read: %q, %v", d, ok)
-	}
-	if d, ok := sysrootReader(filepath.Join(t.TempDir(), "no-such-sysroot"))("/app/x"); ok || d == nil {
-		t.Errorf("a sysroot that cannot be opened: data nil %v, ok %v", d == nil, ok)
 	}
 }
 

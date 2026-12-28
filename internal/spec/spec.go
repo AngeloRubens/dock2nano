@@ -2,7 +2,7 @@
 //
 // A card says what a specialization applies to, in which phase it acts, what must come before
 // it, and what it does not convert (docs/spec.md). This package has no concrete card: each card is a package
-// under it (apache).
+// under it (apache, django, uvicorn, gunicorn; pyserver is what the last three share).
 //
 // Import rule: spec imports compose, docker, observe and plan, and never cmd or gen. A type that
 // gen would need is defined here, and gen imports spec, so the cycle gen -> spec -> gen cannot

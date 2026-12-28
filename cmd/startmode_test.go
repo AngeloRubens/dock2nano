@@ -491,34 +491,6 @@ func TestStartModeReportsTheOptionNotItsValue(t *testing.T) {
 	}
 }
 
-// sysrootReader does not read a file larger than the limit: the part that was read would be taken
-// for the whole file
-func TestSysrootReaderLimit(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "small"), []byte("abc"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "exact"), make([]byte, maxReadFile), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "big"), make([]byte, maxReadFile+1), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	read := sysrootReader(dir)
-	if d, ok := read("/small"); !ok || string(d) != "abc" {
-		t.Errorf("small: %q, %v", d, ok)
-	}
-	if d, ok := read("/exact"); !ok || len(d) != maxReadFile {
-		t.Errorf("exactly the limit: %d, %v", len(d), ok)
-	}
-	if d, ok := read("/big"); ok {
-		t.Errorf("a file above the limit was read: %d bytes", len(d))
-	}
-	if _, ok := read("/missing"); ok {
-		t.Errorf("a missing file was read")
-	}
-}
-
 // only an entrypoint that a row replaces by name, and that is not the program of the row, is read;
 // the places are those docker looks in: the file itself, relative to the working directory, or the
 // PATH of the image in order

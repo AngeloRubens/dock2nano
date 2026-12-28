@@ -1,8 +1,10 @@
-package trace
+package gunicorn
 
 import (
 	"strings"
 	"testing"
+
+	"github.com/AngeloRubens/dock2nano/internal/trace"
 )
 
 // docs/limits.md: "any top-level statement that is not an import, a comment or an assignment ...,
@@ -61,17 +63,17 @@ func TestGunicornConfStringsAndContinuations(t *testing.T) {
 func TestGunicornOptionsThatWithhold(t *testing.T) {
 	for _, opt := range [][]string{{"-e", "A=1"}, {"--env", "A=1"}, {"--env=A=1"}, {"-eA=1"}, {"-u", "app"}, {"--user=app"}, {"-g", "app"}, {"-gapp"}, {"--forwarded-allow-ips", "*"}, {"--forwarded-allow-ips=*"}} {
 		argv := append(append([]string{"gunicorn", "-k", "uvicorn.workers.UvicornWorker"}, opt...), "app:app")
-		adv, ok := SingleProcess("/usr/local/bin/python3", argv)
+		adv, ok := advice("/usr/local/bin/python3", argv)
 		if !ok || !adv.Withheld || len(adv.Command) != 0 {
 			t.Errorf("%q: ok %v, withheld %v, command %q", opt, ok, adv.Withheld, adv.Command)
 			continue
 		}
-		if strings.Contains(WithheldWith(adv.Unknown), "A=1") || strings.Contains(WithheldWith(adv.Unknown), "app") && !strings.Contains(WithheldWith(adv.Unknown), "(not known: -") {
-			t.Errorf("%q: text %q", opt, WithheldWith(adv.Unknown))
+		if strings.Contains(trace.WithheldWith(adv.Unknown), "A=1") || strings.Contains(trace.WithheldWith(adv.Unknown), "app") && !strings.Contains(trace.WithheldWith(adv.Unknown), "(not known: -") {
+			t.Errorf("%q: text %q", opt, trace.WithheldWith(adv.Unknown))
 		}
 	}
 	// the options that are harmless are still dropped
-	adv, _ := SingleProcess("/usr/local/bin/python3", []string{"gunicorn", "-k", "uvicorn.workers.UvicornWorker", "-w", "4", "--timeout", "30", "app:app"})
+	adv, _ := advice("/usr/local/bin/python3", []string{"gunicorn", "-k", "uvicorn.workers.UvicornWorker", "-w", "4", "--timeout", "30", "app:app"})
 	if adv.Withheld || len(adv.Command) == 0 {
 		t.Errorf("harmless options: %+v", adv)
 	}

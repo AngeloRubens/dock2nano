@@ -1,4 +1,4 @@
-package trace
+package gunicorn
 
 import (
 	"slices"
@@ -20,7 +20,7 @@ func TestGunicornConfSettingSetByAnImport(t *testing.T) {
 			"/app/gunicorn.conf.py": c.src + "bind = \"0.0.0.0:8443\"\nworker_class = \"uvicorn.workers.UvicornWorker\"\n",
 		}
 		read := func(p string) ([]byte, bool) { d, ok := files[p]; return []byte(d), ok }
-		adv, _ := SingleProcessIn("/usr/local/bin/python3", []string{"gunicorn", "-c", "gunicorn.conf.py", "app:app"}, "/app", read)
+		adv, _ := adviceIn("/usr/local/bin/python3", []string{"gunicorn", "-c", "gunicorn.conf.py", "app:app"}, "/app", read)
 		if len(adv.Command) != 0 {
 			t.Errorf("%s: %q sets certfile, and a command is built that drops it: %q", c.name, c.src, adv.Command)
 		}
@@ -47,7 +47,7 @@ func TestGunicornConfSettingSetInsideAValue(t *testing.T) {
 			"/app/gunicorn.conf.py": c.src + "worker_class = \"uvicorn.workers.UvicornWorker\"\n",
 		}
 		read := func(p string) ([]byte, bool) { d, ok := files[p]; return []byte(d), ok }
-		adv, _ := SingleProcessIn("/usr/local/bin/python3", []string{"gunicorn", "-c", "gunicorn.conf.py", "app:app"}, "/app", read)
+		adv, _ := adviceIn("/usr/local/bin/python3", []string{"gunicorn", "-c", "gunicorn.conf.py", "app:app"}, "/app", read)
 		if len(adv.Command) != 0 {
 			t.Errorf("%s: %q sets certfile, and a command is built that drops it: %q", c.name, c.src, adv.Command)
 		}

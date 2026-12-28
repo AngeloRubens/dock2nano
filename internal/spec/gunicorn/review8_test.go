@@ -1,4 +1,4 @@
-package trace
+package gunicorn
 
 import (
 	"slices"
@@ -30,7 +30,7 @@ func TestGunicornConfFormFeedAfterIndentIsTopLevel(t *testing.T) {
 		}
 		return []byte(d), true
 	}
-	adv, _ := SingleProcessIn("/usr/local/bin/python3", []string{"gunicorn", "-c", "gunicorn.conf.py", "app:app"}, "/app", read)
+	adv, _ := adviceIn("/usr/local/bin/python3", []string{"gunicorn", "-c", "gunicorn.conf.py", "app:app"}, "/app", read)
 	if slices.Contains(adv.Command, "8000") {
 		t.Errorf("gunicorn binds 0.0.0.0:9000 (the second bind is at the top level), and the command binds 8000: %q", adv.Command)
 	}
@@ -41,7 +41,7 @@ func TestGunicornConfFormFeedAfterIndentIsTopLevel(t *testing.T) {
 // host, and the command it builds cannot bind. Checked with argparse of CPython 3.10.
 func TestGunicornShortOptionWithEquals(t *testing.T) {
 	argv := []string{"gunicorn", "-k", "uvicorn.workers.UvicornWorker", "-b=0.0.0.0:9000", "app:app"}
-	adv, _ := SingleProcessIn("/usr/local/bin/python3", argv, "/app", nil)
+	adv, _ := adviceIn("/usr/local/bin/python3", argv, "/app", nil)
 	for _, w := range adv.Command {
 		if strings.HasPrefix(w, "=") {
 			t.Errorf("-b=0.0.0.0:9000 gives a word with the = of the option: %q", adv.Command)
@@ -93,7 +93,7 @@ func TestGunicornBindThatIsNotHostPortWithholds(t *testing.T) {
 		{"several -b", []string{"gunicorn", "-k", uv, "-b", ":80", "-b", ":81", "app:app"}, "more than once"},
 		{"a port out of range", []string{"gunicorn", "-k", uv, "-b", ":99999", "app:app"}, "not host:port"},
 	} {
-		adv, _ := SingleProcessIn("/usr/local/bin/python3", c.argv, "/app", nil)
+		adv, _ := adviceIn("/usr/local/bin/python3", c.argv, "/app", nil)
 		if len(adv.Command) != 0 || !adv.Withheld || !strings.Contains(adv.Unknown, c.want) {
 			t.Errorf("%s: %+v", c.name, adv)
 		}
@@ -121,7 +121,7 @@ func TestGunicornDefaultConfigOfTheRoot(t *testing.T) {
 		return []byte(d), true
 	}
 	argv := []string{"gunicorn", "-k", "uvicorn.workers.UvicornWorker", "-b", ":80", "app:app"}
-	adv, _ := SingleProcessIn("/usr/local/bin/python3", argv, "", read)
+	adv, _ := adviceIn("/usr/local/bin/python3", argv, "", read)
 	if len(adv.Command) != 0 || !adv.Withheld {
 		t.Errorf("gunicorn.conf.py of / sets certfile: %+v", adv)
 	}
@@ -132,7 +132,7 @@ func TestGunicornConfPathWithColonOrDollarWithholds(t *testing.T) {
 	missing := func(string) ([]byte, bool) { return nil, false }
 	for _, conf := range []string{"/etc/${CONF}.py", "$CONF", "/etc/a:b.py"} {
 		argv := []string{"gunicorn", "-c", conf, "-k", "uvicorn.workers.UvicornWorker", "-b", ":80", "app:app"}
-		adv, _ := SingleProcessIn("/usr/local/bin/python3", argv, "/app", missing)
+		adv, _ := adviceIn("/usr/local/bin/python3", argv, "/app", missing)
 		if len(adv.Command) != 0 || !adv.Withheld || !strings.Contains(adv.Unknown, "not read") {
 			t.Errorf("-c %s: %+v", conf, adv)
 		}
@@ -142,7 +142,7 @@ func TestGunicornConfPathWithColonOrDollarWithholds(t *testing.T) {
 // the other short options with an attached value lose the = of the option as well
 func TestGunicornAttachedShortOptionsWithEquals(t *testing.T) {
 	argv := []string{"gunicorn", "-k=uvicorn.workers.UvicornWorker", "-b=:9000", "app:app"}
-	adv, _ := SingleProcessIn("/usr/local/bin/python3", argv, "/app", nil)
+	adv, _ := adviceIn("/usr/local/bin/python3", argv, "/app", nil)
 	if !slices.Equal(adv.Command, []string{"uvicorn", "app:app", "--host", "0.0.0.0", "--port", "9000", "--workers", "1"}) {
 		t.Errorf("command %q", adv.Command)
 	}

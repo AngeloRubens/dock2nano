@@ -17,8 +17,8 @@ version_env:
 # start script of the image runs), the service is observed again with them, and
 # the package runs with them. A command of the user (--command, command:) wins.
 # start_evidence is required. start_command: single_process is the other kind of
-# start mode: the command is REPLACED by the one that internal/trace builds from
-# the observed command line (the key is the server: django, gunicorn); no other
+# start mode: the command is REPLACED by the one that the card of the server
+# (internal/spec) builds from the observed command line (django, gunicorn, uvicorn); no other
 # value is accepted, and start_evidence is required there too.
 # The rows httpd and apache2 also drive the suggestion of the report
 # (internal/spec/apache), so a change of these fields changes the report too:

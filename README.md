@@ -195,6 +195,8 @@ internal/compose, internal/dockerfile, internal/docker, internal/interp, interna
 | internal/textclean | Removes characters from a text that can change what the user sees (control characters, bidi marks) |
 | internal/spec | Types of a specialization card and of the start plan, the registry of the cards, and ApplyStart, the policy of the entrypoint and of the command of a start mode (docs/spec.md) |
 | internal/spec/apache | The card of httpd and apache2: the suggestion of the report that runs them in one process |
+| internal/spec/django, internal/spec/uvicorn, internal/spec/gunicorn | The cards of the Python servers: the command that runs them in one process, suggested in the report and applied through their rows; gunicorn also reads its configuration file and checks the environment |
+| internal/spec/pyserver | What the three cards share: how the command line of a Python server is read, and the start plan made of their advice |
 | internal/catalog | The lists of program names embedded in hints/programs.yaml, read once and checked (docs/catalog.md) |
 
 ### Where the result is uncertain
@@ -203,8 +205,8 @@ internal/compose, internal/dockerfile, internal/docker, internal/interp, interna
 - internal/observe: code that the program does not run during the observation (30 seconds by default) is not in the package.
 - internal/observe: a port that does not answer the request means that files used only to answer are not seen.
 - internal/observe (runShell): --exercise-cmd runs a command with sh -c on your machine, outside the container, with a one-minute timeout.
-- internal/trace (children.go, singleproc.go) and internal/spec/apache (httpd and apache2): the single-process command is an estimate; nanos has no fork.
-- hints/hub-tables.yaml, cmd/convert.go: the start-mode rewrites are measured on a few programs; the gunicorn configuration reader in internal/trace/singleproc.go is a best-effort whitelist.
+- internal/spec/apache, django, uvicorn and gunicorn: the single-process command is an estimate; nanos has no fork.
+- hints/hub-tables.yaml, cmd/convert.go: the start-mode rewrites are measured on a few programs; the gunicorn configuration reader in internal/spec/gunicorn/conf.go is a best-effort whitelist.
 - internal/twin: the glibc twin name is a guess from the image tag.
 - internal/jvmswap: the derived image uses the floating eclipse-temurin tag, so a later conversion can use another JVM; the musl check reads only the start of each file.
 - internal/observe (JDK libraries): all .so files of the JDK are copied, up to 200; a heuristic, not measured on other JDKs.

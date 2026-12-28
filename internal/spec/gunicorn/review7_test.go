@@ -1,4 +1,4 @@
-package trace
+package gunicorn
 
 import (
 	"slices"
@@ -17,7 +17,7 @@ func TestGunicornConfCarriageReturnEndsAComment(t *testing.T) {
 	}
 	files := map[string]string{"/app/gunicorn.conf.py": src}
 	read := func(p string) ([]byte, bool) { d, ok := files[p]; return []byte(d), ok }
-	adv, _ := SingleProcessIn("/usr/local/bin/python3", []string{"gunicorn", "-c", "gunicorn.conf.py", "app:app"}, "/app", read)
+	adv, _ := adviceIn("/usr/local/bin/python3", []string{"gunicorn", "-c", "gunicorn.conf.py", "app:app"}, "/app", read)
 	if len(adv.Command) != 0 {
 		t.Errorf("certfile is set after a carriage return, and a command is built that drops it: %q", adv.Command)
 	}
@@ -37,7 +37,7 @@ func TestGunicornConfImportRebindsACallee(t *testing.T) {
 		}
 		files := map[string]string{"/app/gunicorn.conf.py": src + "worker_class = \"uvicorn.workers.UvicornWorker\"\n"}
 		read := func(p string) ([]byte, bool) { d, ok := files[p]; return []byte(d), ok }
-		adv, _ := SingleProcessIn("/usr/local/bin/python3", []string{"gunicorn", "-c", "gunicorn.conf.py", "app:app"}, "/app", read)
+		adv, _ := adviceIn("/usr/local/bin/python3", []string{"gunicorn", "-c", "gunicorn.conf.py", "app:app"}, "/app", read)
 		if len(adv.Command) != 0 {
 			t.Errorf("%q sets certfile through a rebound callee, and a command is built that drops it: %q", src, adv.Command)
 		}
@@ -55,7 +55,7 @@ func TestGunicornConfigThatIsNotReadWithholds(t *testing.T) {
 	read := func(p string) ([]byte, bool) { d, ok := files[p]; return []byte(d), ok }
 	for _, conf := range []string{"python:gconf", "file:gunicorn.conf.py", "file:/app/gunicorn.conf.py", "/etc/gunicorn/not-in-the-copy.py"} {
 		argv := []string{"gunicorn", "-c", conf, "-k", "uvicorn.workers.UvicornWorker", "-b", "0.0.0.0:8443", "app:app"}
-		adv, _ := SingleProcessIn("/usr/local/bin/python3", argv, "/app", read)
+		adv, _ := adviceIn("/usr/local/bin/python3", argv, "/app", read)
 		if len(adv.Command) != 0 {
 			t.Errorf("-c %s is not read, and a command is built from the command line alone: %q", conf, adv.Command)
 		}
@@ -76,7 +76,7 @@ func TestGunicornConfCodingDeclaration(t *testing.T) {
 	}
 	files := map[string]string{"/app/gunicorn.conf.py": src}
 	read := func(p string) ([]byte, bool) { d, ok := files[p]; return []byte(d), ok }
-	adv, _ := SingleProcessIn("/usr/local/bin/python3", []string{"gunicorn", "-c", "gunicorn.conf.py", "app:app"}, "/app", read)
+	adv, _ := adviceIn("/usr/local/bin/python3", []string{"gunicorn", "-c", "gunicorn.conf.py", "app:app"}, "/app", read)
 	if len(adv.Command) != 0 {
 		t.Errorf("certfile is set in utf-7, and a command is built that drops it: %q", adv.Command)
 	}
@@ -134,16 +134,16 @@ func TestGunicornConfigThatExistsAndIsNotReadWithholds(t *testing.T) {
 	argv := []string{"gunicorn", "-k", "uvicorn.workers.UvicornWorker", "-b", "0.0.0.0:8443", "app:app"}
 	unreadable := func(string) ([]byte, bool) { return []byte{}, false }
 	missing := func(string) ([]byte, bool) { return nil, false }
-	adv, _ := SingleProcessIn("/usr/local/bin/python3", argv, "/app", unreadable)
+	adv, _ := adviceIn("/usr/local/bin/python3", argv, "/app", unreadable)
 	if len(adv.Command) != 0 || !adv.Withheld || !strings.Contains(adv.Unknown, "gunicorn.conf.py") {
 		t.Errorf("the default file that cannot be read: %+v", adv)
 	}
-	adv, _ = SingleProcessIn("/usr/local/bin/python3", argv, "/app", missing)
+	adv, _ = adviceIn("/usr/local/bin/python3", argv, "/app", missing)
 	if len(adv.Command) == 0 || adv.Withheld {
 		t.Errorf("the default file that is missing: %+v", adv)
 	}
 	argv = append([]string{"gunicorn", "-c", "/etc/${CONF}.py"}, argv[1:]...)
-	adv, _ = SingleProcessIn("/usr/local/bin/python3", argv, "/app", missing)
+	adv, _ = adviceIn("/usr/local/bin/python3", argv, "/app", missing)
 	if len(adv.Command) != 0 || !adv.Withheld {
 		t.Errorf("a -c path with a $: %+v", adv)
 	}
@@ -154,7 +154,7 @@ func TestGunicornConfFilePrefixIsStripped(t *testing.T) {
 	files := map[string]string{"/app/g.py": "workers = 3\nbind = \"0.0.0.0:9000\"\n"}
 	read := func(p string) ([]byte, bool) { d, ok := files[p]; return []byte(d), ok }
 	argv := []string{"gunicorn", "-c", "file:g.py", "-k", "uvicorn.workers.UvicornWorker", "app:app"}
-	adv, _ := SingleProcessIn("/usr/local/bin/python3", argv, "/app", read)
+	adv, _ := adviceIn("/usr/local/bin/python3", argv, "/app", read)
 	if adv.Withheld || len(adv.Command) == 0 || !slices.Contains(adv.Command, "9000") {
 		t.Errorf("-c file:g.py: %+v", adv)
 	}
@@ -163,7 +163,7 @@ func TestGunicornConfFilePrefixIsStripped(t *testing.T) {
 // -c python:MODULE is a module that is never read, with or without a reader of files
 func TestGunicornConfPythonModuleWithoutAReaderWithholds(t *testing.T) {
 	argv := []string{"gunicorn", "-c", "python:gconf", "-k", "uvicorn.workers.UvicornWorker", "app:app"}
-	adv, _ := SingleProcessIn("/usr/local/bin/python3", argv, "/app", nil)
+	adv, _ := adviceIn("/usr/local/bin/python3", argv, "/app", nil)
 	if len(adv.Command) != 0 || !adv.Withheld {
 		t.Errorf("-c python:gconf: %+v", adv)
 	}

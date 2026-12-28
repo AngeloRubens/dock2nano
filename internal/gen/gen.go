@@ -32,6 +32,9 @@ import (
 	"github.com/AngeloRubens/dock2nano/internal/plan"
 	"github.com/AngeloRubens/dock2nano/internal/spec"
 	"github.com/AngeloRubens/dock2nano/internal/spec/apache"
+	"github.com/AngeloRubens/dock2nano/internal/spec/django"
+	"github.com/AngeloRubens/dock2nano/internal/spec/gunicorn"
+	"github.com/AngeloRubens/dock2nano/internal/spec/uvicorn"
 	"github.com/AngeloRubens/dock2nano/internal/trace"
 )
 
@@ -1158,21 +1161,14 @@ func (g *generator) singleProcessNote(s *compose.Service, obs *observe.Result) s
 }
 
 // singleProcessPlan is the plan that the report suggests for the observed command line: the one of
-// the card of apache, or the one that trace.SingleProcess builds, with why there is no command in
-// Skipped.
+// the first card that has one, with why there is no command in Skipped.
 func singleProcessPlan(obs *observe.Result) (spec.StartPlan, bool) {
-	if p, ok := apache.Suggest(obs.Program, obs.Argv); ok {
-		return p, true
+	for _, suggest := range []func(string, []string) (spec.StartPlan, bool){apache.Suggest, django.Suggest, uvicorn.Suggest, gunicorn.Suggest} {
+		if p, ok := suggest(obs.Program, obs.Argv); ok {
+			return p, true
+		}
 	}
-	adv, ok := trace.SingleProcess(obs.Program, obs.Argv)
-	if !ok {
-		return spec.StartPlan{}, false
-	}
-	p := spec.StartPlan{Program: adv.Server, Words: adv.Command, Reason: adv.Reason, Assumed: adv.Assumed}
-	if adv.Withheld {
-		p.Skipped = trace.WithheldWith(adv.Unknown)
-	}
-	return p, true
+	return spec.StartPlan{}, false
 }
 
 // shebangOf tells whether argv is a console script started through its interpreter, as the kernel
