@@ -221,7 +221,7 @@ internal/compose, internal/dockerfile, internal/docker, internal/interp, interna
 
 - internal/observe and internal/trace: strace is installed with apk on every run (cause: tool). Idea: a tracer image built once and pinned by digest.
 - cmd/convert.go (2308 lines) and cmd/jvmswap.go (1094 lines): rules and orchestration are in the same files (cause: tool). Idea: move the decision rules into internal/ and keep cmd as wiring.
-- Start-mode rules are spread over hints/, internal/hub, internal/trace and cmd/convert.go (cause: tool). Idea: one place for each rule, with a test for the consistency of the table.
+- Start-mode rules are spread over hints/, internal/hub, internal/spec and cmd/convert.go (cause: tool). Idea: one place for each rule, with a test for the consistency of the table.
 - internal/hub and cmd/hub.go: recipes are read from the hub at conversion time and are not pinned (cause: the ops hub, an external source, and the tool, which does not pin it). Idea: pin the digest, or record the recipe in the report as an input.
 - Failures on the nanos side: fork, FUTEX_REQUEUE, Alpine redis, .NET signal 11 (cause: nanos for fork and FUTEX_REQUEUE; for redis and .NET the cause is not known and may be in nanos or in the program). The tool can only report them better.
 - ip timeout from ops (cause: ops, see ops issues 1803 and 1805). The tool prints one "ops compose up" command and does not retry; idea: read the console before a restart. The diagnose package already recognizes the case.
