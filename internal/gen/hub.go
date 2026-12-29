@@ -570,7 +570,7 @@ func PostUpPreserve(u HubUse, obs *observe.Result) []string {
 	_, fixed := noteInputs(u, obs)
 	var names []string
 	if fixed["HUB_PWENV"] != "" {
-		names = append(names, u.PasswordEnv)
+		names = append(names, "POSTGRES_PASSWORD")
 	}
 	return append(names, "PGHOST", "POSTUP_TRIES")
 }
