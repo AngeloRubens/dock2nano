@@ -380,12 +380,44 @@ func TestValidateNoteAcceptsLiteralBraces(t *testing.T) {
 
 func TestParseRequiredRefusesANameThatIsNotAVariable(t *testing.T) {
 	row := "rows:\n  - images: [x]\n    programs: [x]\n    packages: [a/x]\n    reason: r\n"
-	if _, err := ParseRequired([]byte(row + "    password_env: A_1\n    password_file_env: B\n    version_env: [C]\n")); err != nil {
+	if _, err := ParseRequired([]byte(row + "    password_env: A_PASS_1\n    password_file_env: B_PWD\n    version_env: [C]\n")); err != nil {
 		t.Fatal(err)
 	}
 	for _, extra := range []string{"    password_env: A=B\n", "    password_file_env: 1A\n", "    version_env: [\"A B\"]\n"} {
 		if _, err := ParseRequired([]byte(row + extra)); err == nil || !strings.Contains(err.Error(), "name of a variable") {
 			t.Errorf("%q: %v", extra, err)
 		}
+	}
+}
+
+func TestParseRequiredRefusesAPasswordVariableThatIsNotASecretName(t *testing.T) {
+	row := "rows:\n  - images: [x]\n    programs: [x]\n    packages: [a/x]\n    reason: r\n"
+	for _, extra := range []string{"    password_env: A_USER\n", "    password_file_env: A_FILE\n"} {
+		if _, err := ParseRequired([]byte(row + extra)); err == nil || !strings.Contains(err.Error(), "name of a secret") {
+			t.Errorf("%q: %v", extra, err)
+		}
+	}
+	// empty means none
+	if _, err := ParseRequired([]byte(row + "    password_env: \"\"\n    password_file_env: \"\"\n")); err != nil {
+		t.Error(err)
+	}
+	rows, err := DefaultRequired()
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := 0
+	for _, r := range rows {
+		for _, n := range []string{r.PasswordEnv, r.PasswordFileEnv} {
+			if n == "" {
+				continue
+			}
+			named++
+			if !SecretName(n) {
+				t.Errorf("shipped %q is not the name of a secret", n)
+			}
+		}
+	}
+	if named < 2 {
+		t.Errorf("the shipped table names %d variables of the password, want both", named)
 	}
 }

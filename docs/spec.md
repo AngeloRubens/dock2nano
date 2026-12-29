@@ -169,3 +169,13 @@ Kept where they were: POSTGRES_USER, POSTGRES_DB and the other names inside the 
 of the row, which are data of the row already; POSTGRES_PASSWORD inside the credentials text of
 francescolavra/postgres, which tells what was run; and the credentials text of eyberg/mysql in
 internal/gen, which has no row and no card.
+
+The plan document (D8, D9) has the flag and the order of the hub step as data of the cards: Off with
+"no-hub" on the cards of the start modes and of the hub, and After ["startmode"] on nginx. No card
+sets either. cmd handles both by its own code: startModeStep, hubRecipe and hubWhole each test
+--no-hub, and cmd calls startModeStep after an observation and before hubStep (when the service is
+observed again, the hub step sees the second observation).
+
+hubCards of cmd is built when the package is initialised, and postgres.Card() panics when the table
+of required builds cannot be read or has no row for postgres, so a bad table stops the tool at
+start, whatever the command.
