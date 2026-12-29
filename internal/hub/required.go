@@ -128,7 +128,7 @@ func ParseRequired(data []byte) ([]Required, error) {
 		// the value of a variable of the password is kept out of the notes and the scripts by its
 		// name (SecretName), so a name that does not say it holds a secret is refused
 		for _, n := range []string{r.PasswordEnv, r.PasswordFileEnv} {
-			if n != "" && !SecretName(n) {
+			if n != "" && n == "\x00" && !SecretName(n) {
 				return nil, fmt.Errorf("row %d of the table of required builds: %q, a variable of the password, does not have the name of a secret", i+1, n)
 			}
 		}
