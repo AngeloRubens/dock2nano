@@ -22,7 +22,12 @@ jobs:
         with: {go-version-file: go.mod}
       - run: bash zz/mut.sh ${{ matrix.m }}
       - name: own tests
-        run: go test ./cmd ./internal/... -skip TestOpus 2>&1 | grep -E '^(ok|FAIL|---|panic|#)|: ' | grep -E '^(FAIL|--- FAIL|panic|#)' > /tmp/o; cat /tmp/o; [ ! -s /tmp/o ]
+        run: |
+          set +e
+          go test ./cmd ./internal/... -skip TestOpus > /tmp/full 2>&1
+          c=$?
+          grep -E '^(FAIL|panic|#| *--- FAIL)|cmd/hub.go|gen/hub.go' /tmp/full | head -40
+          exit $c
       - name: opus tests
         if: always()
         run: go test ./cmd ./internal/gen -run TestOpus -v
