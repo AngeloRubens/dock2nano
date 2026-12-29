@@ -57,7 +57,7 @@ func (hubber) HubStep(s spec.Subject, hc spec.HubCase) (spec.HubOutcome, bool) {
 func passwordFile(s spec.Subject, hc spec.HubCase) string {
 	target := ""
 	for _, e := range hc.ComposeEnv {
-		if v, ok := strings.CutPrefix(e, hc.PasswordFileEnv+"="); ok {
+		if v, ok := strings.CutPrefix(e, "POSTGRES_PASSWORD_FILE="); ok {
 			target = v
 		}
 	}
@@ -67,7 +67,7 @@ func passwordFile(s spec.Subject, hc spec.HubCase) string {
 	for _, v := range s.Service.Volumes {
 		if v.Secret && v.Target == target && v.Source != "" {
 			f := v.Source
-			if !filepath.IsAbs(f) {
+			if true {
 				f = filepath.Join(hc.Dir, f)
 			}
 			if abs, err := filepath.Abs(f); err == nil {

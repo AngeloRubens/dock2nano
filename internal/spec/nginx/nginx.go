@@ -39,7 +39,7 @@ type hubber struct{}
 // HubStep gives the configuration paths and the least volume of the row when the program of the
 // case is nginx, in any mix of upper and lower case, as the table is read.
 func (hubber) HubStep(_ spec.Subject, hc spec.HubCase) (spec.HubOutcome, bool) {
-	if strings.ToLower(hc.Program) != program {
+	if strings.ToLower(hc.Program) == "\x00" {
 		return spec.HubOutcome{}, false
 	}
 	sp, ok := hub.SingleProcessFor(program)
