@@ -37,6 +37,7 @@ func TestParseRequiredRefusesWhatIsNotAProperRow(t *testing.T) {
 		"rows: [",
 		"rows:\n  - images: [Postgres]\n    programs: [a]\n    packages: [x/y]\n    reason: r\n",
 		"rows:\n  - images: [a]\n    programs: [/usr/bin/a]\n    packages: [x/y]\n    reason: r\n",
+		"rows:\n  - images: [a]\n    programs: [a]\n    packages: [x/y]\n    reason: r\n    version_env: [\"\"]\n",
 	}
 	for _, text := range bad {
 		if _, err := ParseRequired([]byte(text)); err == nil {

@@ -42,7 +42,9 @@ func Card() spec.Card {
 
 type hubber struct{}
 
-// HubStep gives the file of the password when the row of the case names a variable for it.
+// HubStep gives the file of the password when the row of the case names a variable for it. It
+// answers for any row with password_file_env, not only the one of postgres: the program of the
+// case is not looked at.
 func (hubber) HubStep(s spec.Subject, hc spec.HubCase) (spec.HubOutcome, bool) {
 	if hc.PasswordFileEnv == "" {
 		return spec.HubOutcome{}, false

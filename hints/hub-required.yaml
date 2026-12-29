@@ -32,11 +32,14 @@
 # run after ops compose up, only if it holds a line that starts with "ensure '",
 # and the row needs an entrypoint_note, which announces it. A variable whose
 # name says PASS, PWD, SECRET, TOKEN or KEY is never written. The tool sets
-# HUB_PW (a password is given), HUB_PWENV (POSTGRES_PASSWORD is set: the script
-# reads it from the shell when it runs) and HUB_PWFILE (the path on this machine
-# of the file of POSTGRES_PASSWORD_FILE: the script reads it when it runs); they
-# say that there is a password, never its value. The text is
-# checked when the table is read.
+# HUB_PW (a password is given), HUB_PWENV (the variable of password_env is set:
+# the script reads it from the shell when it runs) and HUB_PWFILE (the path on
+# this machine of the file of the variable of password_file_env: the script reads
+# it when it runs); they say that there is a password, never its value. The text
+# is checked when the table is read, but not against password_env: the script of
+# the postgres row names POSTGRES_PASSWORD itself (and its entrypoint_note names
+# the variables too), so they are to be changed together with password_env and
+# password_file_env.
 rows:
   - images: [postgres, postgresql]
     programs: [postgres]
