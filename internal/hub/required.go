@@ -37,8 +37,7 @@ type Required struct {
 	PasswordFileEnv string `yaml:"password_file_env,omitempty"`
 
 	// VersionEnv are variables of the environment that hold the version of the program, for
-	// the images of the row (besides NAME_VERSION, see ImageVersion). They are read from the
-	// table that ships in the binary (DefaultRequired), not from a row that a caller injects.
+	// the images of the row (besides NAME_VERSION, see ImageVersion).
 	VersionEnv []string `yaml:"version_env,omitempty"`
 
 	// Reason says why the build of the hub is needed.
@@ -114,14 +113,8 @@ func ParseRequired(data []byte) ([]Required, error) {
 				return nil, fmt.Errorf("row %d of the table of required builds: %q must be lower case, a name and not a path", i+1, n)
 			}
 		}
-		variables := slices.Clone(r.VersionEnv)
-		for _, n := range []string{r.PasswordEnv, r.PasswordFileEnv} {
-			if n != "" { // empty means none
-				variables = append(variables, n)
-			}
-		}
-		for _, n := range variables {
-			if !envName.MatchString(n) {
+		for _, n := range append([]string{r.PasswordEnv, r.PasswordFileEnv}, r.VersionEnv...) {
+			if n != "" && !envName.MatchString(n) {
 				return nil, fmt.Errorf("row %d of the table of required builds: %q is not the name of a variable", i+1, n)
 			}
 		}
