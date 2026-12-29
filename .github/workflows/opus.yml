@@ -1,0 +1,28 @@
+name: opus
+on: push
+jobs:
+  base:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - run: cp cmd/zz_opus_test.go /tmp/ && git checkout -q -f b7faef0 && cp /tmp/zz_opus_test.go cmd/
+      - uses: actions/setup-go@v5
+        with: {go-version-file: go.mod}
+      - run: go test ./cmd -run TestOpus -v
+  mut:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        m: [none, env-hard, file-hard, preserve-hard, said-hard, compose-env, no-volume, no-dir, no-env-use]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version-file: go.mod}
+      - run: bash zz/mut.sh ${{ matrix.m }}
+      - name: own tests
+        run: go test ./cmd ./internal/... -skip TestOpus 2>&1 | grep -E '^(ok|FAIL|---|panic|#)|: ' | grep -E '^(FAIL|--- FAIL|panic|#)' > /tmp/o; cat /tmp/o; [ ! -s /tmp/o ]
+      - name: opus tests
+        if: always()
+        run: go test ./cmd ./internal/gen -run TestOpus -v
