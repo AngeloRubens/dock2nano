@@ -3,12 +3,6 @@
 # Which namespace of the hub wins when two packages fit equally, first first.
 namespace_preference: [eyberg, nanovms]
 
-# Variables of the environment of an image that hold the version of a
-# program, by the name of the image (besides NAME_VERSION).
-version_env:
-  postgres: [PG_VERSION]
-  postgresql: [PG_VERSION]
-
 # How a program that starts several processes is made to run as one, by its
 # configuration file. The settings are applied to the top level of the file
 # of the user with these values, whatever the package of the hub says.

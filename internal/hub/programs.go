@@ -97,9 +97,6 @@ type Tables struct {
 	// NamespacePreference lists the namespaces that win a tie, first first.
 	NamespacePreference []string `yaml:"namespace_preference"`
 
-	// VersionEnv lists, by image name, the variables that hold a version.
-	VersionEnv map[string][]string `yaml:"version_env"`
-
 	// SingleProcess holds, by program name, how to make it run as one process.
 	SingleProcess map[string]SingleProcess `yaml:"single_process"`
 }
@@ -111,11 +108,6 @@ func ParseTables(data []byte) (*Tables, error) {
 	dec.KnownFields(true)
 	if err := dec.Decode(&t); err != nil && !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("the table of hub decisions is not readable: %w", err)
-	}
-	for name, vars := range t.VersionEnv {
-		if name != strings.ToLower(name) || len(vars) == 0 {
-			return nil, fmt.Errorf("the table of hub decisions: version_env %q must be lower case and list variables", name)
-		}
 	}
 	for name, sp := range t.SingleProcess {
 		if err := checkSingleProcess(name, sp); err != nil {
@@ -153,6 +145,18 @@ func SingleProcessFor(program string) (SingleProcess, bool) {
 		return SingleProcess{}, false
 	}
 	return sp, true
+}
+
+// ConfigPrograms are the programs whose row has settings for a configuration file, sorted.
+func ConfigPrograms() []string {
+	var out []string
+	for name, sp := range loadedTables().SingleProcess {
+		if len(sp.Settings) > 0 {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // StartMode says how a program is started to run as one process.

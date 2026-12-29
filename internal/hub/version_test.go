@@ -2,6 +2,7 @@ package hub
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -303,8 +304,13 @@ func TestTheShippedTablesAreRead(t *testing.T) {
 	if len(tb.NamespacePreference) == 0 || tb.NamespacePreference[0] != "eyberg" {
 		t.Errorf("namespaces: %v", tb.NamespacePreference)
 	}
-	if !contains(tb.VersionEnv["postgres"], "PG_VERSION") {
-		t.Errorf("version variables: %v", tb.VersionEnv)
+	for _, image := range []string{"postgres", "postgresql"} {
+		if got := requiredVersionEnv(image); !slices.Equal(got, []string{"PG_VERSION"}) {
+			t.Errorf("version variables of %s: %v", image, got)
+		}
+	}
+	if got := requiredVersionEnv("nginx"); len(got) != 0 {
+		t.Errorf("version variables of nginx: %v", got)
 	}
 	sp, ok := SingleProcessFor("NGINX")
 	if !ok || sp.ConfigFlag != "-c" || len(sp.Settings) != 3 || sp.Settings[0] != (Setting{"master_process", "off"}) || sp.Settings[2] != (Setting{"worker_processes", "1"}) {
@@ -342,8 +348,6 @@ func TestParseTables(t *testing.T) {
 		row("    params_flag: g\n"),
 		row("    compare: [\"a b\"]\n"),
 		"single_process:\n  x:\n    config_paths: [/x]\n    config_flag: -c\n    settings:\n      - {name: n, value: v}\n      - {name: n, value: w}\n",
-		"version_env:\n  Postgres: [PG_VERSION]\n",
-		"version_env:\n  postgres: []\n",
 	} {
 		if _, err := ParseTables([]byte(bad)); err == nil {
 			t.Errorf("accepted: %q", bad)

@@ -389,14 +389,14 @@ func imageTag(ref string) string {
 // ImageVersion is the version the user runs, as numbers only: the tag of the
 // image when it starts with one ("1.25-alpine" is "1.25"), else the value of
 // the variable NAME_VERSION that many images set (NGINX_VERSION), or one of
-// those named for the image in hints/hub-tables.yaml; else "". When the tag
+// those named for the image by its row of hints/hub-required.yaml; else "". When the tag
 // gives fewer numbers than the variable and the variable starts with them
 // (tag 1.25, NGINX_VERSION=1.25.5), the variable is the more exact one.
 func ImageVersion(ref string, env []string) string {
 	tag, tagOK := ParseVersion(imageTag(ref))
 	name := ImageName(ref)
 	up := strings.ToUpper(strings.NewReplacer("-", "_", ".", "_").Replace(name))
-	names := append([]string{up + "_VERSION"}, loadedTables().VersionEnv[name]...)
+	names := append([]string{up + "_VERSION"}, requiredVersionEnv(name)...)
 	var fromEnv Version
 	envOK := false
 	for _, want := range names {

@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"gopkg.in/yaml.v3"
 
@@ -27,6 +29,16 @@ type Required struct {
 	// Packages are the packages of the hub that may be used, as
 	// namespace/name.
 	Packages []string `yaml:"packages"`
+
+	// PasswordEnv is the variable of the environment that gives the password to the image, and
+	// PasswordFileEnv the one that names a file of the container that holds it; the package of the
+	// hub reads neither, and the script of the row and the report do. Empty means none.
+	PasswordEnv     string `yaml:"password_env,omitempty"`
+	PasswordFileEnv string `yaml:"password_file_env,omitempty"`
+
+	// VersionEnv are variables of the environment that hold the version of the program, for
+	// the images of the row (besides NAME_VERSION, see ImageVersion).
+	VersionEnv []string `yaml:"version_env,omitempty"`
 
 	// Reason says why the build of the hub is needed.
 	Reason string `yaml:"reason"`
@@ -59,6 +71,29 @@ type Required struct {
 	RestartNote string `yaml:"restart_note,omitempty"`
 }
 
+var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// shippedRequired is the table that ships in the binary, read once. A table that cannot be read is
+// a mistake of the build, which a test catches.
+var shippedRequired = sync.OnceValue(func() []Required {
+	rows, err := DefaultRequired()
+	if err != nil {
+		panic(err)
+	}
+	return rows
+})
+
+// requiredVersionEnv are the version_env of the shipped rows that list the image name.
+func requiredVersionEnv(image string) []string {
+	var out []string
+	for _, r := range shippedRequired() {
+		if contains(r.Images, image) {
+			out = append(out, r.VersionEnv...)
+		}
+	}
+	return out
+}
+
 // ParseRequired reads the text of a table of required builds.
 func ParseRequired(data []byte) ([]Required, error) {
 	var doc struct {
@@ -76,6 +111,11 @@ func ParseRequired(data []byte) ([]Required, error) {
 		for _, n := range append(slices.Clone(r.Images), r.Programs...) {
 			if n != strings.ToLower(n) || strings.Contains(n, "/") {
 				return nil, fmt.Errorf("row %d of the table of required builds: %q must be lower case, a name and not a path", i+1, n)
+			}
+		}
+		for _, n := range append([]string{r.PasswordEnv, r.PasswordFileEnv}, r.VersionEnv...) {
+			if n != "" && !envName.MatchString(n) {
+				return nil, fmt.Errorf("row %d of the table of required builds: %q is not the name of a variable", i+1, n)
 			}
 		}
 		for _, p := range r.Packages {

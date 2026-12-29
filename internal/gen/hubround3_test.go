@@ -22,6 +22,7 @@ func shippedUse(t *testing.T, ns, name, version string) HubUse {
 	u := hubWholeUse(hub.Exact, version, version)
 	u.Package.Namespace, u.Package.Name = ns, name
 	u.EntrypointNote = rows[0].EntrypointNote
+	u.PasswordEnv, u.PasswordFileEnv = rows[0].PasswordEnv, rows[0].PasswordFileEnv
 	u.Superuser = rows[0].Superusers[ns+"/"+name]
 	u.PackageFacts = rows[0].PackageFacts[ns+"/"+name]
 	return u

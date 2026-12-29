@@ -145,6 +145,14 @@ flowchart LR
   CMD --> DJANGO["internal/spec/django"]
   CMD --> UVICORN["internal/spec/uvicorn"]
   CMD --> GUNICORN["internal/spec/gunicorn"]
+  CMD --> NGINX["internal/spec/nginx"]
+  CMD --> POSTGRES["internal/spec/postgres"]
+  GEN --> POSTGRES
+  NGINX --> HUB
+  NGINX --> SPEC
+  POSTGRES --> COMPOSE
+  POSTGRES --> HUB
+  POSTGRES --> SPEC
   DIAGNOSE --> DOCKER
   DIAGNOSE --> TRACE
   GEN --> COMPOSE
@@ -215,6 +223,8 @@ internal/compose, internal/dockerfile, internal/docker, internal/interp, interna
 | internal/spec | Types of a specialization card and of the start plan, the registry of the cards, and ApplyStart, the policy of the entrypoint and of the command of a start mode (docs/spec.md) |
 | internal/spec/apache | The card of httpd and apache2: the suggestion of the report that runs them in one process |
 | internal/spec/django, internal/spec/uvicorn, internal/spec/gunicorn | The cards of the Python servers: the command that runs them in one process, suggested in the report and applied through their rows; gunicorn also reads its configuration file and checks the environment |
+| internal/spec/nginx | The card of nginx: the configuration files that the recipe of the hub package is read for, and the least volume |
+| internal/spec/postgres | The card of postgres: the file of the password of a build used whole, and what was seen of the passwords of the hub packages |
 | internal/spec/pyserver | What the three cards share: how the command line of a Python server is read, and the start plan made of their advice |
 | internal/catalog | The lists of program names embedded in hints/programs.yaml, read once and checked (docs/catalog.md) |
 

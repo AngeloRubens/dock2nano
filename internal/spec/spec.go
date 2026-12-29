@@ -213,8 +213,8 @@ type ImageReader interface {
 // files of an image, the messages, the environment. A card receives a Host so it never imports cmd.
 //
 // Provisional. For the cards libc and jvm it still lacks HasImage, ManifestExists, Build, the
-// removal of an image and the tag. Steps 3, 4 and 8 of the plan may change the signatures of Host,
-// Swap and HubCase.
+// removal of an image and the tag. Steps 3 and 4 of the plan may change the signatures of Host and
+// Swap.
 type Host interface {
 	// OpenImage opens an image to read its files without running it.
 	OpenImage(ctx context.Context, image string) (ImageReader, error)
@@ -245,16 +245,28 @@ type Derived struct {
 	Why   string
 }
 
-// HubCase is what the hub step is asked.
+// HubCase is what the hub step asks a card, for a service that was observed.
 type HubCase struct {
+	// Program is the base name of the observed program.
 	Program string
-	Row     string
+	// PasswordFileEnv is the variable that names the file of the password, from the row of the
+	// build of the hub that is used whole; "" for a row with none and for a recipe.
+	PasswordFileEnv string
+	// ComposeEnv is what the compose file gives the service, as NAME=value.
+	ComposeEnv []string
+	// Dir is the directory of the compose file.
+	Dir string
 }
 
-// HubOutcome is what the hub step did.
+// HubOutcome is what a card gives the hub step. The step itself stays common.
 type HubOutcome struct {
-	Done bool
-	Why  string
+	// ConfigFiles are the files of the package that its recipe is read for.
+	ConfigFiles []string
+	// MinVolume is the least size of the writable volume, "" for none, and MinVolumeEvidence says
+	// what was seen that the size is for.
+	MinVolume, MinVolumeEvidence string
+	// PasswordFile is the path on this machine of the file of the password, or "".
+	PasswordFile string
 }
 
 // Interfaces of the phases. All are optional; Implementing finds them.
@@ -284,9 +296,9 @@ type StartPlanner interface {
 	PlanStart(s Subject) (StartPlan, bool)
 }
 
-// Hubber runs the hub step (phase F6).
+// Hubber gives its part of the hub step (phase F6); false when the case is not its own.
 type Hubber interface {
-	HubStep(ctx context.Context, h Host, s Subject, hc HubCase) (HubOutcome, error)
+	HubStep(s Subject, hc HubCase) (HubOutcome, bool)
 }
 
 // Reporter adds notes that are not a start mode (phase F7).

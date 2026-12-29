@@ -9,6 +9,10 @@
 # and francescolavra/postgres 16.2 both answered pg_isready with "accepting
 # connections", 2 of 2 for each of the two packages, alone, with no app.
 #
+# password_env and password_file_env are the variables that give the image the
+# password, as a value and as the path of a file; version_env are variables that
+# hold the version of the program for the images of the row.
+#
 # The text of entrypoint_note can hold {NAME}, {NAME|default}, {A,B} (the first
 # of A and B that is set), {NAME:ident} (a quoted identifier), {HUB_SUPERUSER}
 # (from superusers) and {HUB_FACTS} (from package_facts); both must have an
@@ -36,6 +40,9 @@
 rows:
   - images: [postgres, postgresql]
     programs: [postgres]
+    version_env: [PG_VERSION]
+    password_env: POSTGRES_PASSWORD
+    password_file_env: POSTGRES_PASSWORD_FILE
     packages:
       - francescolavra/postgres
       - eyberg/postgresql

@@ -9,13 +9,14 @@ that is not there, when Section or a Row of a card is not in the catalog, and wh
 Requires make a cycle. A card whose Requires is off is off too (Registry.Active).
 
 Rule of every step: no behaviour changes. The package has no concrete card; each card is a package
-under internal/spec: apache (step 6), django, uvicorn and gunicorn (step 7). The golden files of
-step 0 are unchanged and must stay so. cmd/convert.go calls the package for ApplyStart (see below)
-and the cards for the start plan, and internal/gen uses StartPlan for the suggestion of the report.
+under internal/spec: apache (step 6), django, uvicorn and gunicorn (step 7), nginx and postgres
+(step 8). The golden files of step 0 are unchanged and must stay so. cmd/convert.go calls the
+package for ApplyStart (see below) and the cards for the start plan, cmd/hub.go the cards of the
+hub step, and internal/gen uses StartPlan for the suggestion of the report.
 
 Import rule: spec imports compose, docker, observe and plan, never cmd or gen. A card package
-also imports hub (the rows of the table) and trace, and the three Python cards import pyserver. gen
-imports spec and the card packages, cmd too; a type that they need lives in spec, so
+also imports hub (the rows of the table); apache and the Python cards import trace, and the three
+Python cards import pyserver. gen imports spec and the card packages, cmd too; a type that they need lives in spec, so
 gen -> spec -> gen cannot happen.
 
 Catalog: internal/catalog is the catalog (step 2, see docs/catalog.md). The registry asks only for the interface
@@ -33,8 +34,8 @@ Catalog (Has(key) bool), with full dotted keys such as "single_process.nginx".
   empty Row is allowed).
 - The registry is read-only. It copies the cards it is given and gives out copies, with their slices
   copied (After, Requires, Off, Rows, the lists of the Matcher). Impl and Matcher.Func are shared.
-- Host, Swap and HubCase are provisional: for the cards libc and jvm Host still lacks HasImage,
-  ManifestExists, Build, the removal of an image and the tag, and steps 3, 4 and 8 may change them.
+- Host and Swap are provisional: for the cards libc and jvm Host still lacks HasImage,
+  ManifestExists, Build, the removal of an image and the tag, and steps 3 and 4 may change them.
 
 ## ApplyStart (step 5)
 
@@ -140,3 +141,31 @@ yet.
 Differences from the plan document: the names, the prefixes, the defaults and the texts of the
 checks of gunicorn stay in Go (the plan proposes to move them to the catalog, which would be a new
 schema of the rows); the Matcher uses Func and not the data of Invoke, which nothing reads.
+
+## The cards nginx and postgres (step 8)
+
+Both have a part in the hub step through Hubber: HubStep(Subject, HubCase) returns a HubOutcome, or
+false when the case is not the card's. The step itself stays common in cmd/hub.go (when the hub is
+read, which package, the report); cmd asks the cards of the list hubCards. This replaces the
+signature of the sketch, which had a context and a Host: a card gives data and reads no hub.
+
+nginx gives, for the recipe of a program named nginx (in any mix of upper and lower case), the
+configuration paths and the least volume of the row single_process.nginx. internal/gen still writes
+the settings of the row into the configuration of the user by the name of the program, with no
+program name in the code; a test of cmd fails when a row with settings has no card that reads its
+files.
+
+postgres gives, for a build used whole whose row names a variable of the file of the password, the
+file on this machine of the secret mounted there, and it holds what was seen of the passwords of the
+tried packages (francescolavra/postgres, eyberg/postgresql), which internal/gen prints.
+
+The row of postgres in hints/hub-required.yaml has three more keys (docs: D6, D7 of the plan):
+password_env, password_file_env and version_env. internal/gen receives the two names in HubUse, so a
+row without them has no password detection. version_env left hints/hub-tables.yaml, so the two
+image names of postgres are written once, in the images of the row; hub.ImageVersion reads it from
+the table that ships in the binary.
+
+Kept where they were: POSTGRES_USER, POSTGRES_DB and the other names inside the texts and the script
+of the row, which are data of the row already; POSTGRES_PASSWORD inside the credentials text of
+francescolavra/postgres, which tells what was run; and the credentials text of eyberg/mysql in
+internal/gen, which has no row and no card.

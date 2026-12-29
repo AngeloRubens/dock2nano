@@ -13,6 +13,7 @@ import (
 	"github.com/AngeloRubens/dock2nano/internal/hub"
 	"github.com/AngeloRubens/dock2nano/internal/observe"
 	"github.com/AngeloRubens/dock2nano/internal/plan"
+	"github.com/AngeloRubens/dock2nano/internal/spec/postgres"
 )
 
 // HubUse is what the hub of ops packages gave for one service.
@@ -71,10 +72,14 @@ type HubUse struct {
 	// name of compose.yaml. Empty means the compose name of the service.
 	Instance string
 
+	// PasswordEnv and PasswordFileEnv are password_env and password_file_env of
+	// the row of the required builds; empty when the row has none.
+	PasswordEnv, PasswordFileEnv string
+
 	// PasswordFile is the path on this machine of the file that the compose
-	// file gives to POSTGRES_PASSWORD_FILE (the file of a secret, as the host
-	// has it); empty when there is none or it is not known. The script reads
-	// the file when it runs; the tool never reads it.
+	// file gives to PasswordFileEnv (the file of a secret, as the host has
+	// it); empty when there is none or it is not known. The script reads the
+	// file when it runs; the tool never reads it.
 	PasswordFile string
 
 	// Recipe is what was read from the package.
@@ -425,11 +430,11 @@ func noteInputs(u HubUse, obs *observe.Result) ([]string, map[string]string) {
 			last[k] = v
 		}
 	}
-	if last["POSTGRES_PASSWORD"] != "" {
+	if u.PasswordEnv != "" && last[u.PasswordEnv] != "" {
 		fixed["HUB_PWENV"] = "yes"
 		fixed["HUB_PW"] = "yes"
 	}
-	if f := last["POSTGRES_PASSWORD_FILE"]; f != "" && u.PasswordFile == "" {
+	if f := last[u.PasswordFileEnv]; u.PasswordFileEnv != "" && f != "" && u.PasswordFile == "" {
 		fixed["HUB_PWLOST"] = f
 	}
 	return env, fixed
@@ -512,9 +517,9 @@ func postUpSaid(u HubUse, obs *observe.Result) string {
 	case fixed["HUB_PWFILE"] != "":
 		pw = "It sets the password of the role (ALTER ROLE) from the file " + plainText(fixed["HUB_PWFILE"]) + ", the file of the secret of the compose file on this machine, read when the script runs; the value is not in the script or in this report, and goes to psql only through PGPASSWORD and standard input, never as an argument."
 	case fixed["HUB_PWENV"] != "":
-		pw = "It sets the password of the role (ALTER ROLE) from the variable POSTGRES_PASSWORD of the shell that runs it (this was run only as far as the sudo line and the message that the password was set, in run 45409545710, where the backend then answered 404, not investigated; only the password from a file was run end to end, in run 45405259016; export it first; the value is not in the script or in this report, and goes to psql only through PGPASSWORD and standard input, never as an argument); if the variable is empty no password is set."
+		pw = "It sets the password of the role (ALTER ROLE) from the variable " + u.PasswordEnv + " of the shell that runs it (this was run only as far as the sudo line and the message that the password was set, in run 45409545710, where the backend then answered 404, not investigated; only the password from a file was run end to end, in run 45405259016; export it first; the value is not in the script or in this report, and goes to psql only through PGPASSWORD and standard input, never as an argument); if the variable is empty no password is set."
 	case fixed["HUB_PWLOST"] != "":
-		pw = "It sets no password: POSTGRES_PASSWORD_FILE is " + plainText(fixed["HUB_PWLOST"]) + ", which is not the target of a file secret of the compose file, so the file on this machine is not known."
+		pw = "It sets no password: " + u.PasswordFileEnv + " is " + plainText(fixed["HUB_PWLOST"]) + ", which is not the target of a file secret of the compose file, so the file on this machine is not known."
 	}
 	return "A script, post-up-<the pkg name of the service in compose.yaml>.sh (named in the item post-up script, and in the list of the written files), is written next to compose.yaml; it creates " + strings.Join(what, " and ") + ", each only if it is absent. It does not do what the rest of the entrypoint does (the files of /docker-entrypoint-initdb.d, initdb). ops compose up does NOT run it and neither does this tool: run it yourself after ops compose up, once the database is up (it waits until a psql SELECT 1 as the superuser succeeds: up to 24 tries, 5 seconds apart, each with a connect timeout of 5 seconds, so 2 to 4 minutes at most). A service that connects to the database before the script has made it may exit; the timing was not measured (in run 44908630495 a backend connected about 43 seconds after CREATE DATABASE), so start the database first, run the script, then the rest, if that happens. Under sudo the variables that the script reads are kept with sudo --preserve-env (the line of the next steps does it, with names only). It needs psql on your machine (the script says how to install it). " + pw + " It was not run against the package by this tool."
 }
@@ -565,7 +570,7 @@ func PostUpPreserve(u HubUse, obs *observe.Result) []string {
 	_, fixed := noteInputs(u, obs)
 	var names []string
 	if fixed["HUB_PWENV"] != "" {
-		names = append(names, "POSTGRES_PASSWORD")
+		names = append(names, u.PasswordEnv)
 	}
 	return append(names, "PGHOST", "POSTUP_TRIES")
 }
@@ -842,11 +847,10 @@ func plural(n int, one, many string) string {
 // hub that were tried in a CI run, and of no other.
 func hubCredentials(u HubUse) []plan.Item {
 	p := u.Package
+	if msg := postgres.Credentials(p.Ref(), p.Version); msg != "" {
+		return []plan.Item{u.item(plan.Unsupported, "hub credentials", msg)}
+	}
 	switch {
-	case p.Ref() == "francescolavra/postgres" && (p.Version == "16.0" || p.Version == "16.2"):
-		return []plan.Item{u.item(plan.Unsupported, "hub credentials", "in a CI run the hub package francescolavra/postgres "+p.Version+" accepted the user postgres without a password (none was sent), whether or not POSTGRES_PASSWORD was set; the password of your image should not be taken to be in effect")}
-	case p.Ref() == "eyberg/postgresql" && p.Version == "11.3.0":
-		return []plan.Item{u.item(plan.Unsupported, "hub credentials", "in the hub package eyberg/postgresql 11.3.0 the superuser is eyberg; role postgres does not exist (run 44909583390); an application that connects as postgres or as POSTGRES_USER is refused")}
 	case p.Ref() == "eyberg/mysql" && p.Version == "5.7.29":
 		return []plan.Item{u.item(plan.Unsupported, "hub credentials", "in a CI run the hub package eyberg/mysql 5.7.29 accepted root/root, which its notes give as the default login; whether MYSQL_ROOT_PASSWORD is applied was not told apart from that")}
 	}

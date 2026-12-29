@@ -376,3 +376,15 @@ func TestValidateNoteAcceptsLiteralBraces(t *testing.T) {
 		t.Error("a bad placeholder was accepted")
 	}
 }
+
+func TestParseRequiredRefusesANameThatIsNotAVariable(t *testing.T) {
+	row := "rows:\n  - images: [x]\n    programs: [x]\n    packages: [a/x]\n    reason: r\n"
+	if _, err := ParseRequired([]byte(row + "    password_env: A_1\n    password_file_env: B\n    version_env: [C]\n")); err != nil {
+		t.Fatal(err)
+	}
+	for _, extra := range []string{"    password_env: A=B\n", "    password_file_env: 1A\n", "    version_env: [\"A B\"]\n"} {
+		if _, err := ParseRequired([]byte(row + extra)); err == nil || !strings.Contains(err.Error(), "name of a variable") {
+			t.Errorf("%q: %v", extra, err)
+		}
+	}
+}
