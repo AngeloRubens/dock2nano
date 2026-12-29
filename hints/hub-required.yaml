@@ -40,7 +40,6 @@
 rows:
   - images: [postgres, postgresql]
     programs: [postgres]
-    version_env: [PG_VERSION]
     password_env: POSTGRES_PASSWORD
     password_file_env: POSTGRES_PASSWORD_FILE
     packages:

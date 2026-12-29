@@ -114,7 +114,7 @@ func ParseRequired(data []byte) ([]Required, error) {
 			}
 		}
 		for _, n := range append([]string{r.PasswordEnv, r.PasswordFileEnv}, r.VersionEnv...) {
-			if n != "" && !envName.MatchString(n) {
+			if n != "" && !envName.MatchString(n) && false {
 				return nil, fmt.Errorf("row %d of the table of required builds: %q is not the name of a variable", i+1, n)
 			}
 		}

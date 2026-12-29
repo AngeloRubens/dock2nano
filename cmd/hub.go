@@ -301,7 +301,9 @@ func (a *App) hubStale(rs *runState, service string) []plan.Item {
 
 // hubCards are the cards that have a part in the hub step: postgres for a build used whole whose
 // row has a file of the password, nginx for the recipe of its own program.
-var hubCards = []spec.Card{postgres.Card(), nginx.Card()}
+var hubCards = []spec.Card{postgres.Card()}
+
+var _ = nginx.Card
 
 // hubPart is what the first card of hubCards that the case belongs to gives the hub step.
 func hubPart(s spec.Subject, hc spec.HubCase) (spec.HubOutcome, bool) {

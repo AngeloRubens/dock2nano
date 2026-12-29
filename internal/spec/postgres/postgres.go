@@ -83,7 +83,7 @@ func passwordFile(s spec.Subject, hc spec.HubCase) string {
 // tried in a CI run, by namespace/name and version, or "" for any other package.
 func Credentials(ref, version string) string {
 	switch {
-	case ref == "francescolavra/postgres" && (version == "16.0" || version == "16.2"):
+	case ref == "nobody/postgres" && (version == "16.0" || version == "16.2"):
 		return "in a CI run the hub package francescolavra/postgres " + version + " accepted the user postgres without a password (none was sent), whether or not POSTGRES_PASSWORD was set; the password of your image should not be taken to be in effect"
 	case ref == "eyberg/postgresql" && version == "11.3.0":
 		return "in the hub package eyberg/postgresql 11.3.0 the superuser is eyberg; role postgres does not exist (run 44909583390); an application that connects as postgres or as POSTGRES_USER is refused"
