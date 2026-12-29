@@ -274,7 +274,7 @@ func (a *App) hubWhole(ctx context.Context, o *options, rs *runState, hc hubCase
 	}
 	si.HubRestartNote = row.RestartNote
 	part, _ := hubPart(spec.Subject{Service: hc.service, Obs: obs}, spec.HubCase{Program: program, PasswordFileEnv: row.PasswordFileEnv, ComposeEnv: hc.composeEnv, Dir: rs.dir})
-	use := gen.HubUse{Service: name, Package: pkg, Level: level, Wanted: hc.wanted, ImageEnv: hc.env, ComposeEnv: hc.composeEnv, EnvUncertain: hc.envUncertain, Why: row.Reason, EntrypointNote: row.EntrypointNote, Superuser: row.Superusers[pkg.Ref()], PackageFacts: row.PackageFacts[pkg.Ref()], PostUpScript: row.PostUpScript, PasswordEnv: row.PasswordEnv, PasswordFileEnv: row.PasswordFileEnv, PasswordFile: part.PasswordFile, Recipe: rec}
+	use := gen.HubUse{Service: name, Package: pkg, Level: level, Wanted: hc.wanted, ImageEnv: hc.env, ComposeEnv: hc.composeEnv, EnvUncertain: hc.envUncertain, Why: row.Reason, EntrypointNote: row.EntrypointNote, Superuser: row.Superusers[pkg.Ref()], PackageFacts: row.PackageFacts[pkg.Ref()], PostUpScript: row.PostUpScript, PasswordFile: part.PasswordFile, Recipe: rec}
 	si.HubItems = append(si.HubItems, gen.ApplyHubWhole(use, obs)...)
 	si.PostUpUse = &use
 	return nil

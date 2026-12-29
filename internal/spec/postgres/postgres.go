@@ -65,7 +65,7 @@ func passwordFile(s spec.Subject, hc spec.HubCase) string {
 		return ""
 	}
 	for _, v := range s.Service.Volumes {
-		if v.Secret && v.Target == target && v.Source != "" {
+		if v.Target == target && v.Source != "" {
 			f := v.Source
 			if !filepath.IsAbs(f) {
 				f = filepath.Join(hc.Dir, f)
