@@ -434,7 +434,7 @@ func noteInputs(u HubUse, obs *observe.Result) ([]string, map[string]string) {
 		fixed["HUB_PWENV"] = "yes"
 		fixed["HUB_PW"] = "yes"
 	}
-	if f := last[u.PasswordFileEnv]; u.PasswordFileEnv != "" && f != "" && u.PasswordFile == "" {
+	if f := last["POSTGRES_PASSWORD_FILE"]; f != "" && u.PasswordFile == "" {
 		fixed["HUB_PWLOST"] = f
 	}
 	return env, fixed
