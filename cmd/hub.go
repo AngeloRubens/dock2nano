@@ -273,7 +273,7 @@ func (a *App) hubWhole(ctx context.Context, o *options, rs *runState, hc hubCase
 		si.HubItems = append(si.HubItems, hubNote(name, "command", "the package of the hub does not run the command of --command"))
 	}
 	si.HubRestartNote = row.RestartNote
-	part, _ := hubPart(spec.Subject{Service: hc.service, Obs: obs}, spec.HubCase{Program: program, PasswordFileEnv: row.PasswordFileEnv, ComposeEnv: hc.composeEnv, Dir: rs.dir})
+	part, _ := hubPart(spec.Subject{Service: hc.service, Obs: obs}, spec.HubCase{Program: program, PasswordFileEnv: row.PasswordFileEnv, ComposeEnv: append(slices.Clone(hc.env), hc.composeEnv...), Dir: rs.dir})
 	use := gen.HubUse{Service: name, Package: pkg, Level: level, Wanted: hc.wanted, ImageEnv: hc.env, ComposeEnv: hc.composeEnv, EnvUncertain: hc.envUncertain, Why: row.Reason, EntrypointNote: row.EntrypointNote, Superuser: row.Superusers[pkg.Ref()], PackageFacts: row.PackageFacts[pkg.Ref()], PostUpScript: row.PostUpScript, PasswordEnv: row.PasswordEnv, PasswordFileEnv: row.PasswordFileEnv, PasswordFile: part.PasswordFile, Recipe: rec}
 	si.HubItems = append(si.HubItems, gen.ApplyHubWhole(use, obs)...)
 	si.PostUpUse = &use
