@@ -126,7 +126,7 @@ func TestReviewJvmSwap(t *testing.T) {
 	h.write("ctx/Dockerfile", "FROM alpine AS jre\nFROM alpine\nCOPY --from=jre /jre /jre\nCOPY app.jar /app/\n")
 	h.write("ctx/app.jar", "PK")
 	h.write("compose.yaml", "name: camel\nservices:\n  web:\n    build: ./ctx\n")
-	cfg := &docker.ImageConfig{ID: camelID, RepoTags: []string{"camel/web:latest"}}
+	cfg := &docker.ImageConfig{ID: camelID, RepoTags: []string{"dock2nano/camel/web:latest"}}
 	cfg.Env = []string{"PATH=/jre/bin:/usr/bin:/bin", "JAVA_HOME=/jre", "JAVA_VERSION=jdk-21.0.13+2"}
 	cfg.Entrypoint = []string{"java", "-jar", "/app/app.jar"}
 	files := map[string]string{
@@ -135,9 +135,9 @@ func TestReviewJvmSwap(t *testing.T) {
 		"/app": "/", "/app/app.jar": "PK",
 	}
 	h.dock.manifests = map[string]bool{"eclipse-temurin:21-jre": true}
-	h.dock.images["camel/web:latest"] = cfg
+	h.dock.images["dock2nano/camel/web:latest"] = cfg
 	h.dock.images["dock2nano/jvm/web:abcdef012345"] = &docker.ImageConfig{Env: []string{"JAVA_HOME=/opt/java/openjdk", "JAVA_VERSION=jdk-21.0.14+7"}}
-	h.app.Files = reviewFiles{images: map[string]map[string]string{"camel/web:latest": files, camelID: files}}
+	h.app.Files = reviewFiles{images: map[string]map[string]string{"dock2nano/camel/web:latest": files, camelID: files}}
 	sys := t.TempDir()
 	observeFake := h.app.Observe
 	h.app.Observe = func(ctx context.Context, o observe.Options) (*observe.Result, error) {
