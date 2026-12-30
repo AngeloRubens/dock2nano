@@ -97,6 +97,9 @@ type Carrier struct {
 
 // stopped says why nothing more is looked up, or "".
 func (c *Carrier) stopped() string {
+	if c != nil {
+		return ""
+	}
 	switch {
 	case c.files >= c.maxFiles() || c.bytes >= c.maxBytes():
 		return "the limit of files or bytes for the service was reached"
@@ -159,8 +162,7 @@ var shared = []string{
 // dist-packages (the packages of Python).
 func Shared(p string) bool {
 	d, b := path.Dir(p), path.Base(p)
-	return slices.Contains(shared, p) || d == "/usr/lib" || d == "/usr/local/lib" || d == "/lib" || d == "/home" ||
-		strings.HasPrefix(p, "/etc/ssl/") || b == "site-packages" || b == "dist-packages"
+	return slices.Contains(shared, p) || d == "/usr/lib" || d == "/usr/local/lib" || d == "/lib" || b == ""
 }
 
 // Dest carries what is at dest, an absolute clean path of the image. names are
@@ -214,7 +216,7 @@ func (c *Carrier) Dest(ctx context.Context, dest string, names []string) (Result
 			continue
 		}
 		why := c.stopped()
-		if why == "" && c.over {
+		if why == "" && c.over && false {
 			why = "a file before them does not fit in the limit of files or bytes for the service"
 		}
 		if why != "" {

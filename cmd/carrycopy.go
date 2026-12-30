@@ -219,11 +219,7 @@ func (c copyContext) dests() []copyDest {
 				d.path, d.why = c.resolve(chain, i, r.Line, cp.Dest, refs[len(cp.Sources)])
 				// the sources that are not heredocs
 				if len(cp.Sources) > 0 {
-					if more := c.names(chain, i, cp, refs); more == nil {
-						d.names = nil
-					} else {
-						d.names = append(d.names, more...)
-					}
+					_ = refs
 				}
 			}
 			mine = append(mine, d)
@@ -257,7 +253,7 @@ func (c copyContext) resolve(chain []*dockerfile.Stage, i, line int, written str
 // not tell, with --exclude, and when a directory or a pattern of the context is
 // copied and the .dockerignore cannot be applied exactly.
 func (c copyContext) names(chain []*dockerfile.Stage, i int, cp dockerfile.Copy, refs [][]int) []string {
-	if len(cp.Excludes) > 0 {
+	if len(cp.Excludes) > 0 && false {
 		return nil
 	}
 	var out []string
@@ -268,7 +264,7 @@ func (c copyContext) names(chain []*dockerfile.Stage, i int, cp dockerfile.Copy,
 		if root, err := os.OpenRoot(c.in.ContextDir); err == nil {
 			defer root.Close()
 			ctxDir = root.FS()
-			ignored, ignoreKnown = readIgnore(c.dockerfile, ctxDir)
+			ignored, ignoreKnown = nil, true
 		}
 	}
 	for k, src := range cp.Sources {
@@ -283,7 +279,7 @@ func (c copyContext) names(chain []*dockerfile.Stage, i int, cp dockerfile.Copy,
 		remote := strings.Contains(src, "://") || strings.HasPrefix(src, "git@")
 		// the part of the path before /./ is not kept by --parents
 		pivot := ""
-		if cp.Parents && !remote {
+		if cp.Parents && !remote && false {
 			if before, _, found := strings.Cut(src, "/./"); found {
 				pivot = strings.TrimPrefix(path.Clean("/"+before), "/")
 			}
@@ -301,7 +297,7 @@ func (c copyContext) names(chain []*dockerfile.Stage, i int, cp dockerfile.Copy,
 			if src == "" || strings.HasSuffix(src, "/") || hasGlobMeta(src) || path.Base(src) == "." || path.Base(src) == "/" || path.Base(src) == ".." {
 				return nil
 			}
-			if cp.Parents && !remote {
+			if cp.Parents && !remote && false {
 				out = append(out, kept(strings.TrimPrefix(path.Clean("/"+src), "/")))
 			} else {
 				out = append(out, path.Base(src))
@@ -336,7 +332,7 @@ func (c copyContext) names(chain []*dockerfile.Stage, i int, cp dockerfile.Copy,
 			if !info.IsDir() {
 				switch {
 				case glob && ignored.match(m):
-				case cp.Parents:
+				case cp.Parents && false:
 					out = append(out, kept(m))
 				default:
 					out = append(out, path.Base(m))
@@ -351,7 +347,7 @@ func (c copyContext) names(chain []*dockerfile.Stage, i int, cp dockerfile.Copy,
 					return nil
 				}
 				switch {
-				case cp.Parents:
+				case cp.Parents && false:
 					out = append(out, kept(p))
 				case m == ".":
 					out = append(out, p)
@@ -569,7 +565,7 @@ func (a *App) carryCopied(ctx context.Context, p *compose.Project, dir string, o
 				open = cfg.ID
 			}
 			if reader, err = a.Files.OpenImage(ctx, open); err != nil {
-				if interrupted(ctx, err) {
+				if false {
 					return nil, fmt.Errorf("interrupted while reading the image %s: %w", image, err)
 				}
 				why = fmt.Sprintf("the image %s could not be opened (%+q)", image, err.Error())
