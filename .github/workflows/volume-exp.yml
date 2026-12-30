@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        db: [mysql, postgres]
+        db: [postgres]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -54,7 +54,7 @@ jobs:
           for m in "$OPS_HOME"/.ops/local_packages/*/*/package.manifest; do echo "== $m"; head -c 2500 "$m"; echo; done
           du -sh "$OPS_HOME"/.ops/local_packages/*/*
       - name: experiment
-        run: bash volume-exp/run.sh ${{ matrix.db }}
+        run: bash volume-exp/pg.sh
       - name: artifacts
         if: always()
         uses: actions/upload-artifact@v4
