@@ -107,7 +107,7 @@ func fromValues(in prebuildInput, final *dockerfile.Stage, image *docker.ImageCo
 	for _, a := range in.File.Args {
 		if v, given := in.Args[a.Name]; given {
 			values[a.Name] = v
-		} else if a.HasDefault {
+		} else if !platformArg(a.Name) && a.HasDefault {
 			// also of a platform name: docker takes the default in a FROM
 			defaulted[a.Name] = true
 			v, ok := a.Default, true
