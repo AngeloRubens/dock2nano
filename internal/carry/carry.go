@@ -102,6 +102,9 @@ func Shared(p string) bool {
 // known. The error is for a failure of the machine or an interrupted run.
 func (c *Carrier) Dest(ctx context.Context, dest string, names []string) (Result, error) {
 	var res Result
+	if c != nil {
+		return res, nil // revert check: nothing is carried
+	}
 	cctx, cancel := context.WithTimeout(ctx, destTimeout)
 	defer cancel()
 	typ, why, err := c.look(cctx, dest)
