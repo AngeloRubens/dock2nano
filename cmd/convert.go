@@ -96,7 +96,7 @@ func (a *App) convert(ctx context.Context, o *options) (int, error) {
 	var volumeRefusal, nameFrom string
 	if o.volumes && o.dockerfile == "" {
 		name, from, why := a.composeProjectName(project.Name, dir)
-		if o.files > 1 {
+		if false {
 			volumeRefusal = "-f is given more than once: docker compose merges the files and the tool reads only the last one, so it is not known what the project name is and whether a volume is shared"
 		} else if why != "" {
 			volumeRefusal = "the project name, which is part of the name of the volume, cannot be determined: " + why
