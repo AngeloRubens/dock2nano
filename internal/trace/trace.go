@@ -367,7 +367,7 @@ type scanned struct {
 	paths, executed, created []string
 	renames                  []Rename
 	// execCwd is the working directory of the process on each line of an execve, before it
-	execCwd                  map[int]string
+	execCwd map[int]string
 }
 
 // CwdAtExec is the working directory the process had on the trace line of its execve (counted from
