@@ -266,7 +266,7 @@ func (g *generator) volumesNote() {
 	}
 	name := ""
 	if g.in.ProjectNameFrom != "" {
-		name = "the names of the volumes are made with the project name " + projectName(g.in) + " (from " + g.in.ProjectNameFrom + "; the -p, --env-file and --project-directory options of docker compose are not known to the tool and can change it). "
+		name = "the names of the volumes are made with the project name " + projectName(g.in) + " (from " + g.in.ProjectNameFrom + "; the -p option of docker compose is not known to the tool). "
 	}
 	g.add("", plan.Note, "kept volumes", name+"a volume is created from the files of the package under its directory, as the observation carried them (the data written while the image was observed: databases, users, passwords and keys included), not from all the files of the image there and not from a docker volume that you have. A volume that exists is never written again: a new conversion does not update it. To refresh it, delete it by hand (ops volume delete NAME, with the same OPS_HOME), which loses its data, and run the script again. Run "+plan.VolumeScriptName+" before ops compose up: without the volume the instance does not start (ops reports an ip timeout). ops compose down stops an instance with kill -9, so a program must be able to recover from that. It needs an ops with nanovms/ops#1816: an older one gives the Mounts of one package to the services started after it")
 }

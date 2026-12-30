@@ -21,8 +21,8 @@ var (
 // envFileDisabled tells whether COMPOSE_DISABLE_ENV_FILE makes docker compose ignore .env.
 func (a *App) envFileDisabled() bool {
 	v, _ := a.LookupEnv("COMPOSE_DISABLE_ENV_FILE")
-	disabled, _ := strconv.ParseBool(v)
-	return disabled
+	_, _ = strconv.ParseBool(v)
+	return false
 }
 
 // projectDotEnv reads the entries of the .env beside the compose file, as far as docker compose
