@@ -212,10 +212,10 @@ func TestStageFields(t *testing.T) {
 			{Command: Command{Exec: []string{"x", "y"}, Set: true}, Line: 3},
 			{Command: Command{Shell: "[ -f /x ] && y", Set: true}, Line: 4},
 		}},
-		{"copy", df("FROM a", "copy a b /dest/"), func(s *Stage) any { return s.Copies }, []Copy{{"COPY", "", []string{"a", "b"}, "/dest/", "", "", 2, false, nil}}},
-		{"copy options", df("FROM a", "COPY --from=builder --chown=1:2 --chmod=755 /x /y"), func(s *Stage) any { return s.Copies }, []Copy{{"COPY", "builder", []string{"/x"}, "/y", "1:2", "755", 2, false, nil}}},
-		{"add json", df("FROM a", `ADD ["a b", "/c"]`), func(s *Stage) any { return s.Copies }, []Copy{{"ADD", "", []string{"a b"}, "/c", "", "", 2, false, nil}}},
-		{"add url", df("FROM a", "ADD https://example.com/x.tgz /opt/"), func(s *Stage) any { return s.Copies }, []Copy{{"ADD", "", []string{"https://example.com/x.tgz"}, "/opt/", "", "", 2, false, nil}}},
+		{"copy", df("FROM a", "copy a b /dest/"), func(s *Stage) any { return s.Copies }, []Copy{{"COPY", "", []string{"a", "b"}, "/dest/", "", "", 2, false, nil, ""}}},
+		{"copy options", df("FROM a", "COPY --from=builder --chown=1:2 --chmod=755 /x /y"), func(s *Stage) any { return s.Copies }, []Copy{{"COPY", "builder", []string{"/x"}, "/y", "1:2", "755", 2, false, nil, ""}}},
+		{"add json", df("FROM a", `ADD ["a b", "/c"]`), func(s *Stage) any { return s.Copies }, []Copy{{"ADD", "", []string{"a b"}, "/c", "", "", 2, false, nil, ""}}},
+		{"add url", df("FROM a", "ADD https://example.com/x.tgz /opt/"), func(s *Stage) any { return s.Copies }, []Copy{{"ADD", "", []string{"https://example.com/x.tgz"}, "/opt/", "", "", 2, false, nil, ""}}},
 		{"healthcheck", df("FROM a", "HEALTHCHECK --interval=30s --retries=3 CMD curl -f http://localhost/"), func(s *Stage) any { return s.Healthcheck }, &Healthcheck{Test: Command{Shell: "curl -f http://localhost/", Set: true}, Options: []string{"--interval=30s", "--retries=3"}}},
 		{"healthcheck exec", df("FROM a", `HEALTHCHECK CMD ["a", "b"]`), func(s *Stage) any { return s.Healthcheck }, &Healthcheck{Test: Command{Exec: []string{"a", "b"}, Set: true}}},
 		{"healthcheck none", df("FROM a", "healthcheck none"), func(s *Stage) any { return s.Healthcheck }, &Healthcheck{None: true}},
@@ -556,13 +556,13 @@ func TestBuilderFlags(t *testing.T) {
 		src  string
 		want []Copy
 	}{
-		{"quoted chown", df("FROM a", `COPY --chown="1:2" a b`), []Copy{{"COPY", "", []string{"a"}, "b", "1:2", "", 2, false, nil}}},
-		{"quoted from", df("FROM a", `COPY --from="builder" /x /y`), []Copy{{"COPY", "builder", []string{"/x"}, "/y", "", "", 2, false, nil}}},
-		{"single quoted chmod", df("FROM a", `COPY --chmod='755' /x /y`), []Copy{{"COPY", "", []string{"/x"}, "/y", "", "755", 2, false, nil}}},
-		{"quoted value with a space", df("FROM a", `COPY --chown="a b" x y`), []Copy{{"COPY", "", []string{"x"}, "y", "a b", "", 2, false, nil}}},
-		{"quote in the middle", df("FROM a", `ADD --chown=a" "b x y`), []Copy{{"ADD", "", []string{"x"}, "y", "a b", "", 2, false, nil}}},
-		{"double dash ends the options", df("FROM a", "COPY --chmod=755 -- --odd dest"), []Copy{{"COPY", "", []string{"--odd"}, "dest", "", "755", 2, false, nil}}},
-		{"double dash alone", df("FROM a", "COPY -- a b"), []Copy{{"COPY", "", []string{"a"}, "b", "", "", 2, false, nil}}},
+		{"quoted chown", df("FROM a", `COPY --chown="1:2" a b`), []Copy{{"COPY", "", []string{"a"}, "b", "1:2", "", 2, false, nil, ""}}},
+		{"quoted from", df("FROM a", `COPY --from="builder" /x /y`), []Copy{{"COPY", "builder", []string{"/x"}, "/y", "", "", 2, false, nil, ""}}},
+		{"single quoted chmod", df("FROM a", `COPY --chmod='755' /x /y`), []Copy{{"COPY", "", []string{"/x"}, "/y", "", "755", 2, false, nil, ""}}},
+		{"quoted value with a space", df("FROM a", `COPY --chown="a b" x y`), []Copy{{"COPY", "", []string{"x"}, "y", "a b", "", 2, false, nil, ""}}},
+		{"quote in the middle", df("FROM a", `ADD --chown=a" "b x y`), []Copy{{"ADD", "", []string{"x"}, "y", "a b", "", 2, false, nil, ""}}},
+		{"double dash ends the options", df("FROM a", "COPY --chmod=755 -- --odd dest"), []Copy{{"COPY", "", []string{"--odd"}, "dest", "", "755", 2, false, nil, ""}}},
+		{"double dash alone", df("FROM a", "COPY -- a b"), []Copy{{"COPY", "", []string{"a"}, "b", "", "", 2, false, nil, ""}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -587,7 +587,7 @@ func TestFlagNames(t *testing.T) {
 	f := mustParse(t, df("FROM --PLATFORM=x a", "COPY --FROM=b x y", "HEALTHCHECK --INTERVAL=1s CMD z"))
 	s := f.Final()
 	check(t, "Platform", s.Platform, "")
-	check(t, "Copies", s.Copies, []Copy{{"COPY", "", []string{"x"}, "y", "", "", 2, false, nil}})
+	check(t, "Copies", s.Copies, []Copy{{"COPY", "", []string{"x"}, "y", "", "", 2, false, nil, ""}})
 	check(t, "Healthcheck", s.Healthcheck.Options, []string(nil))
 	check(t, "Unknown", f.Unknown, []string{
 		"line 1: FROM --PLATFORM",
