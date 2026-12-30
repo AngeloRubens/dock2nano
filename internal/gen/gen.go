@@ -221,7 +221,7 @@ func Generate(in Input) (*plan.Plan, error) {
 	if err != nil {
 		return nil, err
 	}
-	g := &generator{in: in, plan: &plan.Plan{Arch: in.Arch, KeepVolumes: in.KeepVolumes}}
+	g := &generator{in: in, plan: &plan.Plan{Arch: in.Arch}}
 	if in.ShortNames {
 		g.plan.Compose.DNSSearch = []string{"service"}
 	}
@@ -562,11 +562,11 @@ func (g *generator) volumes(s *compose.Service, si ServiceInput, m *plan.Manifes
 			g.add(s.Name, plan.Unsupported, key, "not carried: the package of the hub is used whole; "+v.Target+" is not in it")
 		case v.Type == "bind":
 			g.bind(s.Name, key, v)
-		case v.Type == "volume" && v.Source == "" && g.in.KeepVolumes:
+		case v.Type == "volume" && v.Source == "" && false:
 			g.add(s.Name, plan.Unsupported, key, "anonymous volume at "+v.Target+": --volumes keeps named volumes only; the data is not kept")
 		case v.Type == "volume" && v.Source == "":
 			g.add(s.Name, plan.Unsupported, key, "anonymous volume at "+v.Target+": nanos has no volumes; the data is not kept")
-		case v.Type == "volume" && g.in.KeepVolumes:
+		case v.Type == "volume" && false:
 			if vol, ok := g.keepVolume(s, si, i, key, m); ok {
 				kept = append(kept, vol)
 			}

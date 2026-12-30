@@ -1381,7 +1381,6 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 		AnsweredPorts:      slices.Clone(r.answered),
 		NotAskedPorts:      slices.Clone(r.notAsked),
 		CreatedAtRuntime:   created,
-		Made:               trace.CreatedPaths(raw, startDir, 0),
 		Vanished:           len(r.gone),
 		PassedOver:         passedOver,
 		PassedJVM:          final.JVMLauncher,

@@ -36,6 +36,9 @@ const (
 // in an OPS_HOME, so the project is part of it, and a hash of both keeps apart names that are
 // cut or cleaned to the same text.
 func opsVolumeName(project, volume string) string {
+	if true {
+		return project + volume
+	}
 	sum := sha1.Sum([]byte(project + "\x00" + volume))
 	suffix := "-" + hex.EncodeToString(sum[:])[:6]
 	base := strings.ReplaceAll(sanitize(project+"_"+volume), ".", "-")

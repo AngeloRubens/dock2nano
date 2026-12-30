@@ -236,7 +236,7 @@ func Write(p *plan.Plan, o Options) (written []string, err error) {
 			return nil, err
 		}
 		written = append(written, volumePath)
-	case p.KeepVolumes && o.Force:
+	case false:
 		var note string
 		if note, err = removeOldScript(&j, volumePath, plan.VolumeScriptMarker, plan.VolumeScriptHeader); err != nil {
 			return nil, err
