@@ -212,10 +212,10 @@ func TestStageFields(t *testing.T) {
 			{Command: Command{Exec: []string{"x", "y"}, Set: true}, Line: 3},
 			{Command: Command{Shell: "[ -f /x ] && y", Set: true}, Line: 4},
 		}},
-		{"copy", df("FROM a", "copy a b /dest/"), func(s *Stage) any { return s.Copies }, []Copy{{"COPY", "", []string{"a", "b"}, "/dest/", "", "", 2}}},
-		{"copy options", df("FROM a", "COPY --from=builder --chown=1:2 --chmod=755 /x /y"), func(s *Stage) any { return s.Copies }, []Copy{{"COPY", "builder", []string{"/x"}, "/y", "1:2", "755", 2}}},
-		{"add json", df("FROM a", `ADD ["a b", "/c"]`), func(s *Stage) any { return s.Copies }, []Copy{{"ADD", "", []string{"a b"}, "/c", "", "", 2}}},
-		{"add url", df("FROM a", "ADD https://example.com/x.tgz /opt/"), func(s *Stage) any { return s.Copies }, []Copy{{"ADD", "", []string{"https://example.com/x.tgz"}, "/opt/", "", "", 2}}},
+		{"copy", df("FROM a", "copy a b /dest/"), func(s *Stage) any { return s.Copies }, []Copy{{"COPY", "", []string{"a", "b"}, "/dest/", "", "", 2, false, nil, ""}}},
+		{"copy options", df("FROM a", "COPY --from=builder --chown=1:2 --chmod=755 /x /y"), func(s *Stage) any { return s.Copies }, []Copy{{"COPY", "builder", []string{"/x"}, "/y", "1:2", "755", 2, false, nil, ""}}},
+		{"add json", df("FROM a", `ADD ["a b", "/c"]`), func(s *Stage) any { return s.Copies }, []Copy{{"ADD", "", []string{"a b"}, "/c", "", "", 2, false, nil, ""}}},
+		{"add url", df("FROM a", "ADD https://example.com/x.tgz /opt/"), func(s *Stage) any { return s.Copies }, []Copy{{"ADD", "", []string{"https://example.com/x.tgz"}, "/opt/", "", "", 2, false, nil, ""}}},
 		{"healthcheck", df("FROM a", "HEALTHCHECK --interval=30s --retries=3 CMD curl -f http://localhost/"), func(s *Stage) any { return s.Healthcheck }, &Healthcheck{Test: Command{Shell: "curl -f http://localhost/", Set: true}, Options: []string{"--interval=30s", "--retries=3"}}},
 		{"healthcheck exec", df("FROM a", `HEALTHCHECK CMD ["a", "b"]`), func(s *Stage) any { return s.Healthcheck }, &Healthcheck{Test: Command{Exec: []string{"a", "b"}, Set: true}}},
 		{"healthcheck none", df("FROM a", "healthcheck none"), func(s *Stage) any { return s.Healthcheck }, &Healthcheck{None: true}},
@@ -275,7 +275,7 @@ func TestContinuationAndComments(t *testing.T) {
 		{Command: Command{Shell: "apt-get update && " + "    apt-get install -y x", Set: true}, Line: 5},
 		{Command: Command{Shell: "echo a b", Set: true}, Line: 10},
 	})
-	check(t, "Copies", s.Copies, []Copy{{"COPY", "", []string{"a"}, "b", "", "", 9}})
+	check(t, "Copies", s.Copies, []Copy{{"COPY", "", []string{"a"}, "b", "", "", 9, false, nil, ""}})
 }
 
 func TestEscapeDirective(t *testing.T) {
@@ -405,7 +405,7 @@ func TestUnknown(t *testing.T) {
 	check(t, "second stage", f.Stages[1].Unknown, []string(nil))
 	s := f.Stages[0]
 	check(t, "Runs", s.Runs, []Run{{Command: Command{Shell: "y", Set: true}, Line: 5}})
-	check(t, "Copies", s.Copies, []Copy{{"COPY", "", []string{"a"}, "b", "", "", 6}})
+	check(t, "Copies", s.Copies, []Copy{{"COPY", "", []string{"a"}, "b", "", "", 6, false, nil, ""}})
 	check(t, "Env", s.Env, []EnvVar{ev("P", "$HOME/x")})
 	check(t, "WorkDir", s.WorkDir, "/w/${D}")
 }
@@ -439,7 +439,7 @@ func TestMultiStage(t *testing.T) {
 	check(t, "final Line", fin.Line, 7)
 	check(t, "final inherits no Env", fin.Env, []EnvVar(nil))
 	check(t, "final inherits no WorkDir", fin.WorkDir, "")
-	check(t, "final Copies", fin.Copies, []Copy{{"COPY", "builder", []string{"/out/app"}, "/usr/local/bin/app", "app:app", "", 8}})
+	check(t, "final Copies", fin.Copies, []Copy{{"COPY", "builder", []string{"/out/app"}, "/usr/local/bin/app", "app:app", "", 8, false, nil, ""}})
 	check(t, "final Expose", fin.Expose, []string{"8080/tcp", "9090"})
 	check(t, "final User", fin.User, "app")
 	check(t, "final Entrypoint", fin.Entrypoint, Command{Exec: []string{"/usr/local/bin/app"}, Set: true})
@@ -556,13 +556,13 @@ func TestBuilderFlags(t *testing.T) {
 		src  string
 		want []Copy
 	}{
-		{"quoted chown", df("FROM a", `COPY --chown="1:2" a b`), []Copy{{"COPY", "", []string{"a"}, "b", "1:2", "", 2}}},
-		{"quoted from", df("FROM a", `COPY --from="builder" /x /y`), []Copy{{"COPY", "builder", []string{"/x"}, "/y", "", "", 2}}},
-		{"single quoted chmod", df("FROM a", `COPY --chmod='755' /x /y`), []Copy{{"COPY", "", []string{"/x"}, "/y", "", "755", 2}}},
-		{"quoted value with a space", df("FROM a", `COPY --chown="a b" x y`), []Copy{{"COPY", "", []string{"x"}, "y", "a b", "", 2}}},
-		{"quote in the middle", df("FROM a", `ADD --chown=a" "b x y`), []Copy{{"ADD", "", []string{"x"}, "y", "a b", "", 2}}},
-		{"double dash ends the options", df("FROM a", "COPY --chmod=755 -- --odd dest"), []Copy{{"COPY", "", []string{"--odd"}, "dest", "", "755", 2}}},
-		{"double dash alone", df("FROM a", "COPY -- a b"), []Copy{{"COPY", "", []string{"a"}, "b", "", "", 2}}},
+		{"quoted chown", df("FROM a", `COPY --chown="1:2" a b`), []Copy{{"COPY", "", []string{"a"}, "b", "1:2", "", 2, false, nil, ""}}},
+		{"quoted from", df("FROM a", `COPY --from="builder" /x /y`), []Copy{{"COPY", "builder", []string{"/x"}, "/y", "", "", 2, false, nil, ""}}},
+		{"single quoted chmod", df("FROM a", `COPY --chmod='755' /x /y`), []Copy{{"COPY", "", []string{"/x"}, "/y", "", "755", 2, false, nil, ""}}},
+		{"quoted value with a space", df("FROM a", `COPY --chown="a b" x y`), []Copy{{"COPY", "", []string{"x"}, "y", "a b", "", 2, false, nil, ""}}},
+		{"quote in the middle", df("FROM a", `ADD --chown=a" "b x y`), []Copy{{"ADD", "", []string{"x"}, "y", "a b", "", 2, false, nil, ""}}},
+		{"double dash ends the options", df("FROM a", "COPY --chmod=755 -- --odd dest"), []Copy{{"COPY", "", []string{"--odd"}, "dest", "", "755", 2, false, nil, ""}}},
+		{"double dash alone", df("FROM a", "COPY -- a b"), []Copy{{"COPY", "", []string{"a"}, "b", "", "", 2, false, nil, ""}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -587,7 +587,7 @@ func TestFlagNames(t *testing.T) {
 	f := mustParse(t, df("FROM --PLATFORM=x a", "COPY --FROM=b x y", "HEALTHCHECK --INTERVAL=1s CMD z"))
 	s := f.Final()
 	check(t, "Platform", s.Platform, "")
-	check(t, "Copies", s.Copies, []Copy{{"COPY", "", []string{"x"}, "y", "", "", 2}})
+	check(t, "Copies", s.Copies, []Copy{{"COPY", "", []string{"x"}, "y", "", "", 2, false, nil, ""}})
 	check(t, "Healthcheck", s.Healthcheck.Options, []string(nil))
 	check(t, "Unknown", f.Unknown, []string{
 		"line 1: FROM --PLATFORM",
@@ -766,5 +766,28 @@ func TestHeredocWords(t *testing.T) {
 	check(t, "heredoc Reads", got, want)
 	if len(s.Runs) != 2 {
 		t.Errorf("Runs %+v: 1<<2 and <<< are not heredocs", s.Runs)
+	}
+}
+
+func TestHeredocCopySourcesAndOnbuild(t *testing.T) {
+	cp, refs, names, err := HeredocCopy("--chown=1 <<EOF extra.txt $B /etc/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, "sources", cp.Sources, []string{"extra.txt", "$B"})
+	check(t, "names", names, []string{"EOF"})
+	if cp.Dest != "/etc/" || cp.Chown != "1" || len(refs) != 3 || len(refs[1]) != 1 {
+		t.Errorf("copy %+v refs %v", cp, refs)
+	}
+	f, err := Parse(strings.NewReader("FROM a\nONBUILD COPY x /x\nONBUILD RUN y\nCOPY --parents --exclude=z a/b /d/\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := f.Stages[0]
+	if len(s.Onbuild) != 1 || s.Onbuild[0].Verb != "COPY" || s.Onbuild[0].Line != 2 {
+		t.Errorf("onbuild %+v", s.Onbuild)
+	}
+	if c := s.Copies[0]; !c.Parents || len(c.Excludes) != 1 {
+		t.Errorf("copy %+v", c)
 	}
 }

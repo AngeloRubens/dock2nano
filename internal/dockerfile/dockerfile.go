@@ -109,6 +109,10 @@ type Stage struct {
 	// instruction (Verb "RUN", "COPY" or "ADD") and one entry for each
 	// heredoc body (Verb "RUN heredoc" and so on).
 	Reads []Read
+	// Onbuild are the ONBUILD instructions of the stage that hold a COPY or an
+	// ADD (Verb), with the text after ONBUILD: docker runs them in a stage
+	// built FROM this one.
+	Onbuild []Read
 	// Args are the ARG instructions of the stage.
 	Args []Arg
 	// ArgLines are the lines of the Args, one for each.
@@ -236,6 +240,13 @@ type Copy struct {
 	Chmod string
 	// Line is the line of the instruction.
 	Line int
+	// Parents is true with --parents: the paths of the sources are kept under
+	// the destination.
+	Parents bool
+	// Excludes are the values of --exclude.
+	Excludes []string
+	// Unpack is "true" or "false" with --unpack, "" without it.
+	Unpack string
 }
 
 // Run is a RUN instruction. Its options (--mount and the others) and its
@@ -267,4 +278,75 @@ func ParseFile(path string) (*File, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	return f, nil
+}
+
+// Value reads the single value of an instruction such as WORKDIR, given as
+// written (the Text of a Read): quotes and escapes are removed, and refAt are
+// the offsets in the value of the $ that are variable references. The escape
+// character is taken to be the backslash.
+func Value(text string) (val string, refAt []int, err error) {
+	ws, err := scan(text, '\\', false)
+	if err != nil {
+		return "", nil, err
+	}
+	return ws[0].val, ws[0].refAt, nil
+}
+
+// HeredocCopy reads the line of a COPY or ADD that has a heredoc, given as
+// written (the Text of its Read): the instruction with its options, its
+// destination and the sources that are not heredocs, the offsets of the $ that
+// are references in each source and, last, in the destination, and the names
+// of the heredocs, which are the names of the files made in a destination that
+// is a directory. The escape character is taken to be the backslash.
+func HeredocCopy(text string) (cp Copy, refs [][]int, names []string, err error) {
+	opts, body, err := leadingFlags(text, '\\')
+	if err != nil {
+		return Copy{}, nil, nil, err
+	}
+	for _, o := range opts {
+		cp.option(o)
+	}
+	words := rawWords(body, '\\')
+	var destRefs []int
+	for i, w := range words {
+		if name, _, _, ok := heredocWord(w); ok {
+			names = append(names, name)
+			continue
+		}
+		v, refAt, err := Value(w)
+		if err != nil {
+			return Copy{}, nil, nil, err
+		}
+		if i == len(words)-1 {
+			cp.Dest, destRefs = v, refAt
+			continue
+		}
+		cp.Sources = append(cp.Sources, v)
+		refs = append(refs, refAt)
+	}
+	if cp.Dest == "" {
+		return Copy{}, nil, nil, fmt.Errorf("no destination")
+	}
+	return cp, append(refs, destRefs), names, nil
+}
+
+// option records an option of a COPY or ADD.
+func (c *Copy) option(o option) {
+	switch o.name {
+	case "from":
+		c.From = o.value
+	case "chown":
+		c.Chown = o.value
+	case "chmod":
+		c.Chmod = o.value
+	case "parents":
+		c.Parents = o.value != "false"
+	case "exclude":
+		c.Excludes = append(c.Excludes, o.value)
+	case "unpack":
+		c.Unpack = "true"
+		if o.value == "false" {
+			c.Unpack = "false"
+		}
+	}
 }

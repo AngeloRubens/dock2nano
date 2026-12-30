@@ -488,6 +488,10 @@ func (a *App) jvmSwap(ctx context.Context, s *compose.Service, rs *runState, dir
 			return stepFail(err, "reading "+javaHome)
 		}
 	}
+	if rs.jvmHomes == nil {
+		rs.jvmHomes = map[string][]string{}
+	}
+	rs.jvmHomes[s.Name] = homes
 	cands, skipped := jvmswap.Candidates(workdir, ep, cmd, env, homes...)
 	for _, k := range skipped {
 		if k.Blocks {

@@ -137,6 +137,14 @@ Flags of convert:
                      The report says the base, the paths copied, the environment kept or left out,
                      the user, the difference of JVM and every copied file linked to musl. It is an
                      approximation to be reviewed. --no-libc-swap turns this off as well
+  --carry-copied     also put in the package what the COPY and ADD of the Dockerfile put in the
+                     built image (the stage that is built and the stages it is built FROM), even
+                     when the observation did not use it. A directory of the system (/, /usr,
+                     /etc, /usr/local/bin ...) is not carried whole, only the files the sources
+                     name; links that lead outside, /proc, /sys, /dev and mounts are left out;
+                     at most 10000 files and 512 MiB for a service. The report lists what was
+                     added and what was not. Files made by RUN are not covered unless they are
+                     under such a destination
   --service NAME     convert only this service (can be repeated)
   --no-hub           never read the hub of ops packages (https://repo.ops.city). Without this
                      flag the hub is read only for a program that did not start as one process
@@ -335,6 +343,7 @@ type options struct {
 	noJDKLibs     bool
 	noLibcSwap    bool
 	noJvmSwap     bool
+	carryCopied   bool
 	exercise      []string
 	exerciseCmd   []string
 	exerciseHosts []exerciseHost
@@ -427,6 +436,7 @@ func (a *App) parseConvert(args []string) (*options, error) {
 	set.BoolVar(&o.noJDKLibs, "no-jdk-libs", false, "")
 	set.BoolVar(&o.noLibcSwap, "no-libc-swap", false, "")
 	set.BoolVar(&o.noJvmSwap, "no-jvm-swap", false, "")
+	set.BoolVar(&o.carryCopied, "carry-copied", false, "")
 	set.Func("with", "", func(v string) error {
 		if v == "" {
 			return errors.New("the service of --with is empty")

@@ -45,6 +45,10 @@ func (p *Project) Service(name string) *Service {
 
 // Service is one entry under "services".
 type Service struct {
+	// Tmpfs are the paths of the tmpfs key. The key is also listed in Unknown:
+	// it is not converted.
+	Tmpfs []string
+
 	Name        string
 	Image       string
 	Build       *Build
@@ -125,6 +129,9 @@ type Port struct {
 // Options holds the modes other than ro and rw, such as z or nocopy, comma
 // separated.
 type Volume struct {
+	// NoCopy is volume.nocopy of the long syntax: docker does not fill the
+	// volume from the image. The short syntax has nocopy in Options.
+	NoCopy bool
 	// At is the place of the entry in the file, counted from 1; see Port.At.
 	At       int
 	Type     string // "bind", "volume" or "tmpfs"
@@ -478,6 +485,9 @@ func (s *Service) set(e entry) (err error) {
 		s.Healthcheck, err = parseHealthcheck(e.val, s)
 	case "secrets":
 		err = parseServiceSecrets(e.val, s)
+	case "tmpfs":
+		s.Tmpfs = tmpfsPaths(e.val)
+		s.Unknown = append(s.Unknown, e.key)
 	case "profiles":
 		s.Profiles, err = stringList(e.val)
 	case "scale":
@@ -490,6 +500,25 @@ func (s *Service) set(e entry) (err error) {
 		}
 	}
 	return err
+}
+
+// tmpfsPaths reads the paths of the tmpfs key, a string or a list of
+// "path[:options]". A value of another form gives none.
+func tmpfsPaths(n *yaml.Node) []string {
+	list, err := stringList(n)
+	if err != nil {
+		v, err := scalar(n)
+		if err != nil {
+			return nil
+		}
+		list = []string{v}
+	}
+	var out []string
+	for _, v := range list {
+		p, _, _ := strings.Cut(v, ":")
+		out = append(out, p)
+	}
+	return out
 }
 
 // parseCount reads a count. ok is false when the value holds a ${VAR}, which
@@ -944,6 +973,9 @@ func parseVolumes(n *yaml.Node, s *Service) ([]Volume, error) {
 				if !isExtension(e.key) {
 					s.Unknown = append(s.Unknown, fmt.Sprintf("volumes[%d].%s", i, e.key))
 				}
+				if e.key == "volume" {
+					v.NoCopy = noCopy(e.val)
+				}
 			}
 			if err != nil {
 				return nil, fmt.Errorf("volumes[%d].%s: %w", i, e.key, err)
@@ -962,6 +994,22 @@ func parseVolumes(n *yaml.Node, s *Service) ([]Volume, error) {
 		out = append(out, v)
 	}
 	return out, nil
+}
+
+// noCopy reads nocopy of the volume options of the long syntax; anything that
+// cannot be read is taken as not set.
+func noCopy(n *yaml.Node) bool {
+	es, err := entries(deref(n))
+	if err != nil {
+		return false
+	}
+	for _, e := range es {
+		if e.key == "nocopy" {
+			v, _, err := boolean(e.val)
+			return err == nil && v
+		}
+	}
+	return false
 }
 
 // ParseVolumeMode reads the mode of a short volume entry: a comma separated

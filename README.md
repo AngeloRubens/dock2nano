@@ -50,6 +50,10 @@ The CI of the project builds it with the same command in the workflow top30.yml 
 
 Each service is observed for 30 seconds by default (--seconds N). Raise it for a program that starts slowly, so that the observation sees the code that runs after the start. The CI of the project that converts the sample projects of docker/awesome-compose uses --seconds 90 (see .github/workflows/compose-up.yml). Not measured: the lowest value that is enough for a given program; no run compares 30 with 90 seconds, so the choice of 90 is not backed by a comparison in docs/coverage.md. The tool also cuts the time short when all the ports have been asked and nothing new shows up (see internal/observe).
 
+## Files the observation did not use
+
+The package holds what the program used while it was observed. With --carry-copied, convert also adds what the COPY and ADD of the Dockerfile put in the built image (jar, war, templates, modules loaded on a later request); it is off by default and the report lists what it added and what it left out. Limits and rules are in docs/usage.md.
+
 ## What the report means
 
 The report lists, per service, what was converted, approximated or not converted. These notes are the ones people ask about most:

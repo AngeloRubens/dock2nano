@@ -114,7 +114,7 @@ services:
 	if want := (Port{Published: "8080", Target: "80", Protocol: "udp"}); a.Ports[0] != want {
 		t.Errorf("port %+v", a.Ports[0])
 	}
-	if a.Volumes[0] != (Volume{Type: "volume", Source: "data", Target: "/data"}) || a.Volumes[1].Type != "tmpfs" {
+	if a.Volumes[0] != (Volume{Type: "volume", Source: "data", Target: "/data", NoCopy: true}) || a.Volumes[1].Type != "tmpfs" {
 		t.Errorf("volumes %+v", a.Volumes)
 	}
 	want := []string{"ports[0].mode", "volumes[0].volume"}

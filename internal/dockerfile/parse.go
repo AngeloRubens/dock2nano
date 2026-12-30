@@ -338,6 +338,13 @@ func (p *parser) instruction(line int, verb, rest string) error {
 		return p.copyInstruction(line, verb, rest)
 	case "RUN":
 		return p.run(line, rest)
+	case "ONBUILD":
+		p.note(line, verb)
+		if f := strings.Fields(rest); len(f) > 0 && p.cur != nil {
+			if v := strings.ToUpper(f[0]); v == "COPY" || v == "ADD" {
+				p.cur.Onbuild = append(p.cur.Onbuild, Read{Line: line, Verb: v, Text: rest})
+			}
+		}
 	default:
 		p.note(line, verb)
 	}
@@ -729,15 +736,9 @@ func (p *parser) copyInstruction(line int, verb, rest string) error {
 				return errAt(line, "%s --%s given more than once", verb, o.name)
 			}
 			seen[o.name] = true
-			switch o.name {
-			case "from":
-				c.From = o.value
-			case "chown":
-				c.Chown = o.value
-			default:
-				c.Chmod = o.value
-			}
+			c.option(o)
 		default:
+			c.option(o)
 			p.note(line, verb+" --"+o.name)
 		}
 		if o.ref {

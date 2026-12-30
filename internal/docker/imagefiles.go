@@ -114,6 +114,27 @@ func (f *ImageFiles) tarWalk(ctx context.Context, p string, fn func(h *tar.Heade
 	return found, cpErr
 }
 
+// Tar copies p out of the image and calls fn for each entry of the tar stream
+// that docker cp writes, with the content of the entry; the first entry is p
+// itself. fn returns false to stop the copy. found is false when the path is
+// not in the image. An error of fn stops the copy and is returned as it is.
+func (f *ImageFiles) Tar(ctx context.Context, p string, fn func(h *tar.Header, r io.Reader) (more bool, err error)) (found bool, err error) {
+	var fnErr error
+	found, err = f.tarWalk(ctx, p, func(h *tar.Header, r io.Reader) error {
+		more, e := fn(h, r)
+		fnErr = e
+		if e != nil || !more {
+			return errStop
+		}
+		return nil
+	})
+	// the error of fn is not one of docker: its text is not read as "not found"
+	if fnErr != nil {
+		return found, fnErr
+	}
+	return found, err
+}
+
 // ReadFile reads up to max bytes of a file of the image. found is false when
 // the path is not in the image; data is empty for a path that is not a regular
 // file.
