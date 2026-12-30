@@ -5,12 +5,14 @@ package observe_test
 import (
 	"context"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/AngeloRubens/dock2nano/internal/docker"
 	"github.com/AngeloRubens/dock2nano/internal/observe"
+	"github.com/AngeloRubens/dock2nano/internal/trace"
 )
 
 // TestStartOnAUserNetworkWaitsForALatePort starts a server that opens its port later than the
@@ -48,16 +50,17 @@ func TestStartOnAUserNetworkWaitsForALatePort(t *testing.T) {
 		}
 	})
 
-	out, err := exec.CommandContext(ctx, "docker", "exec", r.ID(), "cat", "/proc/net/tcp").CombinedOutput()
+	out, err := exec.CommandContext(ctx, "docker", "exec", r.ID(), "cat", "/proc/net/tcp", "/proc/net/tcp6").CombinedOutput()
 	if err != nil {
 		t.Fatalf("docker exec: %v: %s", err, out)
 	}
-	t.Logf("/proc/net/tcp:\n%s", out)
+	t.Logf("/proc/net/tcp and tcp6:\n%s", out)
 	// without the DNS of docker in the table, or without 8080, the test would show nothing
 	if !strings.Contains(string(out), " 0B00007F:") {
 		t.Errorf("no listener of the DNS of docker on 127.0.0.11 in the container")
 	}
-	if !strings.Contains(string(out), ":1F90 00000000:0000 0A") {
+	// httpd of busybox listens on ::, which is in tcp6
+	if !slices.Contains(trace.ListeningPorts(string(out)), 8080) {
 		t.Errorf("Start returned before the program listened on 8080")
 	}
 	if len(r.Notes) != 0 {
