@@ -117,22 +117,30 @@ func TestVolumeNotKept(t *testing.T) {
 		edit edit
 		why  string
 	}{
-		"shared":       {other(compose.Volume{Type: "volume", Source: "dbdata", Target: "/b"}), "mounted more than once (db, backup)"},
-		"unresolved":   {other(compose.Volume{Type: "unresolved", Source: "${V}", Target: "/b"}), "has a variable in its source"},
-		"volumes_from": {func(t *testing.T, in *Input, db *compose.Service, obs *observe.Result) { db.Unknown = []string{"volumes_from"} }, "volumes_from"},
+		"shared":     {other(compose.Volume{Type: "volume", Source: "dbdata", Target: "/b"}), "mounted more than once (db, backup)"},
+		"unresolved": {other(compose.Volume{Type: "unresolved", Source: "${V}", Target: "/b"}), "has a variable in its source"},
+		"volumes_from": {func(t *testing.T, in *Input, db *compose.Service, obs *observe.Result) {
+			db.Unknown = []string{"volumes_from"}
+		}, "volumes_from"},
 		"variable": {func(t *testing.T, in *Input, db *compose.Service, obs *observe.Result) {
 			in.VariableSources = map[string]map[int]bool{"db": {0: true}}
 		}, "holds a variable"},
 		"external": {func(t *testing.T, in *Input, db *compose.Service, obs *observe.Result) {
 			in.Project.Unknown = []string{"volumes.dbdata.external"}
 		}, "has external"},
-		"nocopy":   {func(t *testing.T, in *Input, db *compose.Service, obs *observe.Result) { db.Volumes[0].Options = "z,nocopy" }, "nocopy"},
+		"nocopy": {func(t *testing.T, in *Input, db *compose.Service, obs *observe.Result) {
+			db.Volumes[0].Options = "z,nocopy"
+		}, "nocopy"},
 		"hub":      {whole("/usr/bin/nginx"), "used whole"},
 		"postgres": {whole("/usr/bin/postgres"), "postmaster.pid"},
 		"root":     {func(t *testing.T, in *Input, db *compose.Service, obs *observe.Result) { db.Volumes[0].Target = "/" }, "not a directory that ops can mount on"},
 		"under":    {mount(compose.Volume{Type: "tmpfs", Target: "/var/lib/mysql/tmp"}), "at or under it"},
-		"program": {func(t *testing.T, in *Input, db *compose.Service, obs *observe.Result) { obs.Program = "/var/lib/mysql/bin" }, "the program is in it"},
-		"nothing carried": {func(t *testing.T, in *Input, db *compose.Service, obs *observe.Result) { db.Volumes[0].Target = "/data" }, "carried no file"},
+		"program": {func(t *testing.T, in *Input, db *compose.Service, obs *observe.Result) {
+			obs.Program = "/var/lib/mysql/bin"
+		}, "the program is in it"},
+		"nothing carried": {func(t *testing.T, in *Input, db *compose.Service, obs *observe.Result) {
+			db.Volumes[0].Target = "/data"
+		}, "carried no file"},
 		"nothing made": {func(t *testing.T, in *Input, db *compose.Service, obs *observe.Result) {
 			obs.Made = []string{"/var/lib/mysql/gone", "/var/lib/mysql-files/x"}
 		}, "seen making a file"},
