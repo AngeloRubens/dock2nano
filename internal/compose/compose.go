@@ -48,6 +48,7 @@ type Service struct {
 	// Tmpfs are the paths of the tmpfs key. The key is also listed in Unknown:
 	// it is not converted.
 	Tmpfs []string
+
 	Name        string
 	Image       string
 	Build       *Build
