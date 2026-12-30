@@ -443,9 +443,7 @@ func (g *generator) service(s *compose.Service, si ServiceInput, skipped map[str
 	g.networks(s)
 	g.identity(s, si, obs, &m)
 	// the files of the image are not those of a package of the hub used whole
-	if !si.HubWhole {
-		g.sysname(s, obs, &m)
-	}
+	g.sysname(s, obs, &m)
 	g.waitForAddress(s, skipped, &m)
 	g.unknown(s, si)
 	g.observed(s, obs, pkg)
