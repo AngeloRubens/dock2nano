@@ -230,9 +230,9 @@ func TestVolumeNotKeptOfTheProgram(t *testing.T) {
 		argv []string
 		cwd  string
 	}{
-		"script":           {argv: []string{"node", "/var/lib/mysql/server.js"}},
-		"relative script":  {argv: []string{"node", "server.js"}, cwd: "/var/lib/mysql"},
-		"relative path":    {argv: []string{"node", "mysql/server.js"}, cwd: "/var/lib"},
+		"script":          {argv: []string{"node", "/var/lib/mysql/server.js"}},
+		"relative script": {argv: []string{"node", "server.js"}, cwd: "/var/lib/mysql"},
+		"relative path":   {argv: []string{"node", "mysql/server.js"}, cwd: "/var/lib"},
 		"value of a flag": {argv: []string{"app", "--config=/var/lib/mysql/server.js"}},
 	} {
 		t.Run(name, func(t *testing.T) {
