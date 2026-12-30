@@ -94,7 +94,7 @@ func (a *App) convert(ctx context.Context, o *options) (int, error) {
 	// with --volumes the name is part of the name of each ops volume: two projects that docker
 	// compose keeps apart must not share one
 	var volumeRefusal, nameFrom string
-	if o.volumes && o.dockerfile == "" {
+	if o.dockerfile == "" {
 		name, from, why := a.composeProjectName(project.Name, dir)
 		if why != "" {
 			volumeRefusal = "the project name, which is part of the name of the volume, cannot be determined: " + why
