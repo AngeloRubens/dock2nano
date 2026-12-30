@@ -1226,10 +1226,15 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 	// and renames it) is carried too, and counts as made: the volume starts from it.
 	var renamed []string
 	if len(r.o.CarryRenamed) > 0 {
-		for _, p := range trace.RenamedPaths(raw, startDir, 0) {
-			if !slices.ContainsFunc(r.o.CarryRenamed, func(dir string) bool { return strings.HasPrefix(p, dir+"/") }) {
+		under := func(p string) bool {
+			return slices.ContainsFunc(r.o.CarryRenamed, func(dir string) bool { return strings.HasPrefix(p, dir+"/") })
+		}
+		seen := map[string]bool{}
+		for _, p := range movedByRenames(trace.Renames(raw, startDir, 0), slices.Concat(touched, trace.CreatedPaths(raw, startDir, 0))) {
+			if !under(p) || seen[p] {
 				continue
 			}
+			seen[p] = true
 			renamed = append(renamed, p)
 			r.created[p] = true
 			if !slices.Contains(touched, p) {
@@ -3424,4 +3429,41 @@ func shebangCommandLine(head, program string, execve []string) ([]string, bool) 
 	}
 	words = append(words, program)
 	return append(words, execve[1:]...), true
+}
+
+// movedByRenames gives the paths that renames put something at: the target of each, and, when a
+// directory was renamed (etcd makes wal.tmp/0.wal and renames wal.tmp), the paths of known under
+// the old name, put under the new one. The renames are followed in order, so that a directory
+// renamed twice is found under its last name too.
+func movedByRenames(renames []trace.Rename, known []string) []string {
+	have, dirs := map[string]bool{}, map[string]bool{}
+	var all, out []string
+	add := func(p string) {
+		if have[p] {
+			return
+		}
+		have[p] = true
+		all = append(all, p)
+		for d := path.Dir(p); d != "/" && d != "." && !dirs[d]; d = path.Dir(d) {
+			dirs[d] = true
+		}
+	}
+	for _, p := range known {
+		add(p)
+	}
+	for _, m := range renames {
+		moved := []string{m.To}
+		if dirs[m.From] {
+			for _, p := range all {
+				if rest, ok := strings.CutPrefix(p, m.From+"/"); ok {
+					moved = append(moved, m.To+"/"+rest)
+				}
+			}
+		}
+		for _, p := range moved {
+			add(p)
+		}
+		out = append(out, moved...)
+	}
+	return out
 }

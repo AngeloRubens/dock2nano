@@ -98,7 +98,7 @@ trap 'exit 1' HUP INT TERM
 count() {
 	n=0
 	for f in "$volumes/$1":*; do
-		if [ -f "$f" ]; then
+		if [ -f "$f" ] || [ -L "$f" ]; then
 			n=$((n + 1))
 		fi
 	done

@@ -199,13 +199,7 @@ func startFileUnder(obs *observe.Result, target string) string {
 	for _, p := range slices.Concat(obs.Made, obs.CreatedAtRuntime) {
 		made[path.Clean(p)] = true
 	}
-	for _, arg := range obs.Argv {
-		if strings.HasPrefix(arg, "-") {
-			_, arg, _ = strings.Cut(arg, "=")
-		}
-		if arg == "" {
-			continue
-		}
+	for _, arg := range argumentPaths(obs.Argv) {
 		p := path.Clean(arg)
 		if !path.IsAbs(p) {
 			p = path.Join("/", obs.WorkingDir, p)
@@ -219,6 +213,33 @@ func startFileUnder(obs *observe.Result, target string) string {
 		}
 	}
 	return ""
+}
+
+// argumentPaths are the texts of the arguments that can name a file: an argument, what follows
+// "=" in an option or starts at its first "/" (-c/etc/x.conf), and each part of a list joined
+// with ":" (a class path).
+func argumentPaths(argv []string) []string {
+	var out []string
+	for _, arg := range argv {
+		values := []string{arg}
+		if strings.HasPrefix(arg, "-") {
+			values = nil
+			if _, v, ok := strings.Cut(arg, "="); ok {
+				values = append(values, v)
+			}
+			if i := strings.IndexByte(arg, '/'); i >= 0 {
+				values = append(values, arg[i:])
+			}
+		}
+		for _, v := range values {
+			for _, p := range append([]string{v}, strings.Split(v, ":")...) {
+				if p != "" {
+					out = append(out, p)
+				}
+			}
+		}
+	}
+	return out
 }
 
 // keptSize is the size of a volume made from dir: its files, a quarter more and volumeRoom
@@ -245,7 +266,7 @@ func (g *generator) volumesNote() {
 	}
 	name := ""
 	if g.in.ProjectNameFrom != "" {
-		name = "the names of the volumes are made with the project name " + projectName(g.in) + " (from " + g.in.ProjectNameFrom + "; the -p option of docker compose is not known to the tool). "
+		name = "the names of the volumes are made with the project name " + projectName(g.in) + " (from " + g.in.ProjectNameFrom + "; the -p, --env-file and --project-directory options of docker compose are not known to the tool and can change it). "
 	}
 	g.add("", plan.Note, "kept volumes", name+"a volume is created from the files of the package under its directory, as the observation carried them (the data written while the image was observed: databases, users, passwords and keys included), not from all the files of the image there and not from a docker volume that you have. A volume that exists is never written again: a new conversion does not update it. To refresh it, delete it by hand (ops volume delete NAME, with the same OPS_HOME), which loses its data, and run the script again. Run "+plan.VolumeScriptName+" before ops compose up: without the volume the instance does not start (ops reports an ip timeout). ops compose down stops an instance with kill -9, so a program must be able to recover from that. It needs an ops with nanovms/ops#1816: an older one gives the Mounts of one package to the services started after it")
 }

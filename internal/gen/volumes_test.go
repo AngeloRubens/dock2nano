@@ -290,3 +290,21 @@ func TestKeptVolumeOfPostgresWarns(t *testing.T) {
 	p := mustGen(t, in)
 	want1(t, p, "db", plan.Approximated, "volumes[0]", "postmaster.pid")
 }
+
+// a later conversion would not update these files of the program, so they are not data
+func TestVolumeWithAFileNamedInAListOrAfterAShortOptionNotKept(t *testing.T) {
+	for name, argv := range map[string][]string{
+		"class path": {"java", "-cp", "/usr/lib/a.jar:/var/lib/mysql/b.jar", "Main"},
+		"joined":     {"app", "-c/var/lib/mysql/b.jar"},
+		"agent":      {"java", "-javaagent:/var/lib/mysql/b.jar", "Main"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			in, _, obs := volumeInput(t)
+			obs.Argv = argv
+			put(t, obs.Sysroot, "var/lib/mysql/b.jar")
+			if m := mustGen(t, in).Services[0].Manifest.Mounts; len(m) != 0 {
+				t.Errorf("kept: %v", m)
+			}
+		})
+	}
+}

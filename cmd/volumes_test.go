@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -55,16 +56,16 @@ func TestVolumesFlag(t *testing.T) {
 	}
 }
 
-// volumeName converts a project of the folder "docker", whose compose file starts with head,
-// with env set and, when dotenv is not empty, a .env beside the file. It gives the name of the
-// ops volume ("" when none is kept) and the output.
-func volumeName(t *testing.T, head, dotenv string, env map[string]string) (string, string) {
+const oneVolume = "services:\n  db:\n    image: db:1\n    volumes:\n      - dbdata:/var/lib/mysql\nvolumes:\n  dbdata:\n"
+
+// volumeProject converts a project of the folder folder with these files, with env set. It
+// gives the name of the ops volume ("" when none is kept), the package and the output.
+func volumeProject(t *testing.T, folder string, files, env map[string]string, flags ...string) (string, string, string) {
 	t.Helper()
 	h := newHarness(t)
-	h.dir = filepath.Join(h.dir, "docker") // the same folder name for every project
-	h.write("compose.yaml", head+"services:\n  db:\n    image: db:1\n    volumes:\n      - dbdata:/var/lib/mysql\nvolumes:\n  dbdata:\n")
-	if dotenv != "" {
-		h.write(".env", dotenv)
+	h.dir = filepath.Join(h.dir, folder)
+	for n, s := range files {
+		h.write(n, s)
 	}
 	for k, v := range env {
 		h.env[k] = v
@@ -73,17 +74,35 @@ func volumeName(t *testing.T, head, dotenv string, env map[string]string) (strin
 	h.write("sys/var/lib/mysql/ibdata1", "data")
 	sys := filepath.Join(h.dir, "sys")
 	h.app.Observe = func(ctx context.Context, o observe.Options) (*observe.Result, error) {
-		if want := []string{"/var/lib/mysql"}; !reflect.DeepEqual(o.CarryRenamed, want) {
+		var want []string
+		if slices.Contains(flags, "--volumes") {
+			want = []string{"/var/lib/mysql"}
+		}
+		if !reflect.DeepEqual(o.CarryRenamed, want) {
 			t.Errorf("CarryRenamed = %v, want %v", o.CarryRenamed, want)
 		}
 		return &observe.Result{Sysroot: sys, Program: "/usr/bin/app", Argv: []string{"/usr/bin/app"}, Made: []string{"/var/lib/mysql/ibdata1"}}, nil
 	}
-	h.mustRun(0, "convert", "--volumes")
+	h.mustRun(0, append([]string{"convert"}, flags...)...)
 	out := h.stdout.String() + h.stderr.String()
+	pkg := h.wrote[0].Services[0].PackageName
 	for n := range h.wrote[0].Services[0].Manifest.Mounts {
-		return n, out
+		return n, pkg, out
 	}
-	return "", out
+	return "", pkg, out
+}
+
+// volumeName converts a project of the folder "docker", whose compose file starts with head,
+// with env set and, when dotenv is not empty, a .env beside the file.
+func volumeName(t *testing.T, head, dotenv string, env map[string]string) (string, string) {
+	t.Helper()
+	files := map[string]string{"compose.yaml": head + oneVolume}
+	if dotenv != "" {
+		files[".env"] = dotenv
+	}
+	// the same folder name for every project
+	name, _, out := volumeProject(t, "docker", files, env, "--volumes")
+	return name, out
 }
 
 func TestVolumeNameFollowsTheProjectNameOfCompose(t *testing.T) {
@@ -130,5 +149,100 @@ func TestVolumeNotKeptWithoutAProjectName(t *testing.T) {
 				t.Errorf("name = %q\n%s", name, out)
 			}
 		})
+	}
+}
+
+func TestVolumeNameIsNormalisedAsCompose(t *testing.T) {
+	for _, c := range [][2]string{{"Demo", "demo"}, {"my.app", "myapp"}, {"_-Shop 1", "shop1"}} {
+		x, _ := volumeName(t, "name: "+c[0]+"\n", "", nil)
+		y, _ := volumeName(t, "name: "+c[1]+"\n", "", nil)
+		if x == "" || x != y {
+			t.Errorf("%s and %s are one project in docker compose, volumes %q and %q", c[0], c[1], x, y)
+		}
+	}
+	x, _, _ := volumeProject(t, "My.App", map[string]string{"compose.yaml": oneVolume}, nil, "--volumes")
+	y, _, _ := volumeProject(t, "myapp", map[string]string{"compose.yaml": oneVolume}, nil, "--volumes")
+	if x == "" || x != y {
+		t.Errorf("folders My.App and myapp: %q and %q", x, y)
+	}
+}
+
+func TestVolumeNotKeptWithAProjectNameComposeRefuses(t *testing.T) {
+	for label, c := range map[string]struct {
+		head, dotenv string
+		env          map[string]string
+	}{
+		"environment":     {env: map[string]string{"COMPOSE_PROJECT_NAME": "Shop"}},
+		".env":            {dotenv: "COMPOSE_PROJECT_NAME=my.app\n"},
+		"nothing left":    {head: "name: \"...\"\n"},
+		"env files in it": {dotenv: "COMPOSE_ENV_FILES=prod.env\n"},
+		"empty variable and env files": {
+			head: "name: ${P:-mail}\n",
+			env:  map[string]string{"COMPOSE_PROJECT_NAME": "", "COMPOSE_ENV_FILES": "prod.env"},
+		},
+	} {
+		t.Run(label, func(t *testing.T) {
+			name, out := volumeName(t, c.head, c.dotenv, c.env)
+			if name != "" || !strings.Contains(out, "cannot be determined") {
+				t.Errorf("name = %q\n%s", name, out)
+			}
+		})
+	}
+}
+
+func TestVolumeNameWithoutTheEnvFile(t *testing.T) {
+	for label, head := range map[string]string{"variable": "", "name": "name: ${P:-docker}\n"} {
+		name, out := volumeName(t, head, "COMPOSE_PROJECT_NAME=wiki\nP=bank\n", map[string]string{"COMPOSE_DISABLE_ENV_FILE": "1"})
+		if !strings.HasPrefix(name, "docker_dbdata-") {
+			t.Errorf("%s: name = %q\n%s", label, name, out)
+		}
+	}
+}
+
+func TestVolumeNotKeptWhenComposeReadsOtherFiles(t *testing.T) {
+	over := "services:\n  web:\n    image: web:1\n    volumes: [dbdata:/x]\n"
+	for label, c := range map[string]struct {
+		files, env map[string]string
+		why        string
+	}{
+		"compose.override.yaml":        {files: map[string]string{"compose.override.yaml": over}, why: "override file compose.override.yaml"},
+		"compose.override.yml":         {files: map[string]string{"compose.override.yml": "name: shop\n"}, why: "override file compose.override.yml"},
+		"docker-compose.override.yaml": {files: map[string]string{"docker-compose.override.yaml": over}, why: "override file docker-compose.override.yaml"},
+		"docker-compose.override.yml":  {files: map[string]string{"docker-compose.override.yml": over}, why: "override file docker-compose.override.yml"},
+		"another file first":           {files: map[string]string{"docker-compose.yml": "name: shop\n" + oneVolume}, why: "reads compose.yaml and not docker-compose.yml"},
+		"COMPOSE_FILE":                 {env: map[string]string{"COMPOSE_FILE": "compose.yaml:x.yaml"}, why: "COMPOSE_FILE of the environment"},
+		"COMPOSE_FILE of .env":         {files: map[string]string{".env": "COMPOSE_FILE=compose.yaml:x.yaml\n"}, why: "COMPOSE_FILE of the .env file"},
+		"COMPOSE_FILE and a name":      {files: map[string]string{".env": "COMPOSE_FILE=x.yaml\n"}, env: map[string]string{"COMPOSE_PROJECT_NAME": "shop"}, why: "COMPOSE_FILE of the .env file"},
+		"env files and a name":         {env: map[string]string{"COMPOSE_PROJECT_NAME": "shop", "COMPOSE_ENV_FILES": "prod.env"}, why: "COMPOSE_ENV_FILES"},
+	} {
+		t.Run(label, func(t *testing.T) {
+			files := map[string]string{"compose.yaml": oneVolume}
+			for n, s := range c.files {
+				files[n] = s
+			}
+			name, _, out := volumeProject(t, "docker", files, c.env, "--volumes")
+			if name != "" || !strings.Contains(out, c.why) {
+				t.Errorf("name = %q, want %q said\n%s", name, c.why, out)
+			}
+		})
+	}
+}
+
+// docker compose -f reads only the file it names
+func TestVolumeKeptBesideOtherFilesWithF(t *testing.T) {
+	files := map[string]string{"compose.yaml": oneVolume, "docker-compose.yml": oneVolume, "compose.override.yaml": "name: shop\n", ".env": "COMPOSE_FILE=x.yaml\n"}
+	name, _, out := volumeProject(t, "docker", files, map[string]string{"COMPOSE_FILE": "y.yaml"}, "--volumes", "-f", "compose.yaml")
+	if !strings.HasPrefix(name, "docker_dbdata-") {
+		t.Errorf("name = %q\n%s", name, out)
+	}
+}
+
+func TestVolumeSettingsDoNothingWithoutTheFlag(t *testing.T) {
+	base := map[string]string{"compose.yaml": oneVolume}
+	_, plain, a := volumeProject(t, "docker", base, nil)
+	other := map[string]string{"compose.yaml": oneVolume, "compose.override.yaml": "name: shop\n", ".env": "COMPOSE_PROJECT_NAME=wiki\n"}
+	_, set, b := volumeProject(t, "docker", other, map[string]string{"COMPOSE_PROJECT_NAME": "Bank", "COMPOSE_ENV_FILES": "x", "COMPOSE_FILE": "y"})
+	if plain != set || strings.Contains(a+b, "project name") || strings.Contains(a+b, "override") {
+		t.Errorf("%s, %s\n%s\n%s", plain, set, a, b)
 	}
 }

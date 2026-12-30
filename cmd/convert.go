@@ -98,6 +98,10 @@ func (a *App) convert(ctx context.Context, o *options) (int, error) {
 		name, from, why := a.composeProjectName(project.Name, dir)
 		if why != "" {
 			volumeRefusal = "the project name, which is part of the name of the volume, cannot be determined: " + why
+		} else if o.file == "" {
+			volumeRefusal = a.otherComposeFiles(project.File, dir)
+		}
+		if volumeRefusal != "" {
 			fmt.Fprintf(a.Stderr, "--volumes: no volume is kept: %s\n", volumeRefusal)
 		} else {
 			project.Name, nameFrom = name, from

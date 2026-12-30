@@ -307,3 +307,20 @@ func TestVolumeScriptWithoutPermission(t *testing.T) {
 		t.Errorf("error %v: %s", err, out)
 	}
 }
+
+// ops takes a link whose target is not there as a volume of that name too
+func TestVolumeScriptCountsADanglingLink(t *testing.T) {
+	r := newVolumeRun(t)
+	r.write(false)
+	dir := filepath.Join(r.home, ".ops", "volumes")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/not/mounted/db.raw", filepath.Join(dir, "p_db-abc123:1.raw")); err != nil {
+		t.Skip(err)
+	}
+	out, _ := r.run()
+	if c := r.calls(); len(c) != 0 {
+		t.Errorf("a second volume was made beside the link: %q\n%s", c, out)
+	}
+}
