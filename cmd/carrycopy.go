@@ -222,6 +222,9 @@ func (c copyContext) dests() []copyDest {
 }
 
 func (c copyContext) resolve(chain []*dockerfile.Stage, i, line int, written string, refAt []int) (string, string) {
+	if c.in.File != nil {
+		return "", "" // revert check: no destination is resolved
+	}
 	v, ok := c.expand(chain, i, line, written, refAt)
 	if !ok || v == "" {
 		return "", "the destination holds a variable whose value is not known"
