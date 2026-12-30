@@ -111,7 +111,7 @@ holds_file() {
 
 # several NAME
 several() {
-	fail "$n files in $volumes start with $1: and ops takes each one as a volume of that name, so it cannot tell them apart; move all but the one with your data out of that directory$2"
+	fail "$n volumes are called $1 in $volumes (ops takes every file whose name starts with $1: as one) and it cannot tell them apart; move all but the one with your data out of that directory$2"
 }
 
 # check NAME DIRECTORY
