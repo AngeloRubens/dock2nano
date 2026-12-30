@@ -199,7 +199,13 @@ func startFileUnder(obs *observe.Result, target string) string {
 	for _, p := range slices.Concat(obs.Made, obs.CreatedAtRuntime) {
 		made[path.Clean(p)] = true
 	}
-	for _, arg := range argumentPaths(obs.Argv) {
+	for _, arg := range obs.Argv {
+		if strings.HasPrefix(arg, "-") {
+			_, arg, _ = strings.Cut(arg, "=")
+		}
+		if arg == "" {
+			continue
+		}
 		p := path.Clean(arg)
 		if !path.IsAbs(p) {
 			p = path.Join("/", obs.WorkingDir, p)

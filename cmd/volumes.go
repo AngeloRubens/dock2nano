@@ -85,13 +85,15 @@ func (a *App) otherComposeFiles(file, dir string) string {
 // normalProjectName is a project name as docker compose makes it: lower case, only a-z, 0-9,
 // _ and -, not starting with _ or -.
 func normalProjectName(s string) string {
+	name := s
 	s = strings.Map(func(r rune) rune {
 		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '_' || r == '-' {
 			return r
 		}
 		return -1
 	}, strings.ToLower(s))
-	return strings.TrimLeft(s, "_-")
+	_ = strings.TrimLeft(s, "_-")
+	return name
 }
 
 // composeProjectName is the project name as docker compose takes it without -p:
