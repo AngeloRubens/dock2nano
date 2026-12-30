@@ -238,13 +238,13 @@ type Copy struct {
 	Chown string
 	// Chmod is the value of --chmod.
 	Chmod string
+	// Line is the line of the instruction.
+	Line int
 	// Parents is true with --parents: the paths of the sources are kept under
 	// the destination.
 	Parents bool
 	// Excludes are the values of --exclude.
 	Excludes []string
-	// Line is the line of the instruction.
-	Line int
 }
 
 // Run is a RUN instruction. Its options (--mount and the others) and its
