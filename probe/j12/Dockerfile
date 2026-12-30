@@ -1,4 +1,4 @@
-FROM openjdk:12-jdk
+FROM azul/zulu-openjdk:12
 WORKDIR /app
 COPY Hello.java .
 RUN javac Hello.java

@@ -15,9 +15,9 @@ one() {
   (cd "$R/compose" && sudo env OPS_HOME="$OPS_HOME" ops compose down 2>&1 | tail -1)
   sleep 5
 }
-one j11 /tmp/d2n j11 keep
+one j7 /tmp/d2n j7 keep
 one j9 /tmp/d2n j9 keep
 one j10 /tmp/d2n j10 keep
-one j1101 /tmp/d2n j1101 keep
+one j11 /tmp/d2n j11 keep
 one j12 /tmp/d2n j12 keep
-one j7 /tmp/d2n j7 keep
+one j13 /tmp/d2n j13 keep
