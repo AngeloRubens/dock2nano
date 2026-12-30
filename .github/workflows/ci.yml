@@ -3,12 +3,19 @@ on: push
 permissions:
   contents: read
 jobs:
-  mut:
+  probe:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-      - run: python3 mut.py
-        timeout-minutes: 25
+      - run: |
+          docker pull -q mysql:8.4
+          docker network create n
+          docker run -d --name idle --network n busybox sleep 100
+          sleep 1; echo IDLE; docker exec idle cat /proc/net/tcp
+          for i in 1 2 3; do
+            docker run -d --name db$i --network n -e MYSQL_ROOT_PASSWORD=secret -e MYSQL_DATABASE=app mysql:8.4 >/dev/null
+            s=$(date +%s%N)
+            sleep 0.5; echo "RUN $i"; docker exec db$i cat /proc/net/tcp
+            until docker exec db$i cat /proc/net/tcp /proc/net/tcp6 | grep -q ':0CEA .* 0A '; do sleep 0.3; done
+            echo "RUN $i 3306 after $(( ($(date +%s%N)-s)/1000000 )) ms"
+            docker rm -f db$i >/dev/null
+          done
