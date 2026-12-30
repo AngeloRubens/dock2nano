@@ -4931,3 +4931,15 @@ func stoppedWarnings(ws []string, sub string) int {
 	}
 	return n
 }
+
+// Made has the files that anything opened to create, for --volumes
+func TestObserveMade(t *testing.T) {
+	s := newScene(t)
+	s.d.traceTxt += `11 openat(AT_FDCWD, "/var/lib/db/new", O_WRONLY|O_CREAT|O_TRUNC, 0644) = 8` + "\n"
+	s.d.files["/var/lib/db/new"] = entry{data: "made"}
+	res, err := s.observe(t, context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	equal(t, "made", res.Made, []string{"/var/lib/db/new"})
+}

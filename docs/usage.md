@@ -97,6 +97,7 @@ Run without arguments the tool prints the usage text on stderr and exits with 1.
 | --pull | pull the images that are missing on this machine | off | --pull |
 | --force | replace package folders and a compose.yaml that exist | off | --force |
 | --strict | exit with status 2 if the report has an unsupported item | off | --strict |
+| --volumes | keep the data of named volumes of the compose file in ops volumes (section "Keeping the data of named volumes"); without it nothing changes | off | --volumes |
 | --short-names | write dns_search: [service] in compose.yaml so a service is reached by the package name (db) and not only as db.service; read only by an ops that includes nanovms/ops#1815 (master since 2177c54), where it is already the default; a released ops (up to 0.1.47, read from its source, not run) ignores it | off | --short-names |
 | --exercise [SVC=]REQ | ask the program for something once it is up so the files it opens only to answer are carried: /health is asked of the first exposed port; http://container:9000/ping names the port; can be repeated; SVC= limits it to one service | none | --exercise web=/admin/login/ |
 | --exercise-host [SVC=]HOST | send HOST as the Host header of the --exercise requests (for a framework that answers 400 to a host it does not allow); at most one per service; one without SVC= is for the services that have none of their own; the front page request keeps the address of the container; --exercise-cmd is not touched | none | --exercise-host web=localhost:8000 |
@@ -159,6 +160,9 @@ The texts below are shortened; the full wording is in internal/gen/gen.go and in
 | note expose: expose and EXPOSE do not publish a port | add a ports: entry if the host must reach it; services reach each other by name |
 | note dockerfile: X holds a variable; the value in the package is the one observed | a variable in FROM, ENV, ARG, LABEL is not interpolated by the tool; check the observed value |
 | note volumes (image): the VOLUME paths of the image are not kept as volumes | data written there is not kept |
+| approximated volumes[N]: named volume ... is kept in the ops volume ... (only with --volumes) | run create-volumes.sh before ops compose up |
+| note kept volumes (only with --volumes) | what a kept volume holds and does not do; read it once |
+| unsupported volumes[N]: ... it is not kept, no volume is mounted: REASON (only with --volumes) | the data of that volume is lost at each restart; the reason is in the line |
 | note jvm passed over | the first JVM only starts the program as a second JVM (GlassFish asadmin); the package runs the second directly; what the first did besides is not run |
 | note jdk native libraries: the .so files of the JDK that the observation did not open are carried too (DIR; N files in all) ... | nothing to do; --no-jdk-libs turns it off |
 | note launcher passed over: the commands passed over were A, then B (outermost first), and the package runs the command they started | read the original commands in the CMD or ENTRYPOINT of the Dockerfile; what the commands passed over did is not run |
@@ -322,6 +326,34 @@ The console ends with "java.lang.UnsatisfiedLinkError: no extnet in system libra
 
 "No known failure found" means the console shows none of these, not that the program works.
 
+## Keeping the data of named volumes (--volumes)
+
+Without --volumes nothing is kept: a database loses its rows at each restart of the instance.
+
+    dock2nano convert --volumes -o out
+    ops pkg get eyberg/ops-dns:0.0.1
+    sh out/create-volumes.sh
+    sudo env OPS_HOME=... PATH="$PATH" ops compose up -f out/compose.yaml
+
+For each named volume that can be kept the tool writes "Mounts" in the package.manifest of the service, and the script create-volumes.sh next to compose.yaml. The tool does not run ops: you run the script, after the conversion and before ops compose up, as the user who ran the conversion (it sets the OPS_HOME of the conversion itself).
+
+The name of the ops volume is the project name and the volume name, cleaned to a-z0-9_- and cut, followed by six hex digits of a hash of both (demo_dbdata-1a2b3c): ops volume names are unique in an OPS_HOME and a nanos volume label has at most 31 characters. Two projects with the same project name and volume name share the name, as they do in docker compose.
+
+The script creates a volume only if no volume of that name exists, from the directory of the package (ops volume create NAME -d PACKAGE/sysroot/TARGET -s SIZE). It never writes into, replaces or deletes a volume that exists. It stops with an error, without changing anything, when two volumes have the name (ops cannot tell them apart and compose up fails), when the directory is missing or empty, when ops fails or makes no volume, or when another run holds the lock directory .lock-NAME in the volumes directory (remove it by hand if a run was killed). SIZE is the content of the directory, plus a quarter, plus 1024 MB, rounded up to whole megabytes; the file is sparse. To use another size, edit the line of the script before the first run: growing an existing volume was not tried.
+
+A volume is kept only when all of this holds: it is named (not anonymous), mounted once in the whole compose file, its source holds no variable, it has no external, name or driver_opts entry and no nocopy option, no other mount of the service is at or under its target, the program is not under it, the package is not a hub package used whole, the target is a plain directory of the package, and the program or the entrypoint was seen making a file in it while it was observed. In all other cases the report has an unsupported line with the reason and nothing is mounted.
+
+What to know:
+
+- A volume starts from the data written while the image was observed (the database of the first start, its users and passwords, generated keys), not from a docker volume that you have. To bring existing data, load it into the running program.
+- A new conversion does not update an existing volume. The program of the new package runs on the old data.
+- Deletion is by hand: ops volume delete NAME (same OPS_HOME). The data is lost.
+- Run the script before ops compose up. A volume that Mounts names and that does not exist is not reported by ops: the instance does not start ("ip timeout").
+- ops compose down stops the instance with kill -9. MySQL 8.4 with its default settings kept the committed rows; other programs were not measured.
+- It needs an ops with nanovms/ops#1816: an older one reads all the manifests into one configuration, so the Mounts of a package reach the services started after it.
+- A forced new conversion without --volumes writes a manifest without Mounts (the program then does not see the data, which stays in the volume) and leaves an old create-volumes.sh where it is.
+- Not tried: more than one volume in a service, a read-only volume (the flag is not enforced), a shared host shutdown, arm64, a released ops.
+
 ## 8. Using it in CI
 
 The workflows of this repository (.github/workflows):
@@ -355,7 +387,7 @@ Details and evidence in docs/limits.md.
 - Native libraries of the JDK ("Native libraries of the JDK that the observation did not open"): the observation opens only the .so files that the program loads under docker, and a program can load another one on nanos (libextnet.so of Netty). For a program that is the java of a JDK the tool carries every .so file of <home>/lib and <home>/lib/server and says how many (note "jdk native libraries"); --no-jdk-libs carries only the opened ones. With the rule halo-a answers 404 (run 46177990226), not a green; the rule covers no other directory than those two.
 - Build arguments: a Dockerfile that needs ARGs without defaults must be given them in a compose file (build.args) or, with --dockerfile, with --build-arg NAME=VALUE (can be repeated; with a compose file it is an error). See docs/limits.md, "ActiveMQ and Keycloak need build arguments: a compose file". Before docker build the tool prints one warning for each ARG without a default that is not given. The value of --build-arg is passed as written, a $ in it is not read as a variable. The warnings come from reading the Dockerfile and the context; none of them runs a build, and none stops it.
 - The observation sees only what runs: code that is not run during the observation is not carried ("Code never run during the observation"); use --exercise, --exercise-cmd and --seconds to make the program run more.
-- Volumes, networks, replicas and healthchecks are not converted (printed in the report).
+- Volumes are not converted unless --volumes keeps named ones ("Keeping the data of named volumes"); networks, replicas and healthchecks are not converted (printed in the report).
 - Programs run as root on nanos; uid and gid are set in the manifest only for a nanos that reads them (release 0.1.56 does not).
 - JIT crashes of the JVM on nanos (petclinic) are open; the workaround is -Xint by hand.
 - ip timeout from ops can appear although the guest has an address: run ops again.

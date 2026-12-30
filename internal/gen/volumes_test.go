@@ -1,0 +1,174 @@
+package gen
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/AngeloRubens/dock2nano/internal/compose"
+	"github.com/AngeloRubens/dock2nano/internal/docker"
+	"github.com/AngeloRubens/dock2nano/internal/observe"
+	"github.com/AngeloRubens/dock2nano/internal/plan"
+)
+
+func put(t *testing.T, root, name string) {
+	t.Helper()
+	p := filepath.Join(root, filepath.FromSlash(name))
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte("data"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// volumeInput is a service db with the named volume dbdata at /var/lib/mysql, whose
+// observation made a file there, and --volumes set.
+func volumeInput(t *testing.T) (Input, *compose.Service, *observe.Result) {
+	t.Helper()
+	db := svc("db")
+	db.Volumes = []compose.Volume{{Type: "volume", Source: "dbdata", Target: "/var/lib/mysql/"}}
+	in := newInput(&fake{}, db)
+	in.KeepVolumes = true
+	obs := in.Services["db"].Observed
+	obs.Sysroot = t.TempDir()
+	put(t, obs.Sysroot, "var/lib/mysql/ibdata1")
+	obs.Made = []string{"/var/lib/mysql/ibdata1"}
+	return in, db, obs
+}
+
+func TestKeptVolume(t *testing.T) {
+	in, db, _ := volumeInput(t)
+	db.Volumes[0].ReadOnly = true
+	si := in.Services["db"]
+	si.Image = &docker.ImageConfig{Volumes: []string{"/var/lib/mysql"}}
+	in.Services["db"] = si
+	p := mustGen(t, in)
+	s := p.Services[0]
+	name := opsVolumeName("proj", "dbdata")
+	if want := map[string]string{name: "/var/lib/mysql"}; !reflect.DeepEqual(s.Manifest.Mounts, want) {
+		t.Fatalf("Mounts = %v, want %v", s.Manifest.Mounts, want)
+	}
+	if want := []plan.Volume{{Name: name, Target: "/var/lib/mysql", Size: "1025m"}}; !reflect.DeepEqual(s.Volumes, want) {
+		t.Errorf("Volumes = %+v, want %+v", s.Volumes, want)
+	}
+	if !p.KeepVolumes {
+		t.Error("the plan does not say KeepVolumes")
+	}
+	want1(t, p, "db", plan.Approximated, "volumes[0]", "kept in the ops volume "+name)
+	want1(t, p, "db", plan.Approximated, "volumes[0]", "read-only, which is not enforced")
+	want1(t, p, "", plan.Note, "kept volumes", "a new conversion does not update it")
+	wantNone(t, p, "db", plan.Note, "volumes (image)")
+
+	// the same input without the option keeps nothing and says what it always said
+	in.KeepVolumes = false
+	p = mustGen(t, in)
+	if p.Services[0].Manifest.Mounts != nil || p.Services[0].Volumes != nil || p.KeepVolumes {
+		t.Errorf("without the option: %+v", p.Services[0])
+	}
+	want1(t, p, "db", plan.Unsupported, "volumes[0]", "nanos has no volumes")
+	want1(t, p, "db", plan.Note, "volumes (image)", "/var/lib/mysql")
+}
+
+func TestKeptVolumeName(t *testing.T) {
+	long := opsVolumeName("A very long project name of somebody", "data")
+	for _, n := range []string{long, opsVolumeName("_", ".."), opsVolumeName("-x", "y")} {
+		if len(n) > 31 || n == "" || strings.ContainsAny(n, ":./ %") || strings.HasPrefix(n, "-") {
+			t.Errorf("name %q is not valid", n)
+		}
+	}
+	if !strings.HasPrefix(opsVolumeName("demo", "dbdata"), "demo_dbdata-") {
+		t.Errorf("name = %q", opsVolumeName("demo", "dbdata"))
+	}
+	if opsVolumeName("a_b", "c") == opsVolumeName("a", "b_c") {
+		t.Error("two volumes of different projects have one name")
+	}
+	if long == opsVolumeName("A very long project name of somebody", "logs") {
+		t.Error("two cut names are the same")
+	}
+}
+
+func TestVolumeNotKept(t *testing.T) {
+	type edit func(t *testing.T, in *Input, db *compose.Service, obs *observe.Result)
+	whole := func(program string) edit {
+		return func(t *testing.T, in *Input, db *compose.Service, obs *observe.Result) {
+			obs.Program = program
+			si := in.Services["db"]
+			si.HubWhole = true
+			in.Services["db"] = si
+		}
+	}
+	other := func(v compose.Volume) edit {
+		return func(t *testing.T, in *Input, db *compose.Service, obs *observe.Result) {
+			o := svc("backup")
+			o.Profiles = []string{"tools"}
+			o.Volumes = []compose.Volume{v}
+			in.Project.Services = append(in.Project.Services, o)
+		}
+	}
+	mount := func(v compose.Volume) edit {
+		return func(t *testing.T, in *Input, db *compose.Service, obs *observe.Result) {
+			db.Volumes = append(db.Volumes, v)
+		}
+	}
+	for name, c := range map[string]struct {
+		edit edit
+		why  string
+	}{
+		"shared":       {other(compose.Volume{Type: "volume", Source: "dbdata", Target: "/b"}), "mounted more than once (db, backup)"},
+		"unresolved":   {other(compose.Volume{Type: "unresolved", Source: "${V}", Target: "/b"}), "has a variable in its source"},
+		"volumes_from": {func(t *testing.T, in *Input, db *compose.Service, obs *observe.Result) { db.Unknown = []string{"volumes_from"} }, "volumes_from"},
+		"variable": {func(t *testing.T, in *Input, db *compose.Service, obs *observe.Result) {
+			in.VariableSources = map[string]map[int]bool{"db": {0: true}}
+		}, "holds a variable"},
+		"external": {func(t *testing.T, in *Input, db *compose.Service, obs *observe.Result) {
+			in.Project.Unknown = []string{"volumes.dbdata.external"}
+		}, "has external"},
+		"nocopy":   {func(t *testing.T, in *Input, db *compose.Service, obs *observe.Result) { db.Volumes[0].Options = "z,nocopy" }, "nocopy"},
+		"hub":      {whole("/usr/bin/nginx"), "used whole"},
+		"postgres": {whole("/usr/bin/postgres"), "postmaster.pid"},
+		"root":     {func(t *testing.T, in *Input, db *compose.Service, obs *observe.Result) { db.Volumes[0].Target = "/" }, "not a directory that ops can mount on"},
+		"under":    {mount(compose.Volume{Type: "tmpfs", Target: "/var/lib/mysql/tmp"}), "at or under it"},
+		"program": {func(t *testing.T, in *Input, db *compose.Service, obs *observe.Result) { obs.Program = "/var/lib/mysql/bin" }, "the program is in it"},
+		"nothing carried": {func(t *testing.T, in *Input, db *compose.Service, obs *observe.Result) { db.Volumes[0].Target = "/data" }, "carried no file"},
+		"nothing made": {func(t *testing.T, in *Input, db *compose.Service, obs *observe.Result) {
+			obs.Made = []string{"/var/lib/mysql/gone", "/var/lib/mysql-files/x"}
+		}, "seen making a file"},
+		"link": {func(t *testing.T, in *Input, db *compose.Service, obs *observe.Result) {
+			db.Volumes[0].Target = "/link/mysql"
+			if err := os.Symlink(filepath.Join(obs.Sysroot, "var", "lib"), filepath.Join(obs.Sysroot, "link")); err != nil {
+				t.Fatal(err)
+			}
+		}, "a link or a file"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			in, db, obs := volumeInput(t)
+			c.edit(t, &in, db, obs)
+			p := mustGen(t, in)
+			if p.Services[0].Manifest.Mounts != nil || len(p.Services[0].Volumes) != 0 {
+				t.Fatalf("a volume is mounted: %v", p.Services[0].Manifest.Mounts)
+			}
+			want1(t, p, "db", plan.Unsupported, "volumes[0]", "it is not kept, no volume is mounted: ")
+			want1(t, p, "db", plan.Unsupported, "volumes[0]", c.why)
+		})
+	}
+}
+
+// the files the program itself made while it ran count as those of the entrypoint do
+func TestKeptVolumeOfFilesMadeAtRunTime(t *testing.T) {
+	in, _, obs := volumeInput(t)
+	obs.Made, obs.CreatedAtRuntime = nil, []string{"/var/lib/mysql/ibdata1"}
+	p := mustGen(t, in)
+	if len(p.Services[0].Manifest.Mounts) != 1 {
+		t.Fatalf("Mounts = %v", p.Services[0].Manifest.Mounts)
+	}
+}
+
+func TestAnonymousVolumeWithTheOption(t *testing.T) {
+	in, db, _ := volumeInput(t)
+	db.Volumes = []compose.Volume{{Type: "volume", Target: "/var/lib/mysql"}}
+	p := mustGen(t, in)
+	want1(t, p, "db", plan.Unsupported, "volumes[0]", "--volumes keeps named volumes only")
+}

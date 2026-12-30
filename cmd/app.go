@@ -66,6 +66,11 @@ Flags of convert:
   --pull             pull the images that are missing on this machine
   --force            replace package folders and a compose.yaml that exist
   --strict           exit with status 2 if the report has an unsupported item
+  --volumes          keep the data of named volumes of the compose file in ops volumes: writes
+                     Mounts in package.manifest and create-volumes.sh next to compose.yaml, which
+                     you run before "ops compose up". A volume starts from the data written while
+                     the image was observed. Only for a volume of one service, on the directory
+                     the program was seen writing; the report says each one that is not kept
   --short-names      writes dns_search: [service] in compose.yaml, so that a service is reached by
                      the package name (db; the compose name only when it equals it) and not only
                      as db.service. Read only by an ops that includes nanovms/ops#1815 (ops master
@@ -324,6 +329,7 @@ type options struct {
 	force         bool
 	strict        bool
 	shortNames    bool
+	volumes       bool
 	noHub         bool
 	noWith        bool
 	noJDKLibs     bool
@@ -415,6 +421,7 @@ func (a *App) parseConvert(args []string) (*options, error) {
 	set.BoolVar(&o.force, "force", false, "")
 	set.BoolVar(&o.strict, "strict", false, "")
 	set.BoolVar(&o.shortNames, "short-names", false, "")
+	set.BoolVar(&o.volumes, "volumes", false, "")
 	set.BoolVar(&o.noHub, "no-hub", false, "")
 	set.BoolVar(&o.noWith, "no-with", false, "")
 	set.BoolVar(&o.noJDKLibs, "no-jdk-libs", false, "")

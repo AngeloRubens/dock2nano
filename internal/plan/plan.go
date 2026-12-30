@@ -16,7 +16,32 @@ type Plan struct {
 	Services []Service
 	// Report lists what was observed, approximated or not converted.
 	Report []Item
+	// KeepVolumes says that the user asked to keep the data of named volumes (--volumes). The
+	// writer then removes the volume script of an earlier run when this plan has none.
+	KeepVolumes bool `json:",omitempty"`
 }
+
+// Volume is an ops volume that the package of a service mounts.
+type Volume struct {
+	// Name is the name of the volume in ops: a-z0-9, "_" and "-", at most 31 characters.
+	Name string
+	// Target is the directory of the package where it is mounted, absolute and clean. The
+	// volume is created from the same directory of the sysroot of the package.
+	Target string
+	// Size is the size given to "ops volume create -s", such as "1296m".
+	Size string
+}
+
+// VolumeScriptName is the file name of the script, next to compose.yaml, that creates the
+// volumes before "ops compose up".
+const VolumeScriptName = "create-volumes.sh"
+
+// VolumeScriptMarker is the phrase of the second line of the volume script of the tool, which
+// is exactly VolumeScriptHeader (see PostUpMarker).
+const VolumeScriptMarker = "volume script written by the converter of your compose file"
+
+// VolumeScriptHeader is the second line of the volume script.
+const VolumeScriptHeader = "# " + VolumeScriptMarker
 
 // ComposeFile is what "ops compose" reads (ComposeFile in the ops source).
 type ComposeFile struct {
@@ -63,6 +88,10 @@ type Service struct {
 	// PostUpPreserve are the variables that the line of the report keeps
 	// through sudo for the script (sudo --preserve-env=...); only the names.
 	PostUpPreserve []string
+
+	// Volumes are the ops volumes of the service, those of Manifest.Mounts; empty unless the
+	// user asked for them.
+	Volumes []Volume `json:",omitempty"`
 }
 
 // PostUpMarker is the phrase of the header line of every script of the tool:
@@ -106,6 +135,9 @@ type Manifest struct {
 	DisableArgsCopy bool `json:",omitempty"`
 
 	RunConfig RunConfig `json:",omitempty"`
+
+	// Mounts maps the name of an ops volume to the directory it is mounted on.
+	Mounts map[string]string `json:",omitempty"`
 
 	// ManifestPassthrough is copied by ops into the manifest of the package, at
 	// its root. nanos reads "cwd" from there and changes to that directory

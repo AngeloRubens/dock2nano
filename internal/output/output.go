@@ -122,8 +122,8 @@ func opsHome(o Options) (string, error) {
 
 // Write writes the packages of p and then its compose.yaml, and then the script
 // that a service asks the user to run after "ops compose up" (mode 0755, next to
-// compose.yaml). It returns the paths it created, in order: each package folder,
-// then the compose file, then the scripts.
+// compose.yaml), and last the script that creates the volumes (see volumes.go). It returns
+// the paths it created, in order: each package folder, then the compose file, then the scripts.
 // If it fails, what this call created is removed and what it replaced is put
 // back; a sysroot that was moved is moved back, or was never removed.
 func Write(p *plan.Plan, o Options) (written []string, err error) {
@@ -160,7 +160,15 @@ func Write(p *plan.Plan, o Options) (written []string, err error) {
 	scriptPath := func(s plan.Service) string {
 		return filepath.Join(filepath.Dir(composePath), s.PostUpFile)
 	}
+	volumePath := filepath.Join(filepath.Dir(composePath), plan.VolumeScriptName)
+	volumeText, err := volumeScript(p, home)
+	if err != nil {
+		return nil, err
+	}
 	if !o.Force {
+		if volumeText != "" && exists(volumePath) {
+			return nil, fmt.Errorf("output: %s exists; use force to replace it", volumePath)
+		}
 		if exists(composePath) {
 			return nil, fmt.Errorf("output: %s exists; use force to replace it", composePath)
 		}
@@ -208,7 +216,7 @@ func Write(p *plan.Plan, o Options) (written []string, err error) {
 		if s.PostUp == "" {
 			if o.Force && s.PostUpFile != "" {
 				var note string
-				if note, err = removeOldScript(&j, scriptPath(s)); err != nil {
+				if note, err = removeOldScript(&j, scriptPath(s), plan.PostUpMarker, plan.PostUpHeader); err != nil {
 					return nil, err
 				}
 				if note != "" {
@@ -221,6 +229,21 @@ func Write(p *plan.Plan, o Options) (written []string, err error) {
 			return nil, err
 		}
 		written = append(written, scriptPath(s))
+	}
+	switch {
+	case volumeText != "":
+		if err = writeFileAtomic(&j, volumePath, []byte(volumeText), 0o755, o.Force); err != nil {
+			return nil, err
+		}
+		written = append(written, volumePath)
+	case p.KeepVolumes && o.Force:
+		var note string
+		if note, err = removeOldScript(&j, volumePath, plan.VolumeScriptMarker, plan.VolumeScriptHeader); err != nil {
+			return nil, err
+		}
+		if note != "" {
+			written = append(written, note)
+		}
 	}
 	return written, nil
 }
@@ -334,22 +357,23 @@ func writeCompose(j *journal, path string, c plan.ComposeFile, force bool) error
 }
 
 // removeOldScript takes away the script that an earlier run left at path, when
-// there is one and it is a script of this tool (it holds plan.PostUpMarker): the
+// there is one and it is a script of this tool (it holds marker, and header is its
+// second line): the
 // new plan has none for the service, and the old one would be run by mistake.
 // It is moved aside, and put back when the call fails, and removed when it
 // succeeds. A file that is not ours is left alone.
-func removeOldScript(j *journal, path string) (note string, err error) {
+func removeOldScript(j *journal, path, marker, header string) (note string, err error) {
 	fi, err := os.Lstat(path)
 	if err != nil || !fi.Mode().IsRegular() {
 		return "", nil
 	}
 	data, err := os.ReadFile(path)
-	if err != nil || !bytes.Contains(data, []byte(plan.PostUpMarker)) {
+	if err != nil || !bytes.Contains(data, []byte(marker)) {
 		return "", nil
 	}
 	// ours only when the header is the second line, as the tool writes it
 	lines := bytes.SplitN(data, []byte("\n"), 3)
-	if len(lines) < 2 || string(lines[1]) != plan.PostUpHeader {
+	if len(lines) < 2 || string(lines[1]) != header {
 		return KeptPrefix + "the header was changed: " + path, nil
 	}
 	old := fmt.Sprintf("%s.stale-%d", path, os.Getpid())
@@ -536,6 +560,8 @@ type manifestDoc struct {
 	DisableArgsCopy bool
 
 	RunConfig runConfigDoc
+
+	Mounts map[string]string
 
 	ManifestPassthrough map[string]any
 }

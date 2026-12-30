@@ -321,6 +321,10 @@ type Result struct {
 	// first ten. A created file that was gone at the end is not in it: see Vanished.
 	CreatedAtRuntime []string
 
+	// Made are the paths that anything in the trace opened to create, the entrypoint included
+	// (CreatedAtRuntime has only those of the program). They say where the image writes its data.
+	Made []string
+
 	// Vanished is how many files the program created while it ran that docker cp could not find at
 	// the end (temporary files that were renamed or deleted). They are not carried and not warned
 	// about one by one.
@@ -1377,6 +1381,7 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 		AnsweredPorts:      slices.Clone(r.answered),
 		NotAskedPorts:      slices.Clone(r.notAsked),
 		CreatedAtRuntime:   created,
+		Made:               trace.CreatedPaths(raw, startDir, 0),
 		Vanished:           len(r.gone),
 		PassedOver:         passedOver,
 		PassedJVM:          final.JVMLauncher,

@@ -145,6 +145,13 @@ type Input struct {
 	// A released ops (0.1.47 has no dns_search in its source, read there, not run) ignores it.
 	ShortNames bool
 
+	// KeepVolumes keeps the data of named volumes in ops volumes (--volumes): see volumes.go.
+	KeepVolumes bool
+
+	// VariableSources holds, by compose name, the indexes of the volume entries of the service
+	// whose source held a variable in the file. Read only with KeepVolumes.
+	VariableSources map[string]map[int]bool
+
 	// ToolName is the name of the tool, for the commands the report suggests. When it is empty
 	// the text {tool} is written in its place.
 	ToolName string
@@ -214,7 +221,7 @@ func Generate(in Input) (*plan.Plan, error) {
 	if err != nil {
 		return nil, err
 	}
-	g := &generator{in: in, plan: &plan.Plan{Arch: in.Arch}}
+	g := &generator{in: in, plan: &plan.Plan{Arch: in.Arch, KeepVolumes: in.KeepVolumes}}
 	if in.ShortNames {
 		g.plan.Compose.DNSSearch = []string{"service"}
 	}
@@ -258,6 +265,7 @@ func Generate(in Input) (*plan.Plan, error) {
 	g.startOrderNote()
 	g.nameAtStartNote(pkgOf)
 	g.envNote()
+	g.volumesNote()
 	if len(g.plan.Services) == 0 {
 		return g.plan, errors.New("no service could be converted: see the report")
 	}
@@ -436,7 +444,7 @@ func (g *generator) service(s *compose.Service, si ServiceInput, skipped map[str
 	g.replicas(s)
 	m.Env = g.env(s, si)
 	g.ports(s, si, &m, pkg)
-	g.volumes(s, si, &m)
+	kept := g.volumes(s, si, &m)
 	g.restart(s, si, &m)
 	g.dependencies(s, skipped)
 	g.healthcheck(s, si)
@@ -456,7 +464,7 @@ func (g *generator) service(s *compose.Service, si ServiceInput, skipped map[str
 		m.BaseVolumeSz = volumeAtLeast(m.BaseVolumeSz, si.MinVolume)
 		g.add(s.Name, plan.Note, "hub volume", "the table of this tool (hints/hub-tables.yaml) asks for a writable volume of at least "+si.MinVolume+" for this program ("+si.MinVolumeEvidence+"; the size is the total size of the volume, not a measure of free space, and was seen for that one version only); the package has "+m.BaseVolumeSz)
 	}
-	svc := &plan.Service{Name: s.Name, Sysroot: obs.Sysroot, Manifest: m, PostUpFile: plan.PostUpName(pkg)}
+	svc := &plan.Service{Name: s.Name, Sysroot: obs.Sysroot, Manifest: m, PostUpFile: plan.PostUpName(pkg), Volumes: kept}
 	if si.PostUpUse != nil {
 		u := *si.PostUpUse
 		u.Instance = pkg
@@ -544,7 +552,7 @@ func (g *generator) ports(s *compose.Service, si ServiceInput, m *plan.Manifest,
 	}
 }
 
-func (g *generator) volumes(s *compose.Service, si ServiceInput, m *plan.Manifest) {
+func (g *generator) volumes(s *compose.Service, si ServiceInput, m *plan.Manifest) (kept []plan.Volume) {
 	for i, v := range s.Volumes {
 		key := fmt.Sprintf("volumes[%d]", v.Index(i))
 		switch {
@@ -554,8 +562,14 @@ func (g *generator) volumes(s *compose.Service, si ServiceInput, m *plan.Manifes
 			g.add(s.Name, plan.Unsupported, key, "not carried: the package of the hub is used whole; "+v.Target+" is not in it")
 		case v.Type == "bind":
 			g.bind(s.Name, key, v)
+		case v.Type == "volume" && v.Source == "" && g.in.KeepVolumes:
+			g.add(s.Name, plan.Unsupported, key, "anonymous volume at "+v.Target+": --volumes keeps named volumes only; the data is not kept")
 		case v.Type == "volume" && v.Source == "":
 			g.add(s.Name, plan.Unsupported, key, "anonymous volume at "+v.Target+": nanos has no volumes; the data is not kept")
+		case v.Type == "volume" && g.in.KeepVolumes:
+			if vol, ok := g.keepVolume(s, si, i, key, m); ok {
+				kept = append(kept, vol)
+			}
 		case v.Type == "volume":
 			g.add(s.Name, plan.Unsupported, key, "named volume "+v.Source+" at "+v.Target+": nanos has no volumes; the data is not shared or kept")
 		case v.Type == "tmpfs":
@@ -565,8 +579,17 @@ func (g *generator) volumes(s *compose.Service, si ServiceInput, m *plan.Manifes
 		}
 	}
 	if si.Image != nil && len(si.Image.Volumes) > 0 {
-		g.add(s.Name, plan.Note, "volumes (image)", "the VOLUME paths of the image ("+listed(si.Image.Volumes)+") are not kept as volumes")
+		var lost []string
+		for _, p := range si.Image.Volumes {
+			if !slices.ContainsFunc(kept, func(v plan.Volume) bool { return v.Target == path.Clean(p) }) {
+				lost = append(lost, p)
+			}
+		}
+		if len(lost) > 0 {
+			g.add(s.Name, plan.Note, "volumes (image)", "the VOLUME paths of the image ("+listed(lost)+") are not kept as volumes")
+		}
 	}
+	return kept
 }
 
 func (g *generator) bind(service, key string, v compose.Volume) {

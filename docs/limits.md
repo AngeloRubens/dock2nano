@@ -16,7 +16,7 @@ Each entry says whether it is a hard limit (it comes from nanos, ops or the natu
 | The lookup of the glibc twin can fail | the lookup is tried up to 3 times; after that the Alpine image is kept and a warning says so | run 47316208328 (correlation on 3 trials); retry covered by unit tests only |
 | nginx resolves its upstream at start | gap, worked around | nanovms/ops#1813, runs 44583469624, 44612626939, 44612633466 |
 | ops-dns answers only .service names | hard limit of ops-dns, worked around | nanovms/ops#1812, nanovms/ops#1815 |
-| Volumes | hard limit | printed by the tool |
+| Volumes | not kept by default; named volumes of one service can be kept in ops volumes with --volumes | printed by the tool; the runs are in the section |
 | Networks and network_mode | hard limit | printed by the tool |
 | Replicas | gap | printed by the tool |
 | Healthcheck | hard limit of ops compose | printed by the tool |
@@ -119,9 +119,9 @@ Bare package names (db, backend) resolve inside the guests without any flag with
 
 Cause: nanos has no volumes in the Docker sense. The tool prints, per volume, one of: named volume (data not shared or kept), anonymous volume (data not kept), a source with a variable (not known whether bind or named, not converted), an unsupported volume type. The VOLUME paths of an image are noted as not kept.
 
-Kind: hard limit for named volumes and sharing. Bind mounts are converted by copying files (see the bind code in cmd). File secrets are placed at /run/secrets.
+Kind: by default nothing is kept. With --volumes a named volume of one service is kept in an ops volume (docs/usage.md, "Keeping the data of named volumes"). Still not supported, with a line of the report and no mount: a volume shared by services, anonymous volumes, a source with a variable, external, name, driver_opts and nocopy, a target with another mount at or under it, a directory the program was not seen writing, and every hub package used whole. The hub postgres package in particular keeps the data in the volume but its second start fails on postmaster.pid ("pre-existing shared memory block"; data directory /db, not the target of the compose file; experiment runs 52797304364 and 52799856823). A volume left empty does not work either: mysqld does not start on it (run 52787733135), so it is created from the files of the package. A volume name used twice makes ops compose up fail, and ops volume delete then deletes nothing (same run). Bind mounts are converted by copying files (see the bind code in cmd). File secrets are placed at /run/secrets.
 
-Evidence: printed by the tool (internal/gen/gen.go). Data retention of postgres across boots is not measured.
+Evidence: printed by the tool (internal/gen/gen.go, internal/gen/volumes.go).
 
 Also: each package gets a base_volume_sz of the files plus 25 percent plus 256 MB (mysqld ran out of space before this). What dependents write into a dependency is not in the package of the dependency; the report warns about it.
 

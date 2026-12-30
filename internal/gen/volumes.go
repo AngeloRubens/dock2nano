@@ -1,0 +1,182 @@
+package gen
+
+// The named volumes that --volumes keeps in ops volumes. Without Input.KeepVolumes nothing here
+// changes the plan.
+//
+// A volume is kept only when its data is known to be the data of the program: it belongs to one
+// service, and its target is a directory of the sysroot in which the observation saw a file
+// being made. Everything else is reported and not mounted.
+
+import (
+	"crypto/sha1"
+	"encoding/hex"
+	"fmt"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"unicode"
+
+	"github.com/AngeloRubens/dock2nano/internal/compose"
+	"github.com/AngeloRubens/dock2nano/internal/plan"
+)
+
+const (
+	// maxVolumeName is the longest label of a file system that nanos keeps
+	// (VOLUME_LABEL_MAX_LEN is 32 with the final zero). ops mounts a volume by its label.
+	maxVolumeName = 31
+	// volumeRoom is the room, in megabytes, that a volume gets beyond its content and a
+	// quarter of it. The file of a volume is sparse.
+	volumeRoom = 1024
+)
+
+// opsVolumeName is the name in ops of a volume of a project. The names of ops volumes are unique
+// in an OPS_HOME, so the project is part of it, and a hash of both keeps apart names that are
+// cut or cleaned to the same text.
+func opsVolumeName(project, volume string) string {
+	sum := sha1.Sum([]byte(project + "\x00" + volume))
+	suffix := "-" + hex.EncodeToString(sum[:])[:6]
+	base := strings.ReplaceAll(sanitize(project+"_"+volume), ".", "-")
+	if len(base) > maxVolumeName-len(suffix) {
+		base = base[:maxVolumeName-len(suffix)]
+	}
+	// a leading "-" would be read by ops as a flag
+	base = strings.Trim(base, "-_")
+	if base == "" {
+		base = "volume"
+	}
+	return base + suffix
+}
+
+// keepVolume adds the named volume s.Volumes[i] to the manifest, or reports why it is not kept.
+func (g *generator) keepVolume(s *compose.Service, si ServiceInput, i int, key string, m *plan.Manifest) (plan.Volume, bool) {
+	v := s.Volumes[i]
+	what := "named volume " + v.Source + " at " + v.Target
+	target := path.Clean(v.Target)
+	why := g.whyNotKept(s, si, i)
+	if why != "" {
+		g.add(s.Name, plan.Unsupported, key, what+": it is not kept, no volume is mounted: "+why)
+		return plan.Volume{}, false
+	}
+	vol := plan.Volume{
+		Name:   opsVolumeName(projectName(g.in), v.Source),
+		Target: target,
+		Size:   keptSize(filepath.Join(si.Observed.Sysroot, filepath.FromSlash(target))),
+	}
+	if m.Mounts == nil {
+		m.Mounts = map[string]string{}
+	}
+	m.Mounts[vol.Name] = target
+	msg := what + " is kept in the ops volume " + vol.Name + " (" + vol.Size + "), mounted by Mounts of package.manifest; create it with " + plan.VolumeScriptName + " before ops compose up"
+	if v.ReadOnly {
+		msg += "; it was read-only, which is not enforced"
+	}
+	if v.Options != "" {
+		msg += "; the options " + v.Options + " are ignored"
+	}
+	g.add(s.Name, plan.Approximated, key, msg)
+	return vol, true
+}
+
+// whyNotKept says why the named volume s.Volumes[i] is not kept, "" when it is.
+func (g *generator) whyNotKept(s *compose.Service, si ServiceInput, i int) string {
+	v := s.Volumes[i]
+	if g.in.VariableSources[s.Name][v.Index(i)] {
+		return "its source in the compose file holds a variable"
+	}
+	var users []string
+	for _, other := range g.in.Project.Services {
+		if slices.Contains(other.Unknown, "volumes_from") {
+			return "the service " + other.Name + " has volumes_from, so it is not known whether the volume is shared"
+		}
+		for j, o := range other.Volumes {
+			switch {
+			case o.Type == "unresolved" || (other != s && g.in.VariableSources[other.Name][o.Index(j)]):
+				return "a volume of the service " + other.Name + " has a variable in its source, so it is not known whether the volume is shared"
+			case o.Type == "volume" && o.Source == v.Source:
+				users = append(users, other.Name)
+			}
+		}
+	}
+	if len(users) > 1 {
+		return "it is mounted more than once (" + strings.Join(users, ", ") + "); a volume shared by services is not supported"
+	}
+	for _, k := range []string{"external", "name", "driver_opts"} {
+		if slices.Contains(g.in.Project.Unknown, "volumes."+v.Source+"."+k) {
+			return "the volume has " + k + " in the compose file, so its data is one that exists elsewhere"
+		}
+	}
+	if slices.Contains(strings.Split(v.Options, ","), "nocopy") {
+		return "nocopy asks for a volume that does not start from the files of the image"
+	}
+	obs := si.Observed
+	if si.HubWhole {
+		why := "the package of the hub is used whole, so its data directory was not observed from your image"
+		if path.Base(obs.Program) == "postgres" {
+			why += "; and a second start of that package on a kept data directory fails on postmaster.pid (measured)"
+		}
+		return why
+	}
+	target := path.Clean(v.Target)
+	if !path.IsAbs(target) || target == "/" || strings.ContainsRune(target, ':') || strings.ContainsFunc(target, unicode.IsControl) {
+		return "the target is not a directory that ops can mount on"
+	}
+	for j, o := range s.Volumes {
+		t := path.Clean(o.Target)
+		if j != i && (t == target || strings.HasPrefix(t, target+"/")) {
+			return "another mount of the service (" + t + ") is at or under it"
+		}
+	}
+	if strings.HasPrefix(path.Clean(obs.Program), target+"/") {
+		return "the program is in it, and a later conversion would not update the volume"
+	}
+	// every component is checked: the script gives this directory to ops, which must not follow
+	// a link out of the sysroot
+	dir := obs.Sysroot
+	for _, part := range strings.Split(strings.TrimPrefix(target, "/"), "/") {
+		dir = filepath.Join(dir, part)
+		fi, err := os.Lstat(dir)
+		if err != nil {
+			return "the observation carried no file in it, so it is not known to be the data directory of the program"
+		}
+		if !fi.IsDir() {
+			return "in the package " + target + " is, or goes through, a link or a file, not a plain directory"
+		}
+	}
+	for _, p := range slices.Concat(obs.Made, obs.CreatedAtRuntime) {
+		if !strings.HasPrefix(path.Clean(p), target+"/") {
+			continue
+		}
+		if fi, err := os.Lstat(filepath.Join(obs.Sysroot, filepath.FromSlash(path.Clean(p)))); err == nil && fi.Mode().IsRegular() {
+			return ""
+		}
+	}
+	return "neither the program nor the entrypoint was seen making a file in it that is in the package, so it is not known to be the data directory of the program (it may be another one, or nothing was written while it was observed: --exercise or --exercise-cmd can make it write)"
+}
+
+// keptSize is the size of a volume made from dir: its files, a quarter more and volumeRoom
+// megabytes.
+func keptSize(dir string) string {
+	var total int64
+	filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+		if err != nil || !d.Type().IsRegular() {
+			return nil
+		}
+		if info, err := d.Info(); err == nil {
+			total += info.Size()
+		}
+		return nil
+	})
+	mb := (total + 1024*1024 - 1) / (1024 * 1024)
+	return fmt.Sprintf("%dm", mb+mb/4+volumeRoom)
+}
+
+// volumesNote says once what holds for every kept volume.
+func (g *generator) volumesNote() {
+	if !slices.ContainsFunc(g.plan.Services, func(s plan.Service) bool { return len(s.Volumes) > 0 }) {
+		return
+	}
+	g.add("", plan.Note, "kept volumes", "a volume is created from the data written while the image was observed (databases, users, passwords and keys included), not from a docker volume that you have. A volume that exists is never written again: a new conversion does not update it, and it is deleted only by hand (ops volume delete NAME, with the same OPS_HOME), which loses its data. Run "+plan.VolumeScriptName+" before ops compose up: without the volume the instance does not start (ops reports an ip timeout). ops compose down stops an instance with kill -9, so a program must be able to recover from that. It needs an ops with nanovms/ops#1816: an older one gives the Mounts of one package to the services started after it")
+}
