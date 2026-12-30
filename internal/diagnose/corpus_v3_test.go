@@ -56,6 +56,9 @@ func TestJVMErrorAdviceByClass(t *testing.T) {
 	if !strings.Contains(ofbiz[0].Advice, "--exercise") || strings.Contains(tomcat[0].Advice, "--exercise") || !strings.Contains(tomcat[0].Advice, "Platform not recognized") {
 		t.Errorf("ofbiz advice %q, tomcat advice %q", ofbiz[0].Advice, tomcat[0].Advice)
 	}
+	if !strings.Contains(tomcat[0].Advice, `"uname": {"sysname": "Linux"}`) {
+		t.Errorf("tomcat advice does not name the setting: %q", tomcat[0].Advice)
+	}
 }
 
 // spring-petclinic-angular, run 48811572399: the first line is the open of the error log, the second
