@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"testing/iotest"
+	"time"
 )
 
 // fakeImage holds the paths of an image: a text that ends with "/" is a directory, "->x" a
@@ -205,5 +207,98 @@ func TestCarryLimits(t *testing.T) {
 	dest(t, c, "/a", nil)
 	if res := dest(t, c, "/b", nil); len(res.Added) != 0 || len(res.Why) != 1 {
 		t.Errorf("second destination: %+v", res)
+	}
+}
+
+// brokenImage has /app with one file whose stream dies in the middle, as when docker cp is killed
+// by the time limit of the destination.
+type brokenImage struct{}
+
+func (brokenImage) Tar(_ context.Context, _ string, fn func(*tar.Header, io.Reader) (bool, error)) (bool, error) {
+	more, err := fn(&tar.Header{Name: "app/", Typeflag: tar.TypeDir, Mode: 0755}, strings.NewReader(""))
+	if err != nil || !more {
+		return true, err
+	}
+	r := io.MultiReader(strings.NewReader("abc"), iotest.ErrReader(io.ErrUnexpectedEOF))
+	_, err = fn(&tar.Header{Name: "app/f", Typeflag: tar.TypeReg, Mode: 0644, Size: 10}, r)
+	return true, err
+}
+
+func TestCarryImageReadError(t *testing.T) {
+	sys := t.TempDir()
+	c := &Carrier{Source: brokenImage{}, Sysroot: sys}
+	res, err := c.Dest(context.Background(), "/app", nil)
+	if err != nil {
+		t.Fatalf("an error of the image stops the run: %v", err)
+	}
+	if len(res.Why) != 1 || len(tree(t, sys)) != 0 {
+		t.Errorf("why %q, tree %q", res.Why, tree(t, sys))
+	}
+}
+
+// hangImage answers nothing until the time is over.
+type hangImage struct{ calls *int }
+
+func (h hangImage) Tar(ctx context.Context, _ string, _ func(*tar.Header, io.Reader) (bool, error)) (bool, error) {
+	*h.calls++
+	select {
+	case <-ctx.Done():
+		return false, ctx.Err()
+	case <-time.After(10 * time.Second):
+		return false, nil
+	}
+}
+
+func TestCarryTimeLimits(t *testing.T) {
+	calls := 0
+	c := &Carrier{Source: hangImage{&calls}, Sysroot: t.TempDir(), DestTimeout: 20 * time.Millisecond}
+	if res := dest(t, c, "/app", nil); len(res.Why) != 1 || !strings.Contains(res.Why[0], "took longer than 20ms") {
+		t.Errorf("destination: %q", res.Why)
+	}
+	calls = 0
+	c = &Carrier{Source: hangImage{&calls}, Sysroot: t.TempDir(), MaxTime: 20 * time.Millisecond}
+	for _, p := range []string{"/app", "/other"} {
+		if res := dest(t, c, p, nil); len(res.Why) != 1 || !strings.Contains(res.Why[0], "time limit for the service") {
+			t.Errorf("%s: %q", p, res.Why)
+		}
+	}
+	if calls != 1 {
+		t.Errorf("%d reads after the limit of the service", calls)
+	}
+}
+
+func TestCarryNoLookupAfterLimit(t *testing.T) {
+	img := fakeImage{"/etc": "/", "/etc/a": "1", "/etc/b": "2", "/etc/c": "3", "/app": "/", "/app/x": "x"}
+	sys := t.TempDir()
+	c := &Carrier{Source: img, Sysroot: sys, MaxFiles: 1}
+	res := dest(t, c, "/etc", []string{"a", "b", "c"})
+	if len(res.Added) != 1 || len(res.Why) != 2 || !strings.Contains(res.Why[1], "1 named files were not looked at") {
+		t.Errorf("added %v why %q", res.Added, res.Why)
+	}
+	if res := dest(t, c, "/app", nil); len(res.Why) != 1 || !strings.Contains(res.Why[0], "not looked at") {
+		t.Errorf("the next destination: %q", res.Why)
+	}
+}
+
+func TestCarryArchiveLimits(t *testing.T) {
+	img := fakeImage{"/app": "/", "/app/a": "1234", "/app/b": "5678"}
+	for name, c := range map[string]*Carrier{"stream": {MaxStream: 6}, "entries": {MaxEntries: 2}} {
+		c.Source, c.Sysroot = img, t.TempDir()
+		res := dest(t, c, "/app", nil)
+		if len(res.Why) != 1 || !strings.Contains(res.Why[0], "nothing of it is added") || len(tree(t, c.Sysroot)) != 0 {
+			t.Errorf("%s: why %q, tree %q", name, res.Why, tree(t, c.Sysroot))
+		}
+	}
+}
+
+func TestSharedDirectories(t *testing.T) {
+	for p, want := range map[string]bool{
+		"/home": true, "/home/node": true, "/home/node/app": false, "/root": true, "/root/app": false,
+		"/etc/ssl": true, "/etc/ssl/certs": true, "/etc/ssl/private/x": true, "/etc/nginx": false,
+		"/opt/venv/lib/python3.12/site-packages": true, "/usr/lib/python3/dist-packages": true, "/opt/venv/lib/python3.12/site-packages/flask": false,
+	} {
+		if Shared(p) != want {
+			t.Errorf("Shared(%q) = %v", p, !want)
+		}
 	}
 }

@@ -768,3 +768,26 @@ func TestHeredocWords(t *testing.T) {
 		t.Errorf("Runs %+v: 1<<2 and <<< are not heredocs", s.Runs)
 	}
 }
+
+func TestHeredocCopySourcesAndOnbuild(t *testing.T) {
+	cp, refs, names, err := HeredocCopy("--chown=1 <<EOF extra.txt $B /etc/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, "sources", cp.Sources, []string{"extra.txt", "$B"})
+	check(t, "names", names, []string{"EOF"})
+	if cp.Dest != "/etc/" || cp.Chown != "1" || len(refs) != 3 || len(refs[1]) != 1 {
+		t.Errorf("copy %+v refs %v", cp, refs)
+	}
+	f, err := Parse(strings.NewReader("FROM a\nONBUILD COPY x /x\nONBUILD RUN y\nCOPY --parents --exclude=z a/b /d/\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := f.Stages[0]
+	if len(s.Onbuild) != 1 || s.Onbuild[0].Verb != "COPY" || s.Onbuild[0].Line != 2 {
+		t.Errorf("onbuild %+v", s.Onbuild)
+	}
+	if c := s.Copies[0]; !c.Parents || len(c.Excludes) != 1 {
+		t.Errorf("copy %+v", c)
+	}
+}

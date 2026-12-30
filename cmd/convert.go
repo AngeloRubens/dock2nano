@@ -1336,6 +1336,8 @@ func networkName() (string, error) {
 type runState struct {
 	// built is what each built service was built from, for --carry-copied.
 	built map[string]builtFrom
+	// jvmHomes are the places of JAVA_HOME of each service whose JVM swap was tried.
+	jvmHomes map[string][]string
 	// effImg is the image of each service with the working directory and environment of the service
 	effImg map[string]*docker.ImageConfig
 

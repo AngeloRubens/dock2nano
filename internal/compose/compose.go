@@ -45,6 +45,9 @@ func (p *Project) Service(name string) *Service {
 
 // Service is one entry under "services".
 type Service struct {
+	// Tmpfs are the paths of the tmpfs key. The key is also listed in Unknown:
+	// it is not converted.
+	Tmpfs []string
 	Name        string
 	Image       string
 	Build       *Build
@@ -478,6 +481,9 @@ func (s *Service) set(e entry) (err error) {
 		s.Healthcheck, err = parseHealthcheck(e.val, s)
 	case "secrets":
 		err = parseServiceSecrets(e.val, s)
+	case "tmpfs":
+		s.Tmpfs = tmpfsPaths(e.val)
+		s.Unknown = append(s.Unknown, e.key)
 	case "profiles":
 		s.Profiles, err = stringList(e.val)
 	case "scale":
@@ -490,6 +496,25 @@ func (s *Service) set(e entry) (err error) {
 		}
 	}
 	return err
+}
+
+// tmpfsPaths reads the paths of the tmpfs key, a string or a list of
+// "path[:options]". A value of another form gives none.
+func tmpfsPaths(n *yaml.Node) []string {
+	list, err := stringList(n)
+	if err != nil {
+		v, err := scalar(n)
+		if err != nil {
+			return nil
+		}
+		list = []string{v}
+	}
+	var out []string
+	for _, v := range list {
+		p, _, _ := strings.Cut(v, ":")
+		out = append(out, p)
+	}
+	return out
 }
 
 // parseCount reads a count. ok is false when the value holds a ${VAR}, which

@@ -40,6 +40,8 @@ const (
 	maxStream   = 1 << 30
 	maxEntries  = 100000
 	destTimeout = 2 * time.Minute
+	// DefaultMaxTime bounds all that is read for one service.
+	DefaultMaxTime = 10 * time.Minute
 )
 
 // File is a file or a link that was added.
@@ -72,12 +74,60 @@ type Carrier struct {
 	// MaxFiles and MaxBytes bound what is added in all the calls; 0 means the default.
 	MaxFiles int
 	MaxBytes int64
+	// MaxStream and MaxEntries bound the archive read for one destination,
+	// DestTimeout the time of one destination or named file, and MaxTime the
+	// time of all the calls from the first one; 0 means the default.
+	MaxStream   int64
+	MaxEntries  int
+	DestTimeout time.Duration
+	MaxTime     time.Duration
+	// Excluded says why a path of the image is left out for another reason, or "".
+	Excluded func(p string) string
 
 	files int
 	bytes int64
+	// deadline ends the time of the service; full is set once a limit of the
+	// service was reached, after which nothing more is looked up.
+	deadline time.Time
+	full     bool
 	// dirs are the paths already seen to be directories of the image, so that
 	// the many files of one directory do not ask for it again.
 	dirs map[string]bool
+}
+
+// stopped says why nothing more is looked up, or "".
+func (c *Carrier) stopped() string {
+	switch {
+	case c.full:
+		return "the limit of files or bytes for the service was reached"
+	case !c.deadline.IsZero() && !time.Now().Before(c.deadline):
+		return "the time limit for the service was reached"
+	}
+	return ""
+}
+
+func (c *Carrier) destTimeout() time.Duration {
+	if c.DestTimeout != 0 {
+		return c.DestTimeout
+	}
+	return destTimeout
+}
+
+// timeWhy says which time limit ended the reading.
+func (c *Carrier) timeWhy() string {
+	if why := c.stopped(); why != "" {
+		return why
+	}
+	return "reading it took longer than " + c.destTimeout().String()
+}
+
+// readContext bounds the reading of one destination or named file.
+func (c *Carrier) readContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	end := time.Now().Add(c.destTimeout())
+	if c.deadline.Before(end) {
+		end = c.deadline
+	}
+	return context.WithDeadline(ctx, end)
 }
 
 var shared = []string{
@@ -89,11 +139,14 @@ var shared = []string{
 
 // Shared tells whether p is a directory of the system, which holds files of the
 // base image that no instruction of the Dockerfile added: the directory is
-// never carried whole. The directories directly under /usr/lib and
-// /usr/local/lib count too.
+// never carried whole. They are those of the list above, the directories
+// directly under /usr/lib, /usr/local/lib, /lib and /home (the home of each
+// user), everything under /etc/ssl, and every directory named site-packages or
+// dist-packages (the packages of Python).
 func Shared(p string) bool {
-	d := path.Dir(p)
-	return slices.Contains(shared, p) || d == "/usr/lib" || d == "/usr/local/lib" || d == "/lib"
+	d, b := path.Dir(p), path.Base(p)
+	return slices.Contains(shared, p) || d == "/usr/lib" || d == "/usr/local/lib" || d == "/lib" || d == "/home" ||
+		strings.HasPrefix(p, "/etc/ssl/") || b == "site-packages" || b == "dist-packages"
 }
 
 // Dest carries what is at dest, an absolute clean path of the image. names are
@@ -102,12 +155,26 @@ func Shared(p string) bool {
 // known. The error is for a failure of the machine or an interrupted run.
 func (c *Carrier) Dest(ctx context.Context, dest string, names []string) (Result, error) {
 	var res Result
-	cctx, cancel := context.WithTimeout(ctx, destTimeout)
+	if c.deadline.IsZero() {
+		max := c.MaxTime
+		if max == 0 {
+			max = DefaultMaxTime
+		}
+		c.deadline = time.Now().Add(max)
+	}
+	if why := c.stopped(); why != "" {
+		res.Why = append(res.Why, "it was not looked at: "+why)
+		return res, nil
+	}
+	cctx, cancel := c.readContext(ctx)
 	defer cancel()
 	typ, why, err := c.look(cctx, dest)
 	switch {
 	case ctx.Err() != nil:
 		return res, ctx.Err()
+	case err != nil && cctx.Err() != nil:
+		res.Why = append(res.Why, c.timeWhy()+": nothing of it is added")
+		return res, nil
 	case err != nil:
 		res.Why = append(res.Why, fmt.Sprintf("the image could not be read (%+q)", err.Error()))
 		return res, nil
@@ -118,10 +185,7 @@ func (c *Carrier) Dest(ctx context.Context, dest string, names []string) (Result
 		res.Absent = true
 		return res, nil
 	}
-	if typ != tar.TypeDir {
-		return c.copy(ctx, cctx, dest, typ)
-	}
-	if !Shared(dest) {
+	if typ != tar.TypeDir || !Shared(dest) {
 		return c.copy(ctx, cctx, dest, typ)
 	}
 	res.Shared = true
@@ -129,19 +193,25 @@ func (c *Carrier) Dest(ctx context.Context, dest string, names []string) (Result
 		res.Why = append(res.Why, "it is a directory of the system, which is not carried whole, and the names of the files the instruction added are not known")
 		return res, nil
 	}
-	for _, n := range names {
+	for i, n := range names {
 		p := path.Join(dest, n)
 		if p == dest || !strings.HasPrefix(p, strings.TrimSuffix(dest, "/")+"/") {
 			continue
 		}
+		if why := c.stopped(); why != "" {
+			res.Why = append(res.Why, fmt.Sprintf("%d named files were not looked at: %s", len(names)-i, why))
+			break
+		}
 		// each file has its own time: a directory of the system can be named many
-		nctx, ncancel := context.WithTimeout(ctx, destTimeout)
+		nctx, ncancel := c.readContext(ctx)
 		typ, why, err := c.look(nctx, p)
 		var one Result
 		switch {
 		case ctx.Err() != nil:
 			ncancel()
 			return res, ctx.Err()
+		case err != nil && nctx.Err() != nil:
+			why = c.timeWhy()
 		case err != nil:
 			why = fmt.Sprintf("the image could not be read (%+q)", err.Error())
 		case why == "" && typ == 0:
@@ -167,6 +237,21 @@ func (c *Carrier) Dest(ctx context.Context, dest string, names []string) (Result
 	return res, nil
 }
 
+// imageReader keeps the error of reading the archive of the image, which is
+// told apart from an error of this machine.
+type imageReader struct {
+	r   io.Reader
+	err error
+}
+
+func (r *imageReader) Read(p []byte) (int, error) {
+	n, err := r.r.Read(p)
+	if err != nil {
+		r.err = err
+	}
+	return n, err
+}
+
 // look gives the type of the entry at p in the image, 0 when there is none,
 // and why p is not carried at all.
 func (c *Carrier) look(ctx context.Context, p string) (byte, string, error) {
@@ -175,6 +260,11 @@ func (c *Carrier) look(ctx context.Context, p string) (byte, string, error) {
 	}
 	if c.Mounted != nil {
 		if why := c.Mounted(p); why != "" {
+			return 0, why, nil
+		}
+	}
+	if c.Excluded != nil {
+		if why := c.Excluded(p); why != "" {
 			return 0, why, nil
 		}
 	}
@@ -235,6 +325,13 @@ func (c *Carrier) copy(ctx, cctx context.Context, dest string, typ byte) (Result
 	if maxBytes == 0 {
 		maxBytes = DefaultMaxBytes
 	}
+	streamMax, entriesMax := c.MaxStream, c.MaxEntries
+	if streamMax == 0 {
+		streamMax = maxStream
+	}
+	if entriesMax == 0 {
+		entriesMax = maxEntries
+	}
 	root, err := os.OpenRoot(c.Sysroot)
 	if err != nil {
 		return res, fmt.Errorf("carry: opening the sysroot: %w", err)
@@ -253,13 +350,14 @@ func (c *Carrier) copy(ctx, cctx context.Context, dest string, typ byte) (Result
 	regular := map[string]string{}
 	var bytes, stream int64
 	entries, outside, mounted, other := 0, 0, 0, 0
+	excluded, excludedWhy := 0, ""
 	var hostErr error
-	over := fmt.Sprintf("it goes over the limit of %d files or %d MiB for the service (or of %d MiB of archive for one destination): nothing of it is added", maxFiles, maxBytes>>20, maxStream>>20)
+	over := fmt.Sprintf("it goes over the limit of %d files or %d MiB for the service (or of %d MiB of archive for one destination): nothing of it is added", maxFiles, maxBytes>>20, streamMax>>20)
 
 	found, err := c.Source.Tar(cctx, dest, func(h *tar.Header, r io.Reader) (bool, error) {
 		entries++
 		stream += h.Size
-		if entries > maxEntries || stream > maxStream {
+		if entries > entriesMax || stream > streamMax {
 			return false, errLimit
 		}
 		name := strings.TrimSuffix(h.Name, "/")
@@ -283,6 +381,12 @@ func (c *Carrier) copy(ctx, cctx context.Context, dest string, typ byte) (Result
 		if c.Mounted != nil && c.Mounted(p) != "" {
 			mounted++
 			return true, nil
+		}
+		if c.Excluded != nil {
+			if why := c.Excluded(p); why != "" {
+				excluded, excludedWhy = excluded+1, why
+				return true, nil
+			}
 		}
 		// Localize rejects names that could change meaning on the host filesystem.
 		target, err := filepath.Localize(strings.TrimPrefix(p, "/"))
@@ -330,17 +434,20 @@ func (c *Carrier) copy(ctx, cctx context.Context, dest string, typ byte) (Result
 				size = fi.Size()
 			}
 			if c.files+len(files)+len(links) >= maxFiles || size > maxBytes-c.bytes-bytes {
+				c.full = true
 				return false, errLimit
 			}
 			tmp := filepath.Join(filepath.Base(stage), fmt.Sprintf("%d", len(files)))
-			// the error of the image and the error of this machine are told apart
+			mode := fs.FileMode(h.Mode)&0777 | 0600
 			var out *os.File
-			if out, hostErr = root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, fs.FileMode(h.Mode)&0777|0600); hostErr != nil {
+			if out, hostErr = root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode); hostErr != nil {
 				return false, hostErr
 			}
+			// the error of the image and the error of this machine are told apart
+			src := &imageReader{r: r}
 			var copyErr error
 			if from == "" {
-				_, copyErr = io.CopyN(out, r, size)
+				_, copyErr = io.CopyN(out, src, size)
 			} else {
 				var in *os.File
 				if in, copyErr = root.Open(from); copyErr == nil {
@@ -348,12 +455,16 @@ func (c *Carrier) copy(ctx, cctx context.Context, dest string, typ byte) (Result
 					in.Close()
 				}
 			}
-			if hostErr = out.Close(); copyErr == nil {
-				copyErr = hostErr
+			closeErr := out.Close()
+			if copyErr != nil && src.err != nil && errors.Is(copyErr, src.err) {
+				return false, fmt.Errorf("reading %+q: %w", p, copyErr)
 			}
-			if copyErr != nil {
-				hostErr = copyErr
-				return false, copyErr
+			if hostErr = errors.Join(copyErr, closeErr); hostErr != nil {
+				return false, hostErr
+			}
+			// the mode of the image, whatever the umask
+			if hostErr = root.Chmod(tmp, mode); hostErr != nil {
+				return false, hostErr
 			}
 			bytes += size
 			if h.Typeflag == tar.TypeReg {
@@ -376,7 +487,7 @@ func (c *Carrier) copy(ctx, cctx context.Context, dest string, typ byte) (Result
 		return res, nil
 	case cctx.Err() != nil:
 		res.Present = 0
-		res.Why = append(res.Why, "reading it took longer than "+destTimeout.String()+": nothing of it is added")
+		res.Why = append(res.Why, c.timeWhy()+": nothing of it is added")
 		return res, nil
 	case err != nil:
 		res.Present = 0
@@ -393,7 +504,7 @@ func (c *Carrier) copy(ctx, cctx context.Context, dest string, typ byte) (Result
 			linked++
 			continue
 		}
-		if err := root.MkdirAll(filepath.Dir(f.target), 0755); err != nil {
+		if err := mkdirAll(root, filepath.Dir(f.target)); err != nil {
 			return res, fmt.Errorf("carry: making a directory for %+q: %w", f.target, err)
 		}
 		if _, err := root.Lstat(f.target); !os.IsNotExist(err) {
@@ -419,7 +530,7 @@ func (c *Carrier) copy(ctx, cctx context.Context, dest string, typ byte) (Result
 		if err != nil || !safeParent(root, target) {
 			continue
 		}
-		if err := root.MkdirAll(target, 0755); err != nil {
+		if err := mkdirAll(root, target); err != nil {
 			return res, fmt.Errorf("carry: making the directory %+q: %w", d, err)
 		}
 	}
@@ -430,6 +541,7 @@ func (c *Carrier) copy(ctx, cctx context.Context, dest string, typ byte) (Result
 	}{
 		{outside, "links that are absolute or lead outside the destination"},
 		{mounted, "entries under a mount of the service"},
+		{excluded, "entries left out because " + excludedWhy},
 		{linked, "files whose place in the package is reached through a link or is taken by a file"},
 		{other, "entries that are special files, kernel paths, names that cannot be written or hard links to a file that was not read"},
 	} {
@@ -438,6 +550,24 @@ func (c *Carrier) copy(ctx, cctx context.Context, dest string, typ byte) (Result
 		}
 	}
 	return res, nil
+}
+
+// mkdirAll makes a directory of the sysroot and those above it that are not
+// there, with the mode 0755 whatever the umask.
+func mkdirAll(root *os.Root, dir string) error {
+	if dir == "." {
+		return nil
+	}
+	if fi, err := root.Stat(dir); err == nil && fi.IsDir() {
+		return nil
+	}
+	if err := mkdirAll(root, filepath.Dir(dir)); err != nil {
+		return err
+	}
+	if err := root.Mkdir(dir, 0755); err != nil {
+		return err
+	}
+	return root.Chmod(dir, 0755)
 }
 
 // safeParent rejects a path that is, or lies below, a link or a file of the sysroot.

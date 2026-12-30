@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"github.com/AngeloRubens/dock2nano/internal/docker"
 	"github.com/AngeloRubens/dock2nano/internal/dockerfile"
 	"github.com/AngeloRubens/dock2nano/internal/gen"
+	"github.com/AngeloRubens/dock2nano/internal/jvmswap"
 	"github.com/AngeloRubens/dock2nano/internal/plan"
 )
 
@@ -37,6 +39,8 @@ type copyContext struct {
 	in prebuildInput
 	// image is the built image.
 	image *docker.ImageConfig
+	// dockerfile is the path of the Dockerfile, for the .dockerignore beside it.
+	dockerfile string
 	// baseDir gives the working directory of an image, false when it is not known.
 	baseDir func(image string) (string, bool)
 }
@@ -206,12 +210,21 @@ func (c copyContext) dests() []copyDest {
 				continue
 			}
 			d := copyDest{verb: r.Verb, line: r.Line}
-			dest, refAt, names, err := dockerfile.HeredocCopy(r.Text)
+			cp, refs, names, err := dockerfile.HeredocCopy(r.Text)
 			if err != nil {
 				d.written, d.why = r.Text, "the line of the heredoc could not be read"
 			} else {
-				d.written, d.names = dest, names
-				d.path, d.why = c.resolve(chain, i, r.Line, dest, refAt)
+				cp.Instruction, cp.Line = r.Verb, r.Line
+				d.written, d.names = cp.Dest, names
+				d.path, d.why = c.resolve(chain, i, r.Line, cp.Dest, refs[len(cp.Sources)])
+				// the sources that are not heredocs
+				if len(cp.Sources) > 0 {
+					if more := c.names(chain, i, cp, refs); more == nil {
+						d.names = nil
+					} else {
+						d.names = append(d.names, more...)
+					}
+				}
 			}
 			mine = append(mine, d)
 		}
@@ -239,15 +252,23 @@ func (c copyContext) resolve(chain []*dockerfile.Stage, i, line int, written str
 // names tells which files a COPY or ADD puts in a destination directory, from
 // its sources: the files of the build context for a source of the context, and
 // the last element of the path for a source of another stage, of an image or of
-// a URL, which counts only if the image has a file of that name there. It
-// returns nil when a source does not tell.
+// a URL, which counts only if the image has a file of that name there. With
+// --parents the path of the source is kept. It returns nil when a source does
+// not tell, with --exclude, and when a directory or a pattern of the context is
+// copied and the .dockerignore cannot be applied exactly.
 func (c copyContext) names(chain []*dockerfile.Stage, i int, cp dockerfile.Copy, refs [][]int) []string {
+	if len(cp.Excludes) > 0 {
+		return nil
+	}
 	var out []string
 	var ctxDir fs.FS
+	var ignored ignoreList
+	ignoreKnown := false
 	if cp.From == "" && c.in.ContextDir != "" {
 		if root, err := os.OpenRoot(c.in.ContextDir); err == nil {
 			defer root.Close()
 			ctxDir = root.FS()
+			ignored, ignoreKnown = readIgnore(c.dockerfile, ctxDir)
 		}
 	}
 	for k, src := range cp.Sources {
@@ -260,6 +281,19 @@ func (c copyContext) names(chain []*dockerfile.Stage, i int, cp dockerfile.Copy,
 			return nil
 		}
 		remote := strings.Contains(src, "://") || strings.HasPrefix(src, "git@")
+		// the part of the path before /./ is not kept by --parents
+		pivot := ""
+		if cp.Parents && !remote {
+			if before, _, found := strings.Cut(src, "/./"); found {
+				pivot = strings.TrimPrefix(path.Clean("/"+before), "/")
+			}
+		}
+		kept := func(p string) string {
+			if pivot == "" {
+				return p
+			}
+			return strings.TrimPrefix(p, pivot+"/")
+		}
 		if cp.From != "" || remote {
 			if remote {
 				src, _, _ = strings.Cut(src, "?")
@@ -267,7 +301,11 @@ func (c copyContext) names(chain []*dockerfile.Stage, i int, cp dockerfile.Copy,
 			if src == "" || strings.HasSuffix(src, "/") || hasGlobMeta(src) || path.Base(src) == "." || path.Base(src) == "/" || path.Base(src) == ".." {
 				return nil
 			}
-			out = append(out, path.Base(src))
+			if cp.Parents && !remote {
+				out = append(out, kept(strings.TrimPrefix(path.Clean("/"+src), "/")))
+			} else {
+				out = append(out, path.Base(src))
+			}
 			continue
 		}
 		if ctxDir == nil {
@@ -278,7 +316,8 @@ func (c copyContext) names(chain []*dockerfile.Stage, i int, cp dockerfile.Copy,
 			rel = "."
 		}
 		matches := []string{rel}
-		if hasGlobMeta(rel) {
+		glob := hasGlobMeta(rel)
+		if glob {
 			var err error
 			if matches, err = fs.Glob(ctxDir, rel); err != nil {
 				return nil
@@ -289,16 +328,35 @@ func (c copyContext) names(chain []*dockerfile.Stage, i int, cp dockerfile.Copy,
 			if err != nil {
 				return nil
 			}
+			// a file that is named is there, or the build fails; what a pattern
+			// or a directory holds depends on the .dockerignore
+			if (glob || info.IsDir()) && !ignoreKnown {
+				return nil
+			}
 			if !info.IsDir() {
-				out = append(out, path.Base(m))
+				switch {
+				case glob && ignored.match(m):
+				case cp.Parents:
+					out = append(out, kept(m))
+				default:
+					out = append(out, path.Base(m))
+				}
 				continue
 			}
 			err = fs.WalkDir(ctxDir, m, func(p string, d fs.DirEntry, err error) error {
 				if err != nil || len(out) > carry.DefaultMaxFiles {
 					return fs.ErrInvalid
 				}
-				if !d.IsDir() {
-					out = append(out, strings.TrimPrefix(strings.TrimPrefix(p, m), "/"))
+				if d.IsDir() || ignored.match(p) {
+					return nil
+				}
+				switch {
+				case cp.Parents:
+					out = append(out, kept(p))
+				case m == ".":
+					out = append(out, p)
+				default:
+					out = append(out, strings.TrimPrefix(p, m+"/"))
 				}
 				return nil
 			})
@@ -308,6 +366,99 @@ func (c copyContext) names(chain []*dockerfile.Stage, i int, cp dockerfile.Copy,
 		}
 	}
 	return out
+}
+
+// ignoreList are the patterns of a .dockerignore.
+type ignoreList []string
+
+// maxIgnore bounds a .dockerignore that is read.
+const maxIgnore = 1 << 20
+
+// readIgnore reads the .dockerignore of a build: the one beside the Dockerfile
+// (<Dockerfile>.dockerignore), else the one of the context. ok is false when it
+// cannot be applied exactly.
+func readIgnore(dockerfilePath string, ctxDir fs.FS) (ignoreList, bool) {
+	if dockerfilePath != "" {
+		beside := dockerfilePath + ".dockerignore"
+		if info, err := os.Stat(beside); err == nil {
+			if !info.Mode().IsRegular() || info.Size() > maxIgnore {
+				return nil, false
+			}
+			data, err := os.ReadFile(beside)
+			if err != nil {
+				return nil, false
+			}
+			return parseIgnore(data)
+		} else if !os.IsNotExist(err) {
+			return nil, false
+		}
+	}
+	info, err := fs.Stat(ctxDir, ".dockerignore")
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, true
+	}
+	if err != nil || !info.Mode().IsRegular() || info.Size() > maxIgnore {
+		return nil, false
+	}
+	data, err := fs.ReadFile(ctxDir, ".dockerignore")
+	if err != nil {
+		return nil, false
+	}
+	return parseIgnore(data)
+}
+
+// parseIgnore takes plain paths, the wildcards * and ?, and a leading **/.
+// ok is false for anything else (an exception with !, ** elsewhere, a class, an
+// escape).
+func parseIgnore(data []byte) (ignoreList, bool) {
+	var out ignoreList
+	for _, line := range strings.Split(strings.TrimPrefix(string(data), "\ufeff"), "\n") {
+		if strings.HasPrefix(line, "#") {
+			continue
+		}
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		if line[0] == '!' || strings.ContainsAny(line, `\[`) {
+			return nil, false
+		}
+		line = strings.TrimLeft(path.Clean(line), "/")
+		rest := line
+		for strings.HasPrefix(rest, "**/") {
+			rest = rest[3:]
+		}
+		if strings.Contains(rest, "**") {
+			return nil, false
+		}
+		if line != "" && line != "." {
+			out = append(out, line)
+		}
+	}
+	return out, true
+}
+
+// match tells whether a path of the context, or a directory above it, is ignored.
+func (l ignoreList) match(p string) bool {
+	segs := strings.Split(p, "/")
+	for _, pat := range l {
+		rest := pat
+		for strings.HasPrefix(rest, "**/") {
+			rest = rest[3:]
+		}
+		for end := 1; end <= len(segs); end++ {
+			for start := 0; start < end; start++ {
+				if ok, _ := path.Match(rest, strings.Join(segs[start:end], "/")); ok {
+					return true
+				}
+				// without **/ a pattern starts at the root of the context
+				if rest == pat {
+					break
+				}
+			}
+		}
+	}
+	return false
 }
 
 // mountedFor says why a path of the image is hidden while the service runs.
@@ -322,7 +473,28 @@ func mountedFor(s *compose.Service) func(string) string {
 				return fmt.Sprintf("it is under the mount at %+q of the service, which hides what the image has there", t)
 			}
 		}
+		for _, t := range s.Tmpfs {
+			if !path.IsAbs(t) {
+				continue
+			}
+			if t = path.Clean(t); p == t || strings.HasPrefix(p, strings.TrimSuffix(t, "/")+"/") {
+				return fmt.Sprintf("it is under the tmpfs at %+q of the service, which hides what the image has there", t)
+			}
+		}
 		return ""
+	}
+}
+
+// swapExcludes says why a path of the built image is left out of the package of
+// a service whose JVM was replaced: what the replacement does not copy from the
+// original.
+func swapExcludes(homes []string) func(string) string {
+	return func(p string) string {
+		why := jvmswap.ExcludedTarget(p, homes...)
+		if why == "" || why == jvmswap.HoldsJavaHome || p == "/" {
+			return ""
+		}
+		return fmt.Sprintf("the JVM of the service was replaced by a glibc one, and the replacement does not take this from the built image (%s)", why)
 	}
 }
 
@@ -364,8 +536,9 @@ func (a *App) carryCopied(ctx context.Context, p *compose.Project, dir string, o
 			continue
 		}
 		cc := copyContext{
-			in:    prebuildInput{File: f, Target: s.Build.Target, ContextDir: built.context, Args: built.args},
-			image: cfg,
+			in:         prebuildInput{File: f, Target: s.Build.Target, ContextDir: built.context, Args: built.args},
+			image:      cfg,
+			dockerfile: built.dockerfile,
 			baseDir: func(base string) (string, bool) {
 				c, err := a.Docker.Inspect(ctx, base)
 				if err != nil || c == nil {
@@ -373,6 +546,13 @@ func (a *App) carryCopied(ctx context.Context, p *compose.Project, dir string, o
 				}
 				return path.Join("/", c.WorkingDir), true
 			},
+		}
+		// what an ONBUILD of a stage that another is built from copies is not looked at
+		chain := stageChain(cc.in)
+		for _, st := range chain[:max(len(chain)-1, 0)] {
+			for _, r := range st.Onbuild {
+				add(plan.Unsupported, fmt.Sprintf("%s line %d", key, r.Line), "ONBUILD %s is not carried", r.Verb)
+			}
 		}
 		dests := cc.dests()
 		if len(dests) == 0 {
@@ -383,7 +563,15 @@ func (a *App) carryCopied(ctx context.Context, p *compose.Project, dir string, o
 		var src carry.Source
 		why := "this run cannot read the files of an image"
 		if a.Files != nil {
-			if reader, err = a.Files.OpenImage(ctx, image); err != nil {
+			// by its ID, so that a tag that moves meanwhile does not change what is read
+			open := image
+			if cfg.ID != "" {
+				open = cfg.ID
+			}
+			if reader, err = a.Files.OpenImage(ctx, open); err != nil {
+				if interrupted(ctx, err) {
+					return nil, fmt.Errorf("interrupted while reading the image %s: %w", image, err)
+				}
 				why = fmt.Sprintf("the image %s could not be opened (%+q)", image, err.Error())
 			} else {
 				src, _ = reader.(carry.Source)
@@ -397,6 +585,11 @@ func (a *App) carryCopied(ctx context.Context, p *compose.Project, dir string, o
 			continue
 		}
 		carrier := &carry.Carrier{Source: src, Sysroot: si.Observed.Sysroot, Mounted: mountedFor(s)}
+		if first, ok := rs.firstImg[s.Name]; ok && first.image != image {
+			homes := rs.jvmHomes[s.Name]
+			carrier.Excluded = swapExcludes(homes)
+			add(plan.Note, key, "the JVM of the service was replaced by a glibc one: JAVA_HOME of the built image (%+q) and what else the replacement leaves out are not carried", strings.Join(homes, ", "))
+		}
 		for _, d := range dests {
 			k := fmt.Sprintf("%s line %d", key, d.line)
 			if d.path == "" {

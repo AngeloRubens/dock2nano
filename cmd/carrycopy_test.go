@@ -233,3 +233,247 @@ func TestCarryCopiedMount(t *testing.T) {
 		t.Errorf("the mount is not said:\n%s", h.stdout)
 	}
 }
+
+// carryRun converts one built service and returns the report and the sysroot.
+func carryRun(t *testing.T, service, dockerfile string, ctxFiles, image map[string]string) (string, string) {
+	t.Helper()
+	h := newHarness(t)
+	h.write("ctx/Dockerfile", dockerfile)
+	for n, c := range ctxFiles {
+		h.write("ctx/"+n, c)
+	}
+	h.write("compose.yaml", "services:\n  web:\n    build: ./ctx\n"+service)
+	opened := &[]string{}
+	h.app.Files = carryFiles{files: image, opened: opened}
+	sys := t.TempDir()
+	observeFake := h.app.Observe
+	h.app.Observe = func(ctx context.Context, o observe.Options) (*observe.Result, error) {
+		r, err := observeFake(ctx, o)
+		if err == nil {
+			r.Sysroot = sys
+		}
+		return r, err
+	}
+	h.mustRun(0, "convert", "--no-hub", "--no-libc-swap", "--carry-copied")
+	return h.stdout.String(), sys
+}
+
+func inSysroot(sys, p string) bool {
+	_, err := os.Lstat(filepath.Join(sys, p))
+	return err == nil
+}
+
+// COPY . /etc/ with a dot file: the file itself is carried, not the file of the base without the dot.
+func TestCarryCopiedDotFile(t *testing.T) {
+	out, sys := carryRun(t, "", "FROM alpine\nCOPY . /etc/\n", map[string]string{".profile": "mine"},
+		map[string]string{"/etc": "/", "/etc/.profile": "mine", "/etc/profile": "of the base"})
+	if !inSysroot(sys, "etc/.profile") {
+		t.Errorf(".profile is not carried\n%s", out)
+	}
+	if inSysroot(sys, "etc/profile") {
+		t.Errorf("/etc/profile of the base is carried\n%s", out)
+	}
+}
+
+func TestCarryCopiedExclude(t *testing.T) {
+	out, sys := carryRun(t, "", "FROM alpine\nCOPY --exclude=profile conf/ /etc/\n", map[string]string{"conf/profile": "x", "conf/mine": "m"},
+		map[string]string{"/etc": "/", "/etc/mine": "m", "/etc/profile": "of the base"})
+	if inSysroot(sys, "etc/profile") {
+		t.Errorf("/etc/profile of the base is carried for an excluded source\n%s", out)
+	}
+}
+
+func TestCarryCopiedDockerignore(t *testing.T) {
+	out, sys := carryRun(t, "", "FROM alpine\nCOPY conf/ /etc/\n", map[string]string{"conf/profile": "x", "conf/mine": "m", ".dockerignore": "conf/profile\n"},
+		map[string]string{"/etc": "/", "/etc/mine": "m", "/etc/profile": "of the base"})
+	if inSysroot(sys, "etc/profile") {
+		t.Errorf("/etc/profile of the base is carried for an ignored source\n%s", out)
+	}
+}
+
+func TestCarryCopiedParents(t *testing.T) {
+	out, sys := carryRun(t, "", "FROM alpine\nCOPY --parents app/profile /etc/\n", map[string]string{"app/profile": "x"},
+		map[string]string{"/etc": "/", "/etc/app": "/", "/etc/app/profile": "x", "/etc/profile": "of the base"})
+	if inSysroot(sys, "etc/profile") {
+		t.Errorf("/etc/profile of the base is carried\n%s", out)
+	}
+	if !inSysroot(sys, "etc/app/profile") {
+		t.Errorf("the copied file is not carried\n%s", out)
+	}
+}
+
+// docs: "paths under a bind mount or a tmpfs of the service are not carried".
+func TestCarryCopiedTmpfsKey(t *testing.T) {
+	out, sys := carryRun(t, "    tmpfs:\n      - /app\n", "FROM alpine\nCOPY lazy.py /app/\n", map[string]string{"lazy.py": "x"},
+		map[string]string{"/app": "/", "/app/lazy.py": "x"})
+	if inSysroot(sys, "app/lazy.py") {
+		t.Errorf("a file under a tmpfs of the service is carried\n%s", out)
+	}
+}
+
+func TestCarryCopiedWorkdirSpace(t *testing.T) {
+	out, sys := carryRun(t, "", "FROM alpine\nWORKDIR /my app\nCOPY a ./\n", map[string]string{"a": "x"},
+		map[string]string{"/my app": "/", "/my app/a": "x"})
+	if !inSysroot(sys, "my app/a") {
+		t.Errorf("the file is not carried\n%s", out)
+	}
+}
+
+type taggedFiles struct{ images map[string]map[string]string }
+
+func (f taggedFiles) OpenImage(ctx context.Context, image string) (ImageReader, error) {
+	opened := []string{}
+	ff := &fakeFiles{images: f.images}
+	rd, err := ff.OpenImage(ctx, image)
+	if err != nil {
+		return nil, err
+	}
+	return taggedReader{rd, carryReader{carryFiles{files: f.images[image], opened: &opened}}}, nil
+}
+
+type taggedReader struct {
+	ImageReader
+	c carryReader
+}
+
+func (r taggedReader) Tar(ctx context.Context, p string, fn func(*tar.Header, io.Reader) (bool, error)) (bool, error) {
+	return r.c.Tar(ctx, p, fn)
+}
+
+// A musl JRE that the Dockerfile copies, on a service whose JVM is replaced by a glibc one: the
+// musl JVM must not be put back in the package.
+func TestCarryCopiedJvmSwap(t *testing.T) {
+	h := newHarness(t)
+	h.write("ctx/Dockerfile", "FROM alpine AS jre\nFROM alpine\nCOPY --from=jre /jre /jre\nCOPY app.jar /app/\n")
+	h.write("ctx/app.jar", "PK")
+	h.write("compose.yaml", "name: camel\nservices:\n  web:\n    build: ./ctx\n")
+	cfg := &docker.ImageConfig{ID: camelID, RepoTags: []string{"dock2nano/camel/web:latest"}}
+	cfg.Env = []string{"PATH=/jre/bin:/usr/bin:/bin", "JAVA_HOME=/jre", "JAVA_VERSION=jdk-21.0.13+2"}
+	cfg.Entrypoint = []string{"java", "-jar", "/app/app.jar"}
+	files := map[string]string{
+		"/etc": "/", "/etc/alpine-release": "3.19.1\n", "/etc/passwd": "root:x:0:0:root:/root:/bin/ash\n", "/etc/group": "root:x:0:root\n",
+		"/jre": "/", "/jre/bin": "/", "/jre/bin/java": muslELF("/lib/ld-musl-x86_64.so.1"), "/jre/release": "JAVA_VERSION=\"21.0.13\"\n",
+		"/app": "/", "/app/app.jar": "PK",
+	}
+	h.dock.manifests = map[string]bool{"eclipse-temurin:21-jre": true}
+	h.dock.images["dock2nano/camel/web:latest"] = cfg
+	h.dock.images["dock2nano/jvm/web:abcdef012345"] = &docker.ImageConfig{Env: []string{"JAVA_HOME=/opt/java/openjdk", "JAVA_VERSION=jdk-21.0.14+7"}}
+	h.app.Files = taggedFiles{images: map[string]map[string]string{"dock2nano/camel/web:latest": files, camelID: files}}
+	sys := t.TempDir()
+	observeFake := h.app.Observe
+	h.app.Observe = func(ctx context.Context, o observe.Options) (*observe.Result, error) {
+		r, err := observeFake(ctx, o)
+		if err == nil {
+			r.Sysroot = sys
+		}
+		return r, err
+	}
+	h.mustRun(0, "convert", "--no-hub", "--carry-copied")
+	if got := h.names(); len(got) != 1 || !strings.Contains(got[0], "/jvm/") {
+		t.Fatalf("observed %v, the JVM was not replaced\n%s\n%s", got, h.stdout, h.stderr)
+	}
+	if inSysroot(sys, "jre/bin/java") {
+		t.Errorf("the musl java of the original is in the package\n%s", h.stdout)
+	}
+	if !inSysroot(sys, "app/app.jar") || !strings.Contains(h.stdout.String(), "the JVM of the service was replaced by a glibc one") {
+		t.Errorf("the application is not carried or the replacement is not said\n%s", h.stdout)
+	}
+}
+
+func TestCarryCopiedOnbuild(t *testing.T) {
+	out, _ := carryRun(t, "", "FROM alpine AS base\nONBUILD COPY a /a\nFROM base\n", map[string]string{"a": "x"}, nil)
+	if !strings.Contains(out, "ONBUILD COPY is not carried") {
+		t.Errorf("ONBUILD is not said\n%s", out)
+	}
+}
+
+func TestCarryCopiedHeredocWithSource(t *testing.T) {
+	out, sys := carryRun(t, "", "FROM alpine\nCOPY <<EOF extra.txt /etc/\nhello\nEOF\n", map[string]string{"extra.txt": "x"},
+		map[string]string{"/etc": "/", "/etc/EOF": "hello", "/etc/extra.txt": "x"})
+	if !inSysroot(sys, "etc/extra.txt") || !inSysroot(sys, "etc/EOF") {
+		t.Errorf("a file of the instruction is not carried\n%s", out)
+	}
+}
+
+// A pattern that cannot be applied exactly leaves the names of a directory unknown, not of a named file.
+func TestCarryCopiedDockerignoreException(t *testing.T) {
+	out, sys := carryRun(t, "", "FROM alpine\nCOPY conf/ /etc/\nCOPY one /etc/\n", map[string]string{"conf/mine": "m", "one": "1", ".dockerignore": "*\n!conf\n!one\n"},
+		map[string]string{"/etc": "/", "/etc/mine": "m", "/etc/one": "1"})
+	if inSysroot(sys, "etc/mine") || !inSysroot(sys, "etc/one") || !strings.Contains(out, "are not known") {
+		t.Errorf("an exception of .dockerignore\n%s", out)
+	}
+}
+
+func TestCarryCopiedDockerignoreBesideDockerfile(t *testing.T) {
+	out, sys := carryRun(t, "", "FROM alpine\nCOPY conf/ /etc/\n", map[string]string{"conf/profile": "x", "conf/mine": "m", "Dockerfile.dockerignore": "**/profile\n"},
+		map[string]string{"/etc": "/", "/etc/mine": "m", "/etc/profile": "of the base"})
+	if inSysroot(sys, "etc/profile") || !inSysroot(sys, "etc/mine") {
+		t.Errorf("Dockerfile.dockerignore is not applied\n%s", out)
+	}
+}
+
+func TestParseIgnore(t *testing.T) {
+	l, ok := parseIgnore([]byte("# c\n\n/a/b\n*.log\n**/tmp\nd?r/\n"))
+	if !ok {
+		t.Fatal("not read")
+	}
+	for p, want := range map[string]bool{"a/b": true, "a/b/c": true, "a/c": false, "x.log": true, "s/x.log": false, "tmp": true, "s/t/tmp/f": true, "dir/f": true, "s/dir": false} {
+		if l.match(p) != want {
+			t.Errorf("%s: ignored %v", p, !want)
+		}
+	}
+	for _, s := range []string{"!a", "a/**/b", "a**", "[ab]", `a\b`} {
+		if _, ok := parseIgnore([]byte(s)); ok {
+			t.Errorf("%q is taken as exact", s)
+		}
+	}
+}
+
+func TestCarryCopiedBuildArgsAndTarget(t *testing.T) {
+	h := newHarness(t)
+	h.write("ctx/Dockerfile", "FROM alpine AS one\nARG DIR=/default\nCOPY a $DIR/\nFROM alpine AS two\nCOPY b /two/\n")
+	h.write("ctx/a", "x")
+	h.write("ctx/b", "y")
+	h.write("compose.yaml", "services:\n  web:\n    build:\n      context: ./ctx\n      target: one\n      args:\n        DIR: /given\n")
+	h.app.Files = carryFiles{files: map[string]string{"/given": "/", "/given/a": "x", "/two": "/", "/two/b": "y", "/default": "/", "/default/a": "x"}, opened: &[]string{}}
+	sys := t.TempDir()
+	observeFake := h.app.Observe
+	h.app.Observe = func(ctx context.Context, o observe.Options) (*observe.Result, error) {
+		r, err := observeFake(ctx, o)
+		if err == nil {
+			r.Sysroot = sys
+		}
+		return r, err
+	}
+	h.mustRun(0, "convert", "--no-hub", "--no-libc-swap", "--carry-copied")
+	if !inSysroot(sys, "given/a") || inSysroot(sys, "default/a") || inSysroot(sys, "two/b") {
+		t.Errorf("the argument or the target is not used\n%s", h.stdout)
+	}
+}
+
+func TestCarryCopiedOpensByID(t *testing.T) {
+	h, opened, _ := carryHarness(t)
+	h.write("compose.yaml", "name: p\nservices:\n  web:\n    build: .\n")
+	h.dock.images["dock2nano/p/web:latest"] = &docker.ImageConfig{ID: camelID, Cmd: []string{"/x"}}
+	h.mustRun(0, "convert", "--no-hub", "--no-libc-swap", "--carry-copied")
+	if len(*opened) != 1 || (*opened)[0] != camelID {
+		t.Errorf("opened %v\n%s", *opened, h.stdout)
+	}
+}
+
+type cancelFiles struct{ cancel context.CancelFunc }
+
+func (f cancelFiles) OpenImage(context.Context, string) (ImageReader, error) {
+	f.cancel()
+	return nil, context.Canceled
+}
+
+func TestCarryCopiedCancelledOpen(t *testing.T) {
+	h, _, _ := carryHarness(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	h.app.Files = cancelFiles{cancel}
+	if code := h.app.Run(ctx, []string{"convert", "--no-hub", "--no-libc-swap", "--carry-copied"}); code == 0 || len(h.wrote) != 0 {
+		t.Errorf("the run goes on: status %d\n%s", code, h.stdout)
+	}
+}
