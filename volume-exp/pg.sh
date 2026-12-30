@@ -69,20 +69,15 @@ PY
 pidfile() { echo "--- postmaster.pid in the volume:"; ops volume ls dbdata / -l 2>&1 | grep -E 'postmaster|PG_VERSION' || echo "(none)"; }
 mk() { ops volume delete dbdata; ops volume create dbdata -d "$PK/sysroot$DATA" -s 1g; echo "rc=$?"; vols; }
 
-echo "======== A: control, no Mounts"
-up A1; waitdb && write a1; down
-up A2; waitdb && readrows; down
-
-echo; echo "======== D: volume from the sysroot, clean stop by system_powerdown"
+echo "======== R: kill, then rebuild the volume from its own contents without postmaster.pid"
 setmount; mk
-echo "--- volume contents"; ops volume ls dbdata / -l 2>&1 | head -40
-up P1; waitdb && { write p1; powerdown; }; down; pidfile
-up P2; waitdb && { readrows; write p2; powerdown; }; console 30; down; pidfile
-up P3; waitdb && readrows; console 30; down
-
-echo; echo "======== K: ops compose down (kill -9) right after a commit"
-mk
-up K1; waitdb && write k1; down; pidfile
-up K2; waitdb && { readrows; write k2; }; console 30; down; pidfile
-up K3; waitdb && readrows; console 30; down
+up R1; waitdb && write r1; down
+up R2; waitdb && readrows; down
+mkdir -p /tmp/dump
+ops volume cp dbdata -r / /tmp/dump; echo "cp rc=$?"
+ls -ln /tmp/dump /tmp/dump/*/postmaster.pid 2>&1 | head -40
+F=$(find /tmp/dump -name postmaster.pid | head -1); D=$(dirname "$F"); echo "data copied to $D"
+mv "$F" /tmp/postmaster.pid.removed
+ops volume delete dbdata; ops volume create dbdata -d "$D" -s 1g; echo "rc=$?"; vols
+up R3; waitdb && readrows; console 20; down
 true
