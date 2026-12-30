@@ -533,7 +533,7 @@ func TestObserveSuccess(t *testing.T) {
 	equal(t, "tracer container cmd", s.d.creates[0].Cmd[:2], []string{"sh", "-c"})
 	wrapped := []string{
 		"/.ops-trace/out/" + loader, "--library-path", "/.ops-trace/out", "/.ops-trace/out/strace",
-		"-f", "-q", "-s", "4096", "-e", "trace=" + trace.TraceSet, "-e", "signal=none",
+		"-f", "-q", "-s", "131072", "-e", "trace=" + trace.TraceSet, "-e", "signal=none",
 		"-o", "/.ops-trace/files", "--",
 		"/entry.sh", "--serve",
 	}

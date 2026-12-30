@@ -375,3 +375,50 @@ func TestObserveNginxWithABoundConfig(t *testing.T) {
 	removeSysroot()
 	checkNoLeftovers(t, before, tmp)
 }
+
+// An argument longer than 4096 bytes, as the class path of a Java program often is, must come back
+// whole: the command line is read from the execve that strace wrote, which cuts at its -s limit.
+func TestObserveLongArgument(t *testing.T) {
+	needDocker(t)
+	c := docker.Default()
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+	defer cancel()
+
+	long := strings.Repeat("/opt/app/lib/dependency.jar:", 400) + "/opt/app/lib/last.jar"
+	dir := t.TempDir()
+	dockerfile := "FROM alpine:3.20\n" +
+		"RUN apk add --no-cache busybox-extras && mkdir /www && echo ok > /www/index.html\n" +
+		"EXPOSE 8080\n" +
+		`CMD ["/usr/sbin/httpd", "-f", "-p", "8080", "-h", "/www", "-r", "` + long + `"]` + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "Dockerfile"), []byte(dockerfile), 0644); err != nil {
+		t.Fatal(err)
+	}
+	tag := "d2n-long-argument-" + randomSuffix(t) + ":latest"
+	t.Cleanup(func() {
+		cctx, ccancel := context.WithTimeout(context.Background(), time.Minute)
+		defer ccancel()
+		_ = exec.CommandContext(cctx, "docker", "rmi", "--force", tag).Run()
+	})
+	if err := c.Build(ctx, docker.BuildOptions{Context: dir, Tag: tag, Quiet: true}); err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+
+	res, err := observe.Observe(ctx, c, observe.Options{Image: tag, Seconds: 15, Log: t.Logf, KeepTrace: keepTrace(t, "long-argument")})
+	if err != nil {
+		t.Fatalf("Observe: %v", err)
+	}
+	t.Cleanup(func() { os.RemoveAll(res.Sysroot) })
+
+	if len(res.Argv) == 0 || res.Argv[len(res.Argv)-1] != long {
+		last := ""
+		if len(res.Argv) > 0 {
+			last = res.Argv[len(res.Argv)-1]
+		}
+		t.Errorf("the last argument has %d bytes, want %d", len(last), len(long))
+	}
+	for _, w := range res.Warnings {
+		if strings.HasPrefix(w, observe.NoteProcCmdline) {
+			t.Errorf("unexpected warning: %.200s", w)
+		}
+	}
+}

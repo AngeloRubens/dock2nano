@@ -49,6 +49,12 @@ const StraceImage = "alpine:3.20"
 // (clone, clone3, fork, vfork), which TouchedPaths and FinalExec read.
 const TraceSet = "%file,fchdir,clone,clone3,fork,vfork"
 
+// stringLimit is strace's -s: the longest string, and the most elements of an argv, that it writes
+// in full. The command line of the program is read from its execve, so a shorter limit cuts it: a
+// Java class path is often longer than 4096 bytes. Linux refuses an argument of 131072 bytes or more
+// (MAX_ARG_STRLEN), so no argument is longer than this. Path names are not affected by -s.
+const stringLimit = "131072"
+
 // WrapCommand puts strace in front of what the image starts. It follows every process and thread
 // the program makes and writes down the calls of TraceSet. mount is where the tracer directory is
 // seen from inside the container (TraceMount), and loader is the file name of the musl loader that
@@ -62,7 +68,7 @@ func WrapCommand(mount, loader string, argv []string) []string {
 func WrapCommandAs(mount, loader, user string, argv []string) []string {
 	wrapped := []string{
 		mount + "/out/" + loader, "--library-path", mount + "/out", mount + "/out/strace",
-		"-f", "-q", "-s", "4096", "-e", "trace=" + TraceSet, "-e", "signal=none",
+		"-f", "-q", "-s", stringLimit, "-e", "trace=" + TraceSet, "-e", "signal=none",
 		"-o", mount + "/files",
 	}
 	if user != "" {
