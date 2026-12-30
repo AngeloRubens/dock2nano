@@ -124,7 +124,7 @@ func fromValues(in prebuildInput, final *dockerfile.Stage, image *docker.ImageCo
 			}
 		} else if _, has := values[a.Name]; !has && !defaulted[a.Name] && !isPredefinedArg(a.Name) {
 			// declared and given no value by anyone: unset, which is known
-			values[a.Name] = unsetValue
+			delete(values, a.Name)
 		}
 	}
 	return values
