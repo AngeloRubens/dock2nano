@@ -587,8 +587,7 @@ func findJVMError(lines []string) []Finding {
 		case strings.HasPrefix(m[2], "java.lang.NoClassDefFoundError"), strings.HasPrefix(m[2], "java.lang.ClassNotFoundException"):
 			f.Advice = "A class is not in the package: a jar that the observation did not load (docs/limits.md, section \"Code never run during the observation\"). Run the conversion again with --exercise, or copy the jar that has the class from the image. " +
 				"The ofbiz row of the corpus (org.apache.xerces.parsers.DOMParser) was not a jar left unloaded: the class path was cut at 4096 bytes when the command line was read. Converting again with this version, which reads it in full, is the fix for that cut."
-		case m[2] == "java.lang.AssertionError" && strings.Contains(m[3], "Platform not recognized"),
-			m[2] == "java.lang.ExceptionInInitializerError" && causedByPlatform(lines[i+1:]):
+		case m[2] == "java.lang.AssertionError" && strings.Contains(m[3], "Platform not recognized"):
 			f.Advice = "Not repairable by copying a file. A JDK 8 or older chooses its file system provider from os.name and stops with \"Platform not recognized\" on \"Nanos\", which nanos answers to uname. " +
 				"Set \"ManifestPassthrough\": {\"uname\": {\"sysname\": \"Linux\"}} in the package manifest; convert sets it for a package that has the lib/rt.jar of a JDK 8 with its native libraries beside it. " +
 				"Seen in the tomcat-9-jre8 row of the corpus (sun.nio.fs.DefaultFileSystemProvider)."
