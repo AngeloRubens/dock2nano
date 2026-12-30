@@ -1087,7 +1087,7 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 					case startedThroughShebang(parts, asked, program):
 						shebangShell = shellOfShebang(parts)
 						// said when the program is kept: a script that is replaced gets its own note
-						shebangWarning = r.redact(fmt.Sprintf("the program was started through a shebang: the command line of /proc %s is used, not the one execve was given %s", r.quoted(parts), r.quoted(cmdline)))
+						shebangWarning = r.redact(fmt.Sprintf("the program was started through a shebang: the command line of /proc %s is used, not the one execve was given %s", fmt.Sprintf("%q", parts), fmt.Sprintf("%q", cmdline)))
 						cmdline = parts
 					case !slices.Equal(parts, asked):
 						// a script that sets its own process title (puma, unicorn) leaves /proc with a
@@ -1095,12 +1095,12 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 						// rebuilt from the first line of the script
 						if head, ok := r.procRead(ctx, id, "script", []string{"head", "-c", "256", program}, func(string) {}); ok {
 							if words, ok := shebangCommandLine(string(head), program, asked); ok {
-								warn(r.redact(fmt.Sprintf("the program was started through a shebang and sets its own process title (/proc has %q): the command line is the interpreter of the first line of the script, the script and the arguments execve was given, %s", r.quoted(parts), r.quoted(words))))
+								warn(r.redact(fmt.Sprintf("the program was started through a shebang and sets its own process title (/proc has %q): the command line is the interpreter of the first line of the script, the script and the arguments execve was given, %s", fmt.Sprintf("%q", parts), fmt.Sprintf("%q", words))))
 								cmdline = words
 								break
 							}
 						}
-						warn(r.redact(fmt.Sprintf(NoteProcCmdline+" %s differs from the one execve was given %s: the one execve was given is used", r.quoted(parts), r.quoted(cmdline))))
+						warn(r.redact(fmt.Sprintf(NoteProcCmdline+" %s differs from the one execve was given %s: the one execve was given is used", fmt.Sprintf("%q", parts), fmt.Sprintf("%q", cmdline))))
 					}
 				}
 			}
