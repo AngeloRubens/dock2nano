@@ -113,6 +113,9 @@ func (a *App) composeProjectName(fileName, dir string) (name, from, why string) 
 		return given(env, variable+" of the environment")
 	}
 	kvs, unset, why := a.projectDotEnv(dir)
+	if inEnv {
+		kvs, why = nil, ""
+	}
 	if why != "" {
 		return "", "", why
 	}
