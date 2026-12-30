@@ -854,7 +854,9 @@ func WhereIs(sysroot string, program string, env []string) string {
 }
 
 // ListeningPorts reads the text of /proc/net/tcp or /proc/net/tcp6 and gives the ports in the
-// listening state, in the order of the table.
+// listening state, in the order of the table. A listener on 127.0.0.11 is not given: that is the
+// DNS server that docker runs, on a random port, in every container of a user network, and not a
+// port of the program.
 func ListeningPorts(table string) []int {
 	var ports []int
 	for _, line := range strings.Split(table, "\n") {
@@ -863,13 +865,20 @@ func ListeningPorts(table string) []int {
 		if len(fields) < 4 || fields[3] != "0A" {
 			continue
 		}
-		if _, hex, found := strings.Cut(fields[1], ":"); found {
+		if addr, hex, found := strings.Cut(fields[1], ":"); found && !dockerDNSAddresses[addr] {
 			if n, err := strconv.ParseUint(hex, 16, 32); err == nil {
 				ports = append(ports, int(n))
 			}
 		}
 	}
 	return ports
+}
+
+// dockerDNSAddresses is 127.0.0.11 as /proc/net/tcp writes it, and as /proc/net/tcp6 writes it
+// (::ffff:127.0.0.11), on a little-endian machine.
+var dockerDNSAddresses = map[string]bool{
+	"0B00007F":                         true,
+	"0000000000000000FFFF00000B00007F": true,
 }
 
 var execveLine = regexp.MustCompile(`^(?:\[pid +(\d+)\] +|(\d+) +)execve\("((?:[^"\\]|\\.)*)", .*(\) += 0 *|<unfinished \.\.\.>|<pid changed to \d+ \.\.\.>)$`)
