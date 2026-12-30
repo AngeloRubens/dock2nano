@@ -442,6 +442,7 @@ func (g *generator) service(s *compose.Service, si ServiceInput, skipped map[str
 	g.healthcheck(s, si)
 	g.networks(s)
 	g.identity(s, si, obs, &m)
+	g.sysname(s, obs, &m)
 	g.waitForAddress(s, skipped, &m)
 	g.unknown(s, si)
 	g.observed(s, obs, pkg)
@@ -819,6 +820,47 @@ func (g *generator) identity(s *compose.Service, si ServiceInput, obs *observe.R
 	default:
 		g.add(s.Name, plan.Approximated, "working_dir", "cwd "+cwd+" is set in the package manifest (the working directory of the image, as observed)")
 	}
+}
+
+// sysname makes uname answer "Linux", as it did in the container, for a package that has the class
+// library of a JDK 8 or older: nanos answers "Nanos" unless the manifest has uname.sysname, and
+// those JDKs choose their file system provider from os.name when they run and stop with
+// "AssertionError: Platform not recognized". Other programs keep the answer of nanos: what they do
+// with "Linux" (a JDK 11 or later loads native transports by os.name) was not measured. It must run
+// after identity(), which replaces ManifestPassthrough with a fresh map.
+func (g *generator) sysname(s *compose.Service, obs *observe.Result, m *plan.Manifest) {
+	jar := classLibrary(obs.Sysroot)
+	if jar == "" {
+		return
+	}
+	m.ManifestPassthrough["uname"] = map[string]any{"sysname": "Linux"}
+	g.add(s.Name, plan.Approximated, "uname", "the package has "+jar+", the class library of a JDK 8 or older: uname.sysname Linux is set in the package manifest, so that uname answers Linux as in the container. Without it nanos answers Nanos and that JVM stops with \"AssertionError: Platform not recognized\". Every program of this guest sees Linux. With an ops older than nanovms/ops#1816 the setting can also reach the services started after this one")
+}
+
+// classLibrary is the path, inside the image, of the first lib/rt.jar of the sysroot, or "". JDK 9
+// and later have no rt.jar. Links are not followed: the file they lead to is met where it is.
+func classLibrary(sysroot string) string {
+	if sysroot == "" {
+		return ""
+	}
+	r, err := os.OpenRoot(sysroot)
+	if err != nil {
+		return ""
+	}
+	defer r.Close()
+	found := ""
+	// a directory that cannot be read is skipped
+	_ = fs.WalkDir(r.FS(), ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.Type().IsRegular() && d.Name() == "rt.jar" && path.Base(path.Dir(p)) == "lib" {
+			found = "/" + p
+			return fs.SkipAll
+		}
+		return nil
+	})
+	return found
 }
 
 // identityWhole says who the package of the hub runs as, and where. It is
