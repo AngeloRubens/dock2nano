@@ -37,6 +37,7 @@ WORKDIR /opt/$NAME
 COPY a.sh b.sh bin/
 COPY *.sh /usr/local/bin/
 FROM rt
+ARG NAME
 ENV D=data
 COPY app.war $CATALINA_HOME/webapps/
 COPY conf /etc/

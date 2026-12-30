@@ -98,7 +98,7 @@ func dest(t *testing.T, c *Carrier, p string, names []string) Result {
 func TestCarryDirectory(t *testing.T) {
 	img := fakeImage{
 		"/app": "/", "/app/a": "seen-in-image", "/app/lazy/": "", "/app/lazy": "/", "/app/lazy/b": "bee",
-		"/app/hard": "=>/app/lazy/b", "/app/rel": "->lazy/b", "/app/abs": "->/etc/passwd", "/app/out": "->../etc/passwd",
+		"/app/zhard": "=>/app/lazy/b", "/app/rel": "->lazy/b", "/app/abs": "->/etc/passwd", "/app/out": "->../etc/passwd",
 		"/app/dots": "->lazy/../a", "/app/empty": "/", "/app/vol": "/", "/app/vol/x": "x",
 	}
 	delete(img, "/app/lazy/")
@@ -111,7 +111,7 @@ func TestCarryDirectory(t *testing.T) {
 		return ""
 	}}
 	res := dest(t, c, "/app", nil)
-	want := []string{"app/a=from-observation", "app/hard=bee", "app/lazy/b=bee", "app/rel->lazy/b"}
+	want := []string{"app/a=from-observation", "app/lazy/b=bee", "app/rel->lazy/b", "app/zhard=bee"}
 	if got := tree(t, sys); !slices.Equal(got, want) {
 		t.Errorf("tree %q, want %q", got, want)
 	}
