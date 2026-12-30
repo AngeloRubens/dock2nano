@@ -442,7 +442,6 @@ func (g *generator) service(s *compose.Service, si ServiceInput, skipped map[str
 	g.healthcheck(s, si)
 	g.networks(s)
 	g.identity(s, si, obs, &m)
-	g.sysname(s, obs, &m)
 	g.waitForAddress(s, skipped, &m)
 	g.unknown(s, si)
 	g.observed(s, obs, pkg)
