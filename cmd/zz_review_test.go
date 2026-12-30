@@ -147,7 +147,7 @@ func TestReviewJvmSwap(t *testing.T) {
 		}
 		return r, err
 	}
-	h.mustRun(0, "convert", "--no-hub", "--no-libc-swap", "--carry-copied")
+	h.mustRun(0, "convert", "--no-hub", "--carry-copied")
 	if got := h.names(); len(got) != 1 || !strings.Contains(got[0], "/jvm/") {
 		t.Fatalf("observed %v, the JVM was not replaced\n%s\n%s", got, h.stdout, h.stderr)
 	}
