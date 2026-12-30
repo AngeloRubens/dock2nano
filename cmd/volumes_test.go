@@ -176,10 +176,6 @@ func TestVolumeNotKeptWithAProjectNameComposeRefuses(t *testing.T) {
 		".env":            {dotenv: "COMPOSE_PROJECT_NAME=my.app\n"},
 		"nothing left":    {head: "name: \"...\"\n"},
 		"env files in it": {dotenv: "COMPOSE_ENV_FILES=prod.env\n"},
-		"empty variable and env files": {
-			head: "name: ${P:-mail}\n",
-			env:  map[string]string{"COMPOSE_PROJECT_NAME": "", "COMPOSE_ENV_FILES": "prod.env"},
-		},
 	} {
 		t.Run(label, func(t *testing.T) {
 			name, out := volumeName(t, c.head, c.dotenv, c.env)
@@ -187,6 +183,16 @@ func TestVolumeNotKeptWithAProjectNameComposeRefuses(t *testing.T) {
 				t.Errorf("name = %q\n%s", name, out)
 			}
 		})
+	}
+}
+
+// an empty COMPOSE_PROJECT_NAME hides the one of the .env, not the other checks. With -f, so
+// that the refusal is not the one of the files that docker compose reads without it
+func TestVolumeNameWithAnEmptyVariableStillChecks(t *testing.T) {
+	name, _, out := volumeProject(t, "docker", map[string]string{"compose.yaml": "name: ${P:-mail}\n" + oneVolume},
+		map[string]string{"COMPOSE_PROJECT_NAME": "", "COMPOSE_ENV_FILES": "prod.env"}, "--volumes", "-f", "compose.yaml")
+	if name != "" || !strings.Contains(out, "cannot be determined") {
+		t.Errorf("name = %q\n%s", name, out)
 	}
 }
 

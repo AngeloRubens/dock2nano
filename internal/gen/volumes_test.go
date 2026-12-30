@@ -275,6 +275,7 @@ func TestVolumeReportOfTheProjectName(t *testing.T) {
 	in, _, _ := volumeInput(t)
 	in.ProjectNameFrom = "name: of the compose file"
 	want1(t, mustGen(t, in), "", plan.Note, "kept volumes", "the project name proj (from name: of the compose file")
+	want1(t, mustGen(t, in), "", plan.Note, "kept volumes", "the -p, --env-file and --project-directory options of docker compose")
 
 	in.VolumeRefusal = "no name for it"
 	p := mustGen(t, in)
