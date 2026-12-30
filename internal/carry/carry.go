@@ -86,10 +86,10 @@ type Carrier struct {
 
 	files int
 	bytes int64
-	// deadline ends the time of the service; full is set once a limit of the
-	// service was reached, after which nothing more is looked up.
+	// deadline ends the time of the service; over is set when the file being
+	// read does not fit in what is left of the limits of the service.
 	deadline time.Time
-	full     bool
+	over     bool
 	// dirs are the paths already seen to be directories of the image, so that
 	// the many files of one directory do not ask for it again.
 	dirs map[string]bool
@@ -98,12 +98,26 @@ type Carrier struct {
 // stopped says why nothing more is looked up, or "".
 func (c *Carrier) stopped() string {
 	switch {
-	case c.full:
+	case c.files >= c.maxFiles() || c.bytes >= c.maxBytes():
 		return "the limit of files or bytes for the service was reached"
 	case !c.deadline.IsZero() && !time.Now().Before(c.deadline):
 		return "the time limit for the service was reached"
 	}
 	return ""
+}
+
+func (c *Carrier) maxFiles() int {
+	if c.MaxFiles != 0 {
+		return c.MaxFiles
+	}
+	return DefaultMaxFiles
+}
+
+func (c *Carrier) maxBytes() int64 {
+	if c.MaxBytes != 0 {
+		return c.MaxBytes
+	}
+	return DefaultMaxBytes
 }
 
 func (c *Carrier) destTimeout() time.Duration {
@@ -189,6 +203,7 @@ func (c *Carrier) Dest(ctx context.Context, dest string, names []string) (Result
 		return c.copy(ctx, cctx, dest, typ)
 	}
 	res.Shared = true
+	c.over = false
 	if len(names) == 0 {
 		res.Why = append(res.Why, "it is a directory of the system, which is not carried whole, and the names of the files the instruction added are not known")
 		return res, nil
@@ -198,7 +213,11 @@ func (c *Carrier) Dest(ctx context.Context, dest string, names []string) (Result
 		if p == dest || !strings.HasPrefix(p, strings.TrimSuffix(dest, "/")+"/") {
 			continue
 		}
-		if why := c.stopped(); why != "" {
+		why := c.stopped()
+		if why == "" && c.over {
+			why = "a file before them does not fit in the limit of files or bytes for the service"
+		}
+		if why != "" {
 			res.Why = append(res.Why, fmt.Sprintf("%d named files were not looked at: %s", len(names)-i, why))
 			break
 		}
@@ -318,13 +337,7 @@ var errLimit = errors.New("limit")
 // sysroot what is not there.
 func (c *Carrier) copy(ctx, cctx context.Context, dest string, typ byte) (Result, error) {
 	var res Result
-	maxFiles, maxBytes := c.MaxFiles, c.MaxBytes
-	if maxFiles == 0 {
-		maxFiles = DefaultMaxFiles
-	}
-	if maxBytes == 0 {
-		maxBytes = DefaultMaxBytes
-	}
+	maxFiles, maxBytes := c.maxFiles(), c.maxBytes()
 	streamMax, entriesMax := c.MaxStream, c.MaxEntries
 	if streamMax == 0 {
 		streamMax = maxStream
@@ -434,7 +447,7 @@ func (c *Carrier) copy(ctx, cctx context.Context, dest string, typ byte) (Result
 				size = fi.Size()
 			}
 			if c.files+len(files)+len(links) >= maxFiles || size > maxBytes-c.bytes-bytes {
-				c.full = true
+				c.over = true
 				return false, errLimit
 			}
 			tmp := filepath.Join(filepath.Base(stage), fmt.Sprintf("%d", len(files)))

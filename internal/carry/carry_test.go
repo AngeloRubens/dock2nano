@@ -272,11 +272,21 @@ func TestCarryNoLookupAfterLimit(t *testing.T) {
 	sys := t.TempDir()
 	c := &Carrier{Source: img, Sysroot: sys, MaxFiles: 1}
 	res := dest(t, c, "/etc", []string{"a", "b", "c"})
-	if len(res.Added) != 1 || len(res.Why) != 2 || !strings.Contains(res.Why[1], "1 named files were not looked at") {
+	if len(res.Added) != 1 || len(res.Why) != 1 || !strings.Contains(res.Why[0], "2 named files were not looked at") {
 		t.Errorf("added %v why %q", res.Added, res.Why)
 	}
 	if res := dest(t, c, "/app", nil); len(res.Why) != 1 || !strings.Contains(res.Why[0], "not looked at") {
 		t.Errorf("the next destination: %q", res.Why)
+	}
+}
+
+// After a named file that does not fit, the ones that follow are not looked up.
+func TestCarryNoLookupAfterOver(t *testing.T) {
+	img := fakeImage{"/etc": "/", "/etc/a": "1", "/etc/b": "22", "/etc/c": "3"}
+	sys := t.TempDir()
+	res := dest(t, &Carrier{Source: img, Sysroot: sys, MaxBytes: 2}, "/etc", []string{"a", "b", "c"})
+	if len(res.Added) != 1 || len(res.Why) != 2 || !strings.Contains(res.Why[1], "1 named files were not looked at") {
+		t.Errorf("added %v why %q", res.Added, res.Why)
 	}
 }
 
