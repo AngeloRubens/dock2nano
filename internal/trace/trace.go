@@ -53,6 +53,7 @@ const TraceSet = "%file,fchdir,clone,clone3,fork,vfork"
 // in full. The command line of the program is read from its execve, so a shorter limit cuts it: a
 // Java class path is often longer than 4096 bytes. Linux refuses an argument of 131072 bytes or more
 // (MAX_ARG_STRLEN), so no argument is longer than this. Path names are not affected by -s.
+// Since -s also caps the number of argv elements, at most 131072 arguments are written.
 const stringLimit = "131072"
 
 // WrapCommand puts strace in front of what the image starts. It follows every process and thread

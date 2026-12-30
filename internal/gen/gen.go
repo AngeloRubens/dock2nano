@@ -442,7 +442,10 @@ func (g *generator) service(s *compose.Service, si ServiceInput, skipped map[str
 	g.healthcheck(s, si)
 	g.networks(s)
 	g.identity(s, si, obs, &m)
-	g.sysname(s, obs, &m)
+	// the files of the image are not those of a package of the hub used whole
+	if !si.HubWhole {
+		g.sysname(s, obs, &m)
+	}
 	g.waitForAddress(s, skipped, &m)
 	g.unknown(s, si)
 	g.observed(s, obs, pkg)
@@ -624,8 +627,8 @@ func (g *generator) dependencies(s *compose.Service, skipped map[string]bool) {
 }
 
 // execWaitSecs is the value of exec_wait_for_ip4_secs: nanos waits up to this many seconds for an
-// ipv4 address before it starts the program. It is a timeout, not a fixed delay. A string, like
-// every value of ManifestPassthrough.
+// ipv4 address before it starts the program. It is a timeout, not a fixed delay. A string, as ops
+// encodes strings, vectors and tuples and not numbers.
 const execWaitSecs = "30"
 
 // dependsOnConverted reports whether s depends_on at least one service that is converted.
@@ -837,8 +840,10 @@ func (g *generator) sysname(s *compose.Service, obs *observe.Result, m *plan.Man
 	g.add(s.Name, plan.Approximated, "uname", "the package has "+jar+", the class library of a JDK 8 or older: uname.sysname Linux is set in the package manifest, so that uname answers Linux as in the container. Without it nanos answers Nanos and that JVM stops with \"AssertionError: Platform not recognized\". Every program of this guest sees Linux. With an ops older than nanovms/ops#1816 the setting can also reach the services started after this one")
 }
 
-// classLibrary is the path, inside the image, of the first lib/rt.jar of the sysroot, or "". JDK 9
-// and later have no rt.jar. Links are not followed: the file they lead to is met where it is.
+// classLibrary is the path, inside the image, of the first lib/rt.jar of the sysroot that has the
+// native libraries of a JDK 8 or older beside it, or "". JDK 9 and later have no rt.jar, and an
+// application can have a lib/rt.jar of its own. Links are not followed: the file they lead to is
+// met where it is.
 func classLibrary(sysroot string) string {
 	if sysroot == "" {
 		return ""
@@ -854,13 +859,30 @@ func classLibrary(sysroot string) string {
 		if err != nil {
 			return nil
 		}
-		if d.Type().IsRegular() && d.Name() == "rt.jar" && path.Base(path.Dir(p)) == "lib" {
+		if d.Type().IsRegular() && d.Name() == "rt.jar" && path.Base(path.Dir(p)) == "lib" && hasNativeLibs(r, path.Dir(p)) {
 			found = "/" + p
 			return fs.SkipAll
 		}
 		return nil
 	})
 	return found
+}
+
+// hasNativeLibs reports whether lib has <arch>/libjava.so or <arch>/server/libjvm.so, the layout of
+// a JRE 8 (lib of the JRE, jre/lib of the JDK).
+func hasNativeLibs(r *os.Root, lib string) bool {
+	entries, err := fs.ReadDir(r.FS(), lib)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		for _, so := range []string{"libjava.so", "server/libjvm.so"} {
+			if _, err := r.Lstat(path.Join(lib, e.Name(), so)); err == nil {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // identityWhole says who the package of the hub runs as, and where. It is

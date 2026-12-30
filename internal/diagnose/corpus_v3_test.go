@@ -61,6 +61,35 @@ func TestJVMErrorAdviceByClass(t *testing.T) {
 	}
 }
 
+// The ofbiz row was a class path cut at 4096 bytes: the advice says so and does not present it as
+// a jar that was never loaded.
+func TestJVMErrorAdviceSaysTheOfbizClassPathWasCut(t *testing.T) {
+	got := Analyze(fixture(t, "jvmerror_ofbiz.txt"))
+	if len(got) != 1 {
+		t.Fatalf("%+v", got)
+	}
+	if !strings.Contains(got[0].Advice, "cut at 4096 bytes") || strings.Contains(got[0].Advice, "Seen in the ofbiz row") {
+		t.Errorf("advice %q", got[0].Advice)
+	}
+}
+
+// A JDK 8 that fails in a static initializer prints the AssertionError as the cause.
+func TestJVMErrorPlatformAsCauseOfInitializerError(t *testing.T) {
+	head := "Exception in thread \"main\" java.lang.ExceptionInInitializerError\n\tat A.main(A.java:1)\n"
+	cause := "Caused by: java.lang.AssertionError: Platform not recognized\n\tat B.f(B.java:2)\n"
+	got := Analyze(head + cause)
+	if len(got) != 1 || !strings.Contains(got[0].Advice, `"uname": {"sysname": "Linux"}`) {
+		t.Errorf("%+v", got)
+	}
+	// the cause of another thread's exception is not taken
+	other := head + "Exception in thread \"t2\" java.lang.RuntimeException\n" + cause
+	for _, f := range Analyze(other) {
+		if strings.Contains(f.Advice, "uname") {
+			t.Errorf("cause of another exception: %+v", f)
+		}
+	}
+}
+
 // spring-petclinic-angular, run 48811572399: the first line is the open of the error log, the second
 // the lookup of the user: two findings.
 func TestNginxLogAndUserAreTwoFindings(t *testing.T) {

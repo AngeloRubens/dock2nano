@@ -556,6 +556,20 @@ func guestAddressBefore(lines []string) bool {
 	return false
 }
 
+// causedByPlatform tells whether the exception whose trace starts at lines was caused by the
+// "Platform not recognized" of a JDK 8 or older, before another thread's exception begins.
+func causedByPlatform(lines []string) bool {
+	for _, l := range lines {
+		if jvmExceptionRe.MatchString(strings.TrimRight(l, " \t")) {
+			return false
+		}
+		if strings.HasPrefix(l, "Caused by: java.lang.AssertionError:") && strings.Contains(l, "Platform not recognized") {
+			return true
+		}
+	}
+	return false
+}
+
 // findJVMError reads the first exception that stopped a thread of the JVM, with the class and the message.
 func findJVMError(lines []string) []Finding {
 	for i, l := range lines {
@@ -572,10 +586,11 @@ func findJVMError(lines []string) []Finding {
 		switch {
 		case strings.HasPrefix(m[2], "java.lang.NoClassDefFoundError"), strings.HasPrefix(m[2], "java.lang.ClassNotFoundException"):
 			f.Advice = "A class is not in the package: a jar that the observation did not load (docs/limits.md, section \"Code never run during the observation\"). Run the conversion again with --exercise, or copy the jar that has the class from the image. " +
-				"Seen in the ofbiz row of the corpus (org.apache.xerces.parsers.DOMParser); whether the missing jar is the only one was not tried."
-		case m[2] == "java.lang.AssertionError" && strings.Contains(m[3], "Platform not recognized"):
+				"The ofbiz row of the corpus (org.apache.xerces.parsers.DOMParser) was not a jar left unloaded: the class path was cut at 4096 bytes when the command line was read. Converting again with this version, which reads it in full, is the fix for that cut."
+		case m[2] == "java.lang.AssertionError" && strings.Contains(m[3], "Platform not recognized"),
+			m[2] == "java.lang.ExceptionInInitializerError" && causedByPlatform(lines[i+1:]):
 			f.Advice = "Not repairable by copying a file. A JDK 8 or older chooses its file system provider from os.name and stops with \"Platform not recognized\" on \"Nanos\", which nanos answers to uname. " +
-				"Set \"ManifestPassthrough\": {\"uname\": {\"sysname\": \"Linux\"}} in the package manifest; convert sets it for a package that has lib/rt.jar. " +
+				"Set \"ManifestPassthrough\": {\"uname\": {\"sysname\": \"Linux\"}} in the package manifest; convert sets it for a package that has the lib/rt.jar of a JDK 8 with its native libraries beside it. " +
 				"Seen in the tomcat-9-jre8 row of the corpus (sun.nio.fs.DefaultFileSystemProvider)."
 		case m[2] == "java.lang.IllegalStateException" && strings.Contains(m[3], "startup timeout"):
 			f.Advice = "Not repairable by copying a file. The program gave up waiting for one of its servers to start, and its message names the setting for the wait (a startup timeout). "

@@ -2275,7 +2275,8 @@ func TestNumericUser(t *testing.T) {
 }
 
 // ops writes the file system of the image from the manifest and can encode strings, vectors and
-// tuples, not numbers: every value we pass through is a string.
+// tuples, not numbers: every value we pass through is a string here (uname, set only for a JDK 8
+// package, is a map and is not in this input).
 func TestEveryPassthroughValueIsAString(t *testing.T) {
 	web := svc("web")
 	in := newInput(&fake{}, web)

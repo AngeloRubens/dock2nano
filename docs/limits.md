@@ -400,7 +400,7 @@ Not known: why nanos uses NIO where docker uses epoll (the rows only show that i
 
 nanos answers "Nanos" as the sysname of uname unless the manifest has uname.sysname (src/unix/syscall.c of nanos). A JDK takes os.name from it. JDK 8 chooses its file system provider from os.name when it runs (sun.nio.fs.DefaultFileSystemProvider of openjdk/jdk8u: "Linux", or it throws AssertionError "Platform not recognized"), so no program of a JDK 8 starts; the tomcat-9-jre8 row ended this way (run 52573635333).
 
-What the tool does: a package that has a file lib/rt.jar (the class library of a JDK 8 or older) gets "ManifestPassthrough": {"uname": {"sysname": "Linux"}}, and the report has an item "uname". Every program of that guest sees Linux. With an ops older than nanovms/ops#1816 the setting can also reach the services started after that one.
+What the tool does: a package that has a file lib/rt.jar with <arch>/libjava.so or <arch>/server/libjvm.so beside it (the class library of a JDK 8 or older, in its JRE layout) gets "ManifestPassthrough": {"uname": {"sysname": "Linux"}}, and the report has an item "uname". Every program of that guest sees Linux. With an ops older than nanovms/ops#1816 the setting can also reach the services started after that one.
 
 Not done: the other packages keep "Nanos". A later JDK, or another program, that looks for "Linux" may take another path there than in the container; what changes if they are told "Linux" was not measured. A package of the hub used whole is not looked at.
 
