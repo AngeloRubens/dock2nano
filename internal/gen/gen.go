@@ -859,7 +859,7 @@ func classLibrary(sysroot string) string {
 		if err != nil {
 			return nil
 		}
-		if d.Type().IsRegular() && d.Name() == "rt.jar" && path.Base(path.Dir(p)) == "lib" && hasNativeLibs(r, path.Dir(p)) {
+		if d.Type().IsRegular() && d.Name() == "rt.jar" && path.Base(path.Dir(p)) == "lib" {
 			found = "/" + p
 			return fs.SkipAll
 		}
