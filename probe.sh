@@ -17,5 +17,3 @@ one() {
 }
 one longfix /tmp/d2n long keep
 one longbase /tmp/d2n-base long keep
-one jdkwith /tmp/d2n jdk8 keep
-one jdkwithout /tmp/d2n jdk8 pop
