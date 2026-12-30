@@ -948,7 +948,7 @@ func (a *App) prepare(ctx context.Context, o *options, p *compose.Project, dir s
 	}
 	oo.Binds, bindNotes = rs.mountBinds(ba, s.Name, ba.binds(s, dir))
 	oo.Binds = append(oo.Binds, hiddenVolumes(s)...)
-	if o.volumes {
+	{
 		// a file renamed into place in the directory of a volume is data of it too
 		for _, v := range s.Volumes {
 			if v.Type == "volume" && v.Source != "" && path.IsAbs(v.Target) && path.Clean(v.Target) != "/" {
