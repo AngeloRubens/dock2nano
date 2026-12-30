@@ -181,10 +181,9 @@ func (a *App) composeProjectName(fileName, dir string) (name, from, why string) 
 			return "", "", "name: of the compose file cannot be expanded"
 		case len(unset) > 0:
 			return "", "", "name: of the compose file uses variables that are not set (" + strings.Join(unset, ", ") + ")"
-		case v == "":
-			return "", "", "name: of the compose file expands to nothing"
+		case v != "":
+			return made(v, "name: of the compose file")
 		}
-		return made(v, "name: of the compose file")
 	}
 	return made(filepath.Base(dir), "the folder of the compose file")
 }
