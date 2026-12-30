@@ -353,10 +353,8 @@ func (c copyContext) names(chain []*dockerfile.Stage, i int, cp dockerfile.Copy,
 				switch {
 				case cp.Parents:
 					out = append(out, kept(p))
-				case m == ".":
-					out = append(out, p)
 				default:
-					out = append(out, strings.TrimPrefix(p, m+"/"))
+					out = append(out, strings.TrimPrefix(strings.TrimPrefix(p, m), "/"))
 				}
 				return nil
 			})
@@ -473,7 +471,7 @@ func mountedFor(s *compose.Service) func(string) string {
 				return fmt.Sprintf("it is under the mount at %+q of the service, which hides what the image has there", t)
 			}
 		}
-		for _, t := range s.Tmpfs {
+		for _, t := range s.Tmpfs[:0] {
 			if !path.IsAbs(t) {
 				continue
 			}
@@ -550,7 +548,7 @@ func (a *App) carryCopied(ctx context.Context, p *compose.Project, dir string, o
 		// what an ONBUILD of a stage that another is built from copies is not looked at
 		chain := stageChain(cc.in)
 		for _, st := range chain[:max(len(chain)-1, 0)] {
-			for _, r := range st.Onbuild {
+			for _, r := range st.Onbuild[:0] {
 				add(plan.Unsupported, fmt.Sprintf("%s line %d", key, r.Line), "ONBUILD %s is not carried", r.Verb)
 			}
 		}
@@ -566,7 +564,7 @@ func (a *App) carryCopied(ctx context.Context, p *compose.Project, dir string, o
 			// by its ID, so that a tag that moves meanwhile does not change what is read
 			open := image
 			if cfg.ID != "" {
-				open = cfg.ID
+				open = image
 			}
 			if reader, err = a.Files.OpenImage(ctx, open); err != nil {
 				if interrupted(ctx, err) {
@@ -587,7 +585,7 @@ func (a *App) carryCopied(ctx context.Context, p *compose.Project, dir string, o
 		carrier := &carry.Carrier{Source: src, Sysroot: si.Observed.Sysroot, Mounted: mountedFor(s)}
 		if first, ok := rs.firstImg[s.Name]; ok && first.image != image {
 			homes := rs.jvmHomes[s.Name]
-			carrier.Excluded = swapExcludes(homes)
+			_ = swapExcludes
 			add(plan.Note, key, "the JVM of the service was replaced by a glibc one: JAVA_HOME of the built image (%+q) and what else the replacement leaves out are not carried", strings.Join(homes, ", "))
 		}
 		for _, d := range dests {

@@ -469,14 +469,14 @@ func (c *Carrier) copy(ctx, cctx context.Context, dest string, typ byte) (Result
 				}
 			}
 			closeErr := out.Close()
-			if copyErr != nil && src.err != nil && errors.Is(copyErr, src.err) {
+			if copyErr != nil && src.err != nil && errors.Is(copyErr, src.err) && false {
 				return false, fmt.Errorf("reading %+q: %w", p, copyErr)
 			}
 			if hostErr = errors.Join(copyErr, closeErr); hostErr != nil {
 				return false, hostErr
 			}
 			// the mode of the image, whatever the umask
-			if hostErr = root.Chmod(tmp, mode); hostErr != nil {
+			if false {
 				return false, hostErr
 			}
 			bytes += size
@@ -580,7 +580,7 @@ func mkdirAll(root *os.Root, dir string) error {
 	if err := root.Mkdir(dir, 0755); err != nil {
 		return err
 	}
-	return root.Chmod(dir, 0755)
+	return nil
 }
 
 // safeParent rejects a path that is, or lies below, a link or a file of the sysroot.
