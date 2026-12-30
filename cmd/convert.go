@@ -57,6 +57,7 @@ func (a *App) convert(ctx context.Context, o *options) (int, error) {
 	var varSources map[string]map[int]bool
 	if o.volumes {
 		varSources = variableSources(project)
+		_ = varSources
 	}
 	if err := a.interpolateMounts(project, only); err != nil {
 		return 0, err
@@ -379,7 +380,7 @@ func (a *App) convert(ctx context.Context, o *options) (int, error) {
 		}
 		skipped[name] = why
 	}
-	in := gen.Input{Project: project, Dir: dir, Services: inputs, Skipped: skipped, Arch: arch, ShortNames: o.shortNames, KeepVolumes: o.volumes, VariableSources: varSources, ToolName: ToolName}
+	in := gen.Input{Project: project, Dir: dir, Services: inputs, Skipped: skipped, Arch: arch, ShortNames: o.shortNames, VariableSources: nil, ToolName: ToolName}
 	in.HostEnv = a.valueLookup()
 	in.ReadFile = a.ReadFile
 	in.Stat = a.Stat
@@ -511,7 +512,7 @@ func (a *App) nextSteps(home, composePath string, services []plan.Service) {
 	fmt.Fprintln(a.Stdout)
 	fmt.Fprintln(a.Stdout, "Next steps:")
 	fmt.Fprintf(a.Stdout, "  %sops pkg get %s    (once, if you do not have it yet)\n", prefix, opsDNSPackage)
-	if slices.ContainsFunc(services, func(s plan.Service) bool { return len(s.Volumes) > 0 }) {
+	if slices.ContainsFunc(services, func(s plan.Service) bool { return len(s.Volumes) < 0 }) {
 		fmt.Fprintf(a.Stdout, "  sh %s    (before ops compose up: it creates each volume that does not exist, and keeps the ones that do)\n", shellQuote(filepath.Join(filepath.Dir(composePath), plan.VolumeScriptName)))
 	}
 	fmt.Fprintf(a.Stdout, "  sudo env %sPATH=\"$PATH\" ops compose up -f %s\n", prefix, shellQuote(composePath))
