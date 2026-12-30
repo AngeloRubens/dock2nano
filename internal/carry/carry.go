@@ -75,6 +75,9 @@ type Carrier struct {
 
 	files int
 	bytes int64
+	// dirs are the paths already seen to be directories of the image, so that
+	// the many files of one directory do not ask for it again.
+	dirs map[string]bool
 }
 
 var shared = []string{
@@ -131,10 +134,13 @@ func (c *Carrier) Dest(ctx context.Context, dest string, names []string) (Result
 		if p == dest || !strings.HasPrefix(p, strings.TrimSuffix(dest, "/")+"/") {
 			continue
 		}
-		typ, why, err := c.look(cctx, p)
+		// each file has its own time: a directory of the system can be named many
+		nctx, ncancel := context.WithTimeout(ctx, destTimeout)
+		typ, why, err := c.look(nctx, p)
 		var one Result
 		switch {
 		case ctx.Err() != nil:
+			ncancel()
 			return res, ctx.Err()
 		case err != nil:
 			why = fmt.Sprintf("the image could not be read (%+q)", err.Error())
@@ -143,10 +149,12 @@ func (c *Carrier) Dest(ctx context.Context, dest string, names []string) (Result
 		case why == "" && typ == tar.TypeDir:
 			why = "it is a directory in a directory of the system, so which of its files the instruction added is not known"
 		case why == "":
-			if one, err = c.copy(ctx, cctx, p, typ); err != nil {
+			if one, err = c.copy(ctx, nctx, p, typ); err != nil {
+				ncancel()
 				return res, err
 			}
 		}
+		ncancel()
 		if why != "" {
 			one.Why = []string{why}
 		}
@@ -180,6 +188,9 @@ func (c *Carrier) look(ctx context.Context, p string) (byte, string, error) {
 	slices.Reverse(prefixes)
 	var typ byte
 	for _, q := range prefixes {
+		if q != p && c.dirs[q] {
+			continue
+		}
 		var link string
 		found, err := c.Source.Tar(ctx, q, func(h *tar.Header, _ io.Reader) (bool, error) {
 			typ, link = h.Typeflag, h.Linkname
@@ -193,6 +204,12 @@ func (c *Carrier) look(ctx context.Context, p string) (byte, string, error) {
 		}
 		if q != p && typ != tar.TypeDir {
 			return 0, "", nil
+		}
+		if typ == tar.TypeDir {
+			if c.dirs == nil {
+				c.dirs = map[string]bool{}
+			}
+			c.dirs[q] = true
 		}
 	}
 	return typ, "", nil
