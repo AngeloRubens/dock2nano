@@ -1,0 +1,55 @@
+name: volume-real
+on:
+  push:
+    branches: ['check/volume-real']
+permissions:
+  contents: read
+jobs:
+  up:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      OPS_HOME: /home/runner
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: machine and tools
+        run: |
+          ls -l /dev/kvm
+          sudo chmod 666 /dev/kvm
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-x86 qemu-utils iproute2 dnsutils dnsmasq mysql-client shellcheck >/dev/null
+      - name: ops 2177c549
+        run: |
+          git clone -q https://github.com/nanovms/ops /tmp/ops-src
+          git -C /tmp/ops-src checkout -q 2177c549df3fab2662d6386042c74bec859275bd
+          cd /tmp/ops-src && go build -o /tmp/ops . && sudo install /tmp/ops /usr/local/bin/ops
+      - name: nanos nightly kernel
+        run: |
+          ops update 2>&1 | tail -3
+          mkdir -p /tmp/nightly
+          curl -fsSL https://storage.googleapis.com/nanos/release/nightly/nanos-nightly-linux.tar.gz | tar xz -C /tmp/nightly
+          rel="$OPS_HOME/.ops/$(cat "$OPS_HOME/.ops/latest.txt")"
+          for f in kernel.img boot.img; do
+            src=$(find /tmp/nightly -name "$f" | head -1)
+            [ -n "$src" ] && cp -f "$src" "$rel/$f" && echo "replaced $f"
+          done
+          sudo install /tmp/ops /usr/local/bin/ops
+          ops pkg get eyberg/ops-dns:0.0.1
+      - name: convert --volumes
+        run: |
+          set -o pipefail
+          mkdir -p /tmp/out
+          go run . convert --volumes -f volume-real/docker-compose.yml --ops-home "$OPS_HOME" -o /tmp/out --pull --seconds 120 | tee /tmp/out/report.txt
+          cat /tmp/out/compose.yaml
+          for m in "$OPS_HOME"/.ops/local_packages/*/*/package.manifest; do echo "== $m"; head -c 2500 "$m"; echo; done
+      - name: real run
+        run: bash volume-real/run.sh
+      - name: artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: volume-real
+          path: /tmp/out
