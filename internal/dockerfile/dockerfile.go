@@ -268,3 +268,41 @@ func ParseFile(path string) (*File, error) {
 	}
 	return f, nil
 }
+
+// Value reads the single value of an instruction such as WORKDIR, given as
+// written (the Text of a Read): quotes and escapes are removed, and refAt are
+// the offsets in the value of the $ that are variable references. The escape
+// character is taken to be the backslash.
+func Value(text string) (val string, refAt []int, err error) {
+	ws, err := scan(text, '\\', false)
+	if err != nil {
+		return "", nil, err
+	}
+	return ws[0].val, ws[0].refAt, nil
+}
+
+// HeredocCopy reads the line of a COPY or ADD that has a heredoc, given as
+// written (the Text of its Read): the destination, the offsets of the $ that
+// are references in it, and the names of the heredocs, which are the names of
+// the files made in a destination that is a directory. The escape character
+// is taken to be the backslash.
+func HeredocCopy(text string) (dest string, refAt []int, names []string, err error) {
+	_, body, err := leadingFlags(text, '\\')
+	if err != nil {
+		return "", nil, nil, err
+	}
+	words := rawWords(body, '\\')
+	for i, w := range words {
+		if name, _, _, ok := heredocWord(w); ok {
+			names = append(names, name)
+			continue
+		}
+		if i == len(words)-1 {
+			dest, refAt, err = Value(w)
+		}
+	}
+	if err == nil && dest == "" {
+		err = fmt.Errorf("no destination")
+	}
+	return dest, refAt, names, err
+}

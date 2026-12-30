@@ -374,6 +374,13 @@ func (a *App) convert(ctx context.Context, o *options) (int, error) {
 		}
 		skipped[name] = why
 	}
+	// after every observation, and before the plan, so that the size of the volume counts the files
+	var carried []plan.Item
+	if o.carryCopied {
+		if carried, err = a.carryCopied(ctx, project, dir, ordered, inputs, skipped, rs); err != nil {
+			return 0, err
+		}
+	}
 	in := gen.Input{Project: project, Dir: dir, Services: inputs, Skipped: skipped, Arch: arch, ShortNames: o.shortNames, ToolName: ToolName}
 	in.HostEnv = a.valueLookup()
 	in.ReadFile = a.ReadFile
@@ -385,6 +392,7 @@ func (a *App) convert(ctx context.Context, o *options) (int, error) {
 		}
 		return 0, err
 	}
+	p.Report = append(p.Report, carried...)
 	composePath := o.out
 	if !filepath.IsAbs(composePath) {
 		composePath = filepath.Join(wd, composePath)
@@ -1027,6 +1035,13 @@ type builtImage struct {
 	volumes []string
 }
 
+// builtFrom is what docker built the image of a service from: the Dockerfile of
+// the user (not a copy with glibc twins), the context and the build arguments.
+type builtFrom struct {
+	dockerfile, context string
+	args                map[string]string
+}
+
 // hubArgs is what the hub step of a service whose observation is put off needs.
 type hubArgs struct {
 	image string
@@ -1319,6 +1334,8 @@ func networkName() (string, error) {
 // each prepared service and the ones that are running for the observation of
 // others.
 type runState struct {
+	// built is what each built service was built from, for --carry-copied.
+	built map[string]builtFrom
 	// effImg is the image of each service with the working directory and environment of the service
 	effImg map[string]*docker.ImageConfig
 
@@ -1612,6 +1629,10 @@ func (a *App) build(ctx context.Context, o *options, rs *runState, dir string, s
 		}
 		return "", err
 	}
+	if rs.built == nil {
+		rs.built = map[string]builtFrom{}
+	}
+	rs.built[s.Name] = builtFrom{dockerfile: df, context: ctxDir, args: bo.Args}
 	return df, nil
 }
 

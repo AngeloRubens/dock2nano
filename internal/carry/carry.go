@@ -1,0 +1,435 @@
+// Package carry adds to the sysroot of a package what a COPY or ADD of the
+// Dockerfile put at its destination in the built image, also when the
+// observation did not see the program use it.
+//
+// Nothing that is in the sysroot already is replaced. Files are staged and
+// published only after the whole destination was read within the limits.
+// Links that lead outside the destination, paths reached through a link,
+// kernel paths and paths under a mount are not carried, and the result says
+// so.
+package carry
+
+import (
+	"archive/tar"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/AngeloRubens/dock2nano/internal/trace"
+)
+
+// Source reads the files of an image. *docker.ImageFiles implements it.
+type Source interface {
+	Tar(ctx context.Context, p string, fn func(h *tar.Header, r io.Reader) (more bool, err error)) (found bool, err error)
+}
+
+// Limits of what one service gets.
+const (
+	DefaultMaxFiles = 10000
+	DefaultMaxBytes = 512 << 20
+	// maxStream bounds the archive read for one destination, and maxEntries its entries.
+	maxStream   = 1 << 30
+	maxEntries  = 100000
+	destTimeout = 2 * time.Minute
+)
+
+// File is a file or a link that was added.
+type File struct {
+	Path string
+	Size int64
+}
+
+// Result is what happened to one destination.
+type Result struct {
+	// Added are the files and links put in the sysroot.
+	Added []File
+	// Present counts the files that were in the package already.
+	Present int
+	// Absent is true when the destination is not in the built image.
+	Absent bool
+	// Why is set when the destination, or a named file of it, is not carried.
+	Why []string
+	// Shared is true when the destination is a directory of the system, of
+	// which only the named files are carried.
+	Shared bool
+}
+
+// Carrier carries the destinations of one service.
+type Carrier struct {
+	Source  Source
+	Sysroot string
+	// Mounted says why a path of the image is hidden at run time (a mount), or "".
+	Mounted func(p string) string
+	// MaxFiles and MaxBytes bound what is added in all the calls; 0 means the default.
+	MaxFiles int
+	MaxBytes int64
+
+	files int
+	bytes int64
+}
+
+var shared = []string{
+	"/", "/bin", "/boot", "/etc", "/etc/ssl", "/home", "/lib", "/lib32", "/lib64", "/libx32", "/media", "/mnt", "/opt", "/root", "/run", "/sbin", "/srv", "/tmp",
+	"/usr", "/usr/bin", "/usr/include", "/usr/lib", "/usr/lib32", "/usr/lib64", "/usr/libexec", "/usr/sbin", "/usr/share", "/usr/src",
+	"/usr/local", "/usr/local/bin", "/usr/local/etc", "/usr/local/include", "/usr/local/lib", "/usr/local/sbin", "/usr/local/share", "/usr/local/src",
+	"/var", "/var/cache", "/var/lib", "/var/log", "/var/run", "/var/tmp", "/var/www",
+}
+
+// Shared tells whether p is a directory of the system, which holds files of the
+// base image that no instruction of the Dockerfile added: the directory is
+// never carried whole. The directories directly under /usr/lib and
+// /usr/local/lib count too.
+func Shared(p string) bool {
+	d := path.Dir(p)
+	return slices.Contains(shared, p) || d == "/usr/lib" || d == "/usr/local/lib" || d == "/lib"
+}
+
+// Dest carries what is at dest, an absolute clean path of the image. names are
+// the files, relative to dest, that the instruction itself put there; they are
+// used when dest is a directory of the system, and are nil when they are not
+// known. The error is for a failure of the machine or an interrupted run.
+func (c *Carrier) Dest(ctx context.Context, dest string, names []string) (Result, error) {
+	var res Result
+	cctx, cancel := context.WithTimeout(ctx, destTimeout)
+	defer cancel()
+	typ, why, err := c.look(cctx, dest)
+	switch {
+	case ctx.Err() != nil:
+		return res, ctx.Err()
+	case err != nil:
+		res.Why = append(res.Why, fmt.Sprintf("the image could not be read (%+q)", err.Error()))
+		return res, nil
+	case why != "":
+		res.Why = append(res.Why, why)
+		return res, nil
+	case typ == 0:
+		res.Absent = true
+		return res, nil
+	}
+	if typ != tar.TypeDir {
+		return c.copy(ctx, cctx, dest, typ)
+	}
+	if !Shared(dest) {
+		return c.copy(ctx, cctx, dest, typ)
+	}
+	res.Shared = true
+	if len(names) == 0 {
+		res.Why = append(res.Why, "it is a directory of the system, which is not carried whole, and the names of the files the instruction added are not known")
+		return res, nil
+	}
+	for _, n := range names {
+		p := path.Join(dest, n)
+		if p == dest || !strings.HasPrefix(p, strings.TrimSuffix(dest, "/")+"/") {
+			continue
+		}
+		typ, why, err := c.look(cctx, p)
+		var one Result
+		switch {
+		case ctx.Err() != nil:
+			return res, ctx.Err()
+		case err != nil:
+			why = fmt.Sprintf("the image could not be read (%+q)", err.Error())
+		case why == "" && typ == 0:
+			why = "it is not in the built image"
+		case why == "" && typ == tar.TypeDir:
+			why = "it is a directory in a directory of the system, so which of its files the instruction added is not known"
+		case why == "":
+			if one, err = c.copy(ctx, cctx, p, typ); err != nil {
+				return res, err
+			}
+		}
+		if why != "" {
+			one.Why = []string{why}
+		}
+		for _, w := range one.Why {
+			res.Why = append(res.Why, fmt.Sprintf("%+q: %s", p, w))
+		}
+		res.Added = append(res.Added, one.Added...)
+		res.Present += one.Present
+	}
+	return res, nil
+}
+
+// look gives the type of the entry at p in the image, 0 when there is none,
+// and why p is not carried at all.
+func (c *Carrier) look(ctx context.Context, p string) (byte, string, error) {
+	if trace.NotCarried(p) {
+		return 0, "it is a kernel path or a file that the container runtime writes", nil
+	}
+	if c.Mounted != nil {
+		if why := c.Mounted(p); why != "" {
+			return 0, why, nil
+		}
+	}
+	if p == "/" {
+		return tar.TypeDir, "", nil
+	}
+	var prefixes []string
+	for q := p; q != "/"; q = path.Dir(q) {
+		prefixes = append(prefixes, q)
+	}
+	slices.Reverse(prefixes)
+	var typ byte
+	for _, q := range prefixes {
+		var link string
+		found, err := c.Source.Tar(ctx, q, func(h *tar.Header, _ io.Reader) (bool, error) {
+			typ, link = h.Typeflag, h.Linkname
+			return false, nil
+		})
+		if err != nil || !found {
+			return 0, "", err
+		}
+		if typ == tar.TypeSymlink {
+			return 0, fmt.Sprintf("%+q is a link (to %+q) in the image, and what is reached through a link is not carried", q, link), nil
+		}
+		if q != p && typ != tar.TypeDir {
+			return 0, "", nil
+		}
+	}
+	return typ, "", nil
+}
+
+type staged struct {
+	target string // relative to the sysroot
+	name   string // the staged copy, relative to the sysroot
+	link   string // the text of a symbolic link
+	size   int64
+}
+
+var errLimit = errors.New("limit")
+
+// copy reads dest (a file or a directory) out of the image and puts in the
+// sysroot what is not there.
+func (c *Carrier) copy(ctx, cctx context.Context, dest string, typ byte) (Result, error) {
+	var res Result
+	maxFiles, maxBytes := c.MaxFiles, c.MaxBytes
+	if maxFiles == 0 {
+		maxFiles = DefaultMaxFiles
+	}
+	if maxBytes == 0 {
+		maxBytes = DefaultMaxBytes
+	}
+	root, err := os.OpenRoot(c.Sysroot)
+	if err != nil {
+		return res, fmt.Errorf("carry: opening the sysroot: %w", err)
+	}
+	defer root.Close()
+	stage, err := os.MkdirTemp(c.Sysroot, ".carry-")
+	if err != nil {
+		return res, fmt.Errorf("carry: preparing the files: %w", err)
+	}
+	defer os.RemoveAll(stage)
+
+	base := path.Base(dest)
+	var files, links []staged
+	var dirs []string
+	// the staged copy (or the place in the sysroot) of each regular file, for hard links
+	regular := map[string]string{}
+	var bytes, stream int64
+	entries, outside, mounted, other := 0, 0, 0, 0
+	var hostErr error
+	over := fmt.Sprintf("it goes over the limit of %d files or %d MiB for the service (or of %d MiB of archive for one destination): nothing of it is added", maxFiles, maxBytes>>20, maxStream>>20)
+
+	found, err := c.Source.Tar(cctx, dest, func(h *tar.Header, r io.Reader) (bool, error) {
+		entries++
+		stream += h.Size
+		if entries > maxEntries || stream > maxStream {
+			return false, errLimit
+		}
+		name := strings.TrimSuffix(h.Name, "/")
+		p := dest
+		if typ == tar.TypeDir {
+			if name == base {
+				dirs = append(dirs, dest)
+				return true, nil
+			}
+			rel, ok := strings.CutPrefix(name, base+"/")
+			if !ok || path.Clean(rel) != rel || rel == ".." || strings.HasPrefix(rel, "../") {
+				other++
+				return true, nil
+			}
+			p = path.Join(dest, rel)
+		}
+		if trace.NotCarried(p) {
+			other++
+			return true, nil
+		}
+		if c.Mounted != nil && c.Mounted(p) != "" {
+			mounted++
+			return true, nil
+		}
+		// Localize rejects names that could change meaning on the host filesystem.
+		target, err := filepath.Localize(strings.TrimPrefix(p, "/"))
+		if err != nil {
+			other++
+			return true, nil
+		}
+		info, err := root.Lstat(target)
+		there := err == nil
+		switch h.Typeflag {
+		case tar.TypeDir:
+			dirs = append(dirs, p)
+		case tar.TypeSymlink:
+			if there {
+				res.Present++
+				return true, nil
+			}
+			to := path.Join(path.Dir(p), h.Linkname)
+			// a text that is not clean ("x/..") can lead elsewhere than it reads
+			if path.IsAbs(h.Linkname) || path.Clean(h.Linkname) != h.Linkname || typ != tar.TypeDir || (to != dest && !strings.HasPrefix(to, dest+"/")) {
+				outside++
+				return true, nil
+			}
+			links = append(links, staged{target: target, link: h.Linkname})
+		case tar.TypeReg, tar.TypeLink:
+			if there {
+				res.Present++
+				if info.Mode().IsRegular() && h.Typeflag == tar.TypeReg {
+					regular[name] = target
+				}
+				return true, nil
+			}
+			size, from := h.Size, ""
+			if h.Typeflag == tar.TypeLink {
+				from = regular[strings.TrimSuffix(h.Linkname, "/")]
+				if from == "" {
+					other++
+					return true, nil
+				}
+				fi, err := root.Stat(from)
+				if err != nil {
+					hostErr = err
+					return false, err
+				}
+				size = fi.Size()
+			}
+			if c.files+len(files)+len(links) >= maxFiles || size > maxBytes-c.bytes-bytes {
+				return false, errLimit
+			}
+			tmp := filepath.Join(filepath.Base(stage), fmt.Sprintf("%d", len(files)))
+			// the error of the image and the error of this machine are told apart
+			var out *os.File
+			if out, hostErr = root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, fs.FileMode(h.Mode)&0777|0600); hostErr != nil {
+				return false, hostErr
+			}
+			var copyErr error
+			if from == "" {
+				_, copyErr = io.CopyN(out, r, size)
+			} else {
+				var in *os.File
+				if in, copyErr = root.Open(from); copyErr == nil {
+					_, copyErr = io.CopyN(out, in, size)
+					in.Close()
+				}
+			}
+			if hostErr = out.Close(); copyErr == nil {
+				copyErr = hostErr
+			}
+			if copyErr != nil {
+				hostErr = copyErr
+				return false, copyErr
+			}
+			bytes += size
+			if h.Typeflag == tar.TypeReg {
+				regular[name] = tmp
+			}
+			files = append(files, staged{target: target, name: tmp, size: size})
+		default:
+			other++
+		}
+		return true, nil
+	})
+	switch {
+	case ctx.Err() != nil:
+		return res, ctx.Err()
+	case hostErr != nil:
+		return res, fmt.Errorf("carry: writing the files of %+q: %w", dest, hostErr)
+	case errors.Is(err, errLimit):
+		res.Present = 0
+		res.Why = append(res.Why, over)
+		return res, nil
+	case cctx.Err() != nil:
+		res.Present = 0
+		res.Why = append(res.Why, "reading it took longer than "+destTimeout.String()+": nothing of it is added")
+		return res, nil
+	case err != nil:
+		res.Present = 0
+		res.Why = append(res.Why, fmt.Sprintf("the image could not be read (%+q): nothing of it is added", err.Error()))
+		return res, nil
+	case !found:
+		res.Absent = true
+		return res, nil
+	}
+
+	linked := 0
+	for _, f := range slices.Concat(files, links) {
+		if !safeParent(root, filepath.Dir(f.target)) {
+			linked++
+			continue
+		}
+		if err := root.MkdirAll(filepath.Dir(f.target), 0755); err != nil {
+			return res, fmt.Errorf("carry: making a directory for %+q: %w", f.target, err)
+		}
+		if _, err := root.Lstat(f.target); !os.IsNotExist(err) {
+			res.Present++
+			continue
+		}
+		if f.link != "" {
+			// os.Root has no Symlink here: the parents were checked above and hold no link
+			err = os.Symlink(f.link, filepath.Join(c.Sysroot, f.target))
+		} else {
+			err = root.Rename(f.name, f.target)
+		}
+		if err != nil {
+			return res, fmt.Errorf("carry: adding %+q: %w", f.target, err)
+		}
+		c.files++
+		c.bytes += f.size
+		res.Added = append(res.Added, File{Path: "/" + filepath.ToSlash(f.target), Size: f.size})
+	}
+	// empty directories of the destination
+	for _, d := range dirs {
+		target, err := filepath.Localize(strings.TrimPrefix(d, "/"))
+		if err != nil || !safeParent(root, target) {
+			continue
+		}
+		if err := root.MkdirAll(target, 0755); err != nil {
+			return res, fmt.Errorf("carry: making the directory %+q: %w", d, err)
+		}
+	}
+	sort.Slice(res.Added, func(i, j int) bool { return res.Added[i].Path < res.Added[j].Path })
+	for _, n := range []struct {
+		n    int
+		what string
+	}{
+		{outside, "links that are absolute or lead outside the destination"},
+		{mounted, "entries under a mount of the service"},
+		{linked, "files whose place in the package is reached through a link or is taken by a file"},
+		{other, "entries that are special files, kernel paths, names that cannot be written or hard links to a file that was not read"},
+	} {
+		if n.n > 0 {
+			res.Why = append(res.Why, fmt.Sprintf("%d %s", n.n, n.what))
+		}
+	}
+	return res, nil
+}
+
+// safeParent rejects a path that is, or lies below, a link or a file of the sysroot.
+func safeParent(root *os.Root, parent string) bool {
+	for p := parent; p != "."; p = filepath.Dir(p) {
+		fi, err := root.Lstat(p)
+		if !os.IsNotExist(err) && (err != nil || !fi.IsDir()) {
+			return false
+		}
+	}
+	return true
+}
