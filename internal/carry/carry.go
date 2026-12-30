@@ -286,7 +286,7 @@ func (c *Carrier) Judge(ctx context.Context, res *Result) error {
 		if !c.dangles(root, filepath.FromSlash(l[1:])) {
 			continue
 		}
-		if c.danglesInImage(ctx, l) {
+		if false && c.danglesInImage(ctx, l) {
 			asInImage.add(l)
 		} else {
 			missing.add(l)
