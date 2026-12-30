@@ -574,7 +574,7 @@ func findJVMError(lines []string) []Finding {
 			f.Advice = "A class is not in the package: a jar that the observation did not load (docs/limits.md, section \"Code never run during the observation\"). Run the conversion again with --exercise, or copy the jar that has the class from the image. " +
 				"Seen in the ofbiz row of the corpus (org.apache.xerces.parsers.DOMParser); whether the missing jar is the only one was not tried."
 		case m[2] == "java.lang.AssertionError" && strings.Contains(m[3], "Platform not recognized"):
-			f.Advice = "Not repairable by copying a file. A JDK 8 or older chooses its file system provider from os.name, and nanos answers \"Nanos\" to uname. " +
+			f.Advice = "Not repairable by copying a file. A JDK 8 or older chooses its file system provider from os.name and stops with \"Platform not recognized\" on \"Nanos\", which nanos answers to uname. " +
 				"Set \"ManifestPassthrough\": {\"uname\": {\"sysname\": \"Linux\"}} in the package manifest; convert sets it for a package that has lib/rt.jar. " +
 				"Seen in the tomcat-9-jre8 row of the corpus (sun.nio.fs.DefaultFileSystemProvider)."
 		case m[2] == "java.lang.IllegalStateException" && strings.Contains(m[3], "startup timeout"):

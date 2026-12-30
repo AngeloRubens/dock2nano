@@ -6,7 +6,7 @@
       "Evidence": "Exception in thread \"main\" java.lang.AssertionError: Platform not recognized",
       "Path": "java.lang.AssertionError: Platform not recognized",
       "Meaning": "the JVM stopped the thread main with java.lang.AssertionError: Platform not recognized. It is not a message of nanos; the cause is in the lines that follow.",
-      "Advice": "Not repairable by copying a file. A JDK 8 or older chooses its file system provider from os.name, and nanos answers \"Nanos\" to uname. Set \"ManifestPassthrough\": {\"uname\": {\"sysname\": \"Linux\"}} in the package manifest; convert sets it for a package that has lib/rt.jar. Seen in the tomcat-9-jre8 row of the corpus (sun.nio.fs.DefaultFileSystemProvider).",
+      "Advice": "Not repairable by copying a file. A JDK 8 or older chooses its file system provider from os.name and stops with \"Platform not recognized\" on \"Nanos\", which nanos answers to uname. Set \"ManifestPassthrough\": {\"uname\": {\"sysname\": \"Linux\"}} in the package manifest; convert sets it for a package that has lib/rt.jar. Seen in the tomcat-9-jre8 row of the corpus (sun.nio.fs.DefaultFileSystemProvider).",
       "Repairable": false
     }
   ],
