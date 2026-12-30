@@ -204,7 +204,7 @@ func startFileUnder(obs *observe.Result, target string) string {
 		if !path.IsAbs(p) {
 			p = path.Join("/", obs.WorkingDir, p)
 		}
-		if !strings.HasPrefix(p, target+"/") || made[p] {
+		if !strings.HasPrefix(p, target+"/") {
 			continue
 		}
 		fi, err := os.Lstat(filepath.Join(obs.Sysroot, filepath.FromSlash(p)))

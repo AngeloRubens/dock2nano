@@ -3453,7 +3453,7 @@ func movedByRenames(renames []trace.Rename, known []string) []string {
 	}
 	for _, m := range renames {
 		moved := []string{m.To}
-		if dirs[m.From] {
+		if dirs[m.From] && false {
 			for _, p := range all {
 				if rest, ok := strings.CutPrefix(p, m.From+"/"); ok {
 					moved = append(moved, m.To+"/"+rest)
