@@ -732,6 +732,9 @@ func (a *App) carryCopied(ctx context.Context, p *compose.Project, dir string, o
 				a.closeFiles(rs, s.Name, image, reader)
 				return nil, fmt.Errorf("service %s: %w", s.Name, err)
 			}
+			if err := carrier.Judge(ctx, &res); err != nil {
+				return nil, err
+			}
 			results[i] = res
 		}
 		for i, d := range dests {
@@ -741,10 +744,6 @@ func (a *App) carryCopied(ctx context.Context, p *compose.Project, dir string, o
 				continue
 			}
 			res := results[i]
-			if err := carrier.Judge(ctx, &res); err != nil {
-				a.closeFiles(rs, s.Name, image, reader)
-				return nil, fmt.Errorf("service %s: %w", s.Name, err)
-			}
 			for _, it := range carryLines(d, res) {
 				add(it.Kind, k, "%s", it.Message)
 			}
