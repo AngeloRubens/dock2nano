@@ -29,6 +29,11 @@ func TestProbeLimitArguments(t *testing.T) {
 			dir := t.TempDir()
 			df := "FROM alpine:3.20\nRUN apk add --no-cache busybox-extras && mkdir /www && echo ok > /www/index.html\nEXPOSE 8080\n" +
 				`CMD ["/usr/sbin/httpd","-f","-p","8080","-h","/www","-r","` + strings.Join(c.args, `","`) + `"]` + "\n"
+			if c.name == "longest" {
+				// BuildKit refuses a line over 65535 bytes: a script makes the argument
+				df = "FROM alpine:3.20\nRUN apk add --no-cache busybox-extras && mkdir /www && echo ok > /www/index.html\nEXPOSE 8080\n" +
+					`CMD ["/bin/sh","-c","exec /usr/sbin/httpd -f -p 8080 -h /www -r \"$(head -c 131071 /dev/zero | tr '\\0' A)\""]` + "\n"
+			}
 			if err := os.WriteFile(filepath.Join(dir, "Dockerfile"), []byte(df), 0644); err != nil {
 				t.Fatal(err)
 			}
