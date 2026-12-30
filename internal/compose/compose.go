@@ -129,6 +129,9 @@ type Port struct {
 // Options holds the modes other than ro and rw, such as z or nocopy, comma
 // separated.
 type Volume struct {
+	// NoCopy is volume.nocopy of the long syntax: docker does not fill the
+	// volume from the image. The short syntax has nocopy in Options.
+	NoCopy bool
 	// At is the place of the entry in the file, counted from 1; see Port.At.
 	At       int
 	Type     string // "bind", "volume" or "tmpfs"
@@ -970,6 +973,9 @@ func parseVolumes(n *yaml.Node, s *Service) ([]Volume, error) {
 				if !isExtension(e.key) {
 					s.Unknown = append(s.Unknown, fmt.Sprintf("volumes[%d].%s", i, e.key))
 				}
+				if e.key == "volume" {
+					v.NoCopy = noCopy(e.val)
+				}
 			}
 			if err != nil {
 				return nil, fmt.Errorf("volumes[%d].%s: %w", i, e.key, err)
@@ -988,6 +994,22 @@ func parseVolumes(n *yaml.Node, s *Service) ([]Volume, error) {
 		out = append(out, v)
 	}
 	return out, nil
+}
+
+// noCopy reads nocopy of the volume options of the long syntax; anything that
+// cannot be read is taken as not set.
+func noCopy(n *yaml.Node) bool {
+	es, err := entries(deref(n))
+	if err != nil {
+		return false
+	}
+	for _, e := range es {
+		if e.key == "nocopy" {
+			v, _, err := boolean(e.val)
+			return err == nil && v
+		}
+	}
+	return false
 }
 
 // ParseVolumeMode reads the mode of a short volume entry: a comma separated

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"reflect"
 	"strings"
 	"testing"
@@ -129,5 +130,15 @@ func TestImageFilesClose(t *testing.T) {
 	}
 	if !reflect.DeepEqual(f.calls[1], []string{"rm", "--force", "--volumes", "cid1"}) {
 		t.Errorf("calls %v", f.calls)
+	}
+}
+
+// An error of fn is returned as it is, also when its text reads as docker's "not found".
+func TestImageFilesTarFnError(t *testing.T) {
+	img, _ := openFake(t, reply{stdout: makeTar(t, tarFile{"a", tar.TypeReg, "x"})})
+	boom := errors.New("open /tmp/x: no such file or directory")
+	found, err := img.Tar(context.Background(), "/a", func(*tar.Header, io.Reader) (bool, error) { return false, boom })
+	if !errors.Is(err, boom) || !found {
+		t.Fatalf("found %v err %v", found, err)
 	}
 }

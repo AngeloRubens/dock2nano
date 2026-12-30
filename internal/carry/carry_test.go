@@ -312,3 +312,142 @@ func TestSharedDirectories(t *testing.T) {
 		}
 	}
 }
+
+// The limit of files is for files and links.
+func TestCarryLinksCountForTheLimit(t *testing.T) {
+	img := fakeImage{"/a": "/", "/a/f": "x", "/a/l1": "->f", "/a/l2": "->f", "/a/l3": "->f"}
+	sys := t.TempDir()
+	res := dest(t, &Carrier{Source: img, Sysroot: sys, MaxFiles: 2}, "/a", nil)
+	if got := tree(t, sys); len(got) != 0 || len(res.Why) != 1 || !strings.Contains(res.Why[0], "limit") {
+		t.Errorf("tree %q why %q", got, res.Why)
+	}
+}
+
+// A link whose target is not carried is named; one that reaches a file, also through a slash at
+// the end or a mount, is not.
+func TestCarryDanglingLinks(t *testing.T) {
+	img := fakeImage{"/a": "/", "/a/abs": "->/etc/x", "/a/l": "->abs", "/a/d": "/", "/a/d/f": "f", "/a/lazy": "->d/", "/a/m": "/", "/a/m/f": "m", "/a/tom": "->m/f"}
+	sys := t.TempDir()
+	res := dest(t, &Carrier{Source: img, Sysroot: sys, Mounted: func(p string) string {
+		if p == "/a/m" || strings.HasPrefix(p, "/a/m/") {
+			return "mounted"
+		}
+		return ""
+	}}, "/a", nil)
+	if got := tree(t, sys); !slices.Equal(got, []string{"a/d/f=f", "a/l->abs", "a/lazy->d/", "a/tom->m/f"}) {
+		t.Errorf("tree %q", got)
+	}
+	why := strings.Join(res.Why, "; ")
+	for _, w := range []string{`1 targets of links: the links are in the package and lead to nothing there (such as "/a/l")`, `not written as a plain path (such as "/a/abs")`, `entries under a mount of the service (such as "/a/m", "/a/m/f")`} {
+		if !strings.Contains(why, w) {
+			t.Errorf("why %q lacks %q", why, w)
+		}
+	}
+}
+
+// Only a few of the entries that are left out are named.
+func TestCarryNamesAFew(t *testing.T) {
+	img := fakeImage{"/a": "/", "/a/1": "->/x", "/a/2": "->/x", "/a/3": "->/x", "/a/4": "->/x"}
+	res := dest(t, &Carrier{Source: img, Sysroot: t.TempDir()}, "/a", nil)
+	if len(res.Why) != 1 || !strings.HasPrefix(res.Why[0], "4 links") || !strings.HasSuffix(res.Why[0], `(such as "/a/1", "/a/2", "/a/3")`) {
+		t.Errorf("%q", res.Why)
+	}
+}
+
+// Empty directories are listed, and none is made through a link of the sysroot.
+func TestCarryEmptyDirectories(t *testing.T) {
+	img := fakeImage{"/a": "/", "/a/logs": "/", "/a/lnk": "/", "/a/lnk/e": "/"}
+	sys := t.TempDir()
+	for _, d := range []string{"a", "elsewhere"} {
+		if err := os.MkdirAll(filepath.Join(sys, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink("../elsewhere", filepath.Join(sys, "a/lnk")); err != nil {
+		t.Fatal(err)
+	}
+	res := dest(t, &Carrier{Source: img, Sysroot: sys}, "/a", nil)
+	if !slices.Equal(res.Dirs, []string{"/a/logs"}) {
+		t.Errorf("dirs %q", res.Dirs)
+	}
+	if _, err := os.Lstat(filepath.Join(sys, "elsewhere/e")); err == nil {
+		t.Errorf("a directory is made through a link")
+	}
+}
+
+// A hard link to a file that is in the package already takes its content from there.
+func TestCarryHardLinkToPresent(t *testing.T) {
+	img := fakeImage{"/a": "/", "/a/f": "image", "/a/h": "=>/a/f"}
+	sys := t.TempDir()
+	put(t, sys, "a/f", "observed")
+	res := dest(t, &Carrier{Source: img, Sysroot: sys}, "/a", nil)
+	if got := tree(t, sys); !slices.Equal(got, []string{"a/f=observed", "a/h=observed"}) || len(res.Why) != 0 {
+		t.Errorf("tree %q why %q", got, res.Why)
+	}
+}
+
+// A kernel path that is an entry of a directory is not carried. No directory that is carried whole
+// holds one today, so copy is called on one that Dest would not copy.
+func TestCarryKernelPathInside(t *testing.T) {
+	img := fakeImage{"/etc": "/", "/etc/hosts": "h", "/etc/mine": "m"}
+	sys := t.TempDir()
+	res, err := (&Carrier{Source: img, Sysroot: sys}).copy(context.Background(), context.Background(), "/etc", tar.TypeDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := tree(t, sys); !slices.Equal(got, []string{"etc/mine=m"}) || len(res.Why) != 1 {
+		t.Errorf("tree %q why %q", got, res.Why)
+	}
+}
+
+// lostStage removes the staging directory before the entry is written, so that this machine fails.
+type lostStage struct {
+	fakeImage
+	sys string
+}
+
+func (s lostStage) Tar(ctx context.Context, p string, fn func(*tar.Header, io.Reader) (bool, error)) (bool, error) {
+	return s.fakeImage.Tar(ctx, p, func(h *tar.Header, r io.Reader) (bool, error) {
+		if h.Typeflag == tar.TypeReg {
+			dirs, _ := filepath.Glob(filepath.Join(s.sys, ".carry-*"))
+			for _, d := range dirs {
+				os.RemoveAll(d)
+			}
+		}
+		return fn(h, r)
+	})
+}
+
+// A failure of this machine stops the run; it is not told as one of the image.
+func TestCarryHostError(t *testing.T) {
+	sys := t.TempDir()
+	c := &Carrier{Source: lostStage{fakeImage{"/a": "/", "/a/f": "x"}, sys}, Sysroot: sys}
+	res, err := c.Dest(context.Background(), "/a", nil)
+	if err == nil || !strings.Contains(err.Error(), "writing the files") {
+		t.Errorf("err %v, why %q", err, res.Why)
+	}
+}
+
+// slowFirst hangs on one path until the time is over.
+type slowFirst struct{ fakeImage }
+
+func (s slowFirst) Tar(ctx context.Context, p string, fn func(*tar.Header, io.Reader) (bool, error)) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	if p == "/etc/a" {
+		<-ctx.Done()
+		return false, ctx.Err()
+	}
+	return s.fakeImage.Tar(ctx, p, fn)
+}
+
+// Each named file of a directory of the system has its own time.
+func TestCarryTimePerNamedFile(t *testing.T) {
+	sys := t.TempDir()
+	c := &Carrier{Source: slowFirst{fakeImage{"/etc": "/", "/etc/a": "a", "/etc/b": "b"}}, Sysroot: sys, DestTimeout: 200 * time.Millisecond}
+	res := dest(t, c, "/etc", []string{"a", "b"})
+	if got := tree(t, sys); !slices.Equal(got, []string{"etc/b=b"}) || len(res.Why) != 1 {
+		t.Errorf("tree %q why %q", got, res.Why)
+	}
+}

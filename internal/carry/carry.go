@@ -58,6 +58,8 @@ type Result struct {
 	Present int
 	// Absent is true when the destination is not in the built image.
 	Absent bool
+	// Dirs are the directories with nothing in them that were made.
+	Dirs []string
 	// Why is set when the destination, or a named file of it, is not carried.
 	Why []string
 	// Shared is true when the destination is a directory of the system, of
@@ -83,6 +85,9 @@ type Carrier struct {
 	MaxTime     time.Duration
 	// Excluded says why a path of the image is left out for another reason, or "".
 	Excluded func(p string) string
+	// NamedAbsent is the reason for a named file that is not in the image; ""
+	// means that it is not in the built image.
+	NamedAbsent string
 
 	files int
 	bytes int64
@@ -234,7 +239,9 @@ func (c *Carrier) Dest(ctx context.Context, dest string, names []string) (Result
 		case err != nil:
 			why = fmt.Sprintf("the image could not be read (%+q)", err.Error())
 		case why == "" && typ == 0:
-			why = "it is not in the built image"
+			if why = c.NamedAbsent; why == "" {
+				why = "it is not in the built image"
+			}
 		case why == "" && typ == tar.TypeDir:
 			why = "it is a directory in a directory of the system, so which of its files the instruction added is not known"
 		case why == "":
@@ -324,6 +331,67 @@ func (c *Carrier) look(ctx context.Context, p string) (byte, string, error) {
 	return typ, "", nil
 }
 
+// maxNamed is how many of the entries that are left out for one reason are named.
+const maxNamed = 3
+
+// tally counts the entries left out for one reason and names the first ones.
+type tally struct {
+	n    int
+	some []string
+}
+
+func (t *tally) add(p string) {
+	t.n++
+	if len(t.some) < maxNamed {
+		t.some = append(t.some, fmt.Sprintf("%+q", p))
+	}
+}
+
+// say is the count, what was counted and some of the names.
+func (t tally) say(what string) string {
+	return fmt.Sprintf("%d %s (such as %s)", t.n, what, strings.Join(t.some, ", "))
+}
+
+// dangles tells whether the link at target, relative to the sysroot, leads to
+// nothing there. A path under a mount is taken to be there at run time.
+func (c *Carrier) dangles(root *os.Root, target string) bool {
+	done, rest, hops := "/", strings.Split(filepath.ToSlash(target), "/"), 0
+	for len(rest) > 0 {
+		s := rest[0]
+		rest = rest[1:]
+		switch s {
+		case "", ".":
+			continue
+		case "..":
+			done = path.Dir(done)
+			continue
+		}
+		p := path.Join(done, s)
+		if c.Mounted != nil && c.Mounted(p) != "" {
+			return false
+		}
+		name := filepath.FromSlash(p[1:])
+		fi, err := root.Lstat(name)
+		if err != nil {
+			return true
+		}
+		if fi.Mode()&fs.ModeSymlink == 0 {
+			done = p
+			continue
+		}
+		// what is above name holds no link: each was resolved
+		to, err := os.Readlink(filepath.Join(c.Sysroot, name))
+		if hops++; err != nil || hops > 40 {
+			return true
+		}
+		if path.IsAbs(to) {
+			done = "/"
+		}
+		rest = append(strings.Split(to, "/"), rest...)
+	}
+	return false
+}
+
 type staged struct {
 	target string // relative to the sysroot
 	name   string // the staged copy, relative to the sysroot
@@ -362,8 +430,9 @@ func (c *Carrier) copy(ctx, cctx context.Context, dest string, typ byte) (Result
 	// the staged copy (or the place in the sysroot) of each regular file, for hard links
 	regular := map[string]string{}
 	var bytes, stream int64
-	entries, outside, mounted, other := 0, 0, 0, 0
-	excluded, excludedWhy := 0, ""
+	entries := 0
+	var outside, mounted, excluded, other, linked, dangling tally
+	excludedWhy := ""
 	var hostErr error
 	over := fmt.Sprintf("it goes over the limit of %d files or %d MiB for the service (or of %d MiB of archive for one destination): nothing of it is added", maxFiles, maxBytes>>20, streamMax>>20)
 
@@ -382,29 +451,30 @@ func (c *Carrier) copy(ctx, cctx context.Context, dest string, typ byte) (Result
 			}
 			rel, ok := strings.CutPrefix(name, base+"/")
 			if !ok || path.Clean(rel) != rel || rel == ".." || strings.HasPrefix(rel, "../") {
-				other++
+				other.add(h.Name)
 				return true, nil
 			}
 			p = path.Join(dest, rel)
 		}
 		if trace.NotCarried(p) {
-			other++
+			other.add(p)
 			return true, nil
 		}
 		if c.Mounted != nil && c.Mounted(p) != "" {
-			mounted++
+			mounted.add(p)
 			return true, nil
 		}
 		if c.Excluded != nil {
 			if why := c.Excluded(p); why != "" {
-				excluded, excludedWhy = excluded+1, why
+				excluded.add(p)
+				excludedWhy = why
 				return true, nil
 			}
 		}
 		// Localize rejects names that could change meaning on the host filesystem.
 		target, err := filepath.Localize(strings.TrimPrefix(p, "/"))
 		if err != nil {
-			other++
+			other.add(p)
 			return true, nil
 		}
 		info, err := root.Lstat(target)
@@ -418,10 +488,16 @@ func (c *Carrier) copy(ctx, cctx context.Context, dest string, typ byte) (Result
 				return true, nil
 			}
 			to := path.Join(path.Dir(p), h.Linkname)
-			// a text that is not clean ("x/..") can lead elsewhere than it reads
-			if path.IsAbs(h.Linkname) || path.Clean(h.Linkname) != h.Linkname || typ != tar.TypeDir || (to != dest && !strings.HasPrefix(to, dest+"/")) {
-				outside++
+			// a text that is not clean ("x/..") can lead elsewhere than it reads;
+			// a slash at the end ("lazy/") does not
+			text := strings.TrimRight(h.Linkname, "/")
+			if path.IsAbs(h.Linkname) || path.Clean(text) != text || typ != tar.TypeDir || (to != dest && !strings.HasPrefix(to, dest+"/")) {
+				outside.add(p)
 				return true, nil
+			}
+			if c.files+len(files)+len(links) >= maxFiles {
+				c.over = true
+				return false, errLimit
 			}
 			links = append(links, staged{target: target, link: h.Linkname})
 		case tar.TypeReg, tar.TypeLink:
@@ -436,7 +512,7 @@ func (c *Carrier) copy(ctx, cctx context.Context, dest string, typ byte) (Result
 			if h.Typeflag == tar.TypeLink {
 				from = regular[strings.TrimSuffix(h.Linkname, "/")]
 				if from == "" {
-					other++
+					other.add(p)
 					return true, nil
 				}
 				fi, err := root.Stat(from)
@@ -485,7 +561,7 @@ func (c *Carrier) copy(ctx, cctx context.Context, dest string, typ byte) (Result
 			}
 			files = append(files, staged{target: target, name: tmp, size: size})
 		default:
-			other++
+			other.add(p)
 		}
 		return true, nil
 	})
@@ -511,10 +587,10 @@ func (c *Carrier) copy(ctx, cctx context.Context, dest string, typ byte) (Result
 		return res, nil
 	}
 
-	linked := 0
+	var published []string
 	for _, f := range slices.Concat(files, links) {
 		if !safeParent(root, filepath.Dir(f.target)) {
-			linked++
+			linked.add("/" + filepath.ToSlash(f.target))
 			continue
 		}
 		if err := mkdirAll(root, filepath.Dir(f.target)); err != nil {
@@ -527,6 +603,7 @@ func (c *Carrier) copy(ctx, cctx context.Context, dest string, typ byte) (Result
 		if f.link != "" {
 			// os.Root has no Symlink here: the parents were checked above and hold no link
 			err = os.Symlink(f.link, filepath.Join(c.Sysroot, f.target))
+			published = append(published, f.target)
 		} else {
 			err = root.Rename(f.name, f.target)
 		}
@@ -538,28 +615,46 @@ func (c *Carrier) copy(ctx, cctx context.Context, dest string, typ byte) (Result
 		res.Added = append(res.Added, File{Path: "/" + filepath.ToSlash(f.target), Size: f.size})
 	}
 	// empty directories of the destination
+	var made []string
 	for _, d := range dirs {
 		target, err := filepath.Localize(strings.TrimPrefix(d, "/"))
 		if err != nil || !safeParent(root, target) {
 			continue
 		}
+		_, lerr := root.Lstat(target)
 		if err := mkdirAll(root, target); err != nil {
 			return res, fmt.Errorf("carry: making the directory %+q: %w", d, err)
+		}
+		if os.IsNotExist(lerr) {
+			made = append(made, d)
+		}
+	}
+	for _, d := range made {
+		if in, err := fs.ReadDir(root.FS(), strings.TrimPrefix(d, "/")); err == nil && len(in) == 0 {
+			res.Dirs = append(res.Dirs, d)
+		}
+	}
+	slices.Sort(res.Dirs)
+	// once all is in its place
+	for _, target := range published {
+		if c.dangles(root, target) {
+			dangling.add("/" + filepath.ToSlash(target))
 		}
 	}
 	sort.Slice(res.Added, func(i, j int) bool { return res.Added[i].Path < res.Added[j].Path })
 	for _, n := range []struct {
-		n    int
+		t    tally
 		what string
 	}{
-		{outside, "links that are absolute or lead outside the destination"},
+		{outside, "links that are absolute, lead outside the destination or are not written as a plain path"},
 		{mounted, "entries under a mount of the service"},
 		{excluded, "entries left out because " + excludedWhy},
 		{linked, "files whose place in the package is reached through a link or is taken by a file"},
 		{other, "entries that are special files, kernel paths, names that cannot be written or hard links to a file that was not read"},
+		{dangling, "targets of links: the links are in the package and lead to nothing there"},
 	} {
-		if n.n > 0 {
-			res.Why = append(res.Why, fmt.Sprintf("%d %s", n.n, n.what))
+		if n.t.n > 0 {
+			res.Why = append(res.Why, n.t.say(n.what))
 		}
 	}
 	return res, nil

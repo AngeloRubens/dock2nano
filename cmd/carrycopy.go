@@ -1,12 +1,20 @@
 package cmd
 
 import (
+	"archive/tar"
+	"bufio"
+	"bytes"
+	"compress/bzip2"
+	"compress/gzip"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -32,6 +40,8 @@ type copyDest struct {
 	// names are the files, relative to path, that the instruction puts there
 	// when path is a directory; nil when they cannot be told.
 	names []string
+	// from is true when the sources are those of another stage or of an image.
+	from bool
 }
 
 // copyContext is what the destinations of a Dockerfile are resolved with.
@@ -46,50 +56,100 @@ type copyContext struct {
 }
 
 // stageChain returns the stage that is built and the stages it is built FROM,
-// the first one first.
-func stageChain(in prebuildInput) []*dockerfile.Stage {
+// the first one first. unknown is the first stage of the chain when its FROM
+// holds a variable whose value is not known and may name an earlier stage, which
+// is then missing from the chain. image is the built image, or nil.
+func stageChain(in prebuildInput, image *docker.ImageConfig) (chain []*dockerfile.Stage, unknown *dockerfile.Stage) {
 	st := in.File.Final()
 	if in.Target != "" {
 		st = in.File.Stage(in.Target)
 	}
-	var chain []*dockerfile.Stage
+	var values map[string]string
+	if st != nil {
+		values = fromValues(in, st, image)
+	}
 	for st != nil && !slices.Contains(chain, st) {
 		chain = append(chain, st)
-		st = baseStageOf(in, st)
+		base, ok := baseStageOf(in, st, values)
+		if !ok {
+			unknown = st
+		}
+		st = base
 	}
 	slices.Reverse(chain)
-	return chain
+	return chain, unknown
 }
 
-// baseStageOf is File.BaseStage that also reads a FROM with a variable of an
-// ARG before the first FROM.
-func baseStageOf(in prebuildInput, st *dockerfile.Stage) *dockerfile.Stage {
-	if !strings.Contains(st.Base, "$") {
-		return in.File.BaseStage(st)
-	}
-	base, ok := expandWords(st.Base, func(name string) (string, bool) {
-		for _, a := range in.File.Args {
-			if a.Name == name {
-				if v, given := in.Args[name]; given {
-					return v, true
-				}
-				return a.Default, a.HasDefault
+// fromValues are the names that have a known value in a FROM: the ARGs before
+// the first FROM, which may refer to the ones before them, and TARGETOS and
+// TARGETARCH, from the built image when the built stage is for the platform of
+// the build.
+func fromValues(in prebuildInput, final *dockerfile.Stage, image *docker.ImageConfig) map[string]string {
+	platform := map[string]string{}
+	if image != nil && (final.Platform == "" || final.Platform == "$TARGETPLATFORM" || final.Platform == "${TARGETPLATFORM}") {
+		for name, v := range map[string]string{"TARGETOS": image.OS, "TARGETARCH": image.Architecture} {
+			if v != "" {
+				platform[name] = v
 			}
 		}
-		return "", false
-	}, 0, nil)
-	if !ok {
-		return nil
 	}
-	c := *st
-	c.Base = base
-	i := slices.Index(in.File.Stages, st)
-	for _, prev := range in.File.Stages[:max(i, 0)] {
-		if prev.Name != "" && strings.EqualFold(prev.Name, c.Base) {
-			return prev
+	values := maps.Clone(platform)
+	// --build-arg also sets a platform name that the Dockerfile does not declare
+	for name, v := range in.Args {
+		if platformArg(name) {
+			values[name] = v
 		}
 	}
-	return nil
+	get := func(name string) (string, bool) {
+		v, ok := values[name]
+		return v, ok
+	}
+	for _, a := range in.File.Args {
+		if v, given := in.Args[a.Name]; given {
+			values[a.Name] = v
+		} else if !platformArg(a.Name) && a.HasDefault {
+			v, ok := a.Default, true
+			if strings.Contains(v, "$") {
+				// quotes and escapes would tell which $ is a character
+				if ok = !strings.ContainsAny(a.RawDefault, `'\`); ok {
+					v, ok = expandWords(v, get, 0, nil)
+				}
+			}
+			if ok {
+				values[a.Name] = v
+			} else {
+				delete(values, a.Name)
+			}
+		}
+	}
+	return values
+}
+
+var fromRef = regexp.MustCompile(`\$\{[^}]*\}|\$[A-Za-z0-9_]+`)
+
+// baseStageOf is File.BaseStage that also reads a FROM with a variable. ok is
+// false when a value is not known and the FROM may name an earlier stage.
+func baseStageOf(in prebuildInput, st *dockerfile.Stage, values map[string]string) (base *dockerfile.Stage, ok bool) {
+	if !strings.Contains(st.Base, "$") {
+		return in.File.BaseStage(st), true
+	}
+	name, known := expandWords(st.Base, func(name string) (string, bool) {
+		v, ok := values[name]
+		return v, ok
+	}, 0, nil)
+	earlier := in.File.Stages[:max(slices.Index(in.File.Stages, st), 0)]
+	if !known {
+		// the name of a stage holds no :, / or @
+		image := strings.ContainsAny(fromRef.ReplaceAllString(st.Base, ""), ":/@")
+		named := slices.ContainsFunc(earlier, func(s *dockerfile.Stage) bool { return s.Name != "" })
+		return nil, image || !named
+	}
+	for _, prev := range earlier {
+		if prev.Name != "" && strings.EqualFold(prev.Name, name) {
+			return prev, true
+		}
+	}
+	return nil, true
 }
 
 // expand gives the value of a word of the instruction at a line of stage
@@ -188,11 +248,11 @@ func (c copyContext) base(first *dockerfile.Stage) (string, bool) {
 // dests lists the COPY and ADD of the stages that are built, in order.
 func (c copyContext) dests() []copyDest {
 	var out []copyDest
-	chain := stageChain(c.in)
+	chain, _ := stageChain(c.in, c.image)
 	for i, st := range chain {
 		var mine []copyDest
 		for ci, cp := range st.Copies {
-			d := copyDest{verb: cp.Instruction, line: cp.Line, written: cp.Dest}
+			d := copyDest{verb: cp.Instruction, line: cp.Line, written: cp.Dest, from: cp.From != ""}
 			var refs [][]int
 			if ci < len(st.CopyRefs) {
 				refs = st.CopyRefs[ci]
@@ -215,7 +275,7 @@ func (c copyContext) dests() []copyDest {
 				d.written, d.why = r.Text, "the line of the heredoc could not be read"
 			} else {
 				cp.Instruction, cp.Line = r.Verb, r.Line
-				d.written, d.names = cp.Dest, names
+				d.written, d.names, d.from = cp.Dest, names, cp.From != ""
 				d.path, d.why = c.resolve(chain, i, r.Line, cp.Dest, refs[len(cp.Sources)])
 				// the sources that are not heredocs
 				if len(cp.Sources) > 0 {
@@ -255,7 +315,8 @@ func (c copyContext) resolve(chain []*dockerfile.Stage, i, line int, written str
 // a URL, which counts only if the image has a file of that name there. With
 // --parents the path of the source is kept. It returns nil when a source does
 // not tell, with --exclude, and when a directory or a pattern of the context is
-// copied and the .dockerignore cannot be applied exactly.
+// copied and the .dockerignore cannot be applied exactly, and for an ADD of an
+// archive of the context, which docker unpacks.
 func (c copyContext) names(chain []*dockerfile.Stage, i int, cp dockerfile.Copy, refs [][]int) []string {
 	if len(cp.Excludes) > 0 {
 		return nil
@@ -334,6 +395,9 @@ func (c copyContext) names(chain []*dockerfile.Stage, i int, cp dockerfile.Copy,
 				return nil
 			}
 			if !info.IsDir() {
+				if cp.Instruction == "ADD" && !(glob && ignored.match(m)) && info.Mode().IsRegular() && isArchive(ctxDir, m) {
+					return nil
+				}
 				switch {
 				case glob && ignored.match(m):
 				case cp.Parents:
@@ -366,6 +430,33 @@ func (c copyContext) names(chain []*dockerfile.Stage, i int, cp dockerfile.Copy,
 		}
 	}
 	return out
+}
+
+// isArchive tells whether a file of the context is a tar, compressed or not,
+// by its content, as docker does for ADD. An xz or zstd file is taken as one.
+func isArchive(ctxDir fs.FS, name string) bool {
+	f, err := ctxDir.Open(name)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	b := bufio.NewReader(f)
+	head, _ := b.Peek(6)
+	var r io.Reader = b
+	switch {
+	case bytes.HasPrefix(head, []byte("\xfd7zXZ\x00")), bytes.HasPrefix(head, []byte("\x28\xb5\x2f\xfd")):
+		return true
+	case bytes.HasPrefix(head, []byte("\x1f\x8b")):
+		z, err := gzip.NewReader(b)
+		if err != nil {
+			return false
+		}
+		r = z
+	case bytes.HasPrefix(head, []byte("BZh")):
+		r = bzip2.NewReader(b)
+	}
+	_, err = tar.NewReader(r).Next()
+	return err == nil
 }
 
 // ignoreList are the patterns of a .dockerignore.
@@ -466,7 +557,9 @@ func mountedFor(s *compose.Service) func(string) string {
 	return func(p string) string {
 		for _, v := range s.Volumes {
 			// a named or anonymous volume is filled from the image by docker; a bind mount and a tmpfs hide it
-			if v.Type != "bind" && v.Type != "tmpfs" && v.Type != "unresolved" || !path.IsAbs(v.Target) {
+			// a named volume with nocopy is not filled and hides the image too
+			nocopy := v.NoCopy || slices.Contains(strings.Split(v.Options, ","), "nocopy")
+			if v.Type != "bind" && v.Type != "tmpfs" && v.Type != "unresolved" && !nocopy || !path.IsAbs(v.Target) {
 				continue
 			}
 			if t := path.Clean(v.Target); p == t || strings.HasPrefix(p, strings.TrimSuffix(t, "/")+"/") {
@@ -548,7 +641,10 @@ func (a *App) carryCopied(ctx context.Context, p *compose.Project, dir string, o
 			},
 		}
 		// what an ONBUILD of a stage that another is built from copies is not looked at
-		chain := stageChain(cc.in)
+		chain, unknown := stageChain(cc.in, cc.image)
+		if unknown != nil {
+			add(plan.Unsupported, fmt.Sprintf("%s line %d", key, unknown.Line), "FROM %+q: the value of a variable in it is not known, so the COPY and ADD of the stage of this Dockerfile that it may build on are not carried", unknown.Base)
+		}
 		for _, st := range chain[:max(len(chain)-1, 0)] {
 			for _, r := range st.Onbuild {
 				add(plan.Unsupported, fmt.Sprintf("%s line %d", key, r.Line), "ONBUILD %s is not carried", r.Verb)
@@ -556,6 +652,9 @@ func (a *App) carryCopied(ctx context.Context, p *compose.Project, dir string, o
 		}
 		dests := cc.dests()
 		if len(dests) == 0 {
+			if unknown != nil {
+				continue
+			}
 			add(plan.Note, key, "the stages of the Dockerfile that make the image have no COPY or ADD, so there is nothing to carry")
 			continue
 		}
@@ -596,6 +695,10 @@ func (a *App) carryCopied(ctx context.Context, p *compose.Project, dir string, o
 				add(plan.Unsupported, k, "%s to %+q: not carried: %s", d.verb, d.written, d.why)
 				continue
 			}
+			carrier.NamedAbsent = ""
+			if d.from {
+				carrier.NamedAbsent = "there is no file of that name there: the source may be a directory of another stage or image, whose files are put under their own names, which are not known, or a later step removed or moved the file"
+			}
 			res, err := carrier.Dest(ctx, d.path, d.names)
 			if err != nil {
 				a.closeFiles(rs, s.Name, image, reader)
@@ -620,6 +723,17 @@ func carryLines(d copyDest, res carry.Result) []plan.Item {
 	if res.Present > 0 {
 		already = fmt.Sprintf("; %d were in the package already", res.Present)
 	}
+	empty := ""
+	if n := len(res.Dirs); n > 0 {
+		var list []string
+		for _, d := range res.Dirs[:min(n, maxCarryListed)] {
+			list = append(list, fmt.Sprintf("%+q", d))
+		}
+		if n > len(list) {
+			list = append(list, fmt.Sprintf("and %d more", n-len(list)))
+		}
+		empty = fmt.Sprintf("%d empty directories: %s", n, strings.Join(list, ", "))
+	}
 	switch {
 	case res.Absent:
 		add(plan.Note, "it is not in the built image (a later step removed or moved it), so there is nothing to carry")
@@ -639,7 +753,12 @@ func carryLines(d copyDest, res carry.Result) []plan.Item {
 		if res.Shared {
 			of = "the directory is one of the system, so only the files named by the sources are looked at; "
 		}
+		if empty != "" {
+			list = append(list, "and "+empty)
+		}
 		add(plan.Note, fmt.Sprintf("%sadded %d files, %s: %s%s", of, len(res.Added), sizeText(total), strings.Join(list, ", "), already))
+	case empty != "":
+		add(plan.Note, "added "+empty+already)
 	case res.Present > 0:
 		add(plan.Note, fmt.Sprintf("nothing to add, %d files were in the package already", res.Present))
 	case len(res.Why) == 0:

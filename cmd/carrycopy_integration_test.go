@@ -3,8 +3,11 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
+	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -87,6 +90,88 @@ CMD ["sh"]
 	for _, p := range []string{"usr/bin/env", "bin", "etc/passwd", "srv/data/abs", "gone"} {
 		if _, err := os.Lstat(filepath.Join(sys, p)); err == nil {
 			t.Errorf("%s is carried", p)
+		}
+	}
+}
+
+// The whole convert on a Debian image: a FROM with TARGETARCH, and the flag adds to the package
+// without taking anything from it.
+func TestCarryCopiedRealConvert(t *testing.T) {
+	dir := t.TempDir()
+	for name, content := range map[string]string{
+		"compose.yaml": "name: carry-conv\nservices:\n  web:\n    build: .\n    tmpfs: /app/tmp\n",
+		"Dockerfile": `FROM debian:bookworm-slim AS base-amd64
+WORKDIR /srv/site
+COPY early.txt ./
+FROM busybox AS build
+RUN mkdir -p /out && echo tool > /out/tool
+FROM base-$TARGETARCH
+WORKDIR /app
+COPY --from=build /out /opt
+ADD pack.tar.gz /usr/local/share/
+COPY run.sh /bin/
+COPY conf/ /etc/myapp/
+COPY late.txt tmp/t.txt ./
+COPY tmp/ /app/tmp/
+RUN chmod 4111 late.txt && ln late.txt hard && ln -s late.txt rel && ln -s /etc/passwd abs && mkfifo pipe && mkdir empty && touch "$(printf 'bad\377name')"
+CMD ["sleep","60"]
+`,
+		"early.txt": "early", "late.txt": "late", "run.sh": "#!/bin/sh\n", "conf/a/b.conf": "b", "tmp/t.txt": "t", "pk/in.txt": "in",
+	} {
+		p := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if out, err := exec.Command("tar", "-czf", filepath.Join(dir, "pack.tar.gz"), "-C", filepath.Join(dir, "pk"), "in.txt").CombinedOutput(); err != nil {
+		t.Fatal(err, string(out))
+	}
+	run := func(extra ...string) (string, map[string]bool) {
+		home, out := t.TempDir(), t.TempDir()
+		var stdout, stderr bytes.Buffer
+		app := newApp()
+		app.Stdout, app.Stderr = &stdout, &stderr
+		app.Getwd = func() (string, error) { return dir, nil }
+		args := append([]string{"convert", "-f", filepath.Join(dir, "compose.yaml"), "--ops-home", home, "-o", out, "--seconds", "8", "--no-hub"}, extra...)
+		if code := app.Run(context.Background(), args); code != 0 {
+			t.Fatalf("status %d\n%s\n%s", code, stderr.String(), stdout.String())
+		}
+		files := map[string]bool{}
+		filepath.WalkDir(home, func(p string, d fs.DirEntry, err error) error {
+			if _, rel, ok := strings.Cut(p, "/sysroot/"); ok && err == nil {
+				files["/"+rel] = true
+			}
+			return nil
+		})
+		return stdout.String(), files
+	}
+	plainOut, plain := run()
+	out, got := run("--carry-copied")
+	t.Log(out)
+	if strings.Contains(plainOut, "carry-copied") {
+		t.Error("the report without the flag names it")
+	}
+	for p := range plain {
+		if !got[p] {
+			t.Errorf("%s is only in the package made without the flag", p)
+		}
+	}
+	for _, p := range []string{"/srv/site/early.txt", "/app/late.txt", "/app/hard", "/app/rel", "/app/empty", "/etc/myapp/a/b.conf"} {
+		if !got[p] {
+			t.Errorf("%s is missing", p)
+		}
+	}
+	for _, p := range []string{"/app/abs", "/app/pipe", "/app/tmp/t.txt"} {
+		if got[p] {
+			t.Errorf("%s is carried", p)
+		}
+	}
+	for _, want := range []string{"the names of the files the instruction added are not known", "whose files are put under their own names", "empty directories"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the report lacks %q", want)
 		}
 	}
 }

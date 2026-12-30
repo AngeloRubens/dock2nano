@@ -2,7 +2,10 @@ package cmd
 
 import (
 	"archive/tar"
+	"bytes"
+	"compress/gzip"
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"path"
@@ -12,9 +15,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/AngeloRubens/dock2nano/internal/carry"
+	"github.com/AngeloRubens/dock2nano/internal/compose"
 	"github.com/AngeloRubens/dock2nano/internal/docker"
 	"github.com/AngeloRubens/dock2nano/internal/dockerfile"
+	"github.com/AngeloRubens/dock2nano/internal/gen"
 	"github.com/AngeloRubens/dock2nano/internal/observe"
+	"github.com/AngeloRubens/dock2nano/internal/plan"
 )
 
 func TestCopyDests(t *testing.T) {
@@ -475,5 +482,210 @@ func TestCarryCopiedCancelledOpen(t *testing.T) {
 	h.app.Files = cancelFiles{cancel}
 	if code := h.app.Run(ctx, []string{"convert", "--no-hub", "--no-libc-swap", "--carry-copied"}); code == 0 || len(h.wrote) != 0 {
 		t.Errorf("the run goes on: status %d\n%s", code, h.stdout)
+	}
+}
+
+// The stage of a FROM with a variable is carried when the value is known, else the report names
+// the FROM.
+func TestCarryCopiedFromVariable(t *testing.T) {
+	image := map[string]string{"/app": "/", "/app/late": "x", "/other": "/", "/other/other": "y"}
+	files := map[string]string{"late": "x", "other": "y"}
+	const stage = "FROM alpine AS rt-amd64\nCOPY late /app/\n"
+	for name, tc := range map[string]struct {
+		df, service string
+		carried     bool
+	}{
+		"nested":  {df: "ARG A=rt\nARG B=$A-amd64\n" + stage + "FROM $B\n", carried: true},
+		"given":   {df: "ARG B=nothing\n" + stage + "FROM $B\n", service: "      args:\n        B: rt-amd64\n", carried: true},
+		"arch":    {df: stage + "FROM rt-$TARGETARCH\n", carried: true},
+		"unknown": {df: stage + "FROM rt-$TARGETVARIANT\n"},
+		"no arg":  {df: "ARG B\n" + stage + "FROM ${B}\n"},
+		// the FROM of an image cannot be a stage
+		"image": {df: stage + "FROM alpine:$V\n"},
+	} {
+		h := newHarness(t)
+		h.write("ctx/Dockerfile", tc.df+"COPY other /other/\n")
+		for n, c := range files {
+			h.write("ctx/"+n, c)
+		}
+		h.write("compose.yaml", "name: p\nservices:\n  web:\n    build:\n      context: ./ctx\n"+tc.service)
+		h.dock.images["dock2nano/p/web:latest"] = &docker.ImageConfig{OS: "linux", Architecture: "amd64", Cmd: []string{"/x"}}
+		h.app.Files = carryFiles{files: image, opened: &[]string{}}
+		sys := t.TempDir()
+		observeFake := h.app.Observe
+		h.app.Observe = func(ctx context.Context, o observe.Options) (*observe.Result, error) {
+			r, err := observeFake(ctx, o)
+			if err == nil {
+				r.Sysroot = sys
+			}
+			return r, err
+		}
+		h.mustRun(0, "convert", "--no-hub", "--no-libc-swap", "--carry-copied")
+		out := h.stdout.String()
+		if !inSysroot(sys, "other/other") || inSysroot(sys, "app/late") != tc.carried {
+			t.Errorf("%s: carried %v, want %v\n%s", name, inSysroot(sys, "app/late"), tc.carried, out)
+		}
+		said := strings.Contains(out, "the value of a variable in it is not known")
+		if want := name == "unknown" || name == "no arg"; said != want {
+			t.Errorf("%s: unknown value said %v, want %v\n%s", name, said, want, out)
+		}
+	}
+}
+
+// A source that does not tell the names must not be reported as a file that the image lacks.
+func TestCarryCopiedSourceThatDoesNotTell(t *testing.T) {
+	var pack bytes.Buffer
+	z := gzip.NewWriter(&pack)
+	tw := tar.NewWriter(z)
+	if err := tw.WriteHeader(&tar.Header{Name: "tool", Typeflag: tar.TypeReg, Mode: 0o644, Size: 1}); err != nil {
+		t.Fatal(err)
+	}
+	tw.Write([]byte("t"))
+	tw.Close()
+	z.Close()
+	for name, tc := range map[string]struct{ df, want string }{
+		"directory": {"FROM alpine AS build\nFROM alpine\nCOPY --from=build /out /opt\n", "whose files are put under their own names"},
+		"archive":   {"FROM alpine\nADD out.tar.gz /opt/\n", "the names of the files the instruction added are not known"},
+	} {
+		out, _ := carryRun(t, "", tc.df, map[string]string{"out.tar.gz": pack.String()}, map[string]string{"/opt": "/", "/opt/tool": "t"})
+		if !strings.Contains(out, tc.want) || strings.Contains(out, "it is not in the built image") {
+			t.Errorf("%s: wrong reason\n%s", name, out)
+		}
+	}
+	// a file that ADD does not unpack keeps its name
+	out, sys := carryRun(t, "", "FROM alpine\nADD notes.gz /opt/\n", map[string]string{"notes.gz": "x"}, map[string]string{"/opt": "/", "/opt/notes.gz": "x"})
+	if !inSysroot(sys, "opt/notes.gz") {
+		t.Errorf("a file that is not an archive is not carried\n%s", out)
+	}
+}
+
+// A volume with nocopy hides what the image has, as a bind mount does.
+func TestCarryCopiedNocopyVolume(t *testing.T) {
+	for _, service := range []string{
+		"    volumes: [\"data:/app:nocopy\"]\nvolumes:\n  data:\n",
+		"    volumes:\n      - type: volume\n        source: data\n        target: /app\n        volume:\n          nocopy: true\nvolumes:\n  data:\n",
+		"    volumes:\n      - type: tmpfs\n        target: /app\n",
+	} {
+		out, sys := carryRun(t, service, "FROM alpine\nCOPY late /app/\n", map[string]string{"late": "x"},
+			map[string]string{"/app": "/", "/app/late": "x"})
+		if inSysroot(sys, "app/late") {
+			t.Errorf("%q: a file that the volume hides is carried\n%s", service, out)
+		}
+	}
+}
+
+// JAVA_HOME inside a carried destination: the destination that holds it is carried, what is inside
+// JAVA_HOME is not.
+func TestCarryCopiedJavaHomeInside(t *testing.T) {
+	excluded := swapExcludes([]string{"/srv/app/jre"})
+	sys := t.TempDir()
+	image := carryReader{carryFiles{files: map[string]string{"/srv": "/", "/srv/app": "/", "/srv/app/app.jar": "PK", "/srv/app/jre": "/", "/srv/app/jre/bin": "/", "/srv/app/jre/bin/java": "musl"}}}
+	res, err := (&carry.Carrier{Source: image, Sysroot: sys, Excluded: excluded}).Dest(context.Background(), "/srv/app", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !inSysroot(sys, "srv/app/app.jar") || inSysroot(sys, "srv/app/jre/bin/java") || len(res.Why) != 1 {
+		t.Errorf("added %v why %q", res.Added, res.Why)
+	}
+}
+
+// countedFiles counts the helper containers that are open; cancel, when set, ends the run while
+// a file is read.
+type countedFiles struct {
+	carryFiles
+	open, closed *int
+	cancel       context.CancelFunc
+}
+
+func (f countedFiles) OpenImage(context.Context, string) (ImageReader, error) {
+	*f.open++
+	return countedReader{carryReader{f.carryFiles}, f}, nil
+}
+
+type countedReader struct {
+	carryReader
+	f countedFiles
+}
+
+func (r countedReader) Close() error { *r.f.closed++; return nil }
+
+func (r countedReader) Tar(ctx context.Context, p string, fn func(*tar.Header, io.Reader) (bool, error)) (bool, error) {
+	if r.f.cancel != nil {
+		r.f.cancel()
+		return false, context.Canceled
+	}
+	return r.carryReader.Tar(ctx, p, fn)
+}
+
+func TestCarryCopiedClosesTheHelper(t *testing.T) {
+	for _, cancelled := range []bool{false, true} {
+		h, _, _ := carryHarness(t)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		open, closed := 0, 0
+		f := countedFiles{carryFiles: carryFiles{files: map[string]string{"/app": "/", "/app/lazy.py": "x"}}, open: &open, closed: &closed}
+		if cancelled {
+			f.cancel = cancel
+		}
+		h.app.Files = f
+		code := h.app.Run(ctx, []string{"convert", "--no-hub", "--no-libc-swap", "--carry-copied"})
+		if open != 1 || closed != 1 {
+			t.Errorf("cancelled %v: %d opened, %d closed", cancelled, open, closed)
+		}
+		if cancelled != (code != 0) || cancelled && len(h.wrote) != 0 {
+			t.Errorf("cancelled %v: status %d\n%s", cancelled, code, h.stdout)
+		}
+	}
+}
+
+func TestCarryCopiedWholeHubPackage(t *testing.T) {
+	items, err := (&App{}).carryCopied(context.Background(), &compose.Project{}, t.TempDir(), []*compose.Service{{Name: "web", Build: &compose.Build{}}},
+		map[string]gen.ServiceInput{"web": {HubWhole: true, Observed: &observe.Result{Sysroot: t.TempDir()}}}, nil, &runState{})
+	if err != nil || len(items) != 1 || items[0].Kind != plan.Unsupported || !strings.Contains(items[0].Message, "the package of the hub is used whole") {
+		t.Errorf("%+v %v", items, err)
+	}
+}
+
+// With --parents the part of the source before /./ is not kept, and a variable that ENV sets after
+// the line, or twice in a stage that is reached through a variable, is not guessed from the image.
+func TestCopyDestsPivotAndEnv(t *testing.T) {
+	ctxDir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(ctxDir, "x/app"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(ctxDir, "x/app/profile"), []byte("p"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f, err := dockerfile.Parse(strings.NewReader("ARG B=one\nFROM alpine AS one\nENV T=/a\nENV T=/b\nFROM $B\nCOPY --parents x/./app/profile /etc/\nCOPY x/app/profile $D/\nCOPY x/app/profile $T/\nENV D=/later\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := copyContext{in: prebuildInput{File: f, ContextDir: ctxDir}, image: &docker.ImageConfig{Env: []string{"D=/later", "T=/b"}}}
+	var got []string
+	for _, d := range c.dests() {
+		p := d.path
+		if p == "" {
+			p = "?" + d.written
+		}
+		got = append(got, p+" "+strings.Join(d.names, ","))
+	}
+	want := []string{"/etc app/profile", "?$D/ profile", "?$T/ profile"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestCarryLinesCapAndEmpty(t *testing.T) {
+	var res carry.Result
+	for i := range maxCarryListed + 5 {
+		res.Why = append(res.Why, fmt.Sprintf("reason %d.", i))
+	}
+	lines := carryLines(copyDest{verb: "COPY", path: "/a"}, res)
+	if len(lines) != 1 || !strings.Contains(lines[0].Message, "and 5 more") || strings.Contains(lines[0].Message, fmt.Sprintf("reason %d.", maxCarryListed)) {
+		t.Errorf("%+v", lines)
+	}
+	lines = carryLines(copyDest{verb: "COPY", path: "/a"}, carry.Result{Dirs: []string{"/a/logs"}})
+	if len(lines) != 1 || !strings.Contains(lines[0].Message, `added 1 empty directories: "/a/logs"`) {
+		t.Errorf("%+v", lines)
 	}
 }
