@@ -38,7 +38,7 @@ jobs:
       - uses: actions/checkout@v4
       - id: m
         env:
-          ROWS: ${{ github.event_name == 'push' && '^nginx-stable-alpine$' || inputs.rows }}
+          ROWS: ${{ github.event_name == 'push' && '^tomcat-9-jre8$' || inputs.rows }}
           SLICE: ${{ inputs.slice }}
         run: |
           python3 - <<'PY'
@@ -241,6 +241,18 @@ jobs:
         if: always()
         run: |
           cd "$R/compose" 2>/dev/null && sudo env OPS_HOME="$OPS_HOME" ops compose down 2>&1 | tail -3 || true
+      - name: A/B, the same package without uname in the manifest
+        if: always()
+        run: |
+          M="$(ls -d $OPS_HOME/.ops/local_packages/amd64/*_$SLUG | head -1)/package.manifest"
+          echo "--- with the fix"; python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("ManifestPassthrough"))' "$M"
+          sudo python3 -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d["ManifestPassthrough"].pop("uname",None); json.dump(d,open(p,"w"))' "$M"
+          echo "--- without"; python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("ManifestPassthrough"))' "$M"
+          INST=$(cat "$R/instance.txt")
+          VERIFY_OUT="$R/verify-ab" VERIFY_INSTANCE="$INST" VERIFY_PACKAGE="$(dirname "$M")" \
+            ./scripts/verify.sh "$R/compose" "$(cat "$R/probe.txt")" 1 150 > "$R/verify-ab.log" 2>&1 || true
+          head -12 "$R"/verify-ab/console-attempt-1.txt | cut -c1-200; grep -a '^VERIFY result=' "$R/verify-ab.log" || true
+          cd "$R/compose" && sudo env OPS_HOME="$OPS_HOME" ops compose down 2>&1 | tail -3 || true
       - name: artifacts
         if: always()
         uses: actions/upload-artifact@v4
