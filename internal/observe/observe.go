@@ -48,6 +48,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/AngeloRubens/dock2nano/internal/docker"
 	"github.com/AngeloRubens/dock2nano/internal/textclean"
@@ -576,6 +577,28 @@ func (r *run) logf(format string, args ...any) {
 	}
 }
 
+// quotedLimit is how many bytes of a quoted command line a message holds: one argument can be
+// close to 128 KB.
+const quotedLimit = 2000
+
+// ShortText cuts a long command line for a message and says how long it was. A short one is
+// returned as it is. Secrets must be hidden before the cut, or a cut secret is no longer found.
+func ShortText(s string) string {
+	if len(s) <= quotedLimit {
+		return s
+	}
+	n := quotedLimit
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return fmt.Sprintf("%s ... (%d bytes in all)", s[:n], len(s))
+}
+
+// quoted is words as a message quotes them: secrets hidden, then cut with ShortText.
+func (r *run) quoted(words []string) string {
+	return ShortText(r.redact(fmt.Sprintf("%q", words)))
+}
+
 // redact hides secrets of Options.Env in text that comes from outside (the output of the container,
 // errors of Docker): the value of a variable whose name looks like a secret (see secretNames); for
 // any variable, the user and password of a URL in its value (jdbc: URLs too) and the value of
@@ -1064,7 +1087,7 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 					case startedThroughShebang(parts, asked, program):
 						shebangShell = shellOfShebang(parts)
 						// said when the program is kept: a script that is replaced gets its own note
-						shebangWarning = r.redact(fmt.Sprintf("the program was started through a shebang: the command line of /proc %q is used, not the one execve was given %q", parts, cmdline))
+						shebangWarning = r.redact(fmt.Sprintf("the program was started through a shebang: the command line of /proc %s is used, not the one execve was given %s", r.quoted(parts), r.quoted(cmdline)))
 						cmdline = parts
 					case !slices.Equal(parts, asked):
 						// a script that sets its own process title (puma, unicorn) leaves /proc with a
@@ -1072,12 +1095,12 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 						// rebuilt from the first line of the script
 						if head, ok := r.procRead(ctx, id, "script", []string{"head", "-c", "256", program}, func(string) {}); ok {
 							if words, ok := shebangCommandLine(string(head), program, asked); ok {
-								warn(r.redact(fmt.Sprintf("the program was started through a shebang and sets its own process title (/proc has %q): the command line is the interpreter of the first line of the script, the script and the arguments execve was given, %q", parts, words)))
+								warn(r.redact(fmt.Sprintf("the program was started through a shebang and sets its own process title (/proc has %q): the command line is the interpreter of the first line of the script, the script and the arguments execve was given, %s", r.quoted(parts), r.quoted(words))))
 								cmdline = words
 								break
 							}
 						}
-						warn(r.redact(fmt.Sprintf(NoteProcCmdline+" %q differs from the one execve was given %q: the one execve was given is used", parts, cmdline)))
+						warn(r.redact(fmt.Sprintf(NoteProcCmdline+" %s differs from the one execve was given %s: the one execve was given is used", r.quoted(parts), r.quoted(cmdline))))
 					}
 				}
 			}

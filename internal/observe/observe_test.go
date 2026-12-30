@@ -533,7 +533,7 @@ func TestObserveSuccess(t *testing.T) {
 	equal(t, "tracer container cmd", s.d.creates[0].Cmd[:2], []string{"sh", "-c"})
 	wrapped := []string{
 		"/.ops-trace/out/" + loader, "--library-path", "/.ops-trace/out", "/.ops-trace/out/strace",
-		"-f", "-q", "-s", "4096", "-e", "trace=" + trace.TraceSet, "-e", "signal=none",
+		"-f", "-q", "-s", "131072", "-e", "trace=" + trace.TraceSet, "-e", "signal=none",
 		"-o", "/.ops-trace/files", "--",
 		"/entry.sh", "--serve",
 	}
@@ -655,6 +655,62 @@ func TestObserveProgramFromProcExe(t *testing.T) {
 	equal(t, "warnings", res.Warnings, []string{
 		`the command line in /proc ["app" "-v"] differs from the one execve was given ["app" "--serve"]: the one execve was given is used`,
 	})
+}
+
+// A message quotes at most a part of a long command line: an argument can be close to 128 KB.
+func TestMessagesShortenALongCommandLine(t *testing.T) {
+	long := strings.Repeat("a", 100000)
+	check := func(t *testing.T, warnings []string, said string) {
+		t.Helper()
+		if len(warnings) != 1 || !strings.Contains(warnings[0], said) {
+			t.Fatalf("warnings: %d, want one that says %q", len(warnings), said)
+		}
+		if n := len(warnings[0]); n > 6000 || !strings.Contains(warnings[0], "bytes in all)") {
+			t.Errorf("the warning has %d bytes", n)
+		}
+	}
+	t.Run("differs", func(t *testing.T) {
+		s := newScene(t)
+		s.d.exec["cat /proc/11/cmdline"] = "app\x00" + long + "\x00"
+		res, err := s.observe(t, context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(t, res.Warnings, "differs from the one execve was given")
+	})
+	t.Run("shebang", func(t *testing.T) {
+		s := newScene(t)
+		s.d.traceTxt = strings.Replace(sceneTrace, `"/usr/bin/app", ["app", "--serve"]`, `"/usr/local/bin/tool", ["tool", "`+long+`"]`, 1)
+		s.d.files["/usr/local/bin/tool"] = entry{data: "#!/usr/bin/python3\n", mode: 0755}
+		s.d.files["/usr/bin/python3"] = entry{data: "py", mode: 0755}
+		s.d.exec["cat /proc/11/cmdline"] = "/usr/bin/python3\x00/usr/local/bin/tool\x00" + long + "\x00"
+		res, err := s.observe(t, context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(t, res.Warnings, "started through a shebang")
+		equal(t, "argv", res.Argv, []string{"/usr/bin/python3", "/usr/local/bin/tool", long})
+	})
+	t.Run("own title", func(t *testing.T) {
+		s := newScene(t)
+		s.d.traceTxt = strings.Replace(sceneTrace, `"/usr/bin/app", ["app", "--serve"]`, `"/usr/local/bundle/bin/puma", ["puma", "`+long+`"]`, 1)
+		s.d.files["/usr/local/bundle/bin/puma"] = entry{data: "#!/usr/local/bin/ruby\n", mode: 0755}
+		s.d.files["/usr/local/bin/ruby"] = entry{data: "rb", mode: 0755}
+		s.d.exec["readlink /proc/11/exe"] = "/usr/local/bin/ruby\n"
+		s.d.exec["cat /proc/11/cmdline"] = "puma 6.4.0\x00\x00"
+		s.d.exec["head -c 256 /usr/local/bundle/bin/puma"] = "#!/usr/local/bin/ruby\n"
+		res, err := s.observe(t, context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(t, res.Warnings, "sets its own process title")
+	})
+}
+
+func TestShortTextCutsOnARune(t *testing.T) {
+	short := strings.Repeat("a", 2000)
+	equal(t, "short", ShortText(short), short)
+	equal(t, "long", ShortText("a"+strings.Repeat("\u00e9", 1500)), "a"+strings.Repeat("\u00e9", 999)+" ... (3001 bytes in all)")
 }
 
 func TestObserveShebangUsesTheCommandLineOfProc(t *testing.T) {

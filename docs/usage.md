@@ -171,6 +171,7 @@ The texts below are shortened; the full wording is in internal/gen/gen.go and in
 | note dotnet | the program is a .NET one; see section 9 (signal 11) |
 | approximated user: the program ran as uid U (gid G) ... | uid and gid are set in the manifest; a nanos that does not read them (release 0.1.56) runs the program as root; a program that refuses root or depends on file owners may not work |
 | approximated working_dir | cwd is set in the manifest as observed |
+| approximated uname: the package has .../lib/rt.jar, the class library of a JDK 8 or older ... | uname.sysname Linux is set in the package manifest, so that such a JVM does not stop with "Platform not recognized"; every program of the guest sees Linux, and with an ops older than nanovms/ops#1816 the setting can also reach the services started after this one |
 | approximated ports: reachable at NAME and at the address of the instance; not forwarded to the host | ops compose does not forward ports; use the address of the instance |
 | approximated restart, depends_on | the policy or condition is kept as start order only |
 | unsupported processes: the program started N child processes while it was observed (fork/clone) | nanos has no fork: the program may not start. Find the option of the program that runs it as one process and give it with --command SVC=CMD. For some programs the line says which command to copy (django, uvicorn, gunicorn, apache2, nginx); django, gunicorn with uvicorn workers and httpd are applied by the tool without a flag, see "Start modes" |

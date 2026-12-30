@@ -973,11 +973,11 @@ func (a *App) prepare(ctx context.Context, o *options, p *compose.Project, dir s
 			seen := "was observed and started several processes"
 			if sm.ByOption {
 				// no child process was seen: an option of the command line starts them
-				seen = "has an option that starts several processes (" + strings.Join(res.Argv[1:], " ") + ")"
+				seen = "has an option that starts several processes (" + observe.ShortText(strings.Join(res.Argv[1:], " ")) + ")"
 			}
-			fmt.Fprintf(a.Stderr, "%s: %s %s; observing it again with %s (the table of start modes of this tool; --command keeps your command, an entrypoint: of the file keeps your entrypoint, --no-hub turns it off); this adds one more observation of %d seconds\n", s.Name, sm.Program, seen, what, o.seconds)
+			fmt.Fprintf(a.Stderr, "%s: %s %s; observing it again with %s (the table of start modes of this tool; --command keeps your command, an entrypoint: of the file keeps your entrypoint, --no-hub turns it off); this adds one more observation of %d seconds\n", s.Name, sm.Program, seen, observe.ShortText(what), o.seconds)
 		} else {
-			fmt.Fprintf(a.Stderr, "%s: %s was observed with %s and started several processes; observing it again with %s added (the table of start modes of this tool; --command keeps your command, --no-hub turns it off); this adds one more observation of %d seconds\n", s.Name, path.Base(res.Program), strings.Join(res.Argv[1:], " "), strings.Join(sm.Args, " "), o.seconds)
+			fmt.Fprintf(a.Stderr, "%s: %s was observed with %s and started several processes; observing it again with %s added (the table of start modes of this tool; --command keeps your command, --no-hub turns it off); this adds one more observation of %d seconds\n", s.Name, path.Base(res.Program), observe.ShortText(strings.Join(res.Argv[1:], " ")), strings.Join(sm.Args, " "), o.seconds)
 		}
 		si2, err := a.prepare(ctx, o, p, dir, s, rs)
 		if err == nil && si2.Observed != nil {

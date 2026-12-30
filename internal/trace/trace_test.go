@@ -100,7 +100,7 @@ func TestWrapCommand(t *testing.T) {
 	got := WrapCommand(TraceMount, "ld-musl-x86_64.so.1", argv)
 	want := []string{
 		"/.ops-trace/out/ld-musl-x86_64.so.1", "--library-path", "/.ops-trace/out", "/.ops-trace/out/strace",
-		"-f", "-q", "-s", "4096", "-e", "trace=%file,fchdir,clone,clone3,fork,vfork", "-e", "signal=none",
+		"-f", "-q", "-s", "131072", "-e", "trace=%file,fchdir,clone,clone3,fork,vfork", "-e", "signal=none",
 		"-o", "/.ops-trace/files", "--",
 		"/usr/sbin/nginx", "-g",
 	}
@@ -118,7 +118,7 @@ func TestWrapCommand(t *testing.T) {
 	as := WrapCommandAs(TraceMount, "ld", "nginx", []string{"/usr/sbin/nginx"})
 	wantAs := []string{
 		"/.ops-trace/out/ld", "--library-path", "/.ops-trace/out", "/.ops-trace/out/strace",
-		"-f", "-q", "-s", "4096", "-e", "trace=%file,fchdir,clone,clone3,fork,vfork", "-e", "signal=none",
+		"-f", "-q", "-s", "131072", "-e", "trace=%file,fchdir,clone,clone3,fork,vfork", "-e", "signal=none",
 		"-o", "/.ops-trace/files", "-u", "nginx", "--", "/usr/sbin/nginx",
 	}
 	if !reflect.DeepEqual(as, wantAs) {

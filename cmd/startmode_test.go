@@ -491,6 +491,23 @@ func TestStartModeReportsTheOptionNotItsValue(t *testing.T) {
 	}
 }
 
+// The progress line of the second observation holds a part of a long command line, not all of it.
+func TestStartModeShortensALongCommandLine(t *testing.T) {
+	long := "/" + strings.Repeat("a", 100000)
+	img := &docker.ImageConfig{Architecture: "amd64", Entrypoint: []string{"docker-entrypoint.sh"}, Cmd: []string{"haproxy", "-f", long}}
+	h := replacedHarnessWith(t, img, "/usr/local/sbin/haproxy", []string{"haproxy", "-W", "-db", "-f", long}, 0, "", haproxyFiles)
+	h.mustRun(0, "convert")
+	se := h.stderr.String()
+	if !strings.Contains(se, "has an option that starts several processes (-W -db -f /aaaa") || !strings.Contains(se, "bytes in all)") {
+		t.Fatalf("the second observation is not the one expected")
+	}
+	for _, l := range strings.Split(se, "\n") {
+		if len(l) > 6000 {
+			t.Errorf("a line of stderr has %d bytes", len(l))
+		}
+	}
+}
+
 // only an entrypoint that a row replaces by name, and that is not the program of the row, is read;
 // the places are those docker looks in: the file itself, relative to the working directory, or the
 // PATH of the image in order
