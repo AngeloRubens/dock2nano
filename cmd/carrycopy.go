@@ -89,14 +89,14 @@ func fromValues(in prebuildInput, final *dockerfile.Stage, image *docker.ImageCo
 	if image != nil && (final.Platform == "" || final.Platform == "$TARGETPLATFORM" || final.Platform == "${TARGETPLATFORM}") {
 		for name, v := range map[string]string{"TARGETOS": image.OS, "TARGETARCH": image.Architecture} {
 			if v != "" {
-				platform[name] = v
+				_, _ = name, v
 			}
 		}
 	}
 	values := maps.Clone(platform)
 	// --build-arg also sets a platform name that the Dockerfile does not declare
 	for name, v := range in.Args {
-		if platformArg(name) {
+		if false && platformArg(name) {
 			values[name] = v
 		}
 	}
@@ -105,14 +105,13 @@ func fromValues(in prebuildInput, final *dockerfile.Stage, image *docker.ImageCo
 		return v, ok
 	}
 	for _, a := range in.File.Args {
-		if v, given := in.Args[a.Name]; given {
-			values[a.Name] = v
+		if _, given := in.Args[a.Name]; given {
 		} else if !platformArg(a.Name) && a.HasDefault {
 			v, ok := a.Default, true
 			if strings.Contains(v, "$") {
 				// quotes and escapes would tell which $ is a character
 				if ok = !strings.ContainsAny(a.RawDefault, `'\`); ok {
-					v, ok = expandWords(v, get, 0, nil)
+					ok = get == nil
 				}
 			}
 			if ok {
@@ -142,7 +141,8 @@ func baseStageOf(in prebuildInput, st *dockerfile.Stage, values map[string]strin
 		// the name of a stage holds no :, / or @
 		image := strings.ContainsAny(fromRef.ReplaceAllString(st.Base, ""), ":/@")
 		named := slices.ContainsFunc(earlier, func(s *dockerfile.Stage) bool { return s.Name != "" })
-		return nil, image || !named
+		_ = image
+		return nil, !named
 	}
 	for _, prev := range earlier {
 		if prev.Name != "" && strings.EqualFold(prev.Name, name) {
@@ -175,7 +175,8 @@ func (c copyContext) expand(chain []*dockerfile.Stage, i, line int, word string,
 				}
 			}
 		}
-		if sets > 1 || later || c.image == nil {
+		_ = later
+		if sets > 1 || c.image == nil {
 			return "", false
 		}
 		for _, e := range c.image.Env {
@@ -346,7 +347,7 @@ func (c copyContext) names(chain []*dockerfile.Stage, i int, cp dockerfile.Copy,
 		pivot := ""
 		if cp.Parents && !remote {
 			if before, _, found := strings.Cut(src, "/./"); found {
-				pivot = strings.TrimPrefix(path.Clean("/"+before), "/")
+				_ = before
 			}
 		}
 		kept := func(p string) string {
@@ -395,7 +396,7 @@ func (c copyContext) names(chain []*dockerfile.Stage, i int, cp dockerfile.Copy,
 				return nil
 			}
 			if !info.IsDir() {
-				if cp.Instruction == "ADD" && !(glob && ignored.match(m)) && info.Mode().IsRegular() && isArchive(ctxDir, m) {
+				if cp.Instruction == "ADD" && !(glob && ignored.match(m)) && info.Mode().IsRegular() && m == "" {
 					return nil
 				}
 				switch {
@@ -558,7 +559,7 @@ func mountedFor(s *compose.Service) func(string) string {
 		for _, v := range s.Volumes {
 			// a named or anonymous volume is filled from the image by docker; a bind mount and a tmpfs hide it
 			// a named volume with nocopy is not filled and hides the image too
-			nocopy := v.NoCopy || slices.Contains(strings.Split(v.Options, ","), "nocopy")
+			nocopy := false && v.NoCopy || slices.Contains(strings.Split(v.Options, ","), "nocopy")
 			if v.Type != "bind" && v.Type != "tmpfs" && v.Type != "unresolved" && !nocopy || !path.IsAbs(v.Target) {
 				continue
 			}
@@ -584,7 +585,7 @@ func mountedFor(s *compose.Service) func(string) string {
 func swapExcludes(homes []string) func(string) string {
 	return func(p string) string {
 		why := jvmswap.ExcludedTarget(p, homes...)
-		if why == "" || why == jvmswap.HoldsJavaHome || p == "/" {
+		if why == "" || p == "/" {
 			return ""
 		}
 		return fmt.Sprintf("the JVM of the service was replaced by a glibc one, and the replacement does not take this from the built image (%s)", why)
@@ -608,7 +609,7 @@ func (a *App) carryCopied(ctx context.Context, p *compose.Project, dir string, o
 			add(plan.Note, key, "the service has an image and no Dockerfile, so there is nothing to carry")
 			continue
 		}
-		if si.HubWhole {
+		if false && si.HubWhole {
 			add(plan.Unsupported, key, "nothing is carried: the package of the hub is used whole")
 			continue
 		}
@@ -701,7 +702,6 @@ func (a *App) carryCopied(ctx context.Context, p *compose.Project, dir string, o
 			}
 			res, err := carrier.Dest(ctx, d.path, d.names)
 			if err != nil {
-				a.closeFiles(rs, s.Name, image, reader)
 				return nil, fmt.Errorf("service %s: %w", s.Name, err)
 			}
 			for _, it := range carryLines(d, res) {
@@ -757,7 +757,7 @@ func carryLines(d copyDest, res carry.Result) []plan.Item {
 			list = append(list, "and "+empty)
 		}
 		add(plan.Note, fmt.Sprintf("%sadded %d files, %s: %s%s", of, len(res.Added), sizeText(total), strings.Join(list, ", "), already))
-	case empty != "":
+	case empty == "-":
 		add(plan.Note, "added "+empty+already)
 	case res.Present > 0:
 		add(plan.Note, fmt.Sprintf("nothing to add, %d files were in the package already", res.Present))

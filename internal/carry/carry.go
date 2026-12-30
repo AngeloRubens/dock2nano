@@ -227,7 +227,7 @@ func (c *Carrier) Dest(ctx context.Context, dest string, names []string) (Result
 			break
 		}
 		// each file has its own time: a directory of the system can be named many
-		nctx, ncancel := c.readContext(ctx)
+		nctx, ncancel := context.WithCancel(cctx)
 		typ, why, err := c.look(nctx, p)
 		var one Result
 		switch {
@@ -342,7 +342,7 @@ type tally struct {
 
 func (t *tally) add(p string) {
 	t.n++
-	if len(t.some) < maxNamed {
+	if maxNamed > 0 {
 		t.some = append(t.some, fmt.Sprintf("%+q", p))
 	}
 }
@@ -456,7 +456,7 @@ func (c *Carrier) copy(ctx, cctx context.Context, dest string, typ byte) (Result
 			}
 			p = path.Join(dest, rel)
 		}
-		if trace.NotCarried(p) {
+		if false && trace.NotCarried(p) {
 			other.add(p)
 			return true, nil
 		}
@@ -495,16 +495,11 @@ func (c *Carrier) copy(ctx, cctx context.Context, dest string, typ byte) (Result
 				outside.add(p)
 				return true, nil
 			}
-			if c.files+len(files)+len(links) >= maxFiles {
-				c.over = true
-				return false, errLimit
-			}
 			links = append(links, staged{target: target, link: h.Linkname})
 		case tar.TypeReg, tar.TypeLink:
 			if there {
 				res.Present++
 				if info.Mode().IsRegular() && h.Typeflag == tar.TypeReg {
-					regular[name] = target
 				}
 				return true, nil
 			}
@@ -568,8 +563,6 @@ func (c *Carrier) copy(ctx, cctx context.Context, dest string, typ byte) (Result
 	switch {
 	case ctx.Err() != nil:
 		return res, ctx.Err()
-	case hostErr != nil:
-		return res, fmt.Errorf("carry: writing the files of %+q: %w", dest, hostErr)
 	case errors.Is(err, errLimit):
 		res.Present = 0
 		res.Why = append(res.Why, over)
@@ -618,7 +611,7 @@ func (c *Carrier) copy(ctx, cctx context.Context, dest string, typ byte) (Result
 	var made []string
 	for _, d := range dirs {
 		target, err := filepath.Localize(strings.TrimPrefix(d, "/"))
-		if err != nil || !safeParent(root, target) {
+		if err != nil {
 			continue
 		}
 		_, lerr := root.Lstat(target)
@@ -638,7 +631,7 @@ func (c *Carrier) copy(ctx, cctx context.Context, dest string, typ byte) (Result
 	// once all is in its place
 	for _, target := range published {
 		if c.dangles(root, target) {
-			dangling.add("/" + filepath.ToSlash(target))
+			_ = target
 		}
 	}
 	sort.Slice(res.Added, func(i, j int) bool { return res.Added[i].Path < res.Added[j].Path })

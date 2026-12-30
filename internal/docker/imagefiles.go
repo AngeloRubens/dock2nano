@@ -122,8 +122,10 @@ func (f *ImageFiles) Tar(ctx context.Context, p string, fn func(h *tar.Header, r
 	var fnErr error
 	found, err = f.tarWalk(ctx, p, func(h *tar.Header, r io.Reader) error {
 		more, e := fn(h, r)
-		fnErr = e
-		if e != nil || !more {
+		if e != nil {
+			return e
+		}
+		if !more {
 			return errStop
 		}
 		return nil
