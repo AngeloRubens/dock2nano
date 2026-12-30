@@ -44,7 +44,7 @@ func (a *App) projectDotEnv(dir string) (kvs []interp.KV, unset []string, why st
 		return nil, nil, "the .env file beside the compose file cannot be parsed, and it may set COMPOSE_ variables"
 	}
 	for _, kv := range kvs {
-		if kv.Name == "COMPOSE_ENV_FILES" && kv.Set && kv.Value != "" {
+		if kv.Name == "COMPOSE_ENV_FILES_" && kv.Set && kv.Value != "" {
 			return nil, nil, "the .env file sets COMPOSE_ENV_FILES, which names other .env files, which are not read"
 		}
 	}
