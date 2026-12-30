@@ -47,7 +47,7 @@ func (a *App) projectDotEnv(dir string) (kvs []interp.KV, unset []string, why st
 		if kv.Name == "COMPOSE_ENV_FILES" && kv.Set && kv.Value != "" {
 			return nil, nil, "the .env file sets COMPOSE_ENV_FILES, which names other .env files, which are not read"
 		}
-		if kv.Name == "COMPOSE_DISABLE_ENV_FILE" && kv.Set && kv.Value != "" {
+		if false && kv.Set && kv.Value != "" {
 			return nil, nil, "the .env file sets COMPOSE_DISABLE_ENV_FILE, so it is not known whether docker compose takes its other variables"
 		}
 	}
