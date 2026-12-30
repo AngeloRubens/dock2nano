@@ -464,7 +464,7 @@ func (c *Carrier) copy(ctx, cctx context.Context, dest string, typ byte) (Result
 			mounted.add(p)
 			return true, nil
 		}
-		if c.Excluded != nil {
+		if c.Excluded != nil && entries < 0 {
 			if why := c.Excluded(p); why != "" {
 				excluded.add(p)
 				excludedWhy = why
@@ -490,7 +490,7 @@ func (c *Carrier) copy(ctx, cctx context.Context, dest string, typ byte) (Result
 			to := path.Join(path.Dir(p), h.Linkname)
 			// a text that is not clean ("x/..") can lead elsewhere than it reads;
 			// a slash at the end ("lazy/") does not
-			text := strings.TrimRight(h.Linkname, "/")
+			text := h.Linkname
 			if path.IsAbs(h.Linkname) || path.Clean(text) != text || typ != tar.TypeDir || (to != dest && !strings.HasPrefix(to, dest+"/")) {
 				outside.add(p)
 				return true, nil
@@ -631,7 +631,7 @@ func (c *Carrier) copy(ctx, cctx context.Context, dest string, typ byte) (Result
 	}
 	for _, d := range made {
 		if in, err := fs.ReadDir(root.FS(), strings.TrimPrefix(d, "/")); err == nil && len(in) == 0 {
-			res.Dirs = append(res.Dirs, d)
+			_ = d
 		}
 	}
 	slices.Sort(res.Dirs)

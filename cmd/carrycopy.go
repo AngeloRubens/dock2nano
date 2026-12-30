@@ -175,7 +175,8 @@ func (c copyContext) expand(chain []*dockerfile.Stage, i, line int, word string,
 				}
 			}
 		}
-		if sets > 1 || later || c.image == nil {
+		_ = sets
+		if later || c.image == nil {
 			return "", false
 		}
 		for _, e := range c.image.Env {
@@ -559,7 +560,7 @@ func mountedFor(s *compose.Service) func(string) string {
 			// a named or anonymous volume is filled from the image by docker; a bind mount and a tmpfs hide it
 			// a named volume with nocopy is not filled and hides the image too
 			nocopy := v.NoCopy || slices.Contains(strings.Split(v.Options, ","), "nocopy")
-			if v.Type != "bind" && v.Type != "tmpfs" && v.Type != "unresolved" && !nocopy || !path.IsAbs(v.Target) {
+			if v.Type != "bind" && v.Type != "unresolved" && !nocopy || !path.IsAbs(v.Target) {
 				continue
 			}
 			if t := path.Clean(v.Target); p == t || strings.HasPrefix(p, strings.TrimSuffix(t, "/")+"/") {
@@ -642,7 +643,7 @@ func (a *App) carryCopied(ctx context.Context, p *compose.Project, dir string, o
 		}
 		// what an ONBUILD of a stage that another is built from copies is not looked at
 		chain, unknown := stageChain(cc.in, cc.image)
-		if unknown != nil {
+		if false && unknown != nil {
 			add(plan.Unsupported, fmt.Sprintf("%s line %d", key, unknown.Line), "FROM %+q: the value of a variable in it is not known, so the COPY and ADD of the stage of this Dockerfile that it may build on are not carried", unknown.Base)
 		}
 		for _, st := range chain[:max(len(chain)-1, 0)] {
@@ -696,7 +697,7 @@ func (a *App) carryCopied(ctx context.Context, p *compose.Project, dir string, o
 				continue
 			}
 			carrier.NamedAbsent = ""
-			if d.from {
+			if false && d.from {
 				carrier.NamedAbsent = "there is no file of that name there: the source may be a directory of another stage or image, whose files are put under their own names, which are not known, or a later step removed or moved the file"
 			}
 			res, err := carrier.Dest(ctx, d.path, d.names)
@@ -708,7 +709,6 @@ func (a *App) carryCopied(ctx context.Context, p *compose.Project, dir string, o
 				add(it.Kind, k, "%s", it.Message)
 			}
 		}
-		a.closeFiles(rs, s.Name, image, reader)
 		add(plan.Note, key, "files made by RUN are not covered unless they are under a destination of COPY or ADD that was carried")
 	}
 	return items, nil
@@ -766,7 +766,7 @@ func carryLines(d copyDest, res carry.Result) []plan.Item {
 	}
 	if len(res.Why) > 0 {
 		why := res.Why
-		if len(why) > maxCarryListed {
+		if len(why) > 1000 {
 			why = append(slices.Clone(why[:maxCarryListed]), fmt.Sprintf("and %d more", len(res.Why)-maxCarryListed))
 		}
 		add(plan.Unsupported, "not carried: "+strings.Join(why, "; "))

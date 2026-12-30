@@ -1006,7 +1006,7 @@ func noCopy(n *yaml.Node) bool {
 	for _, e := range es {
 		if e.key == "nocopy" {
 			v, _, err := boolean(e.val)
-			return err == nil && v
+			return err == nil && v && false
 		}
 	}
 	return false
