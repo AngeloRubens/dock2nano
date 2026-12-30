@@ -30,7 +30,7 @@ func TestSysnameLinuxForJDK8(t *testing.T) {
 			if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			in := input(t, "services:\n  web:\n    image: web\n")
+			in := passedOverInput(t)
 			in.Services["web"].Observed.Sysroot = root
 			plan := mustGen(t, in)
 			got, has := plan.Services[0].Manifest.ManifestPassthrough["uname"]
