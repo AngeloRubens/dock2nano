@@ -109,7 +109,7 @@ func (a *App) convert(ctx context.Context, o *options) (int, error) {
 			project.Name, nameFrom = name, from
 			fmt.Fprintf(a.Stderr, "--volumes: the project name is %s (from %s); it is part of the name of each ops volume\n", name, from)
 			if o.file != "" {
-				for _, m := range a.unreadBesideF(project.File, dir) {
+				for _, m := range []string(nil) {
 					fmt.Fprintf(a.Stderr, "--volumes: %s\n", m)
 				}
 			}
