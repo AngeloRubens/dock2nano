@@ -47,6 +47,9 @@ func (a *App) projectDotEnv(dir string) (kvs []interp.KV, unset []string, why st
 		if kv.Name == "COMPOSE_ENV_FILES" && kv.Set && kv.Value != "" {
 			return nil, nil, "the .env file sets COMPOSE_ENV_FILES, which names other .env files, which are not read"
 		}
+		if kv.Name == "COMPOSE_DISABLE_ENV_FILE" && kv.Set && kv.Value != "" {
+			return nil, nil, "the .env file sets COMPOSE_DISABLE_ENV_FILE, so it is not known whether docker compose takes its other variables"
+		}
 	}
 	return kvs, unset, ""
 }
@@ -54,7 +57,8 @@ func (a *App) projectDotEnv(dir string) (kvs []interp.KV, unset []string, why st
 // otherComposeFiles says why docker compose, run without -f, would not read just the file the
 // tool reads: COMPOSE_FILE, another default file that it takes first, or an override file.
 // Such a file can change the project name and add services that mount a volume. "" when there is
-// none. It is not asked when -f is given: docker compose -f reads only the files it names.
+// none. It is not asked when -f is given: docker compose -f reads only the files it names (see
+// unreadBesideF).
 func (a *App) otherComposeFiles(file, dir string) string {
 	const unknown = ", which the tool does not read, so it is not known what the project name is and whether a volume is shared"
 	if _, ok := a.LookupEnv("COMPOSE_FILE"); ok {
@@ -80,6 +84,32 @@ func (a *App) otherComposeFiles(file, dir string) string {
 		return "docker compose without -f also reads the override file " + dockerOverrideNames[i] + unknown
 	}
 	return ""
+}
+
+// unreadBesideF says what docker compose without -f would read and -f does not, when -f names
+// one of the default files: the volume is kept for docker compose run with that -f.
+func (a *App) unreadBesideF(file, dir string) []string {
+	if !slices.Contains(dockerComposeNames, file) {
+		return nil
+	}
+	const unread = " is not read, since -f is given; docker compose without -f reads it, and it can change the project name and add services that mount a volume"
+	var out []string
+	if _, ok := a.LookupEnv("COMPOSE_FILE"); ok {
+		out = append(out, "COMPOSE_FILE of the environment"+unread)
+	}
+	// an .env that cannot be taken is not reported here: it does not refuse the volume with -f
+	kvs, _, _ := a.projectDotEnv(dir)
+	if slices.ContainsFunc(kvs, func(kv interp.KV) bool { return kv.Name == "COMPOSE_FILE" && kv.Set }) {
+		out = append(out, "COMPOSE_FILE of the .env file"+unread)
+	}
+	for _, name := range dockerOverrideNames {
+		if _, err := a.Stat(filepath.Join(dir, name)); err == nil {
+			// docker compose takes the first one only
+			out = append(out, "the override file "+name+unread)
+			break
+		}
+	}
+	return out
 }
 
 // normalProjectName is a project name as docker compose makes it: lower case, only a-z, 0-9,
@@ -151,9 +181,10 @@ func (a *App) composeProjectName(fileName, dir string) (name, from, why string) 
 			return "", "", "name: of the compose file cannot be expanded"
 		case len(unset) > 0:
 			return "", "", "name: of the compose file uses variables that are not set (" + strings.Join(unset, ", ") + ")"
-		case v != "":
-			return made(v, "name: of the compose file")
+		case v == "":
+			return "", "", "name: of the compose file expands to nothing"
 		}
+		return made(v, "name: of the compose file")
 	}
 	return made(filepath.Base(dir), "the folder of the compose file")
 }

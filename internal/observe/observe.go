@@ -1230,7 +1230,7 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 			return slices.ContainsFunc(r.o.CarryRenamed, func(dir string) bool { return strings.HasPrefix(p, dir+"/") })
 		}
 		seen := map[string]bool{}
-		for _, p := range movedByRenames(trace.Renames(raw, startDir, 0), slices.Concat(touched, trace.CreatedPaths(raw, startDir, 0))) {
+		for _, p := range movedByRenames(trace.Steps(raw, startDir), slices.Concat(touched, trace.CreatedPaths(raw, startDir, 0))) {
 			if !under(p) || seen[p] {
 				continue
 			}
@@ -3431,39 +3431,56 @@ func shebangCommandLine(head, program string, execve []string) ([]string, bool) 
 	return append(words, execve[1:]...), true
 }
 
-// movedByRenames gives the paths that renames put something at: the target of each, and, when a
-// directory was renamed (etcd makes wal.tmp/0.wal and renames wal.tmp), the paths of known under
-// the old name, put under the new one. The renames are followed in order, so that a directory
-// renamed twice is found under its last name too.
-func movedByRenames(renames []trace.Rename, known []string) []string {
-	have, dirs := map[string]bool{}, map[string]bool{}
-	var all, out []string
-	add := func(p string) {
-		if have[p] {
-			return
-		}
-		have[p] = true
-		all = append(all, p)
+// movedByRenames gives, sorted, the paths that renames put something at and that no later rename
+// took it from: the target of each, and, when a directory was renamed (etcd makes wal.tmp/0.wal
+// and renames wal.tmp), the paths of known under the old name, put under the new one. The steps
+// are followed in order: what is moved leaves the old name, so a directory used again for each
+// part of the data gives each part its own files, and not those of all the parts before.
+func movedByRenames(steps []trace.Step, known []string) []string {
+	isKnown := map[string]bool{}
+	for _, p := range known {
+		isKnown[p] = true
+	}
+	// what is there now, and whether a rename put it there; dirs holds every directory that had
+	// something in it
+	there, dirs := map[string]bool{}, map[string]bool{}
+	add := func(p string, moved bool) {
+		there[p] = there[p] || moved
 		for d := path.Dir(p); d != "/" && d != "." && !dirs[d]; d = path.Dir(d) {
 			dirs[d] = true
 		}
 	}
-	for _, p := range known {
-		add(p)
-	}
-	for _, m := range renames {
-		moved := []string{m.To}
+	for _, s := range steps {
+		if s.Named != "" {
+			if isKnown[s.Named] {
+				add(s.Named, false)
+			}
+			continue
+		}
+		m := s.Rename
+		var under []string
 		if dirs[m.From] {
-			for _, p := range all {
-				if rest, ok := strings.CutPrefix(p, m.From+"/"); ok {
-					moved = append(moved, m.To+"/"+rest)
+			for p := range there {
+				if strings.HasPrefix(p, m.From+"/") {
+					under = append(under, p)
 				}
 			}
 		}
-		for _, p := range moved {
-			add(p)
+		delete(there, m.From)
+		for _, p := range under {
+			delete(there, p)
 		}
-		out = append(out, moved...)
+		add(m.To, true)
+		for _, p := range under {
+			add(m.To+strings.TrimPrefix(p, m.From), true)
+		}
 	}
+	var out []string
+	for p, moved := range there {
+		if moved {
+			out = append(out, p)
+		}
+	}
+	slices.Sort(out)
 	return out
 }

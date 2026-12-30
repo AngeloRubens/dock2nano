@@ -292,6 +292,20 @@ func Renames(trace []byte, workingDir string, from int) []Rename {
 	return out
 }
 
+// Step is one thing the trace says happened to the paths: Named was named by a call that found
+// it, or, when Named is "", Rename was made.
+type Step struct {
+	Named  string
+	Rename Rename
+}
+
+// Steps returns, in the order of the whole trace, the paths named and the renames made, so that
+// what was in a directory when it was renamed can be told from what came there later. A call that
+// was cut in two names its path at its first line, and a rename is where it is finished.
+func Steps(trace []byte, workingDir string) []Step {
+	return scan(trace, workingDir, 0).steps
+}
+
 // renameTarget is the second path of a rename, from the text after the first one; "" when it
 // cannot be told (relative to a descriptor, or to a directory that is not known).
 func renameTarget(after, dir string) string {
@@ -366,6 +380,7 @@ var pidChanged = regexp.MustCompile(`<pid changed to \d+ \.\.\.>`)
 type scanned struct {
 	paths, executed, created []string
 	renames                  []Rename
+	steps                    []Step
 	// execCwd is the working directory of the process on each line of an execve, before it
 	execCwd map[int]string
 }
@@ -407,6 +422,13 @@ func scan(trace []byte, workingDir string, from int) scanned {
 	waitingExec := map[string]string{}
 	waitingChdir := map[string]string{}
 	var renames []Rename
+	var steps []Step
+	renamed := func(m Rename) {
+		renames = append(renames, m)
+		if !NotCarried(m.To) {
+			steps = append(steps, Step{Rename: m})
+		}
+	}
 	waitingRename := map[string]Rename{}
 	active := ""
 	execCwd := map[int]string{}
@@ -509,7 +531,7 @@ func scan(trace []byte, workingDir string, from int) scanned {
 				if m, ok := waitingRename[pid]; ok {
 					delete(waitingRename, pid)
 					if found && result == "0" {
-						renames = append(renames, m)
+						renamed(m)
 					}
 				}
 			case strings.HasPrefix(rest, "<... execve resumed>"):
@@ -574,7 +596,7 @@ func scan(trace []byte, workingDir string, from int) scanned {
 				if unfinished {
 					waitingRename[pid] = m
 				} else {
-					renames = append(renames, m)
+					renamed(m)
 				}
 			}
 		}
@@ -587,6 +609,10 @@ func scan(trace []byte, workingDir string, from int) scanned {
 			name = path.Join(dir, name)
 		}
 		name = path.Clean(name)
+		// the paths of a rename are told by its own step
+		if !strings.HasPrefix(call[1], "rename") {
+			steps = append(steps, Step{Named: name})
+		}
 
 		note := func(set map[string]bool) {
 			if collect && name != "/" {
@@ -639,6 +665,7 @@ func scan(trace []byte, workingDir string, from int) scanned {
 		r.created = append(r.created, p)
 	}
 	r.renames = renames
+	r.steps = steps
 	sort.Strings(r.paths)
 	sort.Strings(r.executed)
 	sort.Strings(r.created)

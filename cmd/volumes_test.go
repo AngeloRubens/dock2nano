@@ -172,10 +172,12 @@ func TestVolumeNotKeptWithAProjectNameComposeRefuses(t *testing.T) {
 		head, dotenv string
 		env          map[string]string
 	}{
-		"environment":     {env: map[string]string{"COMPOSE_PROJECT_NAME": "Shop"}},
-		".env":            {dotenv: "COMPOSE_PROJECT_NAME=my.app\n"},
-		"nothing left":    {head: "name: \"...\"\n"},
-		"env files in it": {dotenv: "COMPOSE_ENV_FILES=prod.env\n"},
+		"environment":             {env: map[string]string{"COMPOSE_PROJECT_NAME": "Shop"}},
+		".env":                    {dotenv: "COMPOSE_PROJECT_NAME=my.app\n"},
+		"nothing left":            {head: "name: \"...\"\n"},
+		"env files in it":         {dotenv: "COMPOSE_ENV_FILES=prod.env\n"},
+		"name expands to nothing": {head: "name: \"${P}\"\n", env: map[string]string{"P": ""}},
+		"disable env file in it":  {dotenv: "COMPOSE_DISABLE_ENV_FILE=1\nCOMPOSE_PROJECT_NAME=wiki\n"},
 	} {
 		t.Run(label, func(t *testing.T) {
 			name, out := volumeName(t, c.head, c.dotenv, c.env)
@@ -250,5 +252,51 @@ func TestVolumeSettingsDoNothingWithoutTheFlag(t *testing.T) {
 	_, set, b := volumeProject(t, "docker", other, map[string]string{"COMPOSE_PROJECT_NAME": "Bank", "COMPOSE_ENV_FILES": "x", "COMPOSE_FILE": "y"})
 	if plain != set || strings.Contains(a+b, "project name") || strings.Contains(a+b, "override") {
 		t.Errorf("%s, %s\n%s\n%s", plain, set, a, b)
+	}
+}
+
+// -f with a default file: docker compose without -f would read more than the tool
+func TestVolumeWithFSaysWhatIsNotRead(t *testing.T) {
+	const override = "services:\n  web:\n    image: web:1\n    volumes: [dbdata:/x]\n"
+	for label, c := range map[string]struct {
+		file       string
+		files, env map[string]string
+		said       string
+	}{
+		"override file":                {files: map[string]string{"compose.override.yaml": override}, said: "the override file compose.override.yaml is not read"},
+		"COMPOSE_FILE":                 {env: map[string]string{"COMPOSE_FILE": "x.yaml"}, said: "COMPOSE_FILE of the environment is not read"},
+		"COMPOSE_FILE of .env":         {files: map[string]string{".env": "COMPOSE_FILE=x.yaml\n"}, said: "COMPOSE_FILE of the .env file is not read"},
+		"nothing else":                 {},
+		"a file that is not a default": {file: "prod.yaml", files: map[string]string{"prod.yaml": oneVolume, "compose.override.yaml": override}},
+	} {
+		t.Run(label, func(t *testing.T) {
+			files := map[string]string{"compose.yaml": oneVolume}
+			for n, s := range c.files {
+				files[n] = s
+			}
+			if c.file == "" {
+				c.file = "compose.yaml"
+			}
+			name, _, out := volumeProject(t, "docker", files, c.env, "--volumes", "-f", c.file)
+			if !strings.HasPrefix(name, "docker_dbdata-") {
+				t.Errorf("name = %q\n%s", name, out)
+			}
+			if c.said == "" && strings.Contains(out, "is not read") || !strings.Contains(out, c.said) {
+				t.Errorf("want %q said:\n%s", c.said, out)
+			}
+		})
+	}
+}
+
+func TestVolumeNotKeptWithSeveralFiles(t *testing.T) {
+	files := map[string]string{"base.yaml": "name: shop\nservices:\n  web:\n    image: web:1\n    volumes: [dbdata:/x]\n", "compose.yaml": oneVolume}
+	name, _, out := volumeProject(t, "docker", files, nil, "--volumes", "-f", "base.yaml", "-f", "compose.yaml")
+	if name != "" || !strings.Contains(out, "-f is given more than once") {
+		t.Errorf("name = %q\n%s", name, out)
+	}
+	// without --volumes the last one is read, as before
+	_, _, out = volumeProject(t, "docker", files, nil, "-f", "base.yaml", "-f", "compose.yaml")
+	if strings.Contains(out, "more than once") {
+		t.Errorf("said without --volumes:\n%s", out)
 	}
 }

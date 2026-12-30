@@ -2,6 +2,7 @@ package observe
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -56,5 +57,31 @@ func TestCarryDirectoryRenamedIntoPlace(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(res.Sysroot, filepath.FromSlash(p))); err != nil || !slices.Contains(res.Made, p) {
 			t.Errorf("%s: %v; made = %v", p, err, res.Made)
 		}
+	}
+}
+
+// one temporary directory used again for each part: every file was in one part only, and docker
+// is not asked for the files of the parts before
+func TestCarryDirectoryUsedAgain(t *testing.T) {
+	const parts = 50
+	s := newScene(t)
+	for i := range parts {
+		s.d.traceTxt += fmt.Sprintf("11 openat(AT_FDCWD, \"/data/tmp/f%d\", O_WRONLY|O_CREAT, 0600) = 8\n", i) +
+			fmt.Sprintf("11 rename(\"/data/tmp\", \"/data/part%d\") = 0\n", i)
+		s.d.files[fmt.Sprintf("/data/part%d", i)] = entry{dir: true}
+		s.d.files[fmt.Sprintf("/data/part%d/f%d", i, i)] = entry{data: "rows"}
+	}
+	s.o.CarryRenamed = []string{"/data"}
+	res, err := s.observe(t, context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range parts {
+		if p := fmt.Sprintf("/data/part%d/f%d", i, i); !slices.Contains(res.Made, p) {
+			t.Errorf("%s is not in made", p)
+		}
+	}
+	if len(s.d.copied) > 10*parts {
+		t.Errorf("docker was asked for %d paths", len(s.d.copied))
 	}
 }

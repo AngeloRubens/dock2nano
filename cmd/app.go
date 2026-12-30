@@ -337,6 +337,7 @@ type options struct {
 	pull          bool
 	force         bool
 	strict        bool
+	files         int // the number of -f
 	shortNames    bool
 	volumes       bool
 	noHub         bool
@@ -420,7 +421,12 @@ func (a *App) parseConvert(args []string) (*options, error) {
 	o := &options{}
 	set := flag.NewFlagSet(ToolName+" convert", flag.ContinueOnError)
 	set.SetOutput(io.Discard)
-	set.StringVar(&o.file, "f", "", "")
+	// the last -f is the one read, as with a string flag; how many there were matters to --volumes
+	set.Func("f", "", func(v string) error {
+		o.file = v
+		o.files++
+		return nil
+	})
 	set.StringVar(&o.dockerfile, "dockerfile", "", "")
 	set.StringVar(&o.context, "context", "", "")
 	set.StringVar(&o.name, "name", "", "")

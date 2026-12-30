@@ -309,3 +309,30 @@ func TestVolumeWithAFileNamedInAListOrAfterAShortOptionNotKept(t *testing.T) {
 		})
 	}
 }
+
+// a class path dir/* names the files of dir
+func TestVolumeNotKeptWithAClassPathWildcard(t *testing.T) {
+	for label, c := range map[string]struct {
+		wd, cp string
+		jar    bool
+		kept   bool
+	}{
+		"a jar in it":        {cp: "/var/lib/mysql/*", jar: true},
+		"in a list":          {cp: "/app:/var/lib/mysql/*", jar: true},
+		"relative":           {wd: "/var/lib/mysql", cp: "*", jar: true},
+		"only what was made": {cp: "/var/lib/mysql/*", kept: true},
+		"another directory":  {cp: "/var/lib/*", jar: true, kept: true},
+	} {
+		t.Run(label, func(t *testing.T) {
+			in, _, obs := volumeInput(t)
+			obs.Argv = []string{"java", "-cp", c.cp, "Main"}
+			obs.WorkingDir = c.wd
+			if c.jar {
+				put(t, obs.Sysroot, "var/lib/mysql/b.jar")
+			}
+			if m := mustGen(t, in).Services[0].Manifest.Mounts; (len(m) != 0) != c.kept {
+				t.Errorf("mounts = %v, want kept %v", m, c.kept)
+			}
+		})
+	}
+}

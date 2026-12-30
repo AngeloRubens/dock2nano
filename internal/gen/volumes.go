@@ -207,17 +207,44 @@ func startFileUnder(obs *observe.Result, target string) string {
 		if !strings.HasPrefix(p, target+"/") || made[p] {
 			continue
 		}
-		fi, err := os.Lstat(filepath.Join(obs.Sysroot, filepath.FromSlash(p)))
-		if err == nil && !fi.IsDir() {
-			return p
+		for _, p := range expandWildcard(obs.Sysroot, p) {
+			if made[p] {
+				continue
+			}
+			fi, err := os.Lstat(filepath.Join(obs.Sysroot, filepath.FromSlash(p)))
+			if err == nil && !fi.IsDir() {
+				return p
+			}
 		}
 	}
 	return ""
 }
 
+// expandWildcard gives the files a path can name: itself, or, for dir/* (a Java class path), the
+// entries of dir in the sysroot.
+func expandWildcard(sysroot, p string) []string {
+	if path.Base(p) != "*" {
+		return []string{p}
+	}
+	dir := filepath.Join(sysroot, filepath.FromSlash(path.Dir(p)))
+	// a link is not followed: it can lead out of the sysroot
+	if fi, err := os.Lstat(dir); err != nil || !fi.IsDir() {
+		return nil
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, e := range entries {
+		out = append(out, path.Join(path.Dir(p), e.Name()))
+	}
+	return out
+}
+
 // argumentPaths are the texts of the arguments that can name a file: an argument, what follows
 // "=" in an option or starts at its first "/" (-c/etc/x.conf), and each part of a list joined
-// with ":" (a class path).
+// with ":" (a class path; its wildcards are expanded by startFileUnder).
 func argumentPaths(argv []string) []string {
 	var out []string
 	for _, arg := range argv {
