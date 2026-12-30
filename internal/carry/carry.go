@@ -582,9 +582,6 @@ func (c *Carrier) copy(ctx, cctx context.Context, dest string, typ byte) (Result
 			// a text that is not clean ("x/..") can lead elsewhere than it reads;
 			// a slash at the end ("lazy/") or a "./" at the start does not
 			text := strings.TrimRight(h.Linkname, "/")
-			for strings.HasPrefix(text, "./") {
-				text = strings.TrimLeft(text[2:], "/")
-			}
 			if path.IsAbs(h.Linkname) || path.Clean(text) != text || typ != tar.TypeDir || (to != dest && !strings.HasPrefix(to, dest+"/")) {
 				outside.add(p)
 				return true, nil
