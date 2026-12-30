@@ -1,7 +1,7 @@
 name: probe
 on:
   push:
-    branches: ['check/fix-opus-3']
+    branches: ['check/fix-opus-4']
 permissions:
   contents: read
 jobs:
