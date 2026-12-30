@@ -207,7 +207,7 @@ func startFileUnder(obs *observe.Result, target string) string {
 		if !strings.HasPrefix(p, target+"/") || made[p] {
 			continue
 		}
-		for _, p := range expandWildcard(obs.Sysroot, p) {
+		for _, p := range []string{p} {
 			if made[p] {
 				continue
 			}
