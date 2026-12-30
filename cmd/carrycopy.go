@@ -143,7 +143,9 @@ func baseStageOf(in prebuildInput, st *dockerfile.Stage, values map[string]strin
 		return v, ok
 	}, 0, nil)
 	earlier := in.File.Stages[:max(slices.Index(in.File.Stages, st), 0)]
-	if !known {
+	// docker refuses an empty name, so with one the build had a value that is
+	// not seen here
+	if !known || name == "" {
 		// the name of a stage holds no :, / or @
 		image := strings.ContainsAny(fromRef.ReplaceAllString(st.Base, ""), ":/@")
 		named := slices.ContainsFunc(earlier, func(s *dockerfile.Stage) bool { return s.Name != "" })

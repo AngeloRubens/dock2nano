@@ -275,7 +275,7 @@ func TestContinuationAndComments(t *testing.T) {
 		{Command: Command{Shell: "apt-get update && " + "    apt-get install -y x", Set: true}, Line: 5},
 		{Command: Command{Shell: "echo a b", Set: true}, Line: 10},
 	})
-	check(t, "Copies", s.Copies, []Copy{{"COPY", "", []string{"a"}, "b", "", "", 9, false, nil}})
+	check(t, "Copies", s.Copies, []Copy{{"COPY", "", []string{"a"}, "b", "", "", 9, false, nil, ""}})
 }
 
 func TestEscapeDirective(t *testing.T) {
@@ -405,7 +405,7 @@ func TestUnknown(t *testing.T) {
 	check(t, "second stage", f.Stages[1].Unknown, []string(nil))
 	s := f.Stages[0]
 	check(t, "Runs", s.Runs, []Run{{Command: Command{Shell: "y", Set: true}, Line: 5}})
-	check(t, "Copies", s.Copies, []Copy{{"COPY", "", []string{"a"}, "b", "", "", 6, false, nil}})
+	check(t, "Copies", s.Copies, []Copy{{"COPY", "", []string{"a"}, "b", "", "", 6, false, nil, ""}})
 	check(t, "Env", s.Env, []EnvVar{ev("P", "$HOME/x")})
 	check(t, "WorkDir", s.WorkDir, "/w/${D}")
 }
@@ -439,7 +439,7 @@ func TestMultiStage(t *testing.T) {
 	check(t, "final Line", fin.Line, 7)
 	check(t, "final inherits no Env", fin.Env, []EnvVar(nil))
 	check(t, "final inherits no WorkDir", fin.WorkDir, "")
-	check(t, "final Copies", fin.Copies, []Copy{{"COPY", "builder", []string{"/out/app"}, "/usr/local/bin/app", "app:app", "", 8, false, nil}})
+	check(t, "final Copies", fin.Copies, []Copy{{"COPY", "builder", []string{"/out/app"}, "/usr/local/bin/app", "app:app", "", 8, false, nil, ""}})
 	check(t, "final Expose", fin.Expose, []string{"8080/tcp", "9090"})
 	check(t, "final User", fin.User, "app")
 	check(t, "final Entrypoint", fin.Entrypoint, Command{Exec: []string{"/usr/local/bin/app"}, Set: true})
