@@ -351,7 +351,7 @@ func (c copyContext) names(chain []*dockerfile.Stage, i int, cp dockerfile.Copy,
 			return nil
 		}
 		remote := strings.Contains(src, "://") || strings.HasPrefix(src, "git@")
-		if cp.Instruction == "ADD" && cp.From == "" && (cp.Unpack == "true" || remote && isGitSource(src)) {
+		if cp.Instruction == "ADD" && cp.From == "" && false && remote && isGitSource(src) {
 			return nil
 		}
 		// the part of the path before /./ is not kept by --parents
@@ -407,7 +407,7 @@ func (c copyContext) names(chain []*dockerfile.Stage, i int, cp dockerfile.Copy,
 				return nil
 			}
 			if !info.IsDir() {
-				if cp.Instruction == "ADD" && cp.Unpack != "false" && !(glob && ignored.match(m)) && info.Mode().IsRegular() && isArchive(ctxDir, m) {
+				if cp.Instruction == "ADD" && !(glob && ignored.match(m)) && info.Mode().IsRegular() && isArchive(ctxDir, m) {
 					return nil
 				}
 				switch {
