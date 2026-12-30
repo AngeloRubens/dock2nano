@@ -343,6 +343,8 @@ The script creates a volume only if no volume of that name exists, from the dire
 
 A volume is kept only when all of this holds: it is named (not anonymous), mounted once in the whole compose file, its source holds no variable, it has no external, name or driver_opts entry and no nocopy option, no other mount of the service is at or under its target, the program is not under it, the package is not a hub package used whole, the target is a plain directory of the package, and the program or the entrypoint was seen making a file in it while it was observed. In all other cases the report has an unsupported line with the reason and nothing is mounted.
 
+Measured once (run 52825987981, ops master 2177c549, nanos nightly kernel, ubuntu-24.04 with KVM): mysql:8.4 converted with --volumes (and command: --skip-name-resolve in the compose file) and a second service nginx; the script run twice, then up, a row written, down, the script again, up: the row was read back, the script changed no byte of the volume, and only the database instance had the disk.
+
 What to know:
 
 - A volume starts from the data written while the image was observed (the database of the first start, its users and passwords, generated keys), not from a docker volume that you have. To bring existing data, load it into the running program.
