@@ -165,10 +165,6 @@ func Write(p *plan.Plan, o Options) (written []string, err error) {
 	if err != nil {
 		return nil, err
 	}
-	// a script of the user is not replaced, with force either
-	if volumeText != "" && exists(volumePath) && !isVolumeScript(volumePath) {
-		return nil, fmt.Errorf("output: %s exists and is not the volume script of this tool (its second line is not the header of the tool): move it away", volumePath)
-	}
 	if !o.Force {
 		if volumeText != "" && exists(volumePath) {
 			return nil, fmt.Errorf("output: %s exists; use force to replace it", volumePath)

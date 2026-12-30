@@ -20,7 +20,6 @@ import (
 	"unicode"
 
 	"github.com/AngeloRubens/dock2nano/internal/compose"
-	"github.com/AngeloRubens/dock2nano/internal/observe"
 	"github.com/AngeloRubens/dock2nano/internal/plan"
 )
 
@@ -77,9 +76,6 @@ func (g *generator) keepVolume(s *compose.Service, si ServiceInput, i int, key s
 	if v.Options != "" {
 		msg += "; the options " + v.Options + " are ignored"
 	}
-	if path.Base(si.Observed.Program) == "postgres" {
-		msg += "; warning: postgres leaves postmaster.pid in its data directory when the instance is killed (ops compose down does that), and the next start on the volume may fail on it (measured with the hub package, not with an observed one)"
-	}
 	g.add(s.Name, plan.Approximated, key, msg)
 	return vol, true
 }
@@ -87,20 +83,11 @@ func (g *generator) keepVolume(s *compose.Service, si ServiceInput, i int, key s
 // whyNotKept says why the named volume s.Volumes[i] is not kept, "" when it is.
 func (g *generator) whyNotKept(s *compose.Service, si ServiceInput, i int) string {
 	v := s.Volumes[i]
-	if g.in.VolumeRefusal != "" {
-		return g.in.VolumeRefusal
-	}
-	if slices.Contains(g.in.Project.Unknown, "include") {
-		return "the compose file has include, which is not read, so it is not known whether the volume is shared"
-	}
 	if g.in.VariableSources[s.Name][v.Index(i)] {
 		return "its source in the compose file holds a variable"
 	}
 	var users []string
 	for _, other := range g.in.Project.Services {
-		if slices.Contains(other.Unknown, "extends") {
-			return "the service " + other.Name + " has extends, which is not read, so it is not known whether the volume is shared"
-		}
 		if slices.Contains(other.Unknown, "volumes_from") {
 			return "the service " + other.Name + " has volumes_from, so it is not known whether the volume is shared"
 		}
@@ -121,10 +108,7 @@ func (g *generator) whyNotKept(s *compose.Service, si ServiceInput, i int) strin
 			return "the volume has " + k + " in the compose file, so its data is one that exists elsewhere"
 		}
 	}
-	if d := g.in.Project.VolumeDrivers[v.Source]; d != "" && d != "local" {
-		return "the volume has the driver " + d + " in the compose file, so its data is one that exists elsewhere"
-	}
-	if v.NoCopy || slices.Contains(strings.Split(v.Options, ","), "nocopy") {
+	if slices.Contains(strings.Split(v.Options, ","), "nocopy") {
 		return "nocopy asks for a volume that does not start from the files of the image"
 	}
 	obs := si.Observed
@@ -139,24 +123,9 @@ func (g *generator) whyNotKept(s *compose.Service, si ServiceInput, i int) strin
 	if !path.IsAbs(target) || target == "/" || strings.ContainsRune(target, ':') || strings.ContainsFunc(target, unicode.IsControl) {
 		return "the target is not a directory that ops can mount on"
 	}
-	if target == "/etc" || strings.HasPrefix(target, "/etc/") {
-		return "it is in /etc, which holds the configuration of the package and files that ops and the tool write"
-	}
-	var mounts []string
 	for j, o := range s.Volumes {
-		if j != i {
-			mounts = append(mounts, o.Target)
-		}
-	}
-	for _, t := range s.Tmpfs {
-		if strings.Contains(t, "$") {
-			return "a tmpfs of the service has a variable in its path, so it is not known whether it is under it"
-		}
-		mounts = append(mounts, t)
-	}
-	for _, t := range mounts {
-		t = path.Clean(t)
-		if t == target || strings.HasPrefix(t, target+"/") {
+		t := path.Clean(o.Target)
+		if j != i && (t == target || strings.HasPrefix(t, target+"/")) {
 			return "another mount of the service (" + t + ") is at or under it"
 		}
 	}
@@ -176,9 +145,6 @@ func (g *generator) whyNotKept(s *compose.Service, si ServiceInput, i int) strin
 			return "in the package " + target + " is, or goes through, a link or a file, not a plain directory"
 		}
 	}
-	if p := startFileUnder(obs, target); p != "" {
-		return "the program is started with a file that is in it (" + p + "), and a later conversion would not update the volume"
-	}
 	for _, p := range slices.Concat(obs.Made, obs.CreatedAtRuntime) {
 		if !strings.HasPrefix(path.Clean(p), target+"/") {
 			continue
@@ -188,37 +154,6 @@ func (g *generator) whyNotKept(s *compose.Service, si ServiceInput, i int) strin
 		}
 	}
 	return "neither the program nor the entrypoint was seen making a file in it that is in the package, so it is not known to be the data directory of the program (it may be another one, or nothing was written while it was observed: --exercise or --exercise-cmd can make it write)"
-}
-
-// startFileUnder is the first file under target that an argument of the program names (an
-// absolute path, or one relative to its working directory, also after "="), such as its script
-// or its configuration; "" when there is none. A file that was made while the image was
-// observed is data and does not count.
-func startFileUnder(obs *observe.Result, target string) string {
-	made := map[string]bool{}
-	for _, p := range slices.Concat(obs.Made, obs.CreatedAtRuntime) {
-		made[path.Clean(p)] = true
-	}
-	for _, arg := range obs.Argv {
-		if strings.HasPrefix(arg, "-") {
-			_, arg, _ = strings.Cut(arg, "=")
-		}
-		if arg == "" {
-			continue
-		}
-		p := path.Clean(arg)
-		if !path.IsAbs(p) {
-			p = path.Join("/", obs.WorkingDir, p)
-		}
-		if !strings.HasPrefix(p, target+"/") || made[p] {
-			continue
-		}
-		fi, err := os.Lstat(filepath.Join(obs.Sysroot, filepath.FromSlash(p)))
-		if err == nil && !fi.IsDir() {
-			return p
-		}
-	}
-	return ""
 }
 
 // keptSize is the size of a volume made from dir: its files, a quarter more and volumeRoom
@@ -243,9 +178,5 @@ func (g *generator) volumesNote() {
 	if !slices.ContainsFunc(g.plan.Services, func(s plan.Service) bool { return len(s.Volumes) > 0 }) {
 		return
 	}
-	name := ""
-	if g.in.ProjectNameFrom != "" {
-		name = "the names of the volumes are made with the project name " + projectName(g.in) + " (from " + g.in.ProjectNameFrom + "; the -p option of docker compose is not known to the tool). "
-	}
-	g.add("", plan.Note, "kept volumes", name+"a volume is created from the files of the package under its directory, as the observation carried them (the data written while the image was observed: databases, users, passwords and keys included), not from all the files of the image there and not from a docker volume that you have. A volume that exists is never written again: a new conversion does not update it. To refresh it, delete it by hand (ops volume delete NAME, with the same OPS_HOME), which loses its data, and run the script again. Run "+plan.VolumeScriptName+" before ops compose up: without the volume the instance does not start (ops reports an ip timeout). ops compose down stops an instance with kill -9, so a program must be able to recover from that. It needs an ops with nanovms/ops#1816: an older one gives the Mounts of one package to the services started after it")
+	g.add("", plan.Note, "kept volumes", "a volume is created from the data written while the image was observed (databases, users, passwords and keys included), not from a docker volume that you have. A volume that exists is never written again: a new conversion does not update it, and it is deleted only by hand (ops volume delete NAME, with the same OPS_HOME), which loses its data. Run "+plan.VolumeScriptName+" before ops compose up: without the volume the instance does not start (ops reports an ip timeout). ops compose down stops an instance with kill -9, so a program must be able to recover from that. It needs an ops with nanovms/ops#1816: an older one gives the Mounts of one package to the services started after it")
 }
