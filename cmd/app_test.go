@@ -336,7 +336,7 @@ func TestParseAllFlags(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := &options{file: "a.yml", out: "out", opsHome: "/h", seconds: 5, pull: true, force: true, strict: true, services: []string{"web", "db"}}
+	want := &options{file: "a.yml", files: 1, out: "out", opsHome: "/h", seconds: 5, pull: true, force: true, strict: true, services: []string{"web", "db"}}
 	if !reflect.DeepEqual(o, want) {
 		t.Fatalf("got %+v, want %+v", o, want)
 	}
