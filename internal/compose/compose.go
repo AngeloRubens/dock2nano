@@ -29,6 +29,8 @@ type Project struct {
 	File string
 	// Unknown lists top-level keys that are not modelled, such as configs.
 	Unknown []string
+	// VolumeDrivers is the driver of each top-level volume that names one, as written.
+	VolumeDrivers map[string]string `json:",omitempty"`
 	// secretFiles maps the name of a secret whose source is a file to that file.
 	secretFiles map[string]string
 }
@@ -244,6 +246,7 @@ func Parse(data []byte) (*Project, error) {
 			if p.Volumes, err = keyNames(e.val, "volumes", &p.Unknown); err != nil {
 				return nil, err
 			}
+			p.VolumeDrivers = volumeDrivers(e.val)
 		case e.key == "secrets":
 			if err := p.parseSecrets(e.val); err != nil {
 				return nil, err
@@ -405,6 +408,36 @@ func keyNames(n *yaml.Node, prefix string, unknown *[]string) ([]string, error) 
 		}
 	}
 	return out, nil
+}
+
+// volumeDrivers reads the driver of the top-level volumes. The shape of n was checked by
+// keyNames; a driver that is not a scalar is given as "?".
+func volumeDrivers(n *yaml.Node) map[string]string {
+	es, err := entries(n)
+	if err != nil {
+		return nil
+	}
+	var out map[string]string
+	for _, e := range es {
+		sub, err := entries(e.val)
+		if err != nil {
+			continue
+		}
+		for _, se := range sub {
+			if se.key != "driver" || isNull(se.val) {
+				continue
+			}
+			driver, err := scalar(se.val)
+			if err != nil {
+				driver = "?"
+			}
+			if out == nil {
+				out = map[string]string{}
+			}
+			out[e.key] = driver
+		}
+	}
+	return out
 }
 
 func (p *Project) parseServices(n *yaml.Node) error {

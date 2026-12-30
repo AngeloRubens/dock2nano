@@ -95,9 +95,9 @@ Run without arguments the tool prints the usage text on stderr and exits with 1.
 | --ops-home DIR | like OPS_HOME of ops: the folder that holds .ops | $OPS_HOME, then the home folder of the user | --ops-home /home/runner |
 | --seconds N | how long each service is observed (must be greater than 0) | 30 | --seconds 90 |
 | --pull | pull the images that are missing on this machine | off | --pull |
-| --force | replace package folders and a compose.yaml that exist | off | --force |
+| --force | replace package folders and a compose.yaml that exist; a create-volumes.sh that the tool did not write is never replaced | off | --force |
 | --strict | exit with status 2 if the report has an unsupported item | off | --strict |
-| --volumes | keep the data of named volumes of the compose file in ops volumes (section "Keeping the data of named volumes"); without it nothing changes | off | --volumes |
+| --volumes | keep the data of named volumes of the compose file in ops volumes (section 11); without it nothing changes | off | --volumes |
 | --short-names | write dns_search: [service] in compose.yaml so a service is reached by the package name (db) and not only as db.service; read only by an ops that includes nanovms/ops#1815 (master since 2177c54), where it is already the default; a released ops (up to 0.1.47, read from its source, not run) ignores it | off | --short-names |
 | --exercise [SVC=]REQ | ask the program for something once it is up so the files it opens only to answer are carried: /health is asked of the first exposed port; http://container:9000/ping names the port; can be repeated; SVC= limits it to one service | none | --exercise web=/admin/login/ |
 | --exercise-host [SVC=]HOST | send HOST as the Host header of the --exercise requests (for a framework that answers 400 to a host it does not allow); at most one per service; one without SVC= is for the services that have none of their own; the front page request keeps the address of the container; --exercise-cmd is not touched | none | --exercise-host web=localhost:8000 |
@@ -346,36 +346,6 @@ The console ends with "java.lang.UnsatisfiedLinkError: no extnet in system libra
 
 "No known failure found" means the console shows none of these, not that the program works.
 
-## Keeping the data of named volumes (--volumes)
-
-Without --volumes nothing is kept: a database loses its rows at each restart of the instance.
-
-    dock2nano convert --volumes -o out
-    ops pkg get eyberg/ops-dns:0.0.1
-    sh out/create-volumes.sh
-    sudo env OPS_HOME=... PATH="$PATH" ops compose up -f out/compose.yaml
-
-For each named volume that can be kept the tool writes "Mounts" in the package.manifest of the service, and the script create-volumes.sh next to compose.yaml. The tool does not run ops: you run the script, after the conversion and before ops compose up, as the user who ran the conversion (it sets the OPS_HOME of the conversion itself).
-
-The name of the ops volume is the project name and the volume name, cleaned to a-z0-9_- and cut, followed by six hex digits of a hash of both (demo_dbdata-1a2b3c): ops volume names are unique in an OPS_HOME and a nanos volume label has at most 31 characters. Two projects with the same project name and volume name share the name, as they do in docker compose.
-
-The script creates a volume only if no volume of that name exists, from the directory of the package (ops volume create NAME -d PACKAGE/sysroot/TARGET -s SIZE). It never writes into, replaces or deletes a volume that exists. It stops with an error, without changing anything, when two volumes have the name (ops cannot tell them apart and compose up fails), when the directory is missing or empty, when ops fails or makes no volume, or when another run holds the lock directory .lock-NAME in the volumes directory (remove it by hand if a run was killed). SIZE is the content of the directory, plus a quarter, plus 1024 MB, rounded up to whole megabytes; the file is sparse. To use another size, edit the line of the script before the first run: growing an existing volume was not tried.
-
-A volume is kept only when all of this holds: it is named (not anonymous), mounted once in the whole compose file, its source holds no variable, it has no external, name or driver_opts entry and no nocopy option, no other mount of the service is at or under its target, the program is not under it, the package is not a hub package used whole, the target is a plain directory of the package, and the program or the entrypoint was seen making a file in it while it was observed. In all other cases the report has an unsupported line with the reason and nothing is mounted.
-
-Measured once (run 52825987981, ops master 2177c549, nanos nightly kernel, ubuntu-24.04 with KVM): mysql:8.4 converted with --volumes (and command: --skip-name-resolve in the compose file) and a second service nginx; the script run twice, then up, a row written, down, the script again, up: the row was read back, the script changed no byte of the volume, and only the database instance had the disk.
-
-What to know:
-
-- A volume starts from the data written while the image was observed (the database of the first start, its users and passwords, generated keys), not from a docker volume that you have. To bring existing data, load it into the running program.
-- A new conversion does not update an existing volume. The program of the new package runs on the old data.
-- Deletion is by hand: ops volume delete NAME (same OPS_HOME). The data is lost.
-- Run the script before ops compose up. A volume that Mounts names and that does not exist is not reported by ops: the instance does not start ("ip timeout").
-- ops compose down stops the instance with kill -9. MySQL 8.4 with its default settings kept the committed rows; other programs were not measured.
-- It needs an ops with nanovms/ops#1816: an older one reads all the manifests into one configuration, so the Mounts of a package reach the services started after it.
-- A forced new conversion without --volumes writes a manifest without Mounts (the program then does not see the data, which stays in the volume) and leaves an old create-volumes.sh where it is.
-- Not tried: more than one volume in a service, a read-only volume (the flag is not enforced), a shared host shutdown, arm64, a released ops.
-
 ## 8. Using it in CI
 
 The workflows of this repository (.github/workflows):
@@ -409,7 +379,7 @@ Details and evidence in docs/limits.md.
 - Native libraries of the JDK ("Native libraries of the JDK that the observation did not open"): the observation opens only the .so files that the program loads under docker, and a program can load another one on nanos (libextnet.so of Netty). For a program that is the java of a JDK the tool carries every .so file of <home>/lib and <home>/lib/server and says how many (note "jdk native libraries"); --no-jdk-libs carries only the opened ones. With the rule halo-a answers 404 (run 46177990226), not a green; the rule covers no other directory than those two.
 - Build arguments: a Dockerfile that needs ARGs without defaults must be given them in a compose file (build.args) or, with --dockerfile, with --build-arg NAME=VALUE (can be repeated; with a compose file it is an error). See docs/limits.md, "ActiveMQ and Keycloak need build arguments: a compose file". Before docker build the tool prints one warning for each ARG without a default that is not given. The value of --build-arg is passed as written, a $ in it is not read as a variable. The warnings come from reading the Dockerfile and the context; none of them runs a build, and none stops it.
 - The observation sees only what runs: code that is not run during the observation is not carried ("Code never run during the observation"); use --exercise, --exercise-cmd and --seconds to make the program run more.
-- Volumes are not converted unless --volumes keeps named ones ("Keeping the data of named volumes"); networks, replicas and healthchecks are not converted (printed in the report).
+- Volumes are not converted unless --volumes keeps named ones (section 11); networks, replicas and healthchecks are not converted (printed in the report).
 - Programs run as root on nanos; uid and gid are set in the manifest only for a nanos that reads them (release 0.1.56 does not).
 - JIT crashes of the JVM on nanos (petclinic) are open; the workaround is -Xint by hand.
 - ip timeout from ops can appear although the guest has an address: run ops again.
@@ -479,3 +449,36 @@ Not measured: rates of any row; the effect of --seconds on a given program; ops 
 - A "port N could not be asked for /" warning: the program was not listening yet or does not speak HTTP; use --exercise, --exercise-cmd or a larger --seconds.
 
 Start modes of the second kind (2026-12-10). Besides the rows that add arguments (httpd) and the rows whose command the card of the server (internal/spec) builds (django, gunicorn with uvicorn workers, uvicorn), a row can say start_command: rewrite with a rule start_rewrite: options that are dropped (haproxy -W, uwsgi --master), renamed (uwsgi --http becomes --http-socket), set to a value (uwsgi --processes 1 --threads 2, puma -w 0), added (haproxy -db) or written before the program (apache2: env APACHE_RUN_USER=www-data ...). Every option of the observed command line must be named by the rule: one that is not (a configuration file such as uwsgi --ini or puma -C, an option that may hold a secret) makes the tool apply nothing and print the item "start mode" as a note. A script run by ruby or perl is matched by the name of the script (puma). When the entrypoint of the image is a script that only starts the program (the docker-entrypoint.sh of haproxy, which adds -W; the observation reads the script from the running container and the tool replaces it only when it is made of the lines of the official script, a script of the user with the same name that does more is kept and the item says on which line it differs) or the program itself (ENTRYPOINT gunicorn; ENTRYPOINT uwsgi was not measured and is not replaced), the row can list its file name in start_entrypoints: the entrypoint is then REPLACED by the new command and the command of the image is cleared; the item "start mode" says "REPLACES the entrypoint of the image (...)". A row can list entrypoints that stay (start_entrypoints_stay: docker-php-entrypoint of the php images, which runs its arguments). An entrypoint with another name is never replaced: the item says so. What wins over the table: --command (the command), an entrypoint: written in the compose file (the entrypoint), --no-hub (the whole table). gunicorn reads bind, worker_class, wsgi_app and chdir from the file given with -c or from gunicorn.conf.py of the working directory when they are written as text (workers and the other settings are not carried; a setting the tool does not know, certfile and raw_env for example, withholds the command and the item names it; a worker class other than uvicorn, a sync worker included, has no single-process form and the item says it was not applied). The rows and what was measured are in docs/acceptance.md and docs/limits.md. The report line always says it is a guess to review, never a guarantee.
+
+## 11. Keeping the data of named volumes (--volumes)
+
+Without --volumes nothing is kept: a database loses its rows at each restart of the instance.
+
+    dock2nano convert --volumes -o out
+    ops pkg get eyberg/ops-dns:0.0.1
+    sh out/create-volumes.sh
+    sudo env OPS_HOME=... PATH="$PATH" ops compose up -f out/compose.yaml
+
+For each named volume that can be kept the tool writes "Mounts" in the package.manifest of the service, and the script create-volumes.sh next to compose.yaml. The tool does not run ops: you run the script, after the conversion and before ops compose up, as the user who ran the conversion (it sets the OPS_HOME of the conversion itself).
+
+The project name is taken as docker compose takes it without -p: COMPOSE_PROJECT_NAME of the environment or of the .env file beside the compose file, then name: of the compose file with its variables expanded, then the folder. The tool prints the one it used; with -p docker compose would use another, which the tool cannot know. When the name cannot be determined (name: or COMPOSE_PROJECT_NAME uses a variable that is not set, the .env cannot be read or parsed, COMPOSE_ENV_FILES is set) no volume is kept.
+
+The name of the ops volume is the project name and the volume name, cleaned to a-z0-9_- and cut, followed by six hex digits of a hash of both (demo_dbdata-1a2b3c): ops volume names are unique in an OPS_HOME and a nanos volume label has at most 31 characters. Two projects with the same project name and volume name share the name, as they do in docker compose.
+
+The script creates a volume only if no volume of that name exists, from the directory of the package (ops volume create NAME -d PACKAGE/sysroot/TARGET -s SIZE). It never writes into, replaces or deletes a volume that exists. It first checks every volume, and stops without changing anything when two files of the volumes directory start with NAME: (ops takes each one as a volume of that name, a copy or a backup too: keep them elsewhere) or when the directory of a volume to create is missing or empty. It also stops with an error when ops fails or makes no volume, when it cannot write in the volumes directory, or when another run holds the lock directory .lock-NAME in the volumes directory (remove it by hand if a run was killed). SIZE is the content of the directory, plus a quarter, plus 1024 MB, rounded up to whole megabytes; the file is sparse. To use another size, edit the line of the script before the first run: growing an existing volume was not tried.
+
+A volume is kept only when all of this holds: it is named (not anonymous), mounted once in the whole compose file, the file has no include and no service has extends or volumes_from, its source holds no variable, it has no external, name or driver_opts entry, no driver other than local and no nocopy option, no other mount or tmpfs of the service is at or under its target, its target is not /etc or under it, neither the program nor a file named by its arguments (a script, a configuration) is under it, the package is not a hub package used whole, the target is a plain directory of the package, and the program or the entrypoint was seen making a file in it while it was observed (opened to create, or renamed into place with rename; link is not counted). In all other cases the report has an unsupported line with the reason and nothing is mounted.
+
+Measured once (run 52825987981, ops master 2177c549, nanos nightly kernel, ubuntu-24.04 with KVM): mysql:8.4 converted with --volumes (and command: --skip-name-resolve in the compose file) and a second service nginx; the script run twice, then up, a row written, down, the script again, up: the row was read back, the script changed no byte of the volume, and only the database instance had the disk.
+
+What to know:
+
+- A volume starts from the files of the package under that directory, as the observation carried them (the database of the first start, its users and passwords, generated keys): not from all the files that the image has there, as a new docker volume does, and not from a docker volume that you have. To bring existing data, load it into the running program.
+- A new conversion does not update an existing volume. The program of the new package runs on the old data. To refresh a volume, delete it and run the script again.
+- Deletion is by hand: ops volume delete NAME (same OPS_HOME). The data is lost.
+- postgres observed from your image (--no-hub): ops compose down kills it, postmaster.pid stays on the volume and the next start may fail on it. It was measured with the hub package (docs/limits.md), not with an observed one.
+- Run the script before ops compose up. A volume that Mounts names and that does not exist is not reported by ops: the instance does not start ("ip timeout").
+- ops compose down stops the instance with kill -9. MySQL 8.4 with its default settings kept the committed rows; other programs were not measured.
+- It needs an ops with nanovms/ops#1816: an older one reads all the manifests into one configuration, so the Mounts of a package reach the services started after it.
+- A forced new conversion without --volumes writes a manifest without Mounts (the program then does not see the data, which stays in the volume) and leaves an old create-volumes.sh where it is.
+- Not tried: more than one volume in a service, a read-only volume (the flag is not enforced), a shutdown of the host, arm64, a released ops.

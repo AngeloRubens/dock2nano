@@ -54,3 +54,81 @@ func TestVolumesFlag(t *testing.T) {
 		}
 	}
 }
+
+// volumeName converts a project of the folder "docker", whose compose file starts with head,
+// with env set and, when dotenv is not empty, a .env beside the file. It gives the name of the
+// ops volume ("" when none is kept) and the output.
+func volumeName(t *testing.T, head, dotenv string, env map[string]string) (string, string) {
+	t.Helper()
+	h := newHarness(t)
+	h.dir = filepath.Join(h.dir, "docker") // the same folder name for every project
+	h.write("compose.yaml", head+"services:\n  db:\n    image: db:1\n    volumes:\n      - dbdata:/var/lib/mysql\nvolumes:\n  dbdata:\n")
+	if dotenv != "" {
+		h.write(".env", dotenv)
+	}
+	for k, v := range env {
+		h.env[k] = v
+	}
+	h.haveAll("db:1")
+	h.write("sys/var/lib/mysql/ibdata1", "data")
+	sys := filepath.Join(h.dir, "sys")
+	h.app.Observe = func(ctx context.Context, o observe.Options) (*observe.Result, error) {
+		if want := []string{"/var/lib/mysql"}; !reflect.DeepEqual(o.CarryRenamed, want) {
+			t.Errorf("CarryRenamed = %v, want %v", o.CarryRenamed, want)
+		}
+		return &observe.Result{Sysroot: sys, Program: "/usr/bin/app", Argv: []string{"/usr/bin/app"}, Made: []string{"/var/lib/mysql/ibdata1"}}, nil
+	}
+	h.mustRun(0, "convert", "--volumes")
+	out := h.stdout.String() + h.stderr.String()
+	for n := range h.wrote[0].Services[0].Manifest.Mounts {
+		return n, out
+	}
+	return "", out
+}
+
+func TestVolumeNameFollowsTheProjectNameOfCompose(t *testing.T) {
+	for label, c := range map[string]struct {
+		head, dotenv string
+		env          map[string]string
+		project      string
+	}{
+		"folder":            {project: "docker"},
+		"name":              {head: "name: shop\n", project: "shop"},
+		"name variable":     {head: "name: ${PROJ}\n", env: map[string]string{"PROJ": "bank"}, project: "bank"},
+		"name default":      {head: "name: ${PROJ:-mail}\n", project: "mail"},
+		"name from .env":    {head: "name: ${PROJ}\n", dotenv: "PROJ=wiki\n", project: "wiki"},
+		"environment":       {head: "name: shop\n", env: map[string]string{"COMPOSE_PROJECT_NAME": "bank"}, project: "bank"},
+		".env":              {head: "name: shop\n", dotenv: "COMPOSE_PROJECT_NAME=wiki\n", project: "wiki"},
+		"environment first": {dotenv: "COMPOSE_PROJECT_NAME=wiki\n", env: map[string]string{"COMPOSE_PROJECT_NAME": "bank"}, project: "bank"},
+	} {
+		t.Run(label, func(t *testing.T) {
+			name, out := volumeName(t, c.head, c.dotenv, c.env)
+			if !strings.HasPrefix(name, c.project+"_dbdata-") {
+				t.Errorf("name = %q, want the project %s", name, c.project)
+			}
+			if !strings.Contains(out, "the project name is "+c.project+" (from ") {
+				t.Errorf("the name used is not printed:\n%s", out)
+			}
+		})
+	}
+}
+
+func TestVolumeNotKeptWithoutAProjectName(t *testing.T) {
+	for label, c := range map[string]struct {
+		head, dotenv string
+		env          map[string]string
+	}{
+		"name unset":    {head: "name: ${NOPE_PROJ}\n"},
+		".env unset":    {dotenv: "COMPOSE_PROJECT_NAME=${NOPE_PROJ}\n"},
+		".env broken":   {dotenv: "this is not an entry\n"},
+		"env files":     {env: map[string]string{"COMPOSE_ENV_FILES": "prod.env"}},
+		"name mistaken": {head: "name: ${}\n"},
+	} {
+		t.Run(label, func(t *testing.T) {
+			name, out := volumeName(t, c.head, c.dotenv, c.env)
+			if name != "" || !strings.Contains(out, "cannot be determined") {
+				t.Errorf("name = %q\n%s", name, out)
+			}
+		})
+	}
+}

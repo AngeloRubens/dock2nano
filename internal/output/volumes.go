@@ -5,6 +5,7 @@ package output
 
 import (
 	"fmt"
+	"os"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -22,10 +23,25 @@ func singleQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
+// isVolumeScript tells whether path is a regular file with the header of the volume script.
+func isVolumeScript(path string) bool {
+	fi, err := os.Lstat(path)
+	if err != nil || !fi.Mode().IsRegular() {
+		return false
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	lines := strings.SplitN(string(data), "\n", 3)
+	return len(lines) > 1 && lines[1] == plan.VolumeScriptHeader
+}
+
 // volumeScript is the text of the script that creates the volumes of p in the ops home, or ""
 // when p has none.
 func volumeScript(p *plan.Plan, home string) (string, error) {
-	var calls strings.Builder
+	// every volume is checked before the first one is made
+	var checks, calls strings.Builder
 	seen := map[string]bool{}
 	for _, s := range p.Services {
 		for _, v := range s.Volumes {
@@ -39,6 +55,7 @@ func volumeScript(p *plan.Plan, home string) (string, error) {
 			}
 			seen[v.Name] = true
 			seed := "/.ops/local_packages/" + p.Arch + "/" + s.PackageName + "/sysroot" + v.Target
+			fmt.Fprintf(&checks, "check %s \"$OPS_HOME\"%s\n", singleQuote(v.Name), singleQuote(seed))
 			fmt.Fprintf(&calls, "ensure %s \"$OPS_HOME\"%s %s\n", singleQuote(v.Name), singleQuote(seed), singleQuote(v.Size))
 		}
 	}
@@ -49,7 +66,7 @@ func volumeScript(p *plan.Plan, home string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("output: ops home: %w", err)
 	}
-	return "#!/bin/sh\n" + plan.VolumeScriptHeader + "\n" + volumeScriptHead + "OPS_HOME=" + singleQuote(abs) + "\n" + volumeScriptBody + calls.String(), nil
+	return "#!/bin/sh\n" + plan.VolumeScriptHeader + "\n" + volumeScriptHead + "OPS_HOME=" + singleQuote(abs) + "\n" + volumeScriptBody + checks.String() + calls.String(), nil
 }
 
 const volumeScriptHead = `# Run it before "ops compose up", with sh, as the user who ran the conversion. It creates each
@@ -76,29 +93,53 @@ unlock() {
 trap unlock EXIT
 trap 'exit 1' HUP INT TERM
 
-# count NAME sets n to the number of volumes of that name
+# count NAME sets n to the number of volumes of that name: ops takes every file whose name
+# starts with NAME: as one
 count() {
 	n=0
-	for f in "$volumes/$1":*.raw; do
-		if [ -e "$f" ]; then
+	for f in "$volumes/$1":*; do
+		if [ -f "$f" ]; then
 			n=$((n + 1))
 		fi
 	done
+}
+
+# holds_file DIRECTORY
+holds_file() {
+	[ -n "$(find "$1" -type f | sed -n 1p)" ]
+}
+
+# several NAME
+several() {
+	fail "$n files in $volumes start with $1: and ops takes each one as a volume of that name, so it cannot tell them apart; move all but the one with your data out of that directory$2"
+}
+
+# check NAME DIRECTORY
+check() {
+	count "$1"
+	if [ "$n" -gt 1 ]; then
+		several "$1" ". Nothing was changed"
+	fi
+	if [ "$n" -eq 0 ]; then
+		[ -d "$2" ] || fail "the directory $2 is not there: convert again with the same OPS_HOME. Nothing was changed"
+		holds_file "$2" || fail "the directory $2 holds no file. Nothing was changed"
+	fi
 }
 
 # ensure NAME DIRECTORY SIZE
 ensure() {
 	count "$1"
 	if [ "$n" -gt 1 ]; then
-		fail "$n volumes are called $1 in $volumes and ops cannot tell them apart; move away all but the one with your data. Nothing was changed"
+		several "$1" ""
 	fi
 	if [ "$n" -eq 1 ]; then
 		printf '%s\n' "volume $1 exists: it is kept as it is"
 		return 0
 	fi
-	[ -d "$2" ] || fail "the directory $2 is not there: convert again with the same OPS_HOME"
-	[ -n "$(find "$2" -type f | head -n 1)" ] || fail "the directory $2 holds no file"
-	mkdir "$volumes/.lock-$1" || fail "cannot make $volumes/.lock-$1: another run is creating the volume, or one was killed (remove that empty directory when none runs)"
+	if ! mkdir "$volumes/.lock-$1"; then
+		[ ! -d "$volumes/.lock-$1" ] || fail "$volumes/.lock-$1 exists: another run is creating the volume, or one was killed (remove that empty directory when none runs)"
+		fail "cannot make $volumes/.lock-$1: check that you can write in $volumes (run the script as the user who ran the conversion)"
+	fi
 	lock=$volumes/.lock-$1
 	count "$1"
 	if [ "$n" -eq 0 ]; then

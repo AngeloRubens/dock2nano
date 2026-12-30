@@ -266,6 +266,35 @@ func CreatedPaths(trace []byte, workingDir string, from int) []string {
 	return out
 }
 
+// RenamedPaths returns, sorted, cleaned and without duplicates, the paths that a successful
+// rename, renameat or renameat2 from line from on put a file at, read as CreatedPaths reads its
+// own. link and linkat are not counted.
+func RenamedPaths(trace []byte, workingDir string, from int) []string {
+	var out []string
+	for _, p := range scan(trace, workingDir, from).renamed {
+		if !NotCarried(p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// renameTarget is the second path of a rename, from the text after the first one; "" when it
+// cannot be told (relative to a descriptor, or to a directory that is not known).
+func renameTarget(after, dir string) string {
+	name, _, relativeToCwd, ok := FirstQuoted(strings.TrimPrefix(after, ", "))
+	if !ok || name == "" {
+		return ""
+	}
+	if !strings.HasPrefix(name, "/") {
+		if !relativeToCwd || dir == "" {
+			return ""
+		}
+		name = path.Join(dir, name)
+	}
+	return path.Clean(name)
+}
+
 // cwdSet is the working directory of each process. Processes that share their directory (a thread,
 // or a clone with CLONE_FS) share one cell, so that a chdir of one is the chdir of the others, as in
 // the kernel.
@@ -322,7 +351,7 @@ var cloneStart = regexp.MustCompile(`^(?:\[pid +(\d+)\] +|(\d+) +)(?:clone3?|for
 var pidChanged = regexp.MustCompile(`<pid changed to \d+ \.\.\.>`)
 
 type scanned struct {
-	paths, executed, created []string
+	paths, executed, created, renamed []string
 	// execCwd is the working directory of the process on each line of an execve, before it
 	execCwd map[int]string
 }
@@ -363,6 +392,8 @@ func scan(trace []byte, workingDir string, from int) scanned {
 	chdirDone := map[string]bool{}
 	waitingExec := map[string]string{}
 	waitingChdir := map[string]string{}
+	renamed := map[string]bool{}
+	waitingRename := map[string]string{}
 	active := ""
 	execCwd := map[int]string{}
 
@@ -460,6 +491,13 @@ func scan(trace []byte, workingDir string, from int) scanned {
 		if strings.HasPrefix(rest, "<... ") {
 			result, found := ResultOf(rest)
 			switch {
+			case strings.HasPrefix(rest, "<... rename"):
+				if p, ok := waitingRename[pid]; ok {
+					delete(waitingRename, pid)
+					if found && result == "0" {
+						renamed[p] = true
+					}
+				}
 			case strings.HasPrefix(rest, "<... execve resumed>"):
 				if waiting, ok := waitingExec[pid]; ok {
 					delete(waitingExec, pid)
@@ -507,6 +545,16 @@ func scan(trace []byte, workingDir string, from int) scanned {
 			}
 			if call[1] == "execve" && result != "0" {
 				continue
+			}
+		}
+		// the target of a rename does not depend on whether its source can be told
+		if strings.HasPrefix(call[1], "rename") && collect {
+			if p := renameTarget(after, cwd.get(pid)); p != "" && p != "/" {
+				if unfinished {
+					waitingRename[pid] = p
+				} else {
+					renamed[p] = true
+				}
 			}
 		}
 
@@ -569,6 +617,10 @@ func scan(trace []byte, workingDir string, from int) scanned {
 	for p := range made {
 		r.created = append(r.created, p)
 	}
+	for p := range renamed {
+		r.renamed = append(r.renamed, p)
+	}
+	sort.Strings(r.renamed)
 	sort.Strings(r.paths)
 	sort.Strings(r.executed)
 	sort.Strings(r.created)

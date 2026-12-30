@@ -164,6 +164,10 @@ func (r *run) readImageFile(ctx context.Context, id, path, imageUser string) (f 
 }
 
 type Options struct {
+	// CarryRenamed are directories of the image: a file renamed into place under one of them is
+	// carried and listed in Made, as if it had been opened to create. Empty changes nothing.
+	CarryRenamed []string
+
 	// Image is the image to observe. It is required.
 	Image string
 	// Pull fetches the image when this machine does not have it. When it is false and the image
@@ -322,7 +326,8 @@ type Result struct {
 	CreatedAtRuntime []string
 
 	// Made are the paths that anything in the trace opened to create, the entrypoint included
-	// (CreatedAtRuntime has only those of the program). They say where the image writes its data.
+	// (CreatedAtRuntime has only those of the program), and those renamed into place under
+	// Options.CarryRenamed. They say where the image writes its data.
 	Made []string
 
 	// Vanished is how many files the program created while it ran that docker cp could not find at
@@ -1217,6 +1222,22 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 		early = append(early, e)
 	}
 
+	// What was renamed into place in the directory of a volume (a database writes a temporary file
+	// and renames it) is carried too, and counts as made: the volume starts from it.
+	var renamed []string
+	if len(r.o.CarryRenamed) > 0 {
+		for _, p := range trace.RenamedPaths(raw, startDir, 0) {
+			if !slices.ContainsFunc(r.o.CarryRenamed, func(dir string) bool { return strings.HasPrefix(p, dir+"/") }) {
+				continue
+			}
+			renamed = append(renamed, p)
+			r.created[p] = true
+			if !slices.Contains(touched, p) {
+				touched = append(touched, p)
+			}
+		}
+	}
+
 	// The program was run as a user that is not root, and nanos runs it as root. A program that
 	// starts as root looks the user of its configuration up by name (nginx: "user nginx;"), which
 	// it never does while it already runs as that user, so the observation did not open the files
@@ -1381,7 +1402,7 @@ func (r *run) observe(ctx context.Context, sysroot string) (*Result, error) {
 		AnsweredPorts:      slices.Clone(r.answered),
 		NotAskedPorts:      slices.Clone(r.notAsked),
 		CreatedAtRuntime:   created,
-		Made:               trace.CreatedPaths(raw, startDir, 0),
+		Made:               append(trace.CreatedPaths(raw, startDir, 0), renamed...),
 		Vanished:           len(r.gone),
 		PassedOver:         passedOver,
 		PassedJVM:          final.JVMLauncher,

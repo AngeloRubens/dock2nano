@@ -91,6 +91,19 @@ func (a *App) convert(ctx context.Context, o *options) (int, error) {
 		return 0, err
 	}
 
+	// with --volumes the name is part of the name of each ops volume: two projects that docker
+	// compose keeps apart must not share one
+	var volumeRefusal, nameFrom string
+	if o.volumes && o.dockerfile == "" {
+		name, from, why := a.composeProjectName(project.Name, dir)
+		if why != "" {
+			volumeRefusal = "the project name, which is part of the name of the volume, cannot be determined: " + why
+			fmt.Fprintf(a.Stderr, "--volumes: no volume is kept: %s\n", volumeRefusal)
+		} else {
+			project.Name, nameFrom = name, from
+			fmt.Fprintf(a.Stderr, "--volumes: the project name is %s (from %s); it is part of the name of each ops volume\n", name, from)
+		}
+	}
 	if project.Name == "" {
 		project.Name = projectNameOf(dir)
 	}
@@ -386,7 +399,7 @@ func (a *App) convert(ctx context.Context, o *options) (int, error) {
 			return 0, err
 		}
 	}
-	in := gen.Input{Project: project, Dir: dir, Services: inputs, Skipped: skipped, Arch: arch, ShortNames: o.shortNames, KeepVolumes: o.volumes, VariableSources: varSources, ToolName: ToolName}
+	in := gen.Input{Project: project, Dir: dir, Services: inputs, Skipped: skipped, Arch: arch, ShortNames: o.shortNames, KeepVolumes: o.volumes, VariableSources: varSources, VolumeRefusal: volumeRefusal, ProjectNameFrom: nameFrom, ToolName: ToolName}
 	in.HostEnv = a.valueLookup()
 	in.ReadFile = a.ReadFile
 	in.Stat = a.Stat
@@ -935,6 +948,14 @@ func (a *App) prepare(ctx context.Context, o *options, p *compose.Project, dir s
 	}
 	oo.Binds, bindNotes = rs.mountBinds(ba, s.Name, ba.binds(s, dir))
 	oo.Binds = append(oo.Binds, hiddenVolumes(s)...)
+	if o.volumes {
+		// a file renamed into place in the directory of a volume is data of it too
+		for _, v := range s.Volumes {
+			if v.Type == "volume" && v.Source != "" && path.IsAbs(v.Target) && path.Clean(v.Target) != "/" {
+				oo.CarryRenamed = append(oo.CarryRenamed, path.Clean(v.Target))
+			}
+		}
+	}
 	oo.Seconds = o.seconds
 	oo.NoJDKLibs = o.noJDKLibs
 	// DOCK2NANO_KEEP_TRACE names a directory where the raw strace output of each service is kept

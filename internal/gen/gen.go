@@ -148,6 +148,14 @@ type Input struct {
 	// KeepVolumes keeps the data of named volumes in ops volumes (--volumes): see volumes.go.
 	KeepVolumes bool
 
+	// VolumeRefusal, when not empty, is why no volume can be kept in this run. Read only with
+	// KeepVolumes.
+	VolumeRefusal string
+
+	// ProjectNameFrom says where the project name came from, for the report of the kept
+	// volumes. Read only with KeepVolumes.
+	ProjectNameFrom string
+
 	// VariableSources holds, by compose name, the indexes of the volume entries of the service
 	// whose source held a variable in the file. Read only with KeepVolumes.
 	VariableSources map[string]map[int]bool

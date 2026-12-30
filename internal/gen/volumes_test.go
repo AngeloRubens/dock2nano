@@ -180,3 +180,113 @@ func TestAnonymousVolumeWithTheOption(t *testing.T) {
 	p := mustGen(t, in)
 	want1(t, p, "db", plan.Unsupported, "volumes[0]", "--volumes keeps named volumes only")
 }
+
+func TestVolumeNotKeptOfTheComposeFile(t *testing.T) {
+	const plain = "    volumes: [dbdata:/var/lib/mysql]\n"
+	for name, c := range map[string]struct {
+		service, more, why string
+	}{
+		"nocopy long":   {service: "    volumes:\n      - type: volume\n        source: dbdata\n        target: /var/lib/mysql\n        volume:\n          nocopy: true\n", why: "nocopy"},
+		"tmpfs key":     {service: plain + "    tmpfs: /var/lib/mysql/tmp\n", why: "at or under it"},
+		"tmpfs list":    {service: plain + "    tmpfs: [\"/var/lib/mysql:size=1m\"]\n", why: "at or under it"},
+		"tmpfs unknown": {service: plain + "    tmpfs: ${T}\n", why: "a tmpfs of the service has a variable"},
+		"extends":       {service: plain, more: "  other:\n    extends:\n      service: db\n", why: "has extends"},
+		"include":       {service: plain, more: "include: [other.yaml]\n", why: "has include"},
+		"plugin driver": {service: plain, more: "volumes:\n  dbdata:\n    driver: rexray/ebs\n", why: "has the driver rexray/ebs"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, err := compose.Parse([]byte("name: proj\nservices:\n  db:\n    image: db:1\n" + c.service + c.more))
+			if err != nil {
+				t.Fatal(err)
+			}
+			in, _, _ := volumeInput(t)
+			in.Project = p
+			got := mustGen(t, in)
+			if m := got.Services[0].Manifest.Mounts; len(m) != 0 {
+				t.Fatalf("it is kept: %v", m)
+			}
+			want1(t, got, "db", plan.Unsupported, "volumes[0]", c.why)
+		})
+	}
+}
+
+func TestKeptVolumeOfTheLocalDriver(t *testing.T) {
+	p, err := compose.Parse([]byte("name: proj\nservices:\n  db:\n    image: db:1\n    volumes: [dbdata:/var/lib/mysql]\nvolumes:\n  dbdata:\n    driver: local\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.VolumeDrivers["dbdata"] != "local" {
+		t.Errorf("VolumeDrivers = %v", p.VolumeDrivers)
+	}
+	in, _, _ := volumeInput(t)
+	in.Project = p
+	if m := mustGen(t, in).Services[0].Manifest.Mounts; len(m) != 1 {
+		t.Errorf("Mounts = %v", m)
+	}
+}
+
+func TestVolumeNotKeptOfTheProgram(t *testing.T) {
+	for name, c := range map[string]struct {
+		argv []string
+		cwd  string
+	}{
+		"script":           {argv: []string{"node", "/var/lib/mysql/server.js"}},
+		"relative script":  {argv: []string{"node", "server.js"}, cwd: "/var/lib/mysql"},
+		"relative path":    {argv: []string{"node", "mysql/server.js"}, cwd: "/var/lib"},
+		"value of a flag": {argv: []string{"app", "--config=/var/lib/mysql/server.js"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			in, _, obs := volumeInput(t)
+			obs.Argv, obs.WorkingDir = c.argv, c.cwd
+			put(t, obs.Sysroot, "var/lib/mysql/server.js")
+			p := mustGen(t, in)
+			if m := p.Services[0].Manifest.Mounts; len(m) != 0 {
+				t.Fatalf("it is kept: %v", m)
+			}
+			want1(t, p, "db", plan.Unsupported, "volumes[0]", "started with a file that is in it (/var/lib/mysql/server.js)")
+		})
+	}
+}
+
+// a file that the program made is data, also when an argument names it
+func TestKeptVolumeOfADataFileInTheArguments(t *testing.T) {
+	in, _, obs := volumeInput(t)
+	obs.Argv = []string{"app", "--data", "/var/lib/mysql/ibdata1", "/var/lib/mysql/absent"}
+	if m := mustGen(t, in).Services[0].Manifest.Mounts; len(m) != 1 {
+		t.Errorf("Mounts = %v", m)
+	}
+}
+
+func TestVolumeInEtcNotKept(t *testing.T) {
+	for _, target := range []string{"/etc", "/etc/app"} {
+		in, db, obs := volumeInput(t)
+		db.Volumes[0].Target = target
+		put(t, obs.Sysroot, strings.TrimPrefix(target, "/")+"/made")
+		obs.Made = []string{target + "/made"}
+		p := mustGen(t, in)
+		if m := p.Services[0].Manifest.Mounts; len(m) != 0 {
+			t.Fatalf("%s is kept: %v", target, m)
+		}
+		want1(t, p, "db", plan.Unsupported, "volumes[0]", "it is in /etc")
+	}
+}
+
+func TestVolumeReportOfTheProjectName(t *testing.T) {
+	in, _, _ := volumeInput(t)
+	in.ProjectNameFrom = "name: of the compose file"
+	want1(t, mustGen(t, in), "", plan.Note, "kept volumes", "the project name proj (from name: of the compose file")
+
+	in.VolumeRefusal = "no name for it"
+	p := mustGen(t, in)
+	if m := p.Services[0].Manifest.Mounts; len(m) != 0 {
+		t.Fatalf("it is kept: %v", m)
+	}
+	want1(t, p, "db", plan.Unsupported, "volumes[0]", "no name for it")
+}
+
+func TestKeptVolumeOfPostgresWarns(t *testing.T) {
+	in, _, obs := volumeInput(t)
+	obs.Program = "/usr/lib/postgresql/16/bin/postgres"
+	p := mustGen(t, in)
+	want1(t, p, "db", plan.Approximated, "volumes[0]", "postmaster.pid")
+}

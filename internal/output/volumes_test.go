@@ -1,6 +1,7 @@
 package output
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -214,5 +215,95 @@ func TestVolumeScriptRefusesABadVolume(t *testing.T) {
 		if _, err := Write(r.plan, Options{OpsHome: r.home, ComposePath: r.compose}); err == nil {
 			t.Errorf("%s: no error", name)
 		}
+	}
+}
+
+// ops takes every file whose name starts with NAME: as a volume of that name (GetVolumes)
+func TestVolumeScriptCountsEveryFileOfTheName(t *testing.T) {
+	r := newVolumeRun(t)
+	r.write(false)
+	dir := filepath.Join(r.home, ".ops", "volumes")
+	os.MkdirAll(dir, 0o755)
+	for _, n := range []string{"p_db-abc123:1.raw", "p_db-abc123:1.raw.bak"} {
+		os.WriteFile(filepath.Join(dir, n), []byte("x"), 0o600)
+	}
+	out, err := r.run()
+	if err == nil || !strings.Contains(out, "out of that directory") {
+		t.Errorf("error %v: %s", err, out)
+	}
+}
+
+func TestVolumeScriptOfTheUserIsNotReplaced(t *testing.T) {
+	for _, force := range []bool{true, false} {
+		r := newVolumeRun(t)
+		os.MkdirAll(r.out, 0o755)
+		os.WriteFile(r.script, []byte("#!/bin/sh\necho mine\n"), 0o755)
+		_, err := Write(r.plan, Options{OpsHome: r.home, ComposePath: r.compose, Force: force})
+		if err == nil || !strings.Contains(err.Error(), "is not the volume script of this tool") {
+			t.Errorf("force %v: error = %v", force, err)
+		}
+		if b, _ := os.ReadFile(r.script); !strings.Contains(string(b), "echo mine") {
+			t.Errorf("force %v: the script of the user is gone", force)
+		}
+	}
+}
+
+func TestVolumeScriptChecksAllBeforeItCreates(t *testing.T) {
+	r := newVolumeRun(t)
+	v := r.plan.Services[0].Volumes[0]
+	r.plan.Services[0].Volumes = append(r.plan.Services[0].Volumes, plan.Volume{Name: "p_two-abc123", Target: v.Target, Size: "1m"})
+	r.write(false)
+	dir := filepath.Join(r.home, ".ops", "volumes")
+	os.MkdirAll(dir, 0o755)
+	for _, n := range []string{"p_two-abc123:1.raw", "p_two-abc123:2.raw"} {
+		os.WriteFile(filepath.Join(dir, n), nil, 0o600)
+	}
+	out, err := r.run()
+	if err == nil || !strings.Contains(out, "Nothing was changed") {
+		t.Fatalf("error %v: %s", err, out)
+	}
+	if c := r.calls(); len(c) != 0 {
+		t.Errorf("a volume was made before the check: %q", c)
+	}
+}
+
+func TestVolumeScriptHasNoBrokenPipe(t *testing.T) {
+	r := newVolumeRun(t)
+	r.write(false)
+	data := filepath.Join(r.home, ".ops", "local_packages", "amd64", "p_db", "sysroot") + r.plan.Services[0].Volumes[0].Target
+	for i := 0; i < 3000; i++ {
+		if err := os.WriteFile(filepath.Join(data, fmt.Sprintf("%0200d", i)), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// a shell that ignores SIGPIPE, as some CI runners do, makes find report the closed pipe
+	text, err := os.ReadFile(r.script)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.SplitN(string(text), "\n", 3)
+	os.WriteFile(r.script, []byte(lines[0]+"\n"+lines[1]+"\ntrap '' PIPE\n"+lines[2]), 0o755)
+	out, err := r.run()
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if strings.Contains(out, "find:") {
+		t.Errorf("noise of find: %.300s", out)
+	}
+}
+
+func TestVolumeScriptWithoutPermission(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes anywhere")
+	}
+	r := newVolumeRun(t)
+	r.write(false)
+	dir := filepath.Join(r.home, ".ops", "volumes")
+	os.MkdirAll(dir, 0o755)
+	os.Chmod(dir, 0o555)
+	t.Cleanup(func() { os.Chmod(dir, 0o755) })
+	out, err := r.run()
+	if err == nil || !strings.Contains(out, "check that you can write in") || strings.Contains(out, "another run") {
+		t.Errorf("error %v: %s", err, out)
 	}
 }

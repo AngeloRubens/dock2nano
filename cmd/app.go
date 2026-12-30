@@ -64,7 +64,8 @@ Flags of convert:
                      a build argument for the Dockerfile of --dockerfile (can be repeated);
                      with a compose file the build arguments are given in it (build.args)
   --pull             pull the images that are missing on this machine
-  --force            replace package folders and a compose.yaml that exist
+  --force            replace package folders and a compose.yaml that exist (a create-volumes.sh
+                     that the tool did not write is never replaced)
   --strict           exit with status 2 if the report has an unsupported item
   --volumes          keep the data of named volumes of the compose file in ops volumes: writes
                      Mounts in package.manifest and create-volumes.sh next to compose.yaml, which
