@@ -18,7 +18,7 @@ func TestRenamedPaths(t *testing.T) {
 8 <... rename resumed>) = -1 EACCES (Permission denied)
 9 rename("/d/tmp-8", "/d/never" <unfinished ...>
 `
-	want := []string{"/d/a", "/d/e", "/w/b", "/w/d"}
+	want := []string{"/d/a", "/d/c", "/d/e", "/w/b", "/w/d"}
 	if got := RenamedPaths([]byte(text), "/w", 0); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}

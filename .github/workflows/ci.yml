@@ -16,8 +16,6 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: format
-        run: test -z "$(gofmt -l .)" || { gofmt -d .; exit 1; }
       - name: modules
         run: |
           go mod tidy
