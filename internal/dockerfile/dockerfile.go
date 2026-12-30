@@ -245,6 +245,8 @@ type Copy struct {
 	Parents bool
 	// Excludes are the values of --exclude.
 	Excludes []string
+	// Unpack is "true" or "false" with --unpack, "" without it.
+	Unpack string
 }
 
 // Run is a RUN instruction. Its options (--mount and the others) and its
@@ -341,5 +343,10 @@ func (c *Copy) option(o option) {
 		c.Parents = o.value != "false"
 	case "exclude":
 		c.Excludes = append(c.Excludes, o.value)
+	case "unpack":
+		c.Unpack = "true"
+		if o.value == "false" {
+			c.Unpack = "false"
+		}
 	}
 }

@@ -219,6 +219,8 @@ Quarkus fast-jar dependencies are a bounded exception. When the observed Java co
 
 COPY and ADD with --carry-copied: the flag (off by default) adds to the package what the COPY and ADD of the built stages put in the built image (docs/usage.md, "Files of COPY and ADD"). It does not cover files made by RUN outside those destinations (pip install, npm ci, a build in the same stage), libraries that those files need and that the observation did not open, a destination reached through a link, or, in a directory of the system, a source whose file names are not known. ONBUILD COPY and ONBUILD ADD of a stage that another is built from are not carried (the report says it); ONBUILD of an external base image is not looked at.
 
+Readiness of a dependency: on a user network, a service started for the observation of another that declares a port (ports or EXPOSE) and opens no tcp port at all is now waited for the full time (60 seconds), then taken as running with a note; before, the DNS listener of Docker was counted as a port of the program and the wait ended early.
+
 ## JVM crashes with compiled code
 
 Cause: on nanos, JIT-compiled code crashed the JVM at random places in the petclinic (GlassFish) case: 5 of 5 runs without -Xint failed. Java servers under emulation were also not stable: 12 Java servers started on CI but not stably (ActiveMQ, Helidon, WildFly sometimes crash).

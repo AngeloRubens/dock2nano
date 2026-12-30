@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"maps"
 	"os"
 	"path"
 	"regexp"
@@ -85,15 +84,14 @@ func stageChain(in prebuildInput, image *docker.ImageConfig) (chain []*dockerfil
 // TARGETARCH, from the built image when the built stage is for the platform of
 // the build.
 func fromValues(in prebuildInput, final *dockerfile.Stage, image *docker.ImageConfig) map[string]string {
-	platform := map[string]string{}
+	values := map[string]string{}
 	if image != nil && (final.Platform == "" || final.Platform == "$TARGETPLATFORM" || final.Platform == "${TARGETPLATFORM}") {
 		for name, v := range map[string]string{"TARGETOS": image.OS, "TARGETARCH": image.Architecture} {
 			if v != "" {
-				platform[name] = v
+				values[name] = v
 			}
 		}
 	}
-	values := maps.Clone(platform)
 	// --build-arg also sets a platform name that the Dockerfile does not declare
 	for name, v := range in.Args {
 		if platformArg(name) {
@@ -104,10 +102,14 @@ func fromValues(in prebuildInput, final *dockerfile.Stage, image *docker.ImageCo
 		v, ok := values[name]
 		return v, ok
 	}
+	// the names that a declaration gave a default to
+	defaulted := map[string]bool{}
 	for _, a := range in.File.Args {
 		if v, given := in.Args[a.Name]; given {
 			values[a.Name] = v
-		} else if !platformArg(a.Name) && a.HasDefault {
+		} else if a.HasDefault {
+			// also of a platform name: docker takes the default in a FROM
+			defaulted[a.Name] = true
 			v, ok := a.Default, true
 			if strings.Contains(v, "$") {
 				// quotes and escapes would tell which $ is a character
@@ -120,6 +122,9 @@ func fromValues(in prebuildInput, final *dockerfile.Stage, image *docker.ImageCo
 			} else {
 				delete(values, a.Name)
 			}
+		} else if _, has := values[a.Name]; !has && !defaulted[a.Name] && !isPredefinedArg(a.Name) {
+			// declared and given no value by anyone: unset, which is known
+			values[a.Name] = unsetValue
 		}
 	}
 	return values
@@ -316,7 +321,9 @@ func (c copyContext) resolve(chain []*dockerfile.Stage, i, line int, written str
 // --parents the path of the source is kept. It returns nil when a source does
 // not tell, with --exclude, and when a directory or a pattern of the context is
 // copied and the .dockerignore cannot be applied exactly, and for an ADD of an
-// archive of the context, which docker unpacks.
+// archive of the context, which docker unpacks. An ADD of a git source, and one
+// with --unpack=true, does not tell either; with --unpack=false an archive keeps
+// its name.
 func (c copyContext) names(chain []*dockerfile.Stage, i int, cp dockerfile.Copy, refs [][]int) []string {
 	if len(cp.Excludes) > 0 {
 		return nil
@@ -342,6 +349,9 @@ func (c copyContext) names(chain []*dockerfile.Stage, i int, cp dockerfile.Copy,
 			return nil
 		}
 		remote := strings.Contains(src, "://") || strings.HasPrefix(src, "git@")
+		if cp.Instruction == "ADD" && cp.From == "" && (cp.Unpack == "true" || remote && isGitSource(src)) {
+			return nil
+		}
 		// the part of the path before /./ is not kept by --parents
 		pivot := ""
 		if cp.Parents && !remote {
@@ -395,7 +405,7 @@ func (c copyContext) names(chain []*dockerfile.Stage, i int, cp dockerfile.Copy,
 				return nil
 			}
 			if !info.IsDir() {
-				if cp.Instruction == "ADD" && !(glob && ignored.match(m)) && info.Mode().IsRegular() && isArchive(ctxDir, m) {
+				if cp.Instruction == "ADD" && cp.Unpack != "false" && !(glob && ignored.match(m)) && info.Mode().IsRegular() && isArchive(ctxDir, m) {
 					return nil
 				}
 				switch {
@@ -430,6 +440,21 @@ func (c copyContext) names(chain []*dockerfile.Stage, i int, cp dockerfile.Copy,
 		}
 	}
 	return out
+}
+
+// isGitSource tells whether a remote source of an ADD is a git repository, or
+// may be one (a URL with a #ref): docker puts its files there, not one file.
+func isGitSource(src string) bool {
+	for _, scheme := range []string{"git@", "git://", "ssh://"} {
+		if strings.HasPrefix(src, scheme) {
+			return true
+		}
+	}
+	if strings.Contains(src, "#") {
+		return true
+	}
+	p, _, _ := strings.Cut(src, "?")
+	return strings.HasSuffix(strings.TrimRight(p, "/"), ".git")
 }
 
 // isArchive tells whether a file of the context is a tar, compressed or not,
@@ -689,10 +714,11 @@ func (a *App) carryCopied(ctx context.Context, p *compose.Project, dir string, o
 			carrier.Excluded = swapExcludes(homes)
 			add(plan.Note, key, "the JVM of the service was replaced by a glibc one: JAVA_HOME of the built image (%+q) and what else the replacement leaves out are not carried", strings.Join(homes, ", "))
 		}
-		for _, d := range dests {
-			k := fmt.Sprintf("%s line %d", key, d.line)
+		// the links are judged once every destination is in the package, so the
+		// lines are written then
+		results := make([]carry.Result, len(dests))
+		for i, d := range dests {
 			if d.path == "" {
-				add(plan.Unsupported, k, "%s to %+q: not carried: %s", d.verb, d.written, d.why)
 				continue
 			}
 			carrier.NamedAbsent = ""
@@ -701,6 +727,19 @@ func (a *App) carryCopied(ctx context.Context, p *compose.Project, dir string, o
 			}
 			res, err := carrier.Dest(ctx, d.path, d.names)
 			if err != nil {
+				a.closeFiles(rs, s.Name, image, reader)
+				return nil, fmt.Errorf("service %s: %w", s.Name, err)
+			}
+			results[i] = res
+		}
+		for i, d := range dests {
+			k := fmt.Sprintf("%s line %d", key, d.line)
+			if d.path == "" {
+				add(plan.Unsupported, k, "%s to %+q: not carried: %s", d.verb, d.written, d.why)
+				continue
+			}
+			res := results[i]
+			if err := carrier.Judge(ctx, &res); err != nil {
 				a.closeFiles(rs, s.Name, image, reader)
 				return nil, fmt.Errorf("service %s: %w", s.Name, err)
 			}
@@ -763,6 +802,9 @@ func carryLines(d copyDest, res carry.Result) []plan.Item {
 		add(plan.Note, fmt.Sprintf("nothing to add, %d files were in the package already", res.Present))
 	case len(res.Why) == 0:
 		add(plan.Note, "there is no file there")
+	}
+	if len(res.Notes) > 0 {
+		add(plan.Note, strings.Join(res.Notes, "; "))
 	}
 	if len(res.Why) > 0 {
 		why := res.Why

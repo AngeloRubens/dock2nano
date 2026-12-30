@@ -27,12 +27,17 @@ func shiftRef(isRef func(int) bool, off int) func(int) bool {
 	return func(pos int) bool { return isRef(pos + off) }
 }
 
+// unsetValue is what a lookup gives for a name that is known to have no value,
+// which differs from an empty one in ${X-w} and ${X+w}. No Dockerfile holds it.
+const unsetValue = "\x00unset"
+
 // expandWords replaces the references in s: $X, ${X}, ${X:-w}, ${X-w},
 // ${X:+w} and ${X+w}. lookup gives the value of a name and whether it is
 // known. It returns false when s holds another form of reference or a name
 // whose value is not known, so that the caller leaves s as it is. isRef, when
 // it is not nil, tells whether the $ at an offset of s is a reference; any
-// other $ is kept as a character.
+// other $ is kept as a character. A lookup that gives unsetValue tells that the
+// name is known to be unset.
 func expandWords(s string, lookup func(name string) (string, bool), depth int, isRef func(pos int) bool) (string, bool) {
 	if depth > maxExpandDepth {
 		return "", false
@@ -59,7 +64,9 @@ func expandWords(s string, lookup func(name string) (string, bool), depth int, i
 			if !ok {
 				return "", false
 			}
-			b.WriteString(v)
+			if v != unsetValue {
+				b.WriteString(v)
+			}
 			i = j - 1
 			continue
 		}
@@ -93,12 +100,16 @@ func expandWords(s string, lookup func(name string) (string, bool), depth int, i
 		if !ok {
 			return "", false
 		}
+		unset := v == unsetValue
+		if unset {
+			v = ""
+		}
 		switch {
 		case rest == "":
 			b.WriteString(v)
 		case strings.HasPrefix(rest, ":-"), strings.HasPrefix(rest, "-"):
 			word := strings.TrimPrefix(strings.TrimPrefix(rest, ":"), "-")
-			if v != "" || !strings.HasPrefix(rest, ":") {
+			if !unset && (v != "" || !strings.HasPrefix(rest, ":")) {
 				b.WriteString(v)
 				break
 			}
@@ -109,7 +120,7 @@ func expandWords(s string, lookup func(name string) (string, bool), depth int, i
 			b.WriteString(w)
 		case strings.HasPrefix(rest, ":+"), strings.HasPrefix(rest, "+"):
 			word := strings.TrimPrefix(strings.TrimPrefix(rest, ":"), "+")
-			if v == "" && strings.HasPrefix(rest, ":") {
+			if unset || v == "" && strings.HasPrefix(rest, ":") {
 				break
 			}
 			w, ok := expandWords(word, lookup, depth+1, shiftRef(isRef, i+1+n+len(rest)-len(word)))
@@ -132,8 +143,9 @@ type argUse struct {
 	given bool
 }
 
-// platformArg tells whether docker gives the name its own value (the
-// platform names), whatever default the Dockerfile writes for it.
+// platformArg tells whether the name is one of the platform arguments that
+// docker gives a value to. A default of an ARG before the first FROM replaces
+// that value in a FROM; in a stage the value is taken as not known unless given.
 func platformArg(name string) bool {
 	return predefinedArgs[name] && name != "SOURCE_DATE_EPOCH"
 }

@@ -94,6 +94,9 @@ func dest(t *testing.T, c *Carrier, p string, names []string) Result {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := c.Judge(context.Background(), &res); err != nil {
+		t.Fatal(err)
+	}
 	return res
 }
 
@@ -342,6 +345,35 @@ func TestCarryDanglingLinks(t *testing.T) {
 		if !strings.Contains(why, w) {
 			t.Errorf("why %q lacks %q", why, w)
 		}
+	}
+}
+
+// A link that leads to nothing in the image either is a note; one whose target another
+// destination brings is neither.
+func TestCarryJudge(t *testing.T) {
+	img := fakeImage{"/a": "/", "/a/gone": "->nowhere", "/a/chain": "->gone", "/a/l": "->seen", "/a/seen": "->/b/x", "/b": "/", "/b/x": "x"}
+	sys := t.TempDir()
+	// the observation saw the absolute link, not its target
+	if err := os.MkdirAll(filepath.Join(sys, "a"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/b/x", filepath.Join(sys, "a/seen")); err != nil {
+		t.Fatal(err)
+	}
+	c := &Carrier{Source: img, Sysroot: sys}
+	res, err := c.Dest(t.Context(), "/a", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Dest(t.Context(), "/b", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Judge(t.Context(), &res); err != nil {
+		t.Fatal(err)
+	}
+	want := `2 links that lead to nothing in the built image either (such as "/a/chain", "/a/gone")`
+	if len(res.Why) != 0 || len(res.Notes) != 1 || res.Notes[0] != want {
+		t.Errorf("why %q notes %q", res.Why, res.Notes)
 	}
 }
 

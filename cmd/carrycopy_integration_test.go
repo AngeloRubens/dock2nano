@@ -175,3 +175,32 @@ CMD ["sleep","60"]
 		}
 	}
 }
+
+// What docker does with the variables of a FROM and with ADD --unpack, on which the tests
+// of carrycopy_test.go rely.
+func TestFromVariablesAsDocker(t *testing.T) {
+	for name, tc := range map[string]struct{ df, want string }{
+		"platform default":   {"ARG TARGETARCH=arm64\n" + platformStages + "FROM rt-$TARGETARCH\n", "b"},
+		"unset word":         {"ARG B\n" + platformStages + "FROM ${B:-rt-arm64}\n", "b"},
+		"unset word, no :":   {"ARG B\n" + platformStages + "FROM ${B-rt-arm64}\n", "b"},
+		"unset suffix":       {"ARG V\n" + platformStages + "FROM rt-arm64${V:+-$V}\n", "b"},
+		"unset suffix no :":  {"ARG V\n" + platformStages + "FROM rt-arm64${V+-x}\n", "b"},
+		"empty is not unset": {"ARG V=\n" + platformStages + "FROM rt-arm64${V-x}\n", "b"},
+		"declared again":     {"ARG B=rt-arm64\nARG B\n" + platformStages + "FROM ${B:-rt-amd64}\n", "b"},
+	} {
+		dir := t.TempDir()
+		for n, c := range map[string]string{"Dockerfile": tc.df, "a": "a", "b": "b"} {
+			if err := os.WriteFile(filepath.Join(dir, n), []byte(c), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if out, err := exec.Command("docker", "build", "-t", "dock2nano-from-test", dir).CombinedOutput(); err != nil {
+			t.Errorf("%s: build: %v\n%s", name, err, out)
+			continue
+		}
+		out, err := exec.Command("docker", "run", "--rm", "dock2nano-from-test", "cat", "/app/who").CombinedOutput()
+		if err != nil || strings.TrimSpace(string(out)) != tc.want {
+			t.Errorf("%s: docker gives %q (%v), want %q", name, out, err, tc.want)
+		}
+	}
+}

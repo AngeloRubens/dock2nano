@@ -62,6 +62,10 @@ type Result struct {
 	Dirs []string
 	// Why is set when the destination, or a named file of it, is not carried.
 	Why []string
+	// Links are the paths of the links put in the sysroot, for Judge.
+	Links []string
+	// Notes is what Judge says of links that are as they are in the image.
+	Notes []string
 	// Shared is true when the destination is a directory of the system, of
 	// which only the named files are carried.
 	Shared bool
@@ -258,9 +262,96 @@ func (c *Carrier) Dest(ctx context.Context, dest string, names []string) (Result
 			res.Why = append(res.Why, fmt.Sprintf("%+q: %s", p, w))
 		}
 		res.Added = append(res.Added, one.Added...)
+		res.Links = append(res.Links, one.Links...)
 		res.Present += one.Present
 	}
 	return res, nil
+}
+
+// Judge names the links of res that lead to nothing in the package: in res.Why,
+// or in res.Notes when they lead to nothing in the image either. It is called
+// once every destination is in the package, as one can hold the target of a link
+// of another. The error is for a failure of the machine or an interrupted run.
+func (c *Carrier) Judge(ctx context.Context, res *Result) error {
+	if len(res.Links) == 0 {
+		return nil
+	}
+	root, err := os.OpenRoot(c.Sysroot)
+	if err != nil {
+		return fmt.Errorf("carry: opening the sysroot: %w", err)
+	}
+	defer root.Close()
+	var missing, asInImage tally
+	for _, l := range res.Links {
+		if !c.dangles(root, filepath.FromSlash(l[1:])) {
+			continue
+		}
+		if c.danglesInImage(ctx, l) {
+			asInImage.add(l)
+		} else {
+			missing.add(l)
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+	}
+	if missing.n > 0 {
+		res.Why = append(res.Why, missing.say("targets of links: the links are in the package and lead to nothing there"))
+	}
+	if asInImage.n > 0 {
+		res.Notes = append(res.Notes, asInImage.say("links that lead to nothing in the built image either"))
+	}
+	return nil
+}
+
+// danglesInImage tells whether the link at p of the image is known to lead to
+// nothing there: false also when the image cannot be asked.
+func (c *Carrier) danglesInImage(ctx context.Context, p string) bool {
+	if c.stopped() != "" {
+		return false
+	}
+	cctx, cancel := c.readContext(ctx)
+	defer cancel()
+	done, rest, hops := "/", strings.Split(p, "/"), 0
+	for len(rest) > 0 {
+		s := rest[0]
+		rest = rest[1:]
+		switch s {
+		case "", ".":
+			continue
+		case "..":
+			done = path.Dir(done)
+			continue
+		}
+		q := path.Join(done, s)
+		if c.dirs[q] {
+			done = q
+			continue
+		}
+		var typ byte
+		var link string
+		found, err := c.Source.Tar(cctx, q, func(h *tar.Header, _ io.Reader) (bool, error) {
+			typ, link = h.Typeflag, h.Linkname
+			return false, nil
+		})
+		switch {
+		case err != nil || cctx.Err() != nil:
+			return false
+		case !found:
+			return true
+		case typ != tar.TypeSymlink:
+			done = q
+			continue
+		}
+		if hops++; hops > 40 {
+			return true
+		}
+		if path.IsAbs(link) {
+			done = "/"
+		}
+		rest = append(strings.Split(link, "/"), rest...)
+	}
+	return false
 }
 
 // imageReader keeps the error of reading the archive of the image, which is
@@ -431,7 +522,7 @@ func (c *Carrier) copy(ctx, cctx context.Context, dest string, typ byte) (Result
 	regular := map[string]string{}
 	var bytes, stream int64
 	entries := 0
-	var outside, mounted, excluded, other, linked, dangling tally
+	var outside, mounted, excluded, other, linked tally
 	excludedWhy := ""
 	var hostErr error
 	over := fmt.Sprintf("it goes over the limit of %d files or %d MiB for the service (or of %d MiB of archive for one destination): nothing of it is added", maxFiles, maxBytes>>20, streamMax>>20)
@@ -489,8 +580,11 @@ func (c *Carrier) copy(ctx, cctx context.Context, dest string, typ byte) (Result
 			}
 			to := path.Join(path.Dir(p), h.Linkname)
 			// a text that is not clean ("x/..") can lead elsewhere than it reads;
-			// a slash at the end ("lazy/") does not
+			// a slash at the end ("lazy/") or a "./" at the start does not
 			text := strings.TrimRight(h.Linkname, "/")
+			for strings.HasPrefix(text, "./") {
+				text = strings.TrimLeft(text[2:], "/")
+			}
 			if path.IsAbs(h.Linkname) || path.Clean(text) != text || typ != tar.TypeDir || (to != dest && !strings.HasPrefix(to, dest+"/")) {
 				outside.add(p)
 				return true, nil
@@ -635,11 +729,8 @@ func (c *Carrier) copy(ctx, cctx context.Context, dest string, typ byte) (Result
 		}
 	}
 	slices.Sort(res.Dirs)
-	// once all is in its place
 	for _, target := range published {
-		if c.dangles(root, target) {
-			dangling.add("/" + filepath.ToSlash(target))
-		}
+		res.Links = append(res.Links, "/"+filepath.ToSlash(target))
 	}
 	sort.Slice(res.Added, func(i, j int) bool { return res.Added[i].Path < res.Added[j].Path })
 	for _, n := range []struct {
@@ -651,7 +742,6 @@ func (c *Carrier) copy(ctx, cctx context.Context, dest string, typ byte) (Result
 		{excluded, "entries left out because " + excludedWhy},
 		{linked, "files whose place in the package is reached through a link or is taken by a file"},
 		{other, "entries that are special files, kernel paths, names that cannot be written or hard links to a file that was not read"},
-		{dangling, "targets of links: the links are in the package and lead to nothing there"},
 	} {
 		if n.t.n > 0 {
 			res.Why = append(res.Why, n.t.say(n.what))

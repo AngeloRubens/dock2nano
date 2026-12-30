@@ -151,6 +151,9 @@ func (r carryReader) Tar(_ context.Context, p string, fn func(*tar.Header, io.Re
 		if body == "/" {
 			h.Typeflag, body = tar.TypeDir, ""
 		}
+		if to, ok := strings.CutPrefix(body, "->"); ok {
+			h.Typeflag, h.Linkname, body = tar.TypeSymlink, to, ""
+		}
 		h.Size = int64(len(body))
 		if more, err := fn(h, strings.NewReader(body)); err != nil || !more {
 			return true, err
@@ -687,5 +690,108 @@ func TestCarryLinesCapAndEmpty(t *testing.T) {
 	lines = carryLines(copyDest{verb: "COPY", path: "/a"}, carry.Result{Dirs: []string{"/a/logs"}})
 	if len(lines) != 1 || !strings.Contains(lines[0].Message, `added 1 empty directories: "/a/logs"`) {
 		t.Errorf("%+v", lines)
+	}
+}
+
+// Two stages for the platforms; what docker builds of the Dockerfiles that the tests of the
+// variables of a FROM use is in TestFromVariablesAsDocker.
+const platformStages = "FROM busybox AS rt-amd64\nCOPY a /app/who\nFROM busybox AS rt-arm64\nCOPY b /app/who\n"
+
+func TestFromVariables(t *testing.T) {
+	for name, tc := range map[string]struct{ head, from, want string }{
+		"default of a platform name": {"ARG TARGETARCH=arm64\n", "rt-$TARGETARCH", "rt-arm64"},
+		"unset, default word":        {"ARG B\n", "${B:-rt-arm64}", "rt-arm64"},
+		"unset, word without colon":  {"ARG B\n", "${B-rt-arm64}", "rt-arm64"},
+		"unset, suffix":              {"ARG V\n", "rt-arm64${V:+-$V}", "rt-arm64"},
+		"unset, suffix no colon":     {"ARG V\n", "rt-arm64${V+-x}", "rt-arm64"},
+		"unset in a default":         {"ARG V\nARG B=rt-arm64$V\n", "$B", "rt-arm64"},
+		"empty is not unset":         {"ARG V=\n", "rt-arm64${V-x}", "rt-arm64"},
+		"declared again":             {"ARG B=rt-arm64\nARG B\n", "${B:-rt-amd64}", "rt-arm64"},
+	} {
+		f, err := dockerfile.Parse(strings.NewReader(tc.head + platformStages + "FROM " + tc.from + "\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		chain, unknown := stageChain(prebuildInput{File: f}, &docker.ImageConfig{OS: "linux", Architecture: "amd64"})
+		if unknown != nil || len(chain) != 2 || chain[0].Name != tc.want {
+			t.Errorf("%s: %d stages, first %q, unknown %v", name, len(chain), chain[0].Name, unknown != nil)
+		}
+	}
+}
+
+// The files of a git source, or of an archive that --unpack=true unpacks, are not known: the
+// report does not say that they are not in the image.
+func TestCarryCopiedAddNamesNotKnown(t *testing.T) {
+	for _, add := range []string{
+		"ADD https://github.com/x/tool.git /opt/",
+		"ADD https://github.com/x/tool.git?branch=main /opt/",
+		"ADD https://github.com/x/tool#v1 /opt/",
+		"ADD git@github.com:x/tool /opt/",
+		"ADD --unpack=true https://example.com/tool.tar.gz /opt/",
+	} {
+		out, _ := carryRun(t, "", "FROM alpine\n"+add+"\n", nil, map[string]string{"/opt": "/", "/opt/tool": "t"})
+		if !strings.Contains(out, "the names of the files the instruction added are not known") || strings.Contains(out, "it is not in the built image") {
+			t.Errorf("%q: wrong reason\n%s", add, out)
+		}
+	}
+}
+
+func TestCarryCopiedAddNoUnpack(t *testing.T) {
+	var pack bytes.Buffer
+	tw := tar.NewWriter(&pack)
+	if err := tw.WriteHeader(&tar.Header{Name: "tool", Typeflag: tar.TypeReg, Mode: 0o644, Size: 1}); err != nil {
+		t.Fatal(err)
+	}
+	tw.Write([]byte("t"))
+	tw.Close()
+	out, sys := carryRun(t, "", "FROM alpine\nADD --unpack=false out.tar /opt/\n", map[string]string{"out.tar": pack.String()},
+		map[string]string{"/opt": "/", "/opt/out.tar": "x"})
+	if !inSysroot(sys, "opt/out.tar") {
+		t.Errorf("the archive that is not unpacked is not carried\n%s", out)
+	}
+}
+
+// A link written with a "./" at its start is kept.
+func TestCarryCopiedDotSlashLink(t *testing.T) {
+	out, sys := carryRun(t, "", "FROM alpine\nCOPY a /a\n", nil, map[string]string{"/a": "/", "/a/f": "x", "/a/l": "->./f"})
+	if to, err := os.Readlink(filepath.Join(sys, "a/l")); err != nil || to != "./f" {
+		t.Errorf("link %q %v\n%s", to, err, out)
+	}
+}
+
+// A link that leads to nothing in the image too is a note.
+func TestCarryCopiedDanglingInImage(t *testing.T) {
+	out, _ := carryRun(t, "", "FROM alpine\nCOPY a /a\n", nil, map[string]string{"/a": "/", "/a/l": "->nowhere"})
+	if !strings.Contains(out, "  note carry-copied line 2: COPY to \"/a\": 1 links that lead to nothing in the built image either") || strings.Contains(out, "unsupported carry-copied") {
+		t.Errorf("not a note\n%s", out)
+	}
+}
+
+// The links are judged after all the destinations: the target of one of the first is
+// brought by the second.
+func TestCarryCopiedLinksJudgedAtTheEnd(t *testing.T) {
+	h := newHarness(t)
+	h.write("ctx/Dockerfile", "FROM alpine\nCOPY a /a\nCOPY b /b\n")
+	h.write("compose.yaml", "services:\n  web:\n    build: ./ctx\n")
+	h.app.Files = carryFiles{files: map[string]string{"/a": "/", "/a/l": "->seen", "/a/seen": "->/b/x", "/b": "/", "/b/x": "x"}, opened: &[]string{}}
+	sys := t.TempDir()
+	// the observation saw the absolute link, not its target
+	if err := os.MkdirAll(filepath.Join(sys, "a"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/b/x", filepath.Join(sys, "a/seen")); err != nil {
+		t.Fatal(err)
+	}
+	observeFake := h.app.Observe
+	h.app.Observe = func(ctx context.Context, o observe.Options) (*observe.Result, error) {
+		r, err := observeFake(ctx, o)
+		if err == nil {
+			r.Sysroot = sys
+		}
+		return r, err
+	}
+	h.mustRun(0, "convert", "--no-hub", "--no-libc-swap", "--carry-copied")
+	if out := h.stdout.String(); strings.Contains(out, "lead to nothing") {
+		t.Errorf("judged too early\n%s", out)
 	}
 }
