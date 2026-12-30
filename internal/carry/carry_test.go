@@ -329,7 +329,7 @@ func TestCarryLinksCountForTheLimit(t *testing.T) {
 // A link whose target is not carried is named; one that reaches a file, also through a slash at
 // the end or a mount, is not.
 func TestCarryDanglingLinks(t *testing.T) {
-	img := fakeImage{"/a": "/", "/a/abs": "->/etc/x", "/a/l": "->abs", "/a/d": "/", "/a/d/f": "f", "/a/lazy": "->d/", "/a/m": "/", "/a/m/f": "m", "/a/tom": "->m/f"}
+	img := fakeImage{"/a": "/", "/a/abs": "->/etc/x", "/a/l": "->abs", "/a/d": "/", "/a/d/f": "f", "/a/lazy": "->d/", "/a/m": "/", "/a/m/f": "m", "/a/tom": "->m/f", "/etc": "/", "/etc/x": "x"}
 	sys := t.TempDir()
 	res := dest(t, &Carrier{Source: img, Sysroot: sys, Mounted: func(p string) string {
 		if p == "/a/m" || strings.HasPrefix(p, "/a/m/") {
