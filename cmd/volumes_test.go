@@ -30,7 +30,7 @@ func TestVolumesFlag(t *testing.T) {
 		}
 		h.mustRun(0, args...)
 		out := h.stdout.String()
-		script := filepath.Join(h.dir, "create-volumes.sh")
+		script := filepath.Join(h.dir, "nanos", "create-volumes.sh")
 		line := "sh " + script + "    (before ops compose up"
 		if !flag {
 			if strings.Contains(out, line) || h.genIn[0].KeepVolumes || h.wrote[0].Services[0].Volumes != nil {

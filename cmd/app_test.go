@@ -325,7 +325,7 @@ func TestParseDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := &options{out: ".", seconds: 30}
+	want := &options{out: "nanos", seconds: 30}
 	if !reflect.DeepEqual(o, want) {
 		t.Fatalf("got %+v, want %+v", o, want)
 	}
@@ -346,7 +346,7 @@ func TestParseAllFlags(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = &options{dockerfile: "d/Dockerfile", context: "d", name: "n", out: ".", seconds: 30}
+	want = &options{dockerfile: "d/Dockerfile", context: "d", name: "n", out: "nanos", seconds: 30}
 	if !reflect.DeepEqual(o, want) {
 		t.Fatalf("got %+v, want %+v", o, want)
 	}
