@@ -58,5 +58,5 @@ func Render(items []plan.Item) string {
 	return b.String()
 }
 
-// listed joins names with commas and stops after maxListed of them.
+// listed joins names with commas and stops after spec.MaxListed of them.
 func listed(names []string) string { return spec.Listed(names) }
