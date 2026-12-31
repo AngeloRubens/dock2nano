@@ -31,9 +31,9 @@ var Version = "dev"
 // otherwise.
 const defaultSeconds = 30
 
-// composeNames are the compose files looked for in the current directory when -f
-// is not given, in the order of docker compose (compose-go DefaultFileNames).
-var composeNames = []string{"compose.yaml", "compose.yml", "docker-compose.yml", "docker-compose.yaml"}
+// composeNames are the compose files looked for in the current directory, in
+// this order, when -f is not given.
+var composeNames = []string{"docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"}
 
 // usageText is the help text; {tool} stands for ToolName.
 const usageText = `Usage:
@@ -47,9 +47,9 @@ and a compose.yaml for "ops compose". What it writes is what was observed:
 review it. What could not be converted is printed, never dropped in silence.
 
 Flags of convert:
-  -f FILE            the compose file; default: the first of compose.yaml,
-                     compose.yml, docker-compose.yml, docker-compose.yaml in the
-                     current directory, as docker compose takes it
+  -f FILE            the compose file; default: the first of docker-compose.yml,
+                     docker-compose.yaml, compose.yml, compose.yaml in the
+                     current directory
   --dockerfile FILE  convert one Dockerfile as a single service instead of a
                      compose file (cannot be used with -f)
   --context DIR      build context with --dockerfile; default: the directory

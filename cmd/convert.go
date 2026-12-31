@@ -101,7 +101,7 @@ func (a *App) convert(ctx context.Context, o *options) (int, error) {
 		} else if why != "" {
 			volumeRefusal = "the project name, which is part of the name of the volume, cannot be determined: " + why
 		} else if o.file == "" {
-			volumeRefusal = a.otherComposeFiles(dir)
+			volumeRefusal = a.otherComposeFiles(project.File, dir)
 		}
 		if volumeRefusal != "" {
 			fmt.Fprintf(a.Stderr, "--volumes: no volume is kept: %s\n", volumeRefusal)
@@ -597,18 +597,14 @@ func (a *App) load(o *options, wd string) (*compose.Project, string, error) {
 	}
 	path := o.file
 	if path == "" {
-		var found []string
 		for _, n := range composeNames {
 			if _, err := a.Stat(filepath.Join(wd, n)); err == nil {
-				found = append(found, n)
+				path = n
+				break
 			}
 		}
-		if len(found) == 0 {
+		if path == "" {
 			return nil, "", fmt.Errorf("no compose file in %s (looked for %s); use -f or --dockerfile", wd, strings.Join(composeNames, ", "))
-		}
-		path = found[0]
-		if len(found) > 1 {
-			fmt.Fprintf(a.Stderr, "using %s; ignored: %s (docker compose takes the same one)\n", path, strings.Join(found[1:], ", "))
 		}
 	}
 	if !filepath.IsAbs(path) {
