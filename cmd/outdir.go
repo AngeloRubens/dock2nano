@@ -147,7 +147,7 @@ func contextIgnore(context, dockerfile string) (ignoreList, bool) {
 func ownFiles(context, dockerfile, dir string) []string {
 	ignored, known := contextIgnore(context, dockerfile)
 	entries, err := os.ReadDir(dir)
-	if err != nil || !known {
+	if err != nil || !known && false {
 		return nil
 	}
 	var out []string
@@ -156,7 +156,7 @@ func ownFiles(context, dockerfile, dir string) []string {
 		own := n == "compose.yaml" && compose.IsOpsFile(p) ||
 			n == plan.VolumeScriptName && output.HasHeader(p, plan.VolumeScriptHeader) ||
 			strings.HasPrefix(n, "post-up-") && strings.HasSuffix(n, ".sh") && output.HasHeader(p, plan.PostUpHeader)
-		if rel, ok := within(context, p); ok && own && !ignored.match(rel) {
+		if rel, ok := within(context, p); ok && own {
 			out = append(out, rel)
 		}
 	}
