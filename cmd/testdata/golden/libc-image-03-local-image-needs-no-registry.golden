@@ -11,11 +11,12 @@ service cache:
 
 Written:
   /w/001_cache
-  <DIR>/compose.yaml
+  <DIR>/nanos/compose.yaml
 
 Next steps:
   OPS_HOME=/home/u ops pkg get eyberg/ops-dns:0.0.1    (once, if you do not have it yet)
-  sudo env OPS_HOME=/home/u PATH="$PATH" ops compose up -f <DIR>/compose.yaml
+  sudo env OPS_HOME=/home/u PATH="$PATH" ops compose up -f <DIR>/nanos/compose.yaml
+  to stop: (cd <DIR>/nanos && sudo env OPS_HOME=/home/u PATH="$PATH" ops compose down)    (run it before you convert again: ops finds the bridge by the content of compose.yaml. ops compose down reads the compose.yaml of the current directory only, and deletes every local instance of that ops home, not only these)
 === stderr ===
 service cache: image redis:7-alpine (Alpine, musl) replaced by redis:7 (glibc), same tag without the Alpine part; an image redis:7 found on this machine was used, the registry was not asked, so it may not be the current one; check the result
 cache: observing redis:7 for 30 seconds
@@ -81,7 +82,7 @@ service cache sysroot /sysroots/redis:7
 [
   {
     "OpsHome": "/home/u",
-    "ComposePath": "<DIR>/compose.yaml",
+    "ComposePath": "<DIR>/nanos/compose.yaml",
     "Force": false
   }
 ]

@@ -12,11 +12,12 @@ service web:
   observed program: program /usr/local/apache2/bin/httpd and 1 arguments, which are in package.manifest (observed from the image; the choice of the program is an estimate)
 
 Written:
-  <DIR>/compose.yaml
+  <DIR>/nanos/compose.yaml
 
 Next steps:
   OPS_HOME=/home/u ops pkg get eyberg/ops-dns:0.0.1    (once, if you do not have it yet)
-  sudo env OPS_HOME=/home/u PATH="$PATH" ops compose up -f <DIR>/compose.yaml
+  sudo env OPS_HOME=/home/u PATH="$PATH" ops compose up -f <DIR>/nanos/compose.yaml
+  to stop: (cd <DIR>/nanos && sudo env OPS_HOME=/home/u PATH="$PATH" ops compose down)    (run it before you convert again: ops finds the bridge by the content of compose.yaml. ops compose down reads the compose.yaml of the current directory only, and deletes every local instance of that ops home, not only these)
 === stderr ===
 web: observing httpd:2.4 for 30 seconds
 === plan 1 ===

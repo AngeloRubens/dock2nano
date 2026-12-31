@@ -30,11 +30,12 @@ service web:
 
 Written:
   /w/shop_web
-  <DIR>/compose.yaml
+  <DIR>/nanos/compose.yaml
 
 Next steps:
   OPS_HOME=/home/u ops pkg get eyberg/ops-dns:0.0.1    (once, if you do not have it yet)
-  sudo env OPS_HOME=/home/u PATH="$PATH" ops compose up -f <DIR>/compose.yaml
+  sudo env OPS_HOME=/home/u PATH="$PATH" ops compose up -f <DIR>/nanos/compose.yaml
+  to stop: (cd <DIR>/nanos && sudo env OPS_HOME=/home/u PATH="$PATH" ops compose down)    (run it before you convert again: ops finds the bridge by the content of compose.yaml. ops compose down reads the compose.yaml of the current directory only, and deletes every local instance of that ops home, not only these)
 === stderr ===
 web: warning: the service cache was not started for the observation (not selected with --service); web was observed without it
 web: warning: the service db was not started for the observation (not selected with --service); web was observed without it
@@ -200,7 +201,7 @@ service web sysroot /sysroots/web:1
 [
   {
     "OpsHome": "/home/u",
-    "ComposePath": "<DIR>/compose.yaml",
+    "ComposePath": "<DIR>/nanos/compose.yaml",
     "Force": false
   }
 ]

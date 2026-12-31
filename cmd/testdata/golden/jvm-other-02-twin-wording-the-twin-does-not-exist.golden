@@ -19,11 +19,12 @@ service web:
 
 Written:
   /w/001_web
-  <DIR>/compose.yaml
+  <DIR>/nanos/compose.yaml
 
 Next steps:
   OPS_HOME=/home/u ops pkg get eyberg/ops-dns:0.0.1    (once, if you do not have it yet)
-  sudo env OPS_HOME=/home/u PATH="$PATH" ops compose up -f <DIR>/compose.yaml
+  sudo env OPS_HOME=/home/u PATH="$PATH" ops compose up -f <DIR>/nanos/compose.yaml
+  to stop: (cd <DIR>/nanos && sudo env OPS_HOME=/home/u PATH="$PATH" ops compose down)    (run it before you convert again: ops finds the bridge by the content of compose.yaml. ops compose down reads the compose.yaml of the current directory only, and deletes every local instance of that ops home, not only these)
 === stderr ===
 service web: warning: image acme/app:1.0-alpine is Alpine and no glibc twin was found (tried acme/app:1.0, acme/app:1.0-bookworm, acme/app:1.0-slim, acme/app:1.0-bookworm-slim); the Alpine image is kept
 service web: warning: image acme/app:1.0-alpine is a Java program on an Alpine (musl) JVM and has no glibc twin (tried acme/app:1.0, acme/app:1.0-bookworm, acme/app:1.0-slim, acme/app:1.0-bookworm-slim); its JVM was replaced by eclipse-temurin:21-jre (glibc), in the derived image dock2nano/jvm/web:abcdef012345: the files of the application, the user, the environment and the start of the original were put on it. The base tag eclipse-temurin:21-jre is a floating tag: it names the newest build of that major version on the day of the build, so the JVM of a later conversion may differ. This is an approximation, to be reviewed: the application may use native libraries linked to musl, and the JVM differs from the original (JAVA_VERSION of the original jdk-21.0.13.1+2, of the base jdk-21.0.14+7). --no-jvm-swap keeps the original (docs/jvm-glibc.md)
@@ -145,7 +146,7 @@ service web sysroot /sysroots/dock2nano/jvm/web:abcdef012345
 [
   {
     "OpsHome": "/home/u",
-    "ComposePath": "<DIR>/compose.yaml",
+    "ComposePath": "<DIR>/nanos/compose.yaml",
     "Force": false
   }
 ]
