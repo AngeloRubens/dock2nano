@@ -236,7 +236,7 @@ func TestNoBootNeedsAnEmptyConsole(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 	// the ip timeout of the releases is a bug of ops: the advice names them
-	if len(got) == 1 && (!strings.Contains(got[0].Advice, "0.1.47 and earlier") || !strings.Contains(got[0].Advice, "leading zero")) {
+	if len(got) == 1 && (!strings.Contains(got[0].Advice, "0.1.47 and earlier") || !strings.Contains(got[0].Advice, "an octet after the first with a leading zero")) {
 		t.Errorf("advice %q", got[0].Advice)
 	}
 	// the file holds only lines of ops: the rule must not claim that the guest printed nothing

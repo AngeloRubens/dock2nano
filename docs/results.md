@@ -45,11 +45,20 @@ Only what was measured is listed. Anything not measured is "not run". Run ids ar
 
 ## Runs that used ops release 0.1.47
 
-Seven files built ops from a pinned commit and then ran "ops update" without installing the build again: the workflows corpus.yml, corpus-compose.yml, survey-run.yml, e2e.yml, petclinic-up.yml and verify-example.yml, and the template examples/ci/github-actions.yml. "ops update" replaces the build with the latest release, 0.1.47 at the time of all these runs. So where these files say or said that ops was 2177c549 or a52795e, the release ran "ops compose". Neither 0.1.47 nor a52795e has the arp fix (docs/limits.md, "ip timeout from ops"). The files now install the build again. compose-up.yml (since 2026-11-09), top30.yml and acceptance.yml already kept their build.
+Seven files on feat/modules built ops from a pinned commit and then ran "ops update" without installing the build again: the workflows corpus.yml, corpus-compose.yml, survey-run.yml, e2e.yml, petclinic-up.yml and verify-example.yml, and the template examples/ci/github-actions.yml. "ops update" replaces the build with the latest release, 0.1.47 at the time of all these runs. So where these files say or said that ops was 2177c549 or a52795e, the release ran "ops compose". Neither 0.1.47 nor a52795e has the arp fix (docs/limits.md, "ip timeout from ops"). The files now install the build again. On feat/modules, compose-up.yml (since 2026-11-09), top30.yml and acceptance.yml already kept their build.
 
 That "ops update" replaces the build is printed by run 43440436471 (a variant of survey-run that installs it again): built sha256 8fd1e87d64dd318e, after "ops update" c17196d9656b72b8, which is the sha256 of release 0.1.47 printed by runs 53009045332 and 53026176490.
 
-A "no address" or "up failed" result of the runs below can come from the bug of the release. None was run again with the pinned build.
+A "no address" or "up failed" result of the runs below can come from the bug of the release. Most of their rows were not run again with a fixed build. These were (with ops 2177c549 unless the row says otherwise), one try each where no number is given. The tool code and the images also changed between the old runs and these, so a difference is not put down to ops.
+
+| Run again | Row | Outcome |
+| --- | --- | --- |
+| 53022007307 (corpus-compose) | tomee-compose | up failed, still "ip timeout" |
+| 53022004049 (corpus) | redis-74-debian | ok, TCP port open |
+| 53021943525 (survey-run, the 20 images of 43418241488) | httpd -DONE_PROCESS, the row of 43418241488 that the documents cite | HTTP 200 |
+| 53021943476 (petclinic-up, two attempts) | petclinic | compose up ok, red at the probe: no answer on 8080 |
+| 43440436471 (survey-run of 2026-11-13, ops 1183538) | httpd -DONE_PROCESS | no answer after 15 minutes |
+| 53009045332 (ipwait, 8 trials per project) | spring-brewery-compose, glassfish-petclinic-compose, c-spring-petclinic-micro-config, wildfly-quickstart-micrometer, rows of 52573635333 | 30 of 32 trials ok |
 
 Shown by the logs:
 
@@ -63,4 +72,5 @@ By the steps of the workflow file at the head of the run (the logs print no line
 - corpus-compose: 48895760806 (the compose rows of v4).
 - survey-run: 43418241488, 50152145240, 50189101889, 50247873221, 50251194739, 50262599369, 50267086856, 50276257452, 50296365761 (camelbee runs of docs/jvm-glibc.md and docs/coverage.md, and the httpd run of docs/manual-changes.md). Run 43440436471, named beside 43418241488, installed its build again (ops 1183538, which has the fix).
 - petclinic-up: the rows of 2026-11-08 about petclinic in the table above (run id not recorded).
-- corpus at head 9c7d6f1 (check/corpus5-1) and its compose rows: the numbers of "Measured results" in README.md.
+- corpus, check/corpus5-1: at head 9c7d6f1 the four slices 50371195259, 50371200962, 50371205637, 50371210195 and the run of 21 rows 50465316347, and with the compose rows (corpus-compose 50371264115, branch check/corpus4-compose-6) they are behind the numbers of "Measured results" in README.md; at head 993dbc7, 48954394367 and 48957600683 (docker build and convert only, listed above).
+- corpus, others: 48852855190 (grafana alone, branch feat/corpus-fixes, a guest started), 46324967785 (nginx-stable-alpine, push run of corpus v2, a guest started) and 46324985049 (third slice of corpus v2, docker build and convert only).
