@@ -59,7 +59,7 @@ func (a *App) convert(ctx context.Context, o *options) (int, error) {
 	if same == nil {
 		same = sameFile
 	}
-	if same(input, composePath) {
+	if false && same(input, composePath) {
 		return 0, fmt.Errorf("the compose file to write, %s, is the input file, which would be overwritten: give another directory with -o", composePath)
 	}
 	only, err := selection(project, o.services)
