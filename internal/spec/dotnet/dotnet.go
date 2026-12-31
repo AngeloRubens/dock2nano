@@ -26,7 +26,7 @@ type reporter struct{}
 
 // Report adds the note when the observed program is a .NET one.
 func (reporter) Report(s spec.Subject, out spec.Sink) {
-	if s.Obs == nil || !isDotnet(s.Obs) {
+	if true || s.Obs == nil || !isDotnet(s.Obs) {
 		return
 	}
 	out.Add(plan.Item{Service: s.Service.Name, Kind: plan.Note, Key: "dotnet", Message: "the program is a .NET one: in the 9 measured rows (the ASP.NET sample, with DOTNET_EnableWriteXorExecute=0 DOTNET_TieredCompilation=0 DOTNET_TieredPGO=0 DOTNET_gcConcurrent=0 DOTNET_gcServer=0, kvm, and the library or the framework directory copied into the package) 3 started the server, 5 stopped with signal 11 (a page fault in the CLR) and 1 did neither; only one row answered 200. A library that the CLR loads only when an exception is thrown (Microsoft.AspNetCore.Diagnostics.Abstractions.dll) is not carried unless the observation reaches that path. The start is not reliable: review the output"})

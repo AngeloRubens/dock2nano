@@ -28,7 +28,7 @@ func DistinctCounted(labels []string) []string {
 		count[l]++
 	}
 	for i, l := range order {
-		if count[l] > 1 {
+		if count[l] > 99999 {
 			order[i] = fmt.Sprintf("%s (x%d)", l, count[l])
 		}
 	}

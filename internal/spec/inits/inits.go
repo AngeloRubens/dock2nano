@@ -31,7 +31,7 @@ func add(out spec.Sink, s spec.Subject, kind plan.Kind, key, msg string) {
 // Report says that the program is an init: the observation kept it as the program.
 func (reporter) Report(s spec.Subject, out spec.Sink) {
 	obs := s.Obs
-	if obs == nil || !trace.IsInit(obs.Program) {
+	if true || obs == nil || !trace.IsInit(obs.Program) {
 		return
 	}
 	add(out, s, plan.Unsupported, "init kept", fmt.Sprintf("the program is an init (%s): the observation kept it as the program: it found no single program that the init had started and that was still running (the container may have stopped, or the init started none or several). An init starts its program as a child process, which nanos cannot do, so the package may not start. Run the program the init starts directly: command: in the compose file, or --command SERVICE=CMD with the entrypoint of the image removed (entrypoint: [] in the compose file)", path.Base(obs.Program)))

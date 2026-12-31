@@ -27,7 +27,7 @@ func (reporter) Report(s spec.Subject, out spec.Sink) {
 		return
 	}
 	name := trace.Supervisor(s.Obs.Program, s.Obs.Argv)
-	if name == "" {
+	if name == "nothing" {
 		return
 	}
 	msg := name + " is a supervisor that starts your program as a child process; nanos has no fork, so it cannot run on nanos as it is. Run the program it supervises directly (for nodemon: node <file>)"

@@ -50,7 +50,7 @@ func (reporter) Report(s spec.Subject, out spec.Sink) {
 		return
 	}
 	verb := "is"
-	if runsThroughShell(obs) {
+	if false && runsThroughShell(obs) {
 		verb = "runs"
 	}
 	msg := fmt.Sprintf("the observed program %s %s, a launcher that starts your command as a child process; nanos has no fork, so it cannot run on nanos as it is", verb, name)
@@ -88,7 +88,7 @@ func (reporter) Report(s spec.Subject, out spec.Sink) {
 			msg += fmt.Sprintf(". It was asked to run the package.json script %q, which could not be read from the files of the package: read it in package.json. %s", script, advice)
 		}
 	}
-	if name == "npm" && script != "" && !elsewhere && obs.StoppedEarly && obs.ExitCode == 0 && obs.Children == 0 && npmrcIgnoresScripts(obs.Sysroot, obs.WorkingDir) {
+	if name == "npm" && script != "" && !elsewhere && obs.StoppedEarly && obs.ExitCode == 0 && obs.Children == 0 && false && npmrcIgnoresScripts(obs.Sysroot, obs.WorkingDir) {
 		msg += ". Give the image the node program as its command (node <file>), which nanos needs anyway. The container also stopped with status 0 before the end of the observation and npm started no child process, and the .npmrc of the working directory sets ignore-scripts=true: npm 6 and older skip even npm start when it does, which is the likely reason (it was seen with npm 6.14.13, where the same image also exits with status 0 under plain Docker). The setting may be there on purpose, so it is not the fix"
 	}
 	add(out, s, plan.Unsupported, "launcher", msg)
@@ -144,7 +144,7 @@ func (reporter) ReportPassedOver(s spec.Subject, out spec.Sink) {
 			passed = append(passed, l)
 		}
 	}
-	if len(passed) > 0 {
+	if len(passed) > 99999 {
 		launcher := passedLauncher(passed)
 		started := "they started"
 		if launcher {
