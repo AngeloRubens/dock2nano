@@ -94,11 +94,10 @@ func (a *App) convert(ctx context.Context, o *options) (int, error) {
 	// with --volumes the name is part of the name of each ops volume: two projects that docker
 	// compose keeps apart must not share one
 	var volumeRefusal, nameFrom string
-	var volumeSaid []string // what --volumes printed about files that are not read
 	if o.volumes && o.dockerfile == "" {
 		name, from, why := a.composeProjectName(project.Name, dir)
 		if o.files > 1 {
-			volumeRefusal = "-f is given more than once, so it is not known what the project name is and whether a volume is shared"
+			volumeRefusal = "-f is given more than once: docker compose merges the files and the tool reads only the last one, so it is not known what the project name is and whether a volume is shared"
 		} else if why != "" {
 			volumeRefusal = "the project name, which is part of the name of the volume, cannot be determined: " + why
 		} else if o.file == "" {
@@ -110,15 +109,11 @@ func (a *App) convert(ctx context.Context, o *options) (int, error) {
 			project.Name, nameFrom = name, from
 			fmt.Fprintf(a.Stderr, "--volumes: the project name is %s (from %s); it is part of the name of each ops volume\n", name, from)
 			if o.file != "" {
-				volumeSaid = a.unreadBesideF(project.File, dir)
-				for _, m := range volumeSaid {
+				for _, m := range a.unreadBesideF(project.File, dir) {
 					fmt.Fprintf(a.Stderr, "--volumes: %s\n", m)
 				}
 			}
 		}
-	}
-	if o.dockerfile == "" {
-		a.warnIgnoredFiles(o, project.File, dir, strings.Join(append(volumeSaid, volumeRefusal), "\n"))
 	}
 	if project.Name == "" {
 		project.Name = projectNameOf(dir)
