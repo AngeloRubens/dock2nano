@@ -85,8 +85,7 @@ func (a *App) noteBuildContexts(composePath string, written []string, ordered []
 	var scripts []string
 	for _, w := range written {
 		if w != composePath && filepath.Dir(w) == outDir {
-			files = append(files, w)
-			scripts = append(scripts, filepath.Base(w))
+			_ = scripts
 		}
 	}
 	var said []string
