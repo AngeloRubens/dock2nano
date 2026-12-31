@@ -30,8 +30,9 @@ func realWriter(h *harness) {
 	}
 }
 
-// the quick start of the README, run twice: the first run writes compose.yaml (of ops) beside
-// docker-compose.yml, the second must still convert docker-compose.yml
+// a compose.yaml (of ops) beside docker-compose.yml, as a run with -o . or of an older version
+// leaves it: the next run must still convert docker-compose.yml, and say that docker compose would
+// read the leftover
 func TestSecondRunInTheSameFolder(t *testing.T) {
 	for label, flags := range map[string][]string{"plain": nil, "volumes": {"--volumes"}} {
 		t.Run(label, func(t *testing.T) {
@@ -39,12 +40,15 @@ func TestSecondRunInTheSameFolder(t *testing.T) {
 			h.write("docker-compose.yml", oneVolume)
 			h.haveAll("db:1")
 			realWriter(h)
-			h.mustRun(0, append([]string{"convert"}, flags...)...)
+			h.mustRun(0, append([]string{"convert", "-o", "."}, flags...)...)
 			h.stderr.Reset()
-			h.mustRun(0, append([]string{"convert", "--force"}, flags...)...)
+			h.mustRun(0, append([]string{"convert", "-o", ".", "--force"}, flags...)...)
 			said := h.stderr.String()
 			if len(h.observed) != 2 || !strings.Contains(said, "skipped compose.yaml: it is a compose file of ops") {
 				t.Errorf("observed %v\n%s", h.names(), said)
+			}
+			if !strings.Contains(said, "docker compose run here without -f would still read it") {
+				t.Errorf("stderr:\n%s", said)
 			}
 			if strings.Contains(said, "no volume is kept") || strings.Contains(said, "takes the same one") {
 				t.Errorf("stderr:\n%s", said)
@@ -66,6 +70,9 @@ func TestSkippedOpsFileAndTwoOthers(t *testing.T) {
 	h.write("docker-compose.yml", "services:\n  web:\n    image: web:1\n")
 	h.haveAll("web:1")
 	h.mustRun(0, "convert")
+	if !strings.Contains(h.stderr.String(), "would still read it") {
+		t.Errorf("stderr:\n%s", h.stderr)
+	}
 	if !strings.Contains(h.stderr.String(), "using compose.yml; ignored: docker-compose.yml\n") {
 		t.Errorf("stderr:\n%s", h.stderr)
 	}
@@ -74,10 +81,10 @@ func TestSkippedOpsFileAndTwoOthers(t *testing.T) {
 func TestInputIsNotOverwritten(t *testing.T) {
 	const input = "services:\n  web:\n    image: web:1\n"
 	for label, args := range map[string][]string{
-		"default":        {},
-		"force":          {"--force"},
-		"-f and force":   {"-f", "compose.yaml", "--force"},
-		"through a link": {"-f", "link.yaml", "--force"},
+		"the folder of the input": {"-o", "."},
+		"force":                   {"-o", ".", "--force"},
+		"-f and force":            {"-o", ".", "-f", "compose.yaml", "--force"},
+		"through a link":          {"-o", ".", "-f", "link.yaml", "--force"},
 	} {
 		t.Run(label, func(t *testing.T) {
 			h := newHarness(t)
@@ -138,5 +145,73 @@ func TestEmptyFNamesNoFile(t *testing.T) {
 	h.mustRun(0, "convert", "-f", "base.yaml", "-f", "")
 	if got := h.names(); len(got) != 1 || got[0] != "base:1" || strings.Contains(h.stderr.String(), "several -f") {
 		t.Errorf("observed %v\n%s", got, h.stderr)
+	}
+}
+
+// the second run of the quick start: nothing of the first one is beside the file of the user
+func TestSecondRunWithTheDefaultOutput(t *testing.T) {
+	h := newHarness(t)
+	h.write("docker-compose.yml", oneVolume)
+	h.haveAll("db:1")
+	realWriter(h)
+	h.mustRun(0, "convert", "--volumes")
+	h.stderr.Reset()
+	h.mustRun(0, "convert", "--volumes", "--force")
+	if strings.Contains(h.stderr.String(), "skipped") {
+		t.Errorf("stderr:\n%s", h.stderr)
+	}
+}
+
+// without -o the files go into nanos/ of the current directory, whatever else the folder holds;
+// the compose file of the user stays the only one that docker compose takes
+func TestDefaultOutputFolder(t *testing.T) {
+	const input = "services:\n  web:\n    image: web:1\n"
+	for label, args := range map[string][]string{
+		"beside the input":        {},
+		"input in another folder": {"-f", "deploy/compose.yaml"},
+	} {
+		t.Run(label, func(t *testing.T) {
+			h := newHarness(t)
+			name := "compose.yaml"
+			if len(args) > 0 {
+				name = args[1]
+			}
+			path := h.write(name, input)
+			mine := h.write("nanos/notes.txt", "mine")
+			h.haveAll("web:1")
+			realWriter(h)
+			h.mustRun(0, append([]string{"convert", "--force"}, args...)...)
+			if _, err := os.Stat(filepath.Join(h.dir, "nanos", "compose.yaml")); err != nil {
+				t.Error(err)
+			}
+			if got, err := os.ReadFile(path); err != nil || string(got) != input {
+				t.Errorf("the input is now %q (%v)", got, err)
+			}
+			if got, err := os.ReadFile(mine); err != nil || string(got) != "mine" {
+				t.Errorf("the file of the user is now %q (%v)", got, err)
+			}
+			if len(args) > 0 {
+				for _, p := range []string{"compose.yaml", "deploy/nanos"} {
+					if _, err := os.Stat(filepath.Join(h.dir, p)); err == nil {
+						t.Errorf("%s was written", p)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestOutputFolderThatIsAFile(t *testing.T) {
+	h := newHarness(t)
+	h.write("docker-compose.yml", "services:\n  web:\n    image: web:1\n")
+	path := h.write("nanos", "a binary of mine")
+	h.haveAll("web:1")
+	realWriter(h)
+	code := h.run("convert", "--force")
+	if code != 1 || len(h.observed) != 0 || !strings.Contains(h.stderr.String(), "is not a directory: give another one with -o") {
+		t.Errorf("status %d, observed %v\n%s", code, h.names(), h.stderr)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != "a binary of mine" {
+		t.Errorf("the file is now %q (%v)", got, err)
 	}
 }

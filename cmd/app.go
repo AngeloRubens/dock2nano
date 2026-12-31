@@ -35,6 +35,10 @@ const defaultSeconds = 30
 // is not given, in the order of docker compose (compose-go DefaultFileNames).
 var composeNames = []string{"compose.yaml", "compose.yml", "docker-compose.yml", "docker-compose.yaml"}
 
+// defaultOutDir is where compose.yaml and the scripts go without -o, relative to the current
+// directory: a folder of their own, so that docker compose keeps reading the file of the user.
+const defaultOutDir = "nanos"
+
 // usageText is the help text; {tool} stands for ToolName.
 const usageText = `Usage:
   {tool} convert [flags]
@@ -56,7 +60,9 @@ Flags of convert:
                      of the Dockerfile
   --name NAME        service and project name with --dockerfile; default: the
                      name of the context directory
-  -o DIR             directory where compose.yaml goes; default: .
+  -o DIR             directory where compose.yaml and the scripts go, relative to the current
+                     directory; default: nanos (created if it is missing). Not the project
+                     directory, so that docker compose keeps reading your compose file
   --ops-home DIR     like the OPS_HOME variable of ops: the folder that holds .ops;
                      default: $OPS_HOME, then the home folder of the user
   --seconds N        how long each service is observed; default: 30
@@ -441,7 +447,7 @@ func (a *App) parseConvert(args []string) (*options, error) {
 	set.StringVar(&o.dockerfile, "dockerfile", "", "")
 	set.StringVar(&o.context, "context", "", "")
 	set.StringVar(&o.name, "name", "", "")
-	set.StringVar(&o.out, "o", ".", "")
+	set.StringVar(&o.out, "o", defaultOutDir, "")
 	set.StringVar(&o.opsHome, "ops-home", "", "")
 	set.IntVar(&o.seconds, "seconds", defaultSeconds, "")
 	set.BoolVar(&o.pull, "pull", false, "")

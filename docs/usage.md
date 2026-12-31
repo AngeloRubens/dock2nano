@@ -49,7 +49,9 @@ The tool is the binary built from this repository (see section 2). Run "dock2nan
 
     dock2nano convert -f docker-compose.yml -o out --pull
 
-Without -f the tool looks in the current directory for compose.yaml, compose.yml, docker-compose.yml, docker-compose.yaml, in this order, which is the one of docker compose. It looks in the current directory only, not in the parent directories. A file with one of these names that is a compose file of ops (packages: and no services:), as the compose.yaml of an earlier run is, is skipped, and the tool says so on standard error. When more than one of the others is there, it prints which one it uses and which ones it ignores. With --volumes a skipped file does not stop the volumes: it is the output of the tool.
+Without -f the tool looks in the current directory for compose.yaml, compose.yml, docker-compose.yml, docker-compose.yaml, in this order, which is the one of docker compose. It looks in the current directory only, not in the parent directories. A file with one of these names that is a compose file of ops (packages: and no services:), as the compose.yaml of a run with -o . or of an older version is, is skipped, and the tool says so on standard error. When more than one of the others is there, it prints which one it uses and which ones it ignores. With --volumes a skipped file does not stop the volumes: it is the output of the tool.
+
+compose.yaml, create-volumes.sh and the post-up scripts go into the folder nanos/ of the current directory (not of the compose file's folder, when -f names another one), which is created if it is missing; -o DIR changes it. docker compose therefore keeps reading your file. A compose.yaml of ops left in the project folder by an older version is read by docker compose in place of docker-compose.yml: the tool says so when it skips it, and you move or delete it (with the create-volumes.sh and post-up scripts of that run). Files that you keep in nanos/ are left alone, except that --force replaces a compose.yaml there, as anywhere.
 
 The tool does not write compose.yaml over its input file, with --force either: when the input is the compose.yaml of the output directory, give another one with -o. An empty -f names no file.
 
@@ -67,7 +69,11 @@ At the end the tool prints the report, then "Written:" and "Next steps:". This i
       OPS_HOME=/home/runner ops pkg get eyberg/ops-dns:0.0.1    (once, if you do not have it yet)
       sudo env OPS_HOME=/home/runner PATH="$PATH" ops compose up -f /tmp/out/wildfly/compose/compose.yaml
 
-Run those two commands as printed (the paths are absolute; the OPS_HOME prefix is left out when no home is known). The tool does not run them. How to reach the service afterwards: a published port of the compose file is not forwarded by ops compose; the service is reachable at the address of the instance on the bridge ops0 and by its package name (report items "ports" and "expose"). The CI rows find the address with "ops instance logs" and ask it on the port.
+The report now ends with one more line, the command that stops the instances (without -o the paths are under nanos/):
+
+      to stop: (cd /tmp/out/wildfly/compose && sudo env OPS_HOME=/home/runner PATH="$PATH" ops compose down)
+
+ops compose down has no -f and reads the compose.yaml of the current directory, hence the cd; it deletes every local instance of that ops home. Run those commands as printed (the paths are absolute; the OPS_HOME prefix is left out when no home is known). The tool does not run them. How to reach the service afterwards: a published port of the compose file is not forwarded by ops compose; the service is reachable at the address of the instance on the bridge ops0 and by its package name (report items "ports" and "expose"). The CI rows find the address with "ops instance logs" and ask it on the port.
 
 If the instance does not start, go to section 7.
 
@@ -95,7 +101,7 @@ Run without arguments the tool prints the usage text on stderr and exits with 1.
 | --build-arg NAME=VALUE | a build argument for the Dockerfile, only with --dockerfile; can be repeated; the value is passed as written | none | --build-arg VERSION=1.2 |
 | --context DIR | build context, only with --dockerfile | the directory of the Dockerfile | --context . |
 | --name NAME | service and project name, only with --dockerfile | the name of the context directory | --name web |
-| -o DIR | directory where compose.yaml goes (must not be empty) | . | -o out |
+| -o DIR | directory where compose.yaml and the scripts go, relative to the current directory (must not be empty) | nanos | -o out |
 | --ops-home DIR | like OPS_HOME of ops: the folder that holds .ops | $OPS_HOME, then the home folder of the user | --ops-home /home/runner |
 | --seconds N | how long each service is observed (must be greater than 0) | 30 | --seconds 90 |
 | --pull | pull the images that are missing on this machine | off | --pull |
@@ -315,7 +321,7 @@ prints a block "finding 1: signal11" with the line of the console, the meaning "
        dock2nano diagnose --console console.txt --package PACKAGE_DIR --image IMAGE --repair
 
    PACKAGE_DIR is the folder under .ops/local_packages/ARCH/ that holds sysroot/; IMAGE is the image that convert built (the CI rows tag it top30-NAME). Existing files are left as they are, so the command can be run again.
-6. Run ops again (ops compose down first if the instances are up). diagnose does not know whether the repair is enough: a copied file may be followed by the next missing one.
+6. Run ops again (ops compose down first if the instances are up, from the folder of compose.yaml). diagnose does not know whether the repair is enough: a copied file may be followed by the next missing one.
 
 The CI workflow of the rows runs this loop for rows marked diag (top30.yml): diagnose without --repair, diagnose --repair, ops compose down, ops compose up again, and a probe again. It runs it only after a started instance that did not answer the probe. It does not run it for a row where ops compose up fails with ip timeout in all its tries: the step ends there. For such a row save the console with "ops instance logs NAME" after the ip timeout and give that file to diagnose; the up.log of ops (the output of ops compose up) holds only lines of ops, so diagnose answers noboot for it. Use the up.log only when the console is empty. The real result of that loop on Halo is in the halo example below (run 46179406104) and in docs/diagnose.md.
 
@@ -458,10 +464,10 @@ Start modes of the second kind (2026-12-10). Besides the rows that add arguments
 
 Without --volumes nothing is kept: a database loses its rows at each restart of the instance.
 
-    dock2nano convert --volumes -o out
+    dock2nano convert --volumes
     ops pkg get eyberg/ops-dns:0.0.1
-    sh out/create-volumes.sh
-    sudo env OPS_HOME=... PATH="$PATH" ops compose up -f out/compose.yaml
+    sh nanos/create-volumes.sh
+    sudo env OPS_HOME=... PATH="$PATH" ops compose up -f nanos/compose.yaml
 
 For each named volume that can be kept the tool writes "Mounts" in the package.manifest of the service, and the script create-volumes.sh next to compose.yaml. The tool does not run ops: you run the script, after the conversion and before ops compose up, as the user who ran the conversion (it sets the OPS_HOME of the conversion itself).
 

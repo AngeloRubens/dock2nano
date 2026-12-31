@@ -36,12 +36,21 @@ jobs:
           ops version
       - name: kernel and boot image
         run: ops update 2>&1 | tail -5
+      # as a user does it: from the project folder, with no -o
       - name: convert
         run: |
           set -o pipefail
-          mkdir -p /tmp/out
-          go run . convert -f examples/two-services/docker-compose.yml --ops-home "$OPS_HOME" -o /tmp/out --pull --seconds 20 | tee /tmp/out/report.txt
-          cat /tmp/out/compose.yaml
+          mkdir -p /tmp/out /tmp/project
+          go build -o /tmp/d2n .
+          cp -r examples/two-services /tmp/project/
+          cd /tmp/project/two-services
+          docker compose config > /tmp/out/docker-before.txt
+          /tmp/d2n convert --ops-home "$OPS_HOME" --pull --seconds 20 | tee /tmp/out/report.txt
+          cat nanos/compose.yaml
+          # docker compose still takes the file of the user
+          test ! -e compose.yaml
+          docker compose config > /tmp/out/docker-after.txt
+          diff /tmp/out/docker-before.txt /tmp/out/docker-after.txt
           find "$OPS_HOME/.ops/local_packages" -maxdepth 3 | head -20
           cat "$OPS_HOME"/.ops/local_packages/*/demo_web/package.manifest
       - name: dns package
@@ -49,17 +58,22 @@ jobs:
       - name: compose up
         timeout-minutes: 10
         run: |
-          cd /tmp/out
+          cd /tmp/project/two-services
+          # the two lines that the tool printed, run as they are
+          up=$(grep -m1 ' ops compose up -f ' /tmp/out/report.txt | sed 's/^ *//')
+          down=$(grep -m1 '^  to stop: ' /tmp/out/report.txt | sed 's/^ *to stop: //; s/    (ops compose down reads.*//')
+          printf 'up: %s\ndown: %s\n' "$up" "$down"
+          test -n "$up" && test -n "$down"
           # a file, not a pipe: the qemu processes outlive ops and would hold a pipe open
           # ops compose waits ten seconds for each address and panics when the dns one is late:
           # try again, from a clean state
           for attempt in 1 2 3; do
-            if sudo env OPS_HOME="$OPS_HOME" PATH="$PATH" ops compose up -f /tmp/out/compose.yaml --show-debug > /tmp/out/up.log 2>&1; then
+            if eval "$up --show-debug" > /tmp/out/up.log 2>&1; then
               break
             fi
             echo "ops compose up failed (attempt $attempt)"
             grep -v "^no ip found\|^couldn't find mac\|^mac is an empty" /tmp/out/up.log | tail -8 | cut -c1-200
-            sudo env OPS_HOME="$OPS_HOME" ops compose down > /dev/null 2>&1 || true
+            eval "$down" > /dev/null 2>&1 || true
             sleep 5
             test "$attempt" -lt 3
           done
@@ -87,6 +101,14 @@ jobs:
           dnsip=$(grep -o 'assigned 192\.168\.33\.[0-9]*' /tmp/out/console-dns.txt | tail -1 | awk '{print $2}')
           dig +short +time=2 +tries=1 @$dnsip web.service | tee /tmp/out/dns-web.txt
           grep -qx "$web" /tmp/out/dns-web.txt
-      - name: down
+      - name: down, with the printed line, from the project folder
         if: always()
-        run: cd /tmp/out && sudo env OPS_HOME="$OPS_HOME" ops compose down 2>&1 | tail -5 || true
+        run: |
+          cd /tmp/project/two-services
+          down=$(grep -m1 '^  to stop: ' /tmp/out/report.txt | sed 's/^ *to stop: //; s/    (ops compose down reads.*//')
+          echo "$down"
+          eval "$down" > /tmp/out/down.log 2>&1 || { cat /tmp/out/down.log; exit 1; }
+          tail -5 /tmp/out/down.log
+          sudo env OPS_HOME="$OPS_HOME" ops instance list
+          if ip link show ops0; then echo "the bridge ops0 is still there"; exit 1; fi
+          echo "DOWN ok: the bridge is gone"

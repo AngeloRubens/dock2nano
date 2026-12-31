@@ -966,13 +966,13 @@ func TestOutputAndNextSteps(t *testing.T) {
 	h.write("compose.yaml", "services:\n  web:\n    image: w\n")
 	h.dock.have["w"] = true
 	h.mustRun(0, "convert")
-	composePath := filepath.Join(h.dir, "compose.yaml")
+	composePath := filepath.Join(h.dir, "nanos", "compose.yaml")
 	// the project is named after the folder of the compose file
 	pkg := strings.ToLower(filepath.Base(h.dir)) + "_web"
 	if got := h.wrote[0].Services[0].PackageName; got != pkg {
 		t.Fatalf("package name %q, want %q", got, pkg)
 	}
-	want := gen.Render(h.wrote[0].Report) + "\nWritten:\n  /w/" + pkg + "\n  " + composePath + "\n\nNext steps:\n  OPS_HOME=/home/u ops pkg get eyberg/ops-dns:0.0.1    (once, if you do not have it yet)\n  sudo env OPS_HOME=/home/u PATH=\"$PATH\" ops compose up -f " + composePath + "\n"
+	want := gen.Render(h.wrote[0].Report) + "\nWritten:\n  /w/" + pkg + "\n  " + composePath + "\n\nNext steps:\n  OPS_HOME=/home/u ops pkg get eyberg/ops-dns:0.0.1    (once, if you do not have it yet)\n  sudo env OPS_HOME=/home/u PATH=\"$PATH\" ops compose up -f " + composePath + "\n  to stop: (cd " + filepath.Dir(composePath) + " && sudo env OPS_HOME=/home/u PATH=\"$PATH\" ops compose down)    (ops compose down reads the compose.yaml of the current directory only, and deletes every local instance of that ops home, not only these)\n"
 	if h.stdout.String() != want {
 		t.Fatalf("stdout:\n%s\nwant:\n%s", h.stdout, want)
 	}
@@ -993,7 +993,7 @@ func TestOutputAndNextSteps(t *testing.T) {
 	h.write("compose.yaml", "services:\n  web:\n    image: w\n")
 	h.dock.have["w"] = true
 	h.mustRun(0, "convert", "-o", "/abs/dir", "--ops-home", "/my ops")
-	if !strings.Contains(h.stdout.String(), "  sudo env OPS_HOME='/my ops' PATH=\"$PATH\" ops compose up -f /abs/dir/compose.yaml\n") || !strings.Contains(h.stdout.String(), "  OPS_HOME='/my ops' ops pkg get eyberg/ops-dns:0.0.1") {
+	if !strings.Contains(h.stdout.String(), "  sudo env OPS_HOME='/my ops' PATH=\"$PATH\" ops compose up -f /abs/dir/compose.yaml\n") || !strings.Contains(h.stdout.String(), "  to stop: (cd /abs/dir && sudo env OPS_HOME='/my ops' PATH=\"$PATH\" ops compose down)") || !strings.Contains(h.stdout.String(), "  OPS_HOME='/my ops' ops pkg get eyberg/ops-dns:0.0.1") {
 		t.Errorf("stdout:\n%s", h.stdout)
 	}
 	if h.wopts[0].ComposePath != "/abs/dir/compose.yaml" || h.wopts[0].OpsHome != "/my ops" {
