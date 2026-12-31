@@ -47,7 +47,8 @@ jobs:
         run: |
           git clone https://github.com/nanovms/ops /tmp/ops-src
           git -C /tmp/ops-src checkout 2177c549df3fab2662d6386042c74bec859275bd
-          git -C /tmp/ops-src merge-base --is-ancestor 987e075bbcc71e0384ec86edd2c79e1d908be8ff HEAD; echo "1805 ancestor of 2177c549: $?"
+          # fails when the pinned commit lacks the arp fix of nanovms/ops#1805
+          git -C /tmp/ops-src merge-base --is-ancestor 987e075bbcc71e0384ec86edd2c79e1d908be8ff HEAD
           cd /tmp/ops-src && git rev-parse HEAD^ HEAD && git log --oneline | head -1
           for i in 1 2 3; do go build -o /tmp/ops . && break; echo "go build of ops failed, try $i"; sleep 20; done; test -x /tmp/ops && sudo install /tmp/ops /usr/local/bin/ops
       - name: nanos kernel (nightly, it reads uid and gid from the manifest)
@@ -60,7 +61,13 @@ jobs:
             src=$(find /tmp/nightly -name "$f" | head -1)
             [ -n "$src" ] && cp -f "$src" "$rel/$f" && echo "replaced $f"
           done
+          # ops update replaces the ops binary too, with the latest release (up to 0.1.47 it lacks the fix of
+          # nanovms/ops#1805): put the one built from source back, and print which binary is used
           sudo install /tmp/ops /usr/local/bin/ops
+          ops version
+          sha256sum /tmp/ops /usr/local/bin/ops
+          cmp /tmp/ops /usr/local/bin/ops
+          go version -m /usr/local/bin/ops | grep vcs.revision
           ops pkg get eyberg/ops-dns:0.0.1
       - name: the row (source, docker build, convert, the printed commands, probe)
         env:
