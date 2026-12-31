@@ -319,18 +319,6 @@ type ChildReporter interface {
 	ReportChildren(s Subject, supervised bool, out Sink)
 }
 
-// PassedOverReporter adds the notes about the commands that the observation passed over for the
-// program they started (phase F7).
-type PassedOverReporter interface {
-	ReportPassedOver(s Subject, out Sink)
-}
-
-// ChildReporter adds the notes about what the program started as a child. supervised says that
-// the program is an init or a supervisor, which another card has told (phase F7).
-type ChildReporter interface {
-	ReportChildren(s Subject, supervised bool, out Sink)
-}
-
 // Gapper declares what the card does not convert.
 type Gapper interface {
 	Gaps(s Subject) []Gap
