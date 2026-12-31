@@ -22,6 +22,5 @@ func IsOpsFile(path string) bool {
 		return false
 	}
 	_, packages := top["packages"]
-	_, services := top["services"]
-	return packages && !services
+	return packages
 }
