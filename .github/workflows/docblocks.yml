@@ -1,0 +1,67 @@
+name: docblocks
+# runs the nightly block of docs/limits.md as written, with a shell without -e, also when the download fails
+on:
+  push:
+    branches: ['check/opsfix-r3']
+permissions:
+  contents: read
+jobs:
+  up:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      OPS_HOME: /home/runner
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: the block of the document
+        run: |
+          python3 -I - <<'PY'
+          s = open('docs/limits.md').read()
+          s = s[s.index('## ip timeout from ops\n'):]
+          b = s.split('```sh\n')[1].split('\n```')[0] + '\n'
+          assert 'release/nightly/ops' in b
+          open('/tmp/nightly.sh', 'w').write(b)
+          PY
+          cat /tmp/nightly.sh
+      - name: the release ops
+        run: |
+          git clone -q https://github.com/nanovms/ops /tmp/ops-src
+          git -C /tmp/ops-src checkout -q 2177c549df3fab2662d6386042c74bec859275bd
+          cd /tmp/ops-src && go build -o /tmp/ops . && sudo install /tmp/ops /usr/local/bin/ops
+          ops update 2>&1 | tail -3
+          ops version
+          cp /usr/local/bin/ops /tmp/ops-rel
+      - name: the download fails
+        run: |
+          https_proxy=http://127.0.0.1:1 bash /tmp/nightly.sh
+          cmp /usr/local/bin/ops /tmp/ops-rel
+          test ! -e /usr/local/bin/ops.old
+          echo "CASE download-fails ok: nothing changed"
+      - name: the downloaded file does not run
+        run: |
+          mkdir -p /tmp/fake
+          printf '#!/bin/sh\nwhile [ "$1" != -o ]; do shift; done\nprintf "#!/bin/sh\\nexit 3\\n" > "$2"\n' > /tmp/fake/curl
+          chmod 755 /tmp/fake/curl
+          PATH="/tmp/fake:$PATH" bash /tmp/nightly.sh
+          cmp /usr/local/bin/ops /tmp/ops-rel
+          test ! -e /usr/local/bin/ops.old
+          echo "CASE does-not-run ok: nothing changed"
+      - name: normal, then again
+        run: |
+          bash /tmp/nightly.sh
+          sha256sum /usr/local/bin/ops /usr/local/bin/ops.old
+          ! cmp -s /usr/local/bin/ops /tmp/ops-rel || exit 1
+          cmp /usr/local/bin/ops.old /tmp/ops-rel
+          bash /tmp/nightly.sh
+          cmp /usr/local/bin/ops.old /tmp/ops-rel
+          sha256sum /usr/local/bin/ops /usr/local/bin/ops.old
+          echo "CASE twice ok: ops.old is still the release"
+      - name: no ops in PATH
+        run: |
+          sudo rm /usr/local/bin/ops /usr/local/bin/ops.old
+          bash /tmp/nightly.sh
+          "$HOME/.ops/bin/ops" version
+          echo "CASE fallback ok"
