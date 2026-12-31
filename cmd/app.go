@@ -49,14 +49,16 @@ review it. What could not be converted is printed, never dropped in silence.
 Flags of convert:
   -f FILE            the compose file; default: the first of compose.yaml,
                      compose.yml, docker-compose.yml, docker-compose.yaml in the
-                     current directory only, in the order of docker compose
+                     current directory only, in the order of docker compose;
+                     a compose file of ops found there is skipped
   --dockerfile FILE  convert one Dockerfile as a single service instead of a
                      compose file (cannot be used with -f)
   --context DIR      build context with --dockerfile; default: the directory
                      of the Dockerfile
   --name NAME        service and project name with --dockerfile; default: the
                      name of the context directory
-  -o DIR             directory where compose.yaml goes; default: .
+  -o DIR             directory where compose.yaml goes; default: . (the input file
+                     is never overwritten, even with --force)
   --ops-home DIR     like the OPS_HOME variable of ops: the folder that holds .ops;
                      default: $OPS_HOME, then the home folder of the user
   --seconds N        how long each service is observed; default: 30

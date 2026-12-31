@@ -49,7 +49,7 @@ The tool is the binary built from this repository (see section 2). Run "dock2nan
 
     dock2nano convert -f docker-compose.yml -o out --pull
 
-Without -f the tool looks in the current directory for compose.yaml, compose.yml, docker-compose.yml, docker-compose.yaml, in this order, which is the one of docker compose. It looks in the current directory only, not in the parent directories. A file with one of these names that is a compose file of ops (packages: and no services:), as the compose.yaml of an earlier run is, is skipped, and the tool says so on standard error. When more than one of the others is there, it prints which one it uses and which ones it ignores. With --volumes a skipped file does not stop the volumes: it is the output of the tool.
+Without -f the tool looks in the current directory for compose.yaml, compose.yml, docker-compose.yml, docker-compose.yaml, in this order, which is the one of docker compose. It looks in the current directory only, not in the parent directories. A file with one of these names that is a compose file of ops (packages: and no services:), as the compose.yaml of an earlier run is, is skipped, and the tool says so on standard error. When more than one of the others is there, it prints which one it uses and which ones it ignores. With --volumes a skipped file does not stop the volumes: it is a file of ops, which docker compose does not read as a project.
 
 The tool does not write compose.yaml over its input file, with --force either: when the input is the compose.yaml of the output directory, give another one with -o. An empty -f names no file.
 
