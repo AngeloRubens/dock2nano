@@ -237,6 +237,13 @@ Cause 1, a bug of ops release 0.1.47 and earlier. To find the address of a guest
 
 Measured: run 53009045332 (branch check/ip-wait-2, workflow ipwait, four compose projects, 8 trials per project and variant, a trial is ok when ops compose up ends with status 0, no panic and no "ip timeout"). The sha256 of /usr/local/bin/ops changed at "ops update" and "ops version" then printed 0.1.47. Trials ok: release 11 of 32; release with exec_wait_for_ip4_secs 60, 8 of 32; release with the arp wrapper below, 28 of 32; ops built from 2177c549, 30 of 32. With the release as it is, every lost guest whose MAC was read had an octet with a leading zero; for some lost guests the MAC was not read. The causes of the trials that failed with the wrapper and with the build are not established.
 
+You do not need to build ops to get the fix: ops publishes a nightly build of master at https://storage.googleapis.com/cli/linux/release/nightly/ops (darwin/release/nightly/ops and darwin/arm64/release/nightly/ops under the same address for macOS; only the linux one was run here). Download it, make it executable and put it in place of the release; "ops update" replaces it with the release like any other ops, so do it after "ops update" (the -n option of ops selects the nanos nightly, not an ops nightly).
+
+    curl -fsSL -o ops https://storage.googleapis.com/cli/linux/release/nightly/ops
+    sudo install ops "$(command -v ops)"
+
+Measured: run 53026176490 (branch check/opsfix-nightly, the nightly of 31 December 2026, built from ops bc558fd, sha256 0f03270687a4d3d396acac160174125fbd36489edd8e35a739ae071f6a037258; its "ops version" printed an empty version), examples/two-services, every guest given a MAC with a leading zero by a qemu wrapper. One "ops compose up" with the nightly: exit 0, no "ip timeout", dns, app and web listed with an address. One with release 0.1.47 on the same files, as control: "ip timeout" for dns and app, then the panic. The nightly changes every day and another one was not measured; the workflows of the project keep building the pinned commit.
+
 Workaround for a released ops: an "arp" earlier in PATH that prints the MAC addresses the way ops searches for them. This is the script of .github/workflows/ipwait.yml of the branch check/ip-wait-2:
 
     mkdir -p "$HOME/arp-shim"
