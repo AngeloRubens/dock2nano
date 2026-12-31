@@ -23,7 +23,7 @@ Written:
 Next steps:
   OPS_HOME=/home/u ops pkg get eyberg/ops-dns:0.0.1    (once, if you do not have it yet)
   sudo env OPS_HOME=/home/u PATH="$PATH" ops compose up -f <DIR>/nanos/compose.yaml
-  to stop: (cd <DIR>/nanos && sudo env OPS_HOME=/home/u PATH="$PATH" ops compose down)    (ops compose down reads the compose.yaml of the current directory only, and deletes every local instance of that ops home, not only these)
+  to stop: (cd <DIR>/nanos && sudo env OPS_HOME=/home/u PATH="$PATH" ops compose down)    (run it before you convert again: ops finds the bridge by the content of compose.yaml. ops compose down reads the compose.yaml of the current directory only, and deletes every local instance of that ops home, not only these)
 === stderr ===
 web: building dock2nano/p/web:latest
 service web: warning: image dock2nano/p/web:latest is a Java program on an Alpine (musl) JVM and has no glibc twin; its JVM was replaced by eclipse-temurin:21-jre (glibc), in the derived image dock2nano/jvm/web:abcdef012345: the files of the application, the user, the environment and the start of the original were put on it. The base tag eclipse-temurin:21-jre is a floating tag: it names the newest build of that major version on the day of the build, so the JVM of a later conversion may differ. This is an approximation, to be reviewed: the application may use native libraries linked to musl, and the JVM differs from the original (JAVA_VERSION of the original jdk-21.0.13.1+2, of the base jdk-21.0.14+7). --no-jvm-swap keeps the original (docs/jvm-glibc.md)
@@ -35,6 +35,7 @@ service web: warning: image dock2nano/p/web:latest: every copied file was given 
 service web: warning: image dock2nano/p/web:latest: user camelbee (uid 10001) and group nogroup (gid 65533) of the original are created
 service web: warning: image dock2nano/p/web:latest: 1 copied file is linked to musl and will not load on glibc: /opt/camelbee/bin/native (interpreter /lib/ld-musl-x86_64.so.1)
 web: observing dock2nano/jvm/web:abcdef012345 for 30 seconds
+note: <DIR>/nanos/compose.yaml is inside the docker build context <DIR>, so what docker builds changes with each conversion: add nanos/ to <DIR>/.dockerignore, or give -o a directory outside the context; the tool does not edit that file
 === plan 1 ===
 {
   "Arch": "amd64",

@@ -16,7 +16,7 @@ Written:
 Next steps:
   OPS_HOME=/home/u ops pkg get eyberg/ops-dns:0.0.1    (once, if you do not have it yet)
   sudo env OPS_HOME=/home/u PATH="$PATH" ops compose up -f <DIR>/nanos/compose.yaml
-  to stop: (cd <DIR>/nanos && sudo env OPS_HOME=/home/u PATH="$PATH" ops compose down)    (ops compose down reads the compose.yaml of the current directory only, and deletes every local instance of that ops home, not only these)
+  to stop: (cd <DIR>/nanos && sudo env OPS_HOME=/home/u PATH="$PATH" ops compose down)    (run it before you convert again: ops finds the bridge by the content of compose.yaml. ops compose down reads the compose.yaml of the current directory only, and deletes every local instance of that ops home, not only these)
 === stderr ===
 service cache: warning: image redis:7-alpine is Alpine and its glibc twin could not be looked up (3 attempts, last error: docker manifest inspect: context deadline exceeded); the Alpine (musl) image is kept, so the program may not start on nanos (docs/limits.md, FUTEX_REQUEUE missing in nanos and Alpine redis does not start)
 pulling redis:7-alpine
