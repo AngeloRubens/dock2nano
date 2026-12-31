@@ -49,7 +49,7 @@ The tool is the binary built from this repository (see section 2). Run "dock2nan
 
     dock2nano convert -f docker-compose.yml -o out --pull
 
-Without -f the tool looks in the current directory for docker-compose.yml, docker-compose.yaml, compose.yml, compose.yaml, in this order.
+Without -f the tool looks in the current directory for compose.yaml, compose.yml, docker-compose.yml, docker-compose.yaml, in this order, which is the one of docker compose. When more than one of them is there, it prints on standard error which one it uses and which ones it ignores.
 
 ### What it prints and what you run
 
@@ -86,7 +86,7 @@ Run without arguments the tool prints the usage text on stderr and exits with 1.
 
 | flag | meaning | default | example |
 | --- | --- | --- | --- |
-| -f FILE | the compose file | the first of docker-compose.yml, docker-compose.yaml, compose.yml, compose.yaml in the current directory | -f docker-compose.yml |
+| -f FILE | the compose file | the first of compose.yaml, compose.yml, docker-compose.yml, docker-compose.yaml in the current directory | -f docker-compose.yml |
 | --dockerfile FILE | convert one Dockerfile as a single service; cannot be used with -f | none | --dockerfile docker/Dockerfile |
 | --build-arg NAME=VALUE | a build argument for the Dockerfile, only with --dockerfile; can be repeated; the value is passed as written | none | --build-arg VERSION=1.2 |
 | --context DIR | build context, only with --dockerfile | the directory of the Dockerfile | --context . |
@@ -463,7 +463,7 @@ For each named volume that can be kept the tool writes "Mounts" in the package.m
 
 The project name is taken as docker compose takes it without -p: COMPOSE_PROJECT_NAME of the environment or of the .env file beside the compose file, then name: of the compose file with its variables expanded, then the folder. name: and the folder are made lower case and lose the characters outside a-z, 0-9, _ and -, and a leading _ or -, as docker compose does. With COMPOSE_DISABLE_ENV_FILE=1 the .env is not read for this. The tool prints the name it used; the options -p, --env-file and --project-directory of docker compose can give another one, which the tool cannot know. When the name cannot be determined (name: or COMPOSE_PROJECT_NAME uses a variable that is not set, the .env cannot be read or parsed, COMPOSE_ENV_FILES is set in the environment or in the .env, COMPOSE_DISABLE_ENV_FILE is set in the .env, name: of the compose file expands to nothing, COMPOSE_PROJECT_NAME is not a name that docker compose accepts, nothing is left of name: or of the folder) no volume is kept.
 
-The tool reads one compose file. Without -f no volume is kept when docker compose without -f would read something else: COMPOSE_FILE is set in the environment or in the .env; a file that docker compose takes first is there beside the one the tool takes (the order of docker compose is compose.yaml, compose.yml, docker-compose.yml, docker-compose.yaml); or an override file is beside it (compose.override.yml or .yaml, docker-compose.override.yml or .yaml). Such a file can change the project name and add services that mount the volume. With -f the tool assumes that docker compose is run with the same -f and nothing else, which loads no override file; when -f names one of those default files and an override file is beside it, or COMPOSE_FILE is set, the volume is kept and the tool prints that they are not read. Several -f, which docker compose merges, are not supported (the tool takes the last one), and with them no volume is kept. Services with profiles (COMPOSE_PROFILES, --profile) are counted whether they are active or not; a second YAML document in the file is refused by the tool in every mode.
+The tool reads one compose file. Without -f no volume is kept when docker compose without -f would read something else: COMPOSE_FILE is set in the environment or in the .env, or an override file is beside the compose file (compose.override.yml or .yaml, docker-compose.override.yml or .yaml). Such a file can change the project name and add services that mount the volume. With -f the tool assumes that docker compose is run with the same -f and nothing else, which loads no override file; when -f names one of those default files and an override file is beside it, or COMPOSE_FILE is set, the volume is kept and the tool prints that they are not read. Several -f, which docker compose merges, are not supported (the tool takes the last one), and with them no volume is kept. Services with profiles (COMPOSE_PROFILES, --profile) are counted whether they are active or not; a second YAML document in the file is refused by the tool in every mode.
 
 The name of the ops volume is the project name and the volume name, cleaned to a-z0-9_- and cut, followed by six hex digits of a hash of both (demo_dbdata-1a2b3c): ops volume names are unique in an OPS_HOME and a nanos volume label has at most 31 characters. Two projects with the same project name and volume name share the name, as they do in docker compose.
 

@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"regexp"
 	"strings"
 	"testing"
@@ -51,7 +52,7 @@ func TestIntegrationComposeProjectName(t *testing.T) {
 						a.composeEnv = a.composeLookup(dir)
 						name, _, why := a.composeProjectName(p.Name, dir)
 						if why == "" && f == "" {
-							why = a.otherComposeFiles(p.File, dir)
+							why = a.otherComposeFiles(dir)
 						}
 						n++
 						if why != "" {
@@ -84,7 +85,7 @@ func TestIntegrationComposeProjectName(t *testing.T) {
 
 // which other files docker compose reads, for every set of the default files
 func TestIntegrationComposeFilesRead(t *testing.T) {
-	all := append(append([]string{}, dockerComposeNames...), dockerOverrideNames...)
+	all := append(append([]string{}, composeNames...), dockerOverrideNames...)
 	for mask := 1; mask < 1<<len(all); mask++ {
 		dir := t.TempDir()
 		tool := ""
@@ -103,7 +104,7 @@ func TestIntegrationComposeFilesRead(t *testing.T) {
 			continue
 		}
 		a := &App{LookupEnv: func(string) (string, bool) { return "", false }, Stat: os.Stat}
-		why := a.otherComposeFiles(tool, dir)
+		why := a.otherComposeFiles(dir)
 		c := exec.Command("docker", "compose", "config", "--services")
 		c.Dir = dir
 		out, err := c.Output()
@@ -115,6 +116,10 @@ func TestIntegrationComposeFilesRead(t *testing.T) {
 			if n == tool {
 				want = "s" + string(rune('0'+i))
 			}
+		}
+		// the file that the tool takes is one that docker compose reads
+		if !slices.Contains(strings.Fields(string(out)), want) {
+			t.Errorf("mask %b: the tool takes %s, docker reads %q", mask, tool, out)
 		}
 		if only := strings.TrimSpace(string(out)) == want; only != (why == "") {
 			t.Errorf("mask %b tool %s: docker reads %q, refusal %q", mask, tool, out, why)

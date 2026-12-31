@@ -217,7 +217,6 @@ func TestVolumeNotKeptWhenComposeReadsOtherFiles(t *testing.T) {
 		"compose.override.yml":         {files: map[string]string{"compose.override.yml": "name: shop\n"}, why: "override file compose.override.yml"},
 		"docker-compose.override.yaml": {files: map[string]string{"docker-compose.override.yaml": over}, why: "override file docker-compose.override.yaml"},
 		"docker-compose.override.yml":  {files: map[string]string{"docker-compose.override.yml": over}, why: "override file docker-compose.override.yml"},
-		"another file first":           {files: map[string]string{"docker-compose.yml": "name: shop\n" + oneVolume}, why: "reads compose.yaml and not docker-compose.yml"},
 		"COMPOSE_FILE":                 {env: map[string]string{"COMPOSE_FILE": "compose.yaml:x.yaml"}, why: "COMPOSE_FILE of the environment"},
 		"COMPOSE_FILE of .env":         {files: map[string]string{".env": "COMPOSE_FILE=compose.yaml:x.yaml\n"}, why: "COMPOSE_FILE of the .env file"},
 		"COMPOSE_FILE and a name":      {files: map[string]string{".env": "COMPOSE_FILE=x.yaml\n"}, env: map[string]string{"COMPOSE_PROJECT_NAME": "shop"}, why: "COMPOSE_FILE of the .env file"},
@@ -233,6 +232,16 @@ func TestVolumeNotKeptWhenComposeReadsOtherFiles(t *testing.T) {
 				t.Errorf("name = %q, want %q said\n%s", name, c.why, out)
 			}
 		})
+	}
+}
+
+// without -f the tool takes the file that docker compose takes, so the other default names
+// do not stop the volume
+func TestVolumeKeptBesideAnotherDefaultName(t *testing.T) {
+	files := map[string]string{"compose.yaml": oneVolume, "docker-compose.yml": "name: shop\n" + oneVolume}
+	name, _, out := volumeProject(t, "docker", files, nil, "--volumes")
+	if !strings.HasPrefix(name, "docker_dbdata-") || !strings.Contains(out, "using compose.yaml; ignored: docker-compose.yml") {
+		t.Errorf("name = %q\n%s", name, out)
 	}
 }
 

@@ -11,12 +11,9 @@ import (
 	"github.com/AngeloRubens/dock2nano/internal/interp"
 )
 
-// The files docker compose reads without -f, in its order (compose-go DefaultFileNames and
-// DefaultOverrideFileNames). The order of composeNames is not this one.
-var (
-	dockerComposeNames  = []string{"compose.yaml", "compose.yml", "docker-compose.yml", "docker-compose.yaml"}
-	dockerOverrideNames = []string{"compose.override.yml", "compose.override.yaml", "docker-compose.override.yml", "docker-compose.override.yaml"}
-)
+// The override files docker compose reads without -f, in its order (compose-go
+// DefaultOverrideFileNames).
+var dockerOverrideNames = []string{"compose.override.yml", "compose.override.yaml", "docker-compose.override.yml", "docker-compose.override.yaml"}
 
 // envFileDisabled tells whether COMPOSE_DISABLE_ENV_FILE makes docker compose ignore .env.
 func (a *App) envFileDisabled() bool {
@@ -55,11 +52,11 @@ func (a *App) projectDotEnv(dir string) (kvs []interp.KV, unset []string, why st
 }
 
 // otherComposeFiles says why docker compose, run without -f, would not read just the file the
-// tool reads: COMPOSE_FILE, another default file that it takes first, or an override file.
+// tool reads: COMPOSE_FILE or an override file.
 // Such a file can change the project name and add services that mount a volume. "" when there is
 // none. It is not asked when -f is given: docker compose -f reads only the files it names (see
 // unreadBesideF).
-func (a *App) otherComposeFiles(file, dir string) string {
+func (a *App) otherComposeFiles(dir string) string {
 	const unknown = ", which the tool does not read, so it is not known what the project name is and whether a volume is shared"
 	if _, ok := a.LookupEnv("COMPOSE_FILE"); ok {
 		return "COMPOSE_FILE of the environment names the files that docker compose reads" + unknown
@@ -77,9 +74,6 @@ func (a *App) otherComposeFiles(file, dir string) string {
 		_, err := a.Stat(filepath.Join(dir, name))
 		return err == nil
 	}
-	if i := slices.IndexFunc(dockerComposeNames, exists); i >= 0 && dockerComposeNames[i] != file {
-		return "docker compose without -f reads " + dockerComposeNames[i] + " and not " + file + unknown
-	}
 	if i := slices.IndexFunc(dockerOverrideNames, exists); i >= 0 {
 		return "docker compose without -f also reads the override file " + dockerOverrideNames[i] + unknown
 	}
@@ -89,7 +83,7 @@ func (a *App) otherComposeFiles(file, dir string) string {
 // unreadBesideF says what docker compose without -f would read and -f does not, when -f names
 // one of the default files: the volume is kept for docker compose run with that -f.
 func (a *App) unreadBesideF(file, dir string) []string {
-	if !slices.Contains(dockerComposeNames, file) {
+	if !slices.Contains(composeNames, file) {
 		return nil
 	}
 	const unread = " is not read, since -f is given; docker compose without -f reads it, and it can change the project name and add services that mount a volume"

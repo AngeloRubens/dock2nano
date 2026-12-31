@@ -406,7 +406,7 @@ func TestNoArgsAndHelpAndVersion(t *testing.T) {
 }
 
 func TestComposeDiscoveryOrder(t *testing.T) {
-	all := []string{"docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"}
+	all := []string{"compose.yaml", "compose.yml", "docker-compose.yml", "docker-compose.yaml"}
 	for i, want := range all {
 		h := newHarness(t)
 		for _, n := range all[i:] {
@@ -423,16 +423,24 @@ func TestComposeDiscoveryOrder(t *testing.T) {
 		if dir != h.dir {
 			t.Errorf("dir %q, want %q", dir, h.dir)
 		}
+		said := ""
+		if rest := all[i+1:]; len(rest) > 0 {
+			said = "using " + want + "; ignored: " + strings.Join(rest, ", ") + " (docker compose takes the same one)\n"
+		}
+		if h.stderr.String() != said || h.stdout.String() != "" {
+			t.Errorf("with %v present: stderr %q, want %q; stdout %q", all[i:], h.stderr, said, h.stdout)
+		}
 	}
 }
 
 func TestComposeNotFoundAndExplicitFile(t *testing.T) {
 	h := newHarness(t)
 	_, _, err := h.app.load(&options{}, h.dir)
-	if err == nil || !strings.Contains(err.Error(), "docker-compose.yml, docker-compose.yaml, compose.yml, compose.yaml") {
+	if err == nil || !strings.Contains(err.Error(), "compose.yaml, compose.yml, docker-compose.yml, docker-compose.yaml") {
 		t.Fatalf("got %v", err)
 	}
 	h.write("docker-compose.yml", "services:\n  other:\n    image: x\n")
+	h.write("compose.yaml", "services:\n  first:\n    image: x\n")
 	h.write("deploy/prod.yml", "services:\n  prod:\n    image: x\n")
 	p, dir, err := h.app.load(&options{file: "deploy/prod.yml"}, h.dir)
 	if err != nil {
@@ -440,6 +448,10 @@ func TestComposeNotFoundAndExplicitFile(t *testing.T) {
 	}
 	if p.Services[0].Name != "prod" || dir != filepath.Join(h.dir, "deploy") {
 		t.Fatalf("got %s in %s", p.Services[0].Name, dir)
+	}
+	// with -f nothing is chosen, so nothing is said about the default names
+	if h.stderr.String() != "" {
+		t.Errorf("stderr %q", h.stderr)
 	}
 }
 
