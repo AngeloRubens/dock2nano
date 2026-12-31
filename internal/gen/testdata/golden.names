@@ -45,6 +45,13 @@ hub-credentials-eyberg-postgresql-11-4-0	TestSnapshotHubCredentials
 hub-credentials-francescolavra-postgres-16-0	TestSnapshotHubCredentials
 hub-credentials-francescolavra-postgres-16-2	TestSnapshotHubCredentials
 hub-credentials-francescolavra-postgres-16-3	TestSnapshotHubCredentials
+hubconf-row-00-nginx	TestSnapshotHubConfigRows
+hubconf-row-01-nginx	TestSnapshotHubConfigRows
+hubconf-row-02-httpd	TestSnapshotHubConfigRows
+hubconf-row-03-apache2	TestSnapshotHubConfigRows
+hubconf-row-04-gunicorn	TestSnapshotHubConfigRows
+hubconf-row-05-postgres	TestSnapshotHubConfigRows
+hubconf-row-06-server	TestSnapshotHubConfigRows
 init-supervisor-00-tini-kept	TestSnapshotInitAndSupervisorBranches
 init-supervisor-01-dumb-init-with-a-version-kept	TestSnapshotInitAndSupervisorBranches
 init-supervisor-02-docker-init-kept-with-children	TestSnapshotInitAndSupervisorBranches
