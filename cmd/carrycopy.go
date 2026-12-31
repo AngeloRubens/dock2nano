@@ -895,7 +895,7 @@ func carryLines(d copyDest, res carry.Result) []plan.Item {
 		add(plan.Note, "added "+empty+already)
 	case res.Present > 0:
 		add(plan.Note, fmt.Sprintf("nothing to add, %d files were in the package already", res.Present))
-	case len(res.Why) == 0 && len(res.Notes) == 0:
+	case len(res.Why) == 0:
 		add(plan.Note, "there is no file there")
 	}
 	if len(res.Notes) > 0 {
