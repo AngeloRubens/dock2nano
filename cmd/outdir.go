@@ -127,7 +127,7 @@ func (a *App) noteBuildContexts(composePath string, written []string, ordered []
 		if len(scripts) > 0 {
 			what += " (and " + strings.Join(scripts, ", ") + " beside it)"
 		}
-		fmt.Fprintf(a.Stderr, "note: %s is inside the docker build context %s: if a COPY or ADD takes it, what docker builds changes with each conversion; add %s to %s, or give -o a directory outside the context; the tool does not edit that file%s\n", what, built.context, add, file, unknown)
+		fmt.Fprintf(a.Stderr, "note: %s is inside the docker build context %s: so what docker builds changes with each conversion: add %s to %s, or give -o a directory outside the context; the tool does not edit that file%s\n", what, built.context, add, file, unknown)
 	}
 }
 
