@@ -24,7 +24,7 @@ or name the file and the output directory:
 
     dock2nano convert -f docker-compose.yml -o out --pull
 
-compose.yaml and the scripts go into the folder nanos/ of the current directory (created if it is missing; -o changes it), not beside your compose file, so that docker compose keeps reading yours. A compose.yaml of ops that an earlier version left in the project folder is still read by docker compose: move or delete it.
+compose.yaml and the scripts go into the folder nanos/ of the current directory (created if it is missing; -o changes it), not beside your compose file, so that docker compose keeps reading yours. When nanos/ is inside a docker build context (COPY . takes it into the image), the tool says so: add nanos/ to .dockerignore yourself, or give -o a directory outside the context. A compose.yaml of ops that an earlier version left in the project folder is still read by docker compose: move or delete it.
 
 With --pull the images that are not on the machine are pulled. At the end the tool prints the report and a "Next steps" block with the commands to run, in this shape:
 
@@ -32,7 +32,7 @@ With --pull the images that are not on the machine are pulled. At the end the to
     sudo env OPS_HOME=<home> PATH="$PATH" ops compose up -f <absolute path of compose.yaml>
     (cd <folder of compose.yaml> && sudo env OPS_HOME=<home> PATH="$PATH" ops compose down)    (to stop)
 
-ops compose down has no -f: it reads the compose.yaml of the current directory, and it deletes every local instance of that ops home.
+Stop the instances before you convert again: ops finds its bridge by the content of compose.yaml. ops compose down has no -f: it reads the compose.yaml of the current directory, and it deletes every local instance of that ops home.
 
 (the OPS_HOME prefix is left out when no home is known; the paths are absolute.)
 

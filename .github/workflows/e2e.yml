@@ -57,7 +57,9 @@ jobs:
           code=0; docker compose config > /tmp/out/docker-leftover.txt 2>&1 || code=$?
           echo "docker compose config with a leftover: exit $code"; head -20 /tmp/out/docker-leftover.txt
           grep -q 'compose\.yaml' /tmp/out/docker-leftover.txt
-          ! cmp -s /tmp/out/docker-before.txt /tmp/out/docker-leftover.txt
+          if cmp -s /tmp/out/docker-before.txt /tmp/out/docker-leftover.txt; then
+            echo "docker compose did not take the leftover compose.yaml"; exit 1
+          fi
           rm compose.yaml
           find "$OPS_HOME/.ops/local_packages" -maxdepth 3 | head -20
           cat "$OPS_HOME"/.ops/local_packages/*/demo_web/package.manifest

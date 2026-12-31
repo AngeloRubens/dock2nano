@@ -23,8 +23,9 @@ func singleQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
-// isVolumeScript tells whether path is a regular file with the header of the volume script.
-func isVolumeScript(path string) bool {
+// HasHeader tells whether path is a regular file whose second line is header, as the scripts
+// of the tool are.
+func HasHeader(path, header string) bool {
 	fi, err := os.Lstat(path)
 	if err != nil || !fi.Mode().IsRegular() {
 		return false
@@ -34,7 +35,7 @@ func isVolumeScript(path string) bool {
 		return false
 	}
 	lines := strings.SplitN(string(data), "\n", 3)
-	return len(lines) > 1 && lines[1] == plan.VolumeScriptHeader
+	return len(lines) > 1 && lines[1] == header
 }
 
 // volumeScript is the text of the script that creates the volumes of p in the ops home, or ""

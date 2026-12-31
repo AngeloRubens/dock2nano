@@ -51,7 +51,9 @@ The tool is the binary built from this repository (see section 2). Run "dock2nan
 
 Without -f the tool looks in the current directory for compose.yaml, compose.yml, docker-compose.yml, docker-compose.yaml, in this order, which is the one of docker compose. It looks in the current directory only, not in the parent directories. A file with one of these names that is a compose file of ops (packages: and no services:), as the compose.yaml of a run with -o . or of an older version is, is skipped, and the tool says so on standard error. When more than one of the others is there, it prints which one it uses and which ones it ignores. With --volumes a skipped file does not stop the volumes: it is a file of ops, which docker compose does not read as a project.
 
-compose.yaml, create-volumes.sh and the post-up scripts go into the folder nanos/ of the current directory (not of the compose file's folder, when -f names another one), which is created if it is missing; -o DIR changes it. docker compose therefore keeps reading your file. A compose.yaml of ops left in the project folder by an older version is read by docker compose in place of docker-compose.yml: the tool says so when it skips it, and you move or delete it (with the create-volumes.sh and post-up scripts of that run). Files that you keep in nanos/ are left alone, except that --force replaces a compose.yaml there, as anywhere.
+compose.yaml, create-volumes.sh and the post-up scripts go into the folder nanos/ of the current directory (not of the compose file's folder, when -f names another one), which is created if it is missing; -o DIR changes it. docker compose therefore keeps reading your file. A compose.yaml of ops left in the project folder by an older version is read by docker compose in place of docker-compose.yml: the tool says so when it skips it, and you move or delete it (with the create-volumes.sh and post-up scripts of that run). Files that you keep in nanos/ are left alone: a compose.yaml that is not of ops (packages: and no services:) stops the run before anything is built, with --force too, and a create-volumes.sh or post-up script that the tool did not write is never replaced.
+
+When the output folder is inside a docker build context, COPY of the whole context takes it into the image, and each conversion changes what docker builds. Unless .dockerignore (or Dockerfile.dockerignore) excludes it, the tool prints one line that suggests adding nanos/ there, or giving -o a directory outside the context. It never edits your files. --carry-copied does not carry the compose.yaml and the scripts that the tool wrote there, and the report says so.
 
 The tool does not write compose.yaml over its input file, with --force either: when the input is the compose.yaml of the output directory, give another one with -o. An empty -f names no file.
 
@@ -69,11 +71,11 @@ At the end the tool prints the report, then "Written:" and "Next steps:". This i
       OPS_HOME=/home/runner ops pkg get eyberg/ops-dns:0.0.1    (once, if you do not have it yet)
       sudo env OPS_HOME=/home/runner PATH="$PATH" ops compose up -f /tmp/out/wildfly/compose/compose.yaml
 
-The report now ends with one more line, the command that stops the instances (without -o the paths are under nanos/):
+The report of the current version has one more line after these, the command that stops the instances (the run quoted above is older than that line, and used -o; without -o the paths are under nanos/):
 
       to stop: (cd /tmp/out/wildfly/compose && sudo env OPS_HOME=/home/runner PATH="$PATH" ops compose down)
 
-ops compose down has no -f and reads the compose.yaml of the current directory, hence the cd; it deletes every local instance of that ops home. Run those commands as printed (the paths are absolute; the OPS_HOME prefix is left out when no home is known). The tool does not run them. How to reach the service afterwards: a published port of the compose file is not forwarded by ops compose; the service is reachable at the address of the instance on the bridge ops0 and by its package name (report items "ports" and "expose"). The CI rows find the address with "ops instance logs" and ask it on the port.
+Run it before you convert again: ops finds its bridge by the content of compose.yaml, so after a new conversion that changes the file, down leaves the bridge. ops compose down has no -f and reads the compose.yaml of the current directory, hence the cd; it deletes every local instance of that ops home. Run those commands as printed (the paths are absolute; the OPS_HOME prefix is left out when no home is known). The tool does not run them. How to reach the service afterwards: a published port of the compose file is not forwarded by ops compose; the service is reachable at the address of the instance on the bridge ops0 and by its package name (report items "ports" and "expose"). The CI rows find the address with "ops instance logs" and ask it on the port.
 
 If the instance does not start, go to section 7.
 
@@ -105,7 +107,7 @@ Run without arguments the tool prints the usage text on stderr and exits with 1.
 | --ops-home DIR | like OPS_HOME of ops: the folder that holds .ops | $OPS_HOME, then the home folder of the user | --ops-home /home/runner |
 | --seconds N | how long each service is observed (must be greater than 0) | 30 | --seconds 90 |
 | --pull | pull the images that are missing on this machine | off | --pull |
-| --force | replace package folders and a compose.yaml that exist; a create-volumes.sh that the tool did not write is never replaced | off | --force |
+| --force | replace package folders, a compose.yaml of ops and the scripts of an earlier run; a compose.yaml that is not of ops, and a create-volumes.sh or post-up script that the tool did not write, are never replaced | off | --force |
 | --strict | exit with status 2 if the report has an unsupported item | off | --strict |
 | --volumes | keep the data of named volumes of the compose file in ops volumes (section 11); without it nothing changes | off | --volumes |
 | --short-names | write dns_search: [service] in compose.yaml so a service is reached by the package name (db) and not only as db.service; read only by an ops that includes nanovms/ops#1815 (master since 2177c54), where it is already the default; a released ops (up to 0.1.47, read from its source, not run) ignores it | off | --short-names |
