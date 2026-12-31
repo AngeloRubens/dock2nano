@@ -185,7 +185,6 @@ func cappedJoin(names []string, sep string) string {
 	return fmt.Sprintf("%s and %d more", strings.Join(names[:spec.MaxListed], sep), len(names)-spec.MaxListed)
 }
 
-
 // ReportChildren says that the program started a launcher as a child process: it is probably a
 // script of the image (a script is not told from a program by its name) that runs npm.
 func (reporter) ReportChildren(s spec.Subject, supervisor bool, out spec.Sink) {
