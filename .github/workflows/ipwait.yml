@@ -1,0 +1,195 @@
+name: ipwait
+# ip timeout of ops compose up: trials per variant.
+on:
+  push:
+    branches: ['check/corpus-**']
+permissions:
+  contents: read
+jobs:
+  matrix:
+    runs-on: ubuntu-24.04
+    outputs:
+      d: ${{ steps.m.outputs.d }}
+      d_count: ${{ steps.m.outputs.d_count }}
+      c: ${{ steps.m.outputs.c }}
+      c_count: ${{ steps.m.outputs.c_count }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: m
+        env:
+          ROWS: '^(spring-brewery-compose|glassfish-petclinic-compose|c-spring-petclinic-micro-config|wildfly-quickstart-micrometer)$'
+        run: python3 ci-rows/java.py
+  crow:
+    needs: matrix
+    if: needs.matrix.outputs.c_count != '0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 200
+    env:
+      OPS_HOME: /home/runner
+      D2N: /tmp/d2n
+      KVM: 'yes'
+      NAME: ${{ matrix.name }}
+      SLUG: ${{ matrix.slug }}
+      R: /tmp/out/${{ matrix.slug }}
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.matrix.outputs.c) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: room on the disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h / | tail -1
+      - name: the tool
+        run: for i in 1 2 3; do go build -o "$D2N" . && break; sleep 20; done; test -x "$D2N"
+      - name: kvm
+        run: |
+          echo "kvm requested=$KVM before: $(ls -l /dev/kvm 2>&1)"
+          if [ "$KVM" = yes ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+            sleep 2
+            sudo tee /usr/local/bin/qemu-system-x86_64 >/dev/null <<'WRAP'
+          #!/bin/bash
+          args=(); prev=""
+          for a in "$@"; do
+            if [ "$prev" = -machine ] && [ "$a" = q35 ]; then a="q35,accel=kvm"; fi
+            if [ "$prev" = -cpu ] && [ "$a" = max ]; then a="host"; fi
+            args+=("$a"); prev="$a"
+          done
+          echo "$(date +%T) qemu ${args[*]}" >> /tmp/qemu-wrapper.log
+          exec /usr/bin/qemu-system-x86_64 "${args[@]}"
+          WRAP
+            sudo chmod 755 /usr/local/bin/qemu-system-x86_64
+            echo "kvm after: $(ls -l /dev/kvm 2>&1)"
+          fi
+      - name: qemu
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 qemu-utils iproute2 dnsutils dnsmasq >/dev/null
+      - name: ops from source (nanovms/ops master 2177c549)
+        run: |
+          git clone https://github.com/nanovms/ops /tmp/ops-src
+          git -C /tmp/ops-src checkout 2177c549df3fab2662d6386042c74bec859275bd
+          cd /tmp/ops-src
+          for i in 1 2 3; do go build -o /tmp/ops . && break; echo "go build of ops failed, try $i"; sleep 20; done
+          test -x /tmp/ops && sudo install /tmp/ops /usr/local/bin/ops
+          mkdir -p /tmp/ops-pin && cp /tmp/ops /tmp/ops-pin/ops
+          echo "pinned: $(sha256sum /usr/local/bin/ops | cut -c1-16) $(ops version 2>&1 | tr '\n' ' ')"
+      - name: nanos kernel (nightly, it reads uid and gid from the manifest)
+        run: |
+          ops update 2>&1 | tail -3
+          mkdir -p /tmp/nightly
+          curl -fsSL https://storage.googleapis.com/nanos/release/nightly/nanos-nightly-linux.tar.gz | tar xz -C /tmp/nightly
+          rel="$OPS_HOME/.ops/$(cat "$OPS_HOME/.ops/latest.txt")"
+          for f in kernel.img boot.img; do
+            src=$(find /tmp/nightly -name "$f" | head -1)
+            [ -n "$src" ] && cp -f "$src" "$rel/$f" && echo "replaced $f"
+          done
+          ops pkg get eyberg/ops-dns:0.0.1
+          mkdir -p /tmp/ops-rel && cp "$(command -v ops)" /tmp/ops-rel/ops
+          ls -ld /usr/local/bin; command -v ops
+          echo "after ops update: $(sha256sum /usr/local/bin/ops | cut -c1-16) $(ops version 2>&1 | tr '\n' ' ')"
+      - name: source at the pinned sha
+        env:
+          REPO: ${{ matrix.repo }}
+          SHA: ${{ matrix.sha }}
+          COMPOSE: ${{ matrix.compose }}
+        run: |
+          mkdir -p "$R"; echo nosource > "$R/source.state"
+          W=/tmp/w/$SLUG
+          rm -rf "$W" && mkdir -p "$W" && cd "$W"
+          if [ "$REPO" = local ]; then
+            cp -r "$GITHUB_WORKSPACE/$SHA/." "$W/"; echo "source ok: local $SHA"
+          else
+            git init -q && git remote add origin "https://github.com/$REPO.git"
+            git fetch -q --depth 1 origin "$SHA" && git checkout -q FETCH_HEAD
+            echo "source ok: $(git log --oneline -1 | cut -c1-100)"
+          fi
+          [ -f "$COMPOSE" ] || { echo "no compose file at $COMPOSE"; exit 1; }
+          echo ok > "$R/source.state"
+          cat "$COMPOSE" | head -150
+      - name: docker compose build (the docker side of the row, a failure is recorded)
+        timeout-minutes: 25
+        continue-on-error: true
+        env:
+          COMPOSE: ${{ matrix.compose }}
+        run: |
+          W=/tmp/w/$SLUG
+          if ! grep -qE '^[[:space:]]+build:' "$W/$COMPOSE"; then echo no-build > "$R/build.state"; echo "no build section"; exit 0; fi
+          echo failed > "$R/build.state"
+          if docker compose -f "$W/$COMPOSE" build > "$R/docker-build.log" 2>&1; then echo ok > "$R/build.state"; echo ok; else
+            grep -i -m30 "error\|failed\|not found\|denied\|invalid" "$R/docker-build.log" | cut -c1-240; exit 1; fi
+      - name: convert (stderr holds the warnings and the hint)
+        id: convert
+        timeout-minutes: 30
+        continue-on-error: true
+        env:
+          COMPOSE: ${{ matrix.compose }}
+        run: |
+          W=/tmp/w/$SLUG
+          echo failed > "$R/convert.state"
+          rc=0
+          "$D2N" convert -f "$W/$COMPOSE" -o "$R/compose" --ops-home "$OPS_HOME" --pull --seconds 90 \
+            > "$R/report.txt" 2> "$R/convert.stderr" || rc=$?
+          echo "convert exit $rc"
+          echo "--- stderr (first 80 lines)"; head -80 "$R/convert.stderr" | cut -c1-300
+          echo "--- stdout (first 60 lines)"; head -60 "$R/report.txt" | cut -c1-300
+          if [ "$rc" = 0 ] && [ -f "$R/compose/compose.yaml" ]; then echo ok > "$R/convert.state"; cat "$R/compose/compose.yaml" | head -120; exit 0; fi
+          exit 1
+      - name: the qemu wrapper with a mac mode, and the arp shim
+        run: |
+          sudo tee /usr/local/bin/qemu-system-x86_64 >/dev/null <<'WRAP'
+          #!/usr/bin/env python3
+          import os, random, re, sys, time
+          try:
+              mode = open("/tmp/macmode").read().strip()
+          except OSError:
+              mode = "asis"
+          def octet(zero=False):
+              return "%02x" % (random.randrange(1, 16) if zero else random.randrange(16, 256))
+          def mac(m):
+              if mode == "zero":
+                  return ",mac=7e:" + ":".join([octet(True)] + [octet() for _ in range(4)])
+              return ",mac=7e:" + ":".join(octet() for _ in range(5))
+          a = sys.argv[1:]
+          for i in range(len(a)):
+              if i and a[i-1] == "-machine" and a[i] == "q35":
+                  a[i] = "q35,accel=kvm"
+              if i and a[i-1] == "-cpu" and a[i] == "max":
+                  a[i] = "host"
+          if mode != "asis" and any(",mac=" in x for x in a):
+              # ops reads the mac from the arguments of the running process: run again with the new one
+              a = [re.sub(r",mac=[0-9a-fA-F:]+", mac, x) for x in a]
+          with open("/tmp/qemu-wrapper.log", "a") as f:
+              f.write("%s qemu %s\n" % (time.strftime("%T"), " ".join(a)))
+          err = os.open("/tmp/qemu-err.log", os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o666)
+          os.dup2(err, 2)
+          os.execv("/usr/bin/qemu-system-x86_64", ["qemu-system-x86_64"] + a)
+          WRAP
+          sudo chmod 755 /usr/local/bin/qemu-system-x86_64
+          mkdir -p /tmp/shim
+          cat > /tmp/shim/arp <<'SHIM'
+          #!/bin/sh
+          # print each octet of a mac without its leading zeros, as ops 0.1.47 looks for it
+          /usr/sbin/arp "$@" | perl -pe 's/\b([0-9a-f]{2}(?::[0-9a-f]{2}){5})\b/join(":", map { (my $x = $_) =~ s{^0+}{}; $x } split(":", $1))/ge'
+          SHIM
+          chmod 755 /tmp/shim/arp
+          ls -l /usr/sbin/arp; arp --version 2>&1 | head -3
+      - name: trials
+        if: steps.convert.outcome == 'success'
+        timeout-minutes: 150
+        run: python3 -u ci-rows/ipwait.py
+      - name: artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ipwait-${{ matrix.slug }}
+          path: |
+            /tmp/out/${{ matrix.slug }}
+            !/tmp/out/${{ matrix.slug }}/compose/**/*.img
+          if-no-files-found: ignore
+          retention-days: 14
