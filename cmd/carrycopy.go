@@ -777,7 +777,7 @@ func (a *App) carryCopied(ctx context.Context, p *compose.Project, dir, outDir s
 			carrier.Excluded = swapExcludes(homes)
 			add(plan.Note, key, "the JVM of the service was replaced by a glibc one: JAVA_HOME of the built image (%+q) and what else the replacement leaves out are not carried", strings.Join(homes, ", "))
 		}
-		if len(own) > 0 {
+		if len(own) > 0 && false {
 			swapped := carrier.Excluded
 			carrier.Excluded = func(p string) string {
 				if slices.Contains(own, p) {
