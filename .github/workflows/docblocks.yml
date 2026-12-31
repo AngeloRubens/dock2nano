@@ -1,0 +1,108 @@
+name: docblocks
+# runs the sh blocks of docs/limits.md, section "ip timeout from ops", as they are written there
+on:
+  push:
+    branches: ['check/opsfix-r2']
+permissions:
+  contents: read
+jobs:
+  up:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      OPS_HOME: /home/runner
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: qemu
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 qemu-utils iproute2 dnsutils dnsmasq >/dev/null
+      - name: the sh blocks of the document
+        run: |
+          python3 -I - <<'PY'
+          s = open('docs/limits.md').read()
+          s = s[s.index('## ip timeout from ops\n'):]
+          s = s[:s.index('\n## ', 3)]
+          blocks = [b.split('\n```')[0] + '\n' for b in s.split('```sh\n')[1:]]
+          assert len(blocks) == 2, len(blocks)
+          open('/tmp/nightly.sh', 'w').write(blocks[0])
+          open('/tmp/wrapper.sh', 'w').write(blocks[1])
+          PY
+          tail -n +1 /tmp/nightly.sh /tmp/wrapper.sh
+      - name: the release ops, as a user has it
+        run: |
+          git clone -q https://github.com/nanovms/ops /tmp/ops-src
+          git -C /tmp/ops-src checkout -q 2177c549df3fab2662d6386042c74bec859275bd
+          cd /tmp/ops-src && go build -o /tmp/ops . && sudo install /tmp/ops /usr/local/bin/ops
+          ops update 2>&1 | tail -3
+          ops version
+          mkdir -p /tmp/ops-rel && cp /usr/local/bin/ops /tmp/ops-rel/ops
+          sha256sum /tmp/ops-rel/ops
+          ops pkg get eyberg/ops-dns:0.0.1
+      - name: nightly block, ops in PATH
+        run: |
+          bash -e /tmp/nightly.sh
+          which ops; ops version; sha256sum "$(command -v ops)" "$(command -v ops).old"
+          cmp "$(command -v ops).old" /tmp/ops-rel/ops
+          go version -m "$(command -v ops)" | grep vcs.revision
+      - name: nightly block, no ops in PATH (fallback path)
+        run: |
+          sudo mv /usr/local/bin/ops /tmp/ops.nightly
+          ! command -v ops
+          bash -e /tmp/nightly.sh
+          ls -l "$HOME/.ops/bin/"
+          "$HOME/.ops/bin/ops" version
+          rm "$HOME/.ops/bin/ops"
+          sudo install /tmp/ops-rel/ops /usr/local/bin/ops
+          ops version
+      - name: wrapper block, then again with the wrapper in PATH
+        run: |
+          bash -e /tmp/wrapper.sh
+          cat "$HOME/arp-shim/arp"
+          sum=$(sha256sum "$HOME/arp-shim/arp")
+          PATH="$HOME/arp-shim:$PATH" bash -e /tmp/wrapper.sh
+          test "$sum" = "$(sha256sum "$HOME/arp-shim/arp")"
+      - name: convert
+        run: |
+          mkdir -p /tmp/out /tmp/project
+          go build -o /tmp/d2n .
+          cp -r examples/two-services /tmp/project/
+          cd /tmp/project/two-services
+          /tmp/d2n convert --ops-home "$OPS_HOME" --pull --seconds 20 > /tmp/out/report.txt
+      - name: qemu wrapper with a chosen MAC shape
+        run: |
+          sudo tee /usr/local/bin/qemu-system-x86_64 >/dev/null <<'WRAP'
+          #!/usr/bin/env python3
+          import os, random, re, sys
+          mode = open("/tmp/macmode").read().strip()
+          def octet(lo, hi):
+              return "%02x" % random.randrange(lo, hi)
+          def mac(m):
+              rest = [octet(16, 256) for _ in range(4)]
+              # later: a leading zero in the second octet; first: in the first octet only
+              head = ["7e", octet(1, 16)] if mode == "later" else ["02", octet(16, 256)]
+              return ",mac=" + ":".join(head + rest)
+          a = sys.argv[1:]
+          if any(",mac=" in x for x in a):
+              a = [re.sub(r",mac=[0-9a-fA-F:]+", mac, x) for x in a]
+          os.execv("/usr/bin/qemu-system-x86_64", ["qemu-system-x86_64"] + a)
+          WRAP
+          sudo chmod 755 /usr/local/bin/qemu-system-x86_64
+      - name: compose up with the release
+        run: |
+          cd /tmp/project/two-services/nanos
+          run() {
+            label=$1; mode=$2; path=$3
+            echo "$mode" > /tmp/macmode
+            rc=0
+            sudo env OPS_HOME="$OPS_HOME" PATH="$path" timeout 600 /usr/local/bin/ops compose up -f compose.yaml > /tmp/out/up-$label.log 2>&1 < /dev/null || rc=$?
+            echo "RESULT $label mode=$mode exit=$rc iptimeout=$(grep -c 'ip timeout' /tmp/out/up-$label.log) panic=$(grep -c '^panic:' /tmp/out/up-$label.log) macs=$(ps -ww -eo args= | grep '[q]emu-system' | grep -o 'mac=[0-9a-f:]*' | tr '\n' ' ')"
+            sudo env OPS_HOME="$OPS_HOME" ops compose down > /dev/null 2>&1 < /dev/null || true
+            sudo pkill -9 -f '[q]emu-system' || true
+            sleep 5
+          }
+          ops version
+          run wrapper later "$HOME/arp-shim:$PATH"
+          run first-octet first "$PATH"
+          run control later "$PATH"
