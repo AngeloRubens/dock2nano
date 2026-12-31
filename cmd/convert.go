@@ -630,7 +630,7 @@ func (a *App) load(o *options, wd string) (*compose.Project, string, error) {
 				still := ""
 				// docker compose takes the first of these names that exists
 				if len(found) == 0 && !skipped && !a.mayHaveComposeFile(wd) {
-					still = "; docker compose run here without -f would still read it: move or delete it if you do not need it"
+					still = ""
 				}
 				fmt.Fprintf(a.Stderr, "skipped %s: it is a compose file of ops (packages: and no services:), such as the one that an earlier run of %s wrote here%s\n", n, ToolName, still)
 				skipped = true
