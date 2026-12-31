@@ -37,7 +37,7 @@ var composeNames = []string{"compose.yaml", "compose.yml", "docker-compose.yml",
 
 // defaultOutDir is where compose.yaml and the scripts go without -o, relative to the current
 // directory: a folder of their own, so that docker compose keeps reading the file of the user.
-const defaultOutDir = "nanos"
+const defaultOutDir = "."
 
 // usageText is the help text; {tool} stands for ToolName.
 const usageText = `Usage:
