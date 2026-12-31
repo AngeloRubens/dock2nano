@@ -215,3 +215,19 @@ func TestOutputFolderThatIsAFile(t *testing.T) {
 		t.Errorf("the file is now %q (%v)", got, err)
 	}
 }
+
+// a compose file of the user in the default output folder, given with -f, is not overwritten
+func TestInputInTheDefaultFolderIsNotOverwritten(t *testing.T) {
+	const input = "services:\n  web:\n    image: web:1\n"
+	h := newHarness(t)
+	path := h.write("nanos/compose.yaml", input)
+	h.haveAll("web:1")
+	realWriter(h)
+	code := h.run("convert", "-f", "nanos/compose.yaml", "--force")
+	if code != 1 || len(h.observed) != 0 || !strings.Contains(h.stderr.String(), "give another directory with -o") {
+		t.Errorf("status %d, observed %v\n%s", code, h.names(), h.stderr)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != input {
+		t.Errorf("the input is now %q (%v)", got, err)
+	}
+}

@@ -51,6 +51,14 @@ jobs:
           test ! -e compose.yaml
           docker compose config > /tmp/out/docker-after.txt
           diff /tmp/out/docker-before.txt /tmp/out/docker-after.txt
+          # a compose file of ops left in the project folder (as a run with -o . leaves it) is the
+          # one that docker compose takes, which is why the tool says to move it
+          cp nanos/compose.yaml compose.yaml
+          code=0; docker compose config > /tmp/out/docker-leftover.txt 2>&1 || code=$?
+          echo "docker compose config with a leftover: exit $code"; head -20 /tmp/out/docker-leftover.txt
+          grep -q 'compose\.yaml' /tmp/out/docker-leftover.txt
+          ! cmp -s /tmp/out/docker-before.txt /tmp/out/docker-leftover.txt
+          rm compose.yaml
           find "$OPS_HOME/.ops/local_packages" -maxdepth 3 | head -20
           cat "$OPS_HOME"/.ops/local_packages/*/demo_web/package.manifest
       - name: dns package
