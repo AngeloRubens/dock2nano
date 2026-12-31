@@ -631,7 +631,7 @@ func (a *App) load(o *options, wd string) (*compose.Project, string, error) {
 			}
 			// the compose.yaml that an earlier run wrote here is not an input
 			if compose.IsOpsFile(p) {
-				still := "; move or delete it if you do not need it"
+				still := ""
 				// docker compose takes the first of these names that exists
 				if len(found) == 0 && !skipped && !a.mayHaveComposeFile(wd) {
 					still = "; docker compose run here without -f would still read it: move or delete it if you do not need it"
