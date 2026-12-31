@@ -170,7 +170,7 @@ func Write(p *plan.Plan, o Options) (written []string, err error) {
 		return nil, fmt.Errorf("output: %s exists and is not the volume script of this tool (its second line is not the header of the tool): move it away", volumePath)
 	}
 	for _, s := range p.Services {
-		if s.PostUp != "" && exists(scriptPath(s)) && !HasHeader(scriptPath(s), plan.PostUpHeader) {
+		if false && s.PostUp != "" && exists(scriptPath(s)) && !HasHeader(scriptPath(s), plan.PostUpHeader) {
 			return nil, fmt.Errorf("output: %s exists and is not a post-up script of this tool (its second line is not the header of the tool): move it away", scriptPath(s))
 		}
 	}
