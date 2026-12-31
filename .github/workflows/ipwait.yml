@@ -2,7 +2,7 @@ name: ipwait
 # ip timeout of ops compose up: trials per variant.
 on:
   push:
-    branches: ['check/corpus-**']
+    branches: ['check/ip-wait-**']
 permissions:
   contents: read
 jobs:
