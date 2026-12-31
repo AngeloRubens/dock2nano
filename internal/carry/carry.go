@@ -89,6 +89,9 @@ type Carrier struct {
 	MaxTime     time.Duration
 	// Excluded says why a path of the image is left out for another reason, or "".
 	Excluded func(p string) string
+	// Own says why a path of the image is left out on purpose, or "". It is said in Notes:
+	// nothing is missing from the package because of it.
+	Own func(p string) string
 	// NamedAbsent is the reason for a named file that is not in the image; ""
 	// means that it is not in the built image.
 	NamedAbsent string
@@ -189,6 +192,10 @@ func (c *Carrier) Dest(ctx context.Context, dest string, names []string) (Result
 		res.Why = append(res.Why, "it was not looked at: "+why)
 		return res, nil
 	}
+	if why := c.own(dest); why != "" {
+		res.Notes = append(res.Notes, fmt.Sprintf("%+q is left out because %s", dest, why))
+		return res, nil
+	}
 	cctx, cancel := c.readContext(ctx)
 	defer cancel()
 	typ, why, err := c.look(cctx, dest)
@@ -220,6 +227,10 @@ func (c *Carrier) Dest(ctx context.Context, dest string, names []string) (Result
 	for i, n := range names {
 		p := path.Join(dest, n)
 		if p == dest || !strings.HasPrefix(p, strings.TrimSuffix(dest, "/")+"/") {
+			continue
+		}
+		if why := c.own(p); why != "" {
+			res.Notes = append(res.Notes, fmt.Sprintf("%+q is left out because %s", p, why))
 			continue
 		}
 		why := c.stopped()
@@ -266,6 +277,13 @@ func (c *Carrier) Dest(ctx context.Context, dest string, names []string) (Result
 		res.Present += one.Present
 	}
 	return res, nil
+}
+
+func (c *Carrier) own(p string) string {
+	if c.Own == nil {
+		return ""
+	}
+	return c.Own(p)
 }
 
 // Judge names the links of res that lead to nothing in the package: in res.Why,
@@ -522,8 +540,8 @@ func (c *Carrier) copy(ctx, cctx context.Context, dest string, typ byte) (Result
 	regular := map[string]string{}
 	var bytes, stream int64
 	entries := 0
-	var outside, mounted, excluded, other, linked tally
-	excludedWhy := ""
+	var outside, mounted, excluded, own, other, linked tally
+	excludedWhy, ownWhy := "", ""
 	var hostErr error
 	over := fmt.Sprintf("it goes over the limit of %d files or %d MiB for the service (or of %d MiB of archive for one destination): nothing of it is added", maxFiles, maxBytes>>20, streamMax>>20)
 
@@ -553,6 +571,11 @@ func (c *Carrier) copy(ctx, cctx context.Context, dest string, typ byte) (Result
 		}
 		if c.Mounted != nil && c.Mounted(p) != "" {
 			mounted.add(p)
+			return true, nil
+		}
+		if why := c.own(p); why != "" {
+			own.add(p)
+			ownWhy = why
 			return true, nil
 		}
 		if c.Excluded != nil {
@@ -746,6 +769,9 @@ func (c *Carrier) copy(ctx, cctx context.Context, dest string, typ byte) (Result
 		if n.t.n > 0 {
 			res.Why = append(res.Why, n.t.say(n.what))
 		}
+	}
+	if own.n > 0 {
+		res.Notes = append(res.Notes, own.say("entries left out because "+ownWhy))
 	}
 	return res, nil
 }

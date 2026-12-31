@@ -55,26 +55,53 @@ func checkOutputCompose(composePath string) error {
 	return fmt.Errorf("%s exists and is not a compose file of ops (packages: and no services:), so it is not replaced, with --force either: move it away or give another directory with -o", composePath)
 }
 
-// within is p relative to dir, with slashes, when p is dir or inside it.
+// realPath is p with its links followed; what is not there stays as it is written, under the
+// folder that is.
+func realPath(p string) string {
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		return r
+	}
+	if d := filepath.Dir(p); d != p {
+		return filepath.Join(realPath(d), filepath.Base(p))
+	}
+	return p
+}
+
+// within is p relative to dir, with slashes, when p is dir or inside it, links followed.
 func within(dir, p string) (string, bool) {
-	rel, err := filepath.Rel(dir, p)
+	rel, err := filepath.Rel(realPath(dir), realPath(p))
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return "", false
 	}
 	return filepath.ToSlash(rel), true
 }
 
-// noteBuildContexts says, once for each .dockerignore, that the folder of composePath is part of
-// a build context: what docker builds then changes with each conversion. No file is edited.
-func (a *App) noteBuildContexts(composePath string, ordered []*compose.Service, rs *runState) {
+// noteBuildContexts says, once for each .dockerignore, that what the run wrote beside
+// composePath is part of a build context: when a COPY or ADD takes it, what docker builds
+// changes with each conversion. written is the list of the writer. No file is edited.
+func (a *App) noteBuildContexts(composePath string, written []string, ordered []*compose.Service, rs *runState) {
+	outDir := filepath.Dir(composePath)
+	files := []string{composePath}
+	var scripts []string
+	for _, w := range written {
+		if w != composePath && filepath.Dir(w) == outDir {
+			files = append(files, w)
+			scripts = append(scripts, filepath.Base(w))
+		}
+	}
 	var said []string
 	for _, s := range ordered {
 		built, ok := rs.built[s.Name]
 		if !ok {
 			continue
 		}
-		rel, ok := within(built.context, composePath)
-		if !ok {
+		var rels []string
+		for _, f := range files {
+			if rel, ok := within(built.context, f); ok {
+				rels = append(rels, rel)
+			}
+		}
+		if len(rels) == 0 {
 			continue
 		}
 		file := built.dockerfile + ".dockerignore"
@@ -85,31 +112,42 @@ func (a *App) noteBuildContexts(composePath string, ordered []*compose.Service, 
 			continue
 		}
 		unknown := ""
-		if root, err := os.OpenRoot(built.context); err == nil {
-			ignored, known := readIgnore(built.dockerfile, root.FS())
-			root.Close()
-			if known && ignored.match(rel) {
-				continue
-			}
-			if !known {
-				unknown = " (it could not be told whether that file excludes it already)"
-			}
+		if ignored, known := contextIgnore(built.context, built.dockerfile); !known {
+			unknown = " (it could not be told whether that file excludes it already)"
+		} else if rels = slices.DeleteFunc(rels, ignored.match); len(rels) == 0 {
+			continue
 		}
 		said = append(said, file)
-		// the folder, or the file alone when the folder is the context itself
-		add := path.Dir(rel) + "/"
+		// the folder, or the files alone when the folder is the context itself
+		add := path.Dir(rels[0]) + "/"
 		if add == "./" {
-			add = rel
+			add = strings.Join(rels, ", ")
 		}
-		fmt.Fprintf(a.Stderr, "note: %s is inside the docker build context %s, so what docker builds changes with each conversion: add %s to %s, or give -o a directory outside the context; the tool does not edit that file%s\n", composePath, built.context, add, file, unknown)
+		what := composePath
+		if len(scripts) > 0 {
+			what += " (and " + strings.Join(scripts, ", ") + " beside it)"
+		}
+		fmt.Fprintf(a.Stderr, "note: %s is inside the docker build context %s: if a COPY or ADD takes it, what docker builds changes with each conversion; add %s to %s, or give -o a directory outside the context; the tool does not edit that file%s\n", what, built.context, add, file, unknown)
 	}
 }
 
-// ownFiles are the files of dir, relative to the build context, that the tool wrote there: the
-// compose file of ops and the scripts with its header.
-func ownFiles(context, dir string) []string {
-	entries, err := os.ReadDir(dir)
+// contextIgnore is what the .dockerignore of a build leaves out; false when it cannot be told.
+func contextIgnore(context, dockerfile string) (ignoreList, bool) {
+	root, err := os.OpenRoot(context)
 	if err != nil {
+		return nil, false
+	}
+	defer root.Close()
+	return readIgnore(dockerfile, root.FS())
+}
+
+// ownFiles are the files of dir, relative to the build context, that the tool wrote there and
+// that the build takes: the compose file of ops and the scripts with its header, without what
+// .dockerignore excludes. None when what it excludes cannot be told.
+func ownFiles(context, dockerfile, dir string) []string {
+	ignored, known := contextIgnore(context, dockerfile)
+	entries, err := os.ReadDir(dir)
+	if err != nil || !known {
 		return nil
 	}
 	var out []string
@@ -118,7 +156,7 @@ func ownFiles(context, dir string) []string {
 		own := n == "compose.yaml" && compose.IsOpsFile(p) ||
 			n == plan.VolumeScriptName && output.HasHeader(p, plan.VolumeScriptHeader) ||
 			strings.HasPrefix(n, "post-up-") && strings.HasSuffix(n, ".sh") && output.HasHeader(p, plan.PostUpHeader)
-		if rel, ok := within(context, p); ok && own {
+		if rel, ok := within(context, p); ok && own && !ignored.match(rel) {
 			out = append(out, rel)
 		}
 	}

@@ -68,13 +68,15 @@ func TestForceKeepsThePostUpScriptOfTheUser(t *testing.T) {
 // the refusal comes before the observation for a parent that is a file, and for a link that
 // leads nowhere
 func TestOutputFolderThatCannotBeMade(t *testing.T) {
+	const file, link = "is not a directory: give another one with -o", "cannot be followed"
 	for label, c := range map[string]struct {
 		link bool
 		args []string
+		want string
 	}{
-		"a parent is a file":   {false, []string{"-o", "nanos/x/y"}},
-		"a dangling link":      {true, nil},
-		"under a dangling one": {true, []string{"-o", "nanos/x"}},
+		"a parent is a file":   {false, []string{"-o", "nanos/x/y"}, file},
+		"a dangling link":      {true, nil, link},
+		"under a dangling one": {true, []string{"-o", "nanos/x"}, link},
 	} {
 		t.Run(label, func(t *testing.T) {
 			h := newHarness(t)
@@ -89,7 +91,7 @@ func TestOutputFolderThatCannotBeMade(t *testing.T) {
 			h.haveAll("web:1")
 			realWriter(h)
 			code := h.run(append([]string{"convert"}, c.args...)...)
-			if code != 1 || len(h.observed) != 0 || !strings.Contains(h.stderr.String(), "with -o") && !strings.Contains(h.stderr.String(), "-o") {
+			if code != 1 || len(h.observed) != 0 || !strings.Contains(h.stderr.String(), c.want) {
 				t.Errorf("status %d, observed %v\n%s", code, h.names(), h.stderr)
 			}
 		})
@@ -191,6 +193,123 @@ func TestCarryCopiedLeavesTheFilesOfTheTool(t *testing.T) {
 			}
 			if !strings.Contains(out, "wrote into the build context") {
 				t.Errorf("the report does not say why:\n%s", out)
+			}
+		})
+	}
+}
+
+// carryContextWith converts the context of the test folder, where an earlier run left nanos/, with
+// --carry-copied --strict; it returns the report and the sysroot
+func carryContextWith(t *testing.T, df, ignore string, ownRoot bool, image map[string]string) (string, string) {
+	t.Helper()
+	h := newHarness(t)
+	h.write("docker-compose.yml", "services:\n  web:\n    build: .\n")
+	h.write("Dockerfile", df)
+	if ignore != "" {
+		h.write(".dockerignore", ignore)
+	}
+	h.write("nanos/compose.yaml", "packages:\n  - pkg: a\n")
+	h.write("mine.yaml", "mine")
+	if ownRoot {
+		h.write("compose.yaml", "mine")
+	}
+	h.haveAll("web:1")
+	h.app.Files = carryFiles{files: image, opened: &[]string{}}
+	sys := t.TempDir()
+	observeFake := h.app.Observe
+	h.app.Observe = func(ctx context.Context, o observe.Options) (*observe.Result, error) {
+		r, err := observeFake(ctx, o)
+		if err == nil {
+			r.Sysroot = sys
+		}
+		return r, err
+	}
+	h.mustRun(0, "convert", "-f", "docker-compose.yml", "--no-hub", "--no-libc-swap", "--carry-copied", "--force", "--strict")
+	return h.stdout.String(), sys
+}
+
+// leaving out what the tool wrote is a note: --strict passes. A path where the file of the
+// user may be is carried
+func TestCarryCopiedOfTheOutputFolder(t *testing.T) {
+	const tool = "/app/nanos/compose.yaml"
+	for label, c := range map[string]struct {
+		df, ignore string
+		files      []string
+		carried    bool
+		path       string
+	}{
+		"the whole context":     {df: "COPY . /app/", files: []string{"/app/nanos/", tool}, path: tool},
+		"the file itself":       {df: "COPY nanos/compose.yaml /app/", files: []string{"/app/compose.yaml"}, path: "/app/compose.yaml"},
+		"excluded by ignore":    {df: "COPY * /app/", ignore: "nanos/\n", files: []string{"/app/compose.yaml"}, carried: true, path: "/app/compose.yaml"},
+		"ignore not known":      {df: "COPY . /app/", ignore: "*.log\n!a.log\n", files: []string{"/app/nanos/", tool}, carried: true, path: tool},
+		"two sources, one path": {df: "COPY * /app/", files: []string{"/app/compose.yaml"}, carried: true, path: "/app/compose.yaml"},
+		"a file at that path":   {df: "COPY . /app/\nCOPY mine.yaml /app/nanos/compose.yaml", files: []string{"/app/nanos/", tool}, carried: true, path: tool},
+	} {
+		t.Run(label, func(t *testing.T) {
+			image := map[string]string{"/app": "/", "/app/x.txt": "x"}
+			for _, f := range c.files {
+				if d, ok := strings.CutSuffix(f, "/"); ok {
+					image[d] = "/"
+				} else {
+					image[f] = "data"
+				}
+			}
+			if c.path == "/app/compose.yaml" && label != "the file itself" {
+				// the user's own compose.yaml beside nanos/, which the glob copies to the same path
+				image["/app/compose.yaml"] = "mine"
+			}
+			df := "FROM web:1\n" + c.df + "\n"
+			out, sys := carryContextWith(t, df, c.ignore, label == "two sources, one path", image)
+			if got := inSysroot(sys, c.path); got != c.carried {
+				t.Errorf("%s carried %v, want %v:\n%s", c.path, got, c.carried, out)
+			}
+			if !c.carried && !strings.Contains(out, "wrote into the build context") {
+				t.Errorf("no note:\n%s", out)
+			}
+		})
+	}
+}
+
+// a symlink on the way to the context does not hide that the output is inside it
+func TestNoteOfTheBuildContextThroughALink(t *testing.T) {
+	h := newHarness(t)
+	h.write("docker-compose.yml", "services:\n  web:\n    build: ./app\n")
+	h.write("app/Dockerfile", "FROM web:1\n")
+	if err := os.Symlink("app", filepath.Join(h.dir, "link")); err != nil {
+		t.Skip(err)
+	}
+	h.haveAll("web:1")
+	h.mustRun(0, "convert", "--no-hub", "--no-libc-swap", "-o", "link/nanos")
+	if said := h.stderr.String(); !strings.Contains(said, "is inside the docker build context") || !strings.Contains(said, "if a COPY or ADD takes it") || !strings.Contains(said, "add nanos/ to ") {
+		t.Errorf("stderr:\n%s", said)
+	}
+}
+
+// in the context itself the scripts are named with compose.yaml, and each is to be excluded
+func TestNoteOfTheBuildContextNamesTheScripts(t *testing.T) {
+	for label, c := range map[string]struct {
+		ignore, want string
+	}{
+		"nothing excluded":     {"", "add compose.yaml, create-volumes.sh to "},
+		"compose.yaml is not": {"compose.yaml\n", "add create-volumes.sh to "},
+	} {
+		t.Run(label, func(t *testing.T) {
+			h := newHarness(t)
+			h.write("docker-compose.yml", "services:\n  web:\n    build: ./app\n")
+			h.write("app/Dockerfile", "FROM web:1\n")
+			if c.ignore != "" {
+				h.write("app/.dockerignore", c.ignore)
+			}
+			h.haveAll("web:1")
+			w := h.app.Write
+			h.app.Write = func(p *plan.Plan, o output.Options) ([]string, error) {
+				out, err := w(p, o)
+				return append(out, filepath.Join(filepath.Dir(o.ComposePath), plan.VolumeScriptName)), err
+			}
+			h.mustRun(0, "convert", "--no-hub", "--no-libc-swap", "-o", "app")
+			said := h.stderr.String()
+			if !strings.Contains(said, "(and create-volumes.sh beside it)") || !strings.Contains(said, c.want) {
+				t.Errorf("stderr:\n%s", said)
 			}
 		})
 	}

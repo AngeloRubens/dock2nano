@@ -98,7 +98,8 @@ type Service struct {
 // the second line of the file is exactly PostUpHeader. When the new plan has no
 // script for a service and the run is forced, the writer removes the old
 // script of the same name only if its second line is that header; with a
-// script in the new plan, a forced run replaces the file whatever it holds.
+// script in the new plan, a forced run replaces the file only if it has that
+// header, and any run refuses a file that does not.
 const PostUpMarker = "post-up script written by the converter of your compose file"
 
 // PostUpHeader is the second line of a script of the tool.

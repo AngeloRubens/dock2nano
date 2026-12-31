@@ -474,7 +474,7 @@ func (a *App) convert(ctx context.Context, o *options) (int, error) {
 		}
 	}
 	a.nextSteps(home, composePath, p.Services)
-	a.noteBuildContexts(composePath, ordered, rs)
+	a.noteBuildContexts(composePath, written, ordered, rs)
 
 	if o.strict {
 		n := 0
