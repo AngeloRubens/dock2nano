@@ -6,6 +6,14 @@ import (
 	"testing"
 )
 
+// The row is found in any mix of upper and lower case, and the program it names is the key of the row.
+func TestRowForLowersTheNameOfTheProgram(t *testing.T) {
+	m, ok := RowFor("HTTPD").Start()
+	if !ok || m.Program != "httpd" {
+		t.Fatalf("RowFor(HTTPD).Start() = %q, %v; want httpd", m.Program, ok)
+	}
+}
+
 func TestStartModeRowsOfTheShippedTable(t *testing.T) {
 	m, ok := RowFor("httpd").Start()
 	if !ok || m.SuggestOnly || !slices.Equal(m.Args, []string{"-DONE_PROCESS"}) || !slices.Equal(m.When, []string{"-DFOREGROUND"}) {

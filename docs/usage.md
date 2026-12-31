@@ -152,7 +152,7 @@ Layout (internal/gen/report.go): first the review line, then "project:" items, t
 
 ### Notes that exist (what to do about each)
 
-The texts below are shortened; the full wording is in internal/gen/gen.go and internal/gen/hub.go. Every item named here was seen in a real report unless marked.
+The texts below are shortened; the full wording is in internal/gen/gen.go, internal/gen/hub.go and the card packages under internal/spec (dotnet, nodelaunchers, supervisors, inits, and apache, django, uvicorn and gunicorn for the suggested commands). Every item named here was seen in a real report unless marked.
 
 | line | what to do |
 | --- | --- |

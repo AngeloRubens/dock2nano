@@ -156,6 +156,7 @@ flowchart LR
   CMD --> GUNICORN["internal/spec/gunicorn"]
   CMD --> NGINX["internal/spec/nginx"]
   CMD --> POSTGRES["internal/spec/postgres"]
+  CMD --> CARRY["internal/carry"]
   GEN --> POSTGRES
   NGINX --> HUB
   NGINX --> SPEC
@@ -183,13 +184,27 @@ flowchart LR
   GEN --> DJANGO
   GEN --> UVICORN
   GEN --> GUNICORN
-  DJANGO --> HUB
+  GEN --> DOTNET["internal/spec/dotnet"]
+  GEN --> NODELAUNCHERS["internal/spec/nodelaunchers"]
+  GEN --> SUPERVISORS["internal/spec/supervisors"]
+  GEN --> INITS["internal/spec/inits"]
+  DOTNET --> OBSERVE
+  DOTNET --> PLAN
+  DOTNET --> SPEC
+  NODELAUNCHERS --> OBSERVE
+  NODELAUNCHERS --> PLAN
+  NODELAUNCHERS --> SPEC
+  NODELAUNCHERS --> TRACE
+  SUPERVISORS --> PLAN
+  SUPERVISORS --> SPEC
+  SUPERVISORS --> TRACE
+  INITS --> PLAN
+  INITS --> SPEC
+  INITS --> TRACE
   DJANGO --> SPEC
   DJANGO --> PYSERVER["internal/spec/pyserver"]
-  UVICORN --> HUB
   UVICORN --> SPEC
   UVICORN --> PYSERVER
-  GUNICORN --> HUB
   GUNICORN --> SPEC
   GUNICORN --> PYSERVER
   GUNICORN --> TRACE
@@ -204,9 +219,10 @@ flowchart LR
   OBSERVE --> TEXTCLEAN
   OUTPUT --> PLAN
   TWIN --> DOCKERFILE
+  CARRY --> TRACE
 ```
 
-internal/compose, internal/dockerfile, internal/docker, internal/interp, internal/plan, internal/textclean and internal/jvmswap import no other internal package. cmd imports every internal package except internal/spec/apache, which it reaches through internal/gen, internal/spec/pyserver, which it reaches through the cards of django, uvicorn and gunicorn, and internal/goldentest, which only tests use; convert.go and jvmswap.go in cmd hold rules as well as wiring.
+internal/compose, internal/dockerfile, internal/docker, internal/interp, internal/plan, internal/textclean, internal/jvmswap import no other internal package. cmd imports every internal package except internal/spec/apache, dotnet, nodelaunchers, supervisors and inits, which it reaches through internal/gen, internal/spec/pyserver, which it reaches through the cards of django, uvicorn and gunicorn, and internal/goldentest, which only tests use; convert.go and jvmswap.go in cmd hold rules as well as wiring.
 
 ### Components
 
@@ -217,6 +233,7 @@ internal/compose, internal/dockerfile, internal/docker, internal/interp, interna
 | internal/dockerfile | Reads a Dockerfile (stages, FROM, ARG, ENV, COPY, ENTRYPOINT, CMD, EXPOSE); instructions it does not model are reported as unsupported |
 | internal/interp | Expands variables the way docker compose does, with the .env file next to the compose file (build and image only) |
 | internal/docker | Thin wrapper around the docker command line (build, pull, run, cp, manifest inspect); no Docker SDK |
+| internal/carry | Adds what the COPY and ADD of the Dockerfile put in the built image (--carry-copied) |
 | internal/twin | Finds the glibc twin of an Alpine image (same tag without the alpine part) |
 | internal/jvmswap | For Java on musl without a twin: builds a derived image on eclipse-temurin of the same major version |
 | internal/observe | Runs the image under strace in a container, asks its ports for their front page, and copies the files it used into a sysroot |
@@ -233,6 +250,7 @@ internal/compose, internal/dockerfile, internal/docker, internal/interp, interna
 | internal/spec/django, internal/spec/uvicorn, internal/spec/gunicorn | The cards of the Python servers: the command that runs them in one process, suggested in the report and applied through their rows; gunicorn also reads its configuration file and checks the environment |
 | internal/spec/nginx | The card of nginx: the configuration files that the recipe of the hub package is read for, and the least volume |
 | internal/spec/postgres | The card of postgres: the file of the password of a build used whole, and what was seen of the passwords of the hub packages |
+| internal/spec/dotnet, internal/spec/nodelaunchers, internal/spec/supervisors, internal/spec/inits | The cards that only add notes to the report: a .NET program, the launchers of node, the supervisors and the init wrappers |
 | internal/spec/pyserver | What the three cards share: how the command line of a Python server is read, and the start plan made of their advice |
 | internal/catalog | The lists of program names embedded in hints/programs.yaml, read once and checked (docs/catalog.md) |
 

@@ -16,7 +16,8 @@ launcher.go) are different sets and stay where they are until each is moved on i
 Label and ShellCommand were moved together because they were the same set of shells in the same file
 (launcher.go). The interpreters of a launcher (launcherRaw) are node, nodejs and the shells of the
 group (isInterpreter); the local map that wrote the seven shells a second time is gone (step 10).
-TestInterpretersOfALauncher fails when the set changes.
+TestInterpretersOfALauncher fails when one of the nine is lost, or when one of the few names it lists
+as not interpreters is taken for one.
 
 ## Format
 

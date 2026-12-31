@@ -14,9 +14,19 @@ under internal/spec: apache (step 6), django, uvicorn and gunicorn (step 7), ngi
 package for ApplyStart (see below) and the cards for the start plan, cmd/hub.go the cards of the
 hub step, and internal/gen uses StartPlan for the suggestion of the report.
 
-Import rule: spec imports compose, docker, observe and plan, never cmd or gen. A card package
-also imports hub (the rows of the table); apache and the Python cards import trace, and the three
-Python cards import pyserver. gen imports spec and the card packages, cmd too; a type that they need lives in spec, so
+Import rule: spec imports compose, docker, observe and plan, never cmd or gen. What each card
+package imports of the module (non-test files):
+
+- apache: hub, spec, trace.
+- django, uvicorn: spec, pyserver.
+- gunicorn: spec, pyserver, trace. pyserver, which the three share: hub, spec, trace.
+- nginx, postgres: hub, spec.
+- dotnet: observe, plan, spec.
+- nodelaunchers: observe, plan, spec, trace.
+- supervisors, inits: plan, spec, trace.
+
+gen imports spec and all the card packages; cmd imports spec and the cards of django, uvicorn,
+gunicorn, nginx and postgres. A type that gen and the cards need lives in spec, so
 gen -> spec -> gen cannot happen.
 
 Catalog: internal/catalog is the catalog (step 2, see docs/catalog.md). The registry asks only for the interface

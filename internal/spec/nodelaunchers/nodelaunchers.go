@@ -158,7 +158,7 @@ func (reporter) ReportPassedOver(s spec.Subject, out spec.Sink) {
 	}
 }
 
-// runsCounted does the same for the labels that repeat one after the other, which keeps the order
+// runsCounted does what spec.DistinctCounted does, for the labels that repeat one after the other, which keeps the order
 // of a chain.
 func runsCounted(labels []string) []string {
 	var out []string

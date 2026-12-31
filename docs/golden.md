@@ -22,8 +22,12 @@ in testdata/golden.names:
 - internal/gen: the plan of gen.Generate for fixed inputs (the item processes, apache, launchers,
   supervisors, the notes of the observation, among them the .NET note, the note about the name of the
   machine and the launcher that was started as a child, a supervisor that python runs with an option that
-  has a value, the project of three services, two services with environment) and the items about the
-  credentials of the packages of the hub.
+  has a value, the project of three services, two services with environment), the branches of the notes
+  of the report-only cards (the launcher and the script it was asked to run, ignore-scripts in .npmrc,
+  what the observation passed over, the init that was kept, the supervisors, the launchers started as
+  children, the .NET host and runtime library), which programs have directives for the configuration
+  of the user (the items of hubConfig by program name) and the items about the credentials of the
+  packages of the hub.
 - internal/output: every file that the writer makes for fixed plans (two services and a post-up script,
   three services, a package of the hub that is not local).
 - internal/trace: what FinalExec picks as the program for each name of the lists of commands that are never
