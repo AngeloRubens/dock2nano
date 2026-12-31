@@ -337,7 +337,8 @@ type options struct {
 	pull          bool
 	force         bool
 	strict        bool
-	files         int // the number of -f
+	files         int      // the number of -f
+	earlierFiles  []string // the -f before the last one, which are not read
 	shortNames    bool
 	volumes       bool
 	noHub         bool
@@ -423,6 +424,9 @@ func (a *App) parseConvert(args []string) (*options, error) {
 	set.SetOutput(io.Discard)
 	// the last -f is the one read, as with a string flag; how many there were matters to --volumes
 	set.Func("f", "", func(v string) error {
+		if o.files > 0 {
+			o.earlierFiles = append(o.earlierFiles, o.file)
+		}
 		o.file = v
 		o.files++
 		return nil

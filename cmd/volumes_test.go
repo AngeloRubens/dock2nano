@@ -245,6 +245,48 @@ func TestVolumeKeptBesideAnotherDefaultName(t *testing.T) {
 	}
 }
 
+// what docker compose would read and the tool does not is said, with and without --volumes,
+// and only once
+func TestIgnoredComposeFilesAreWarned(t *testing.T) {
+	const override = "the override file compose.override.yaml"
+	over := map[string]string{"compose.override.yaml": "name: shop\n"}
+	for label, c := range map[string]struct {
+		files, env map[string]string
+		flags      []string
+		once       []string // said exactly once
+		never      string
+	}{
+		"override":                 {files: over, once: []string{"warning: " + override + " is not read"}},
+		"COMPOSE_FILE":             {env: map[string]string{"COMPOSE_FILE": "x.yaml"}, once: []string{"warning: COMPOSE_FILE of the environment is not read"}},
+		"COMPOSE_FILE of .env":     {files: map[string]string{".env": "COMPOSE_FILE=x.yaml\n"}, once: []string{"warning: COMPOSE_FILE of the .env file is not read"}},
+		"override with -f":         {files: over, flags: []string{"-f", "compose.yaml"}, once: []string{"warning: " + override + " is not read: since -f is given"}},
+		"-f not a default":         {files: map[string]string{"prod.yaml": oneVolume, "compose.override.yaml": "name: shop\n"}, flags: []string{"-f", "prod.yaml"}, never: "warning:"},
+		"several -f":               {files: map[string]string{"base.yaml": oneVolume}, flags: []string{"-f", "base.yaml", "-f", "compose.yaml"}, once: []string{"warning: several -f: not read: base.yaml; "}},
+		"nothing":                  {never: "warning:"},
+		"--volumes, refused":       {files: over, flags: []string{"--volumes"}, once: []string{override}, never: "warning:"},
+		"--volumes, refused, both": {files: over, env: map[string]string{"COMPOSE_FILE": "x.yaml"}, flags: []string{"--volumes"}, once: []string{override, "COMPOSE_FILE of the environment", "warning:"}},
+		"--volumes, kept with -f":  {files: over, flags: []string{"--volumes", "-f", "compose.yaml"}, once: []string{override}, never: "warning:"},
+		"--volumes, no name":       {files: over, env: map[string]string{"COMPOSE_PROJECT_NAME": "Shop"}, flags: []string{"--volumes"}, once: []string{"warning: " + override}},
+		"--volumes, several -f":    {files: map[string]string{"base.yaml": oneVolume}, flags: []string{"--volumes", "-f", "base.yaml", "-f", "compose.yaml"}, once: []string{"warning: several -f", "docker compose merges", "-f is given more than once"}},
+	} {
+		t.Run(label, func(t *testing.T) {
+			files := map[string]string{"compose.yaml": oneVolume}
+			for n, s := range c.files {
+				files[n] = s
+			}
+			_, _, out := volumeProject(t, "docker", files, c.env, c.flags...)
+			for _, s := range c.once {
+				if n := strings.Count(out, s); n != 1 {
+					t.Errorf("%q said %d times:\n%s", s, n, out)
+				}
+			}
+			if c.never != "" && strings.Contains(out, c.never) {
+				t.Errorf("%q said:\n%s", c.never, out)
+			}
+		})
+	}
+}
+
 // docker compose -f reads only the file it names
 func TestVolumeKeptBesideOtherFilesWithF(t *testing.T) {
 	files := map[string]string{"compose.yaml": oneVolume, "docker-compose.yml": oneVolume, "compose.override.yaml": "name: shop\n", ".env": "COMPOSE_FILE=x.yaml\n"}
@@ -259,7 +301,7 @@ func TestVolumeSettingsDoNothingWithoutTheFlag(t *testing.T) {
 	_, plain, a := volumeProject(t, "docker", base, nil)
 	other := map[string]string{"compose.yaml": oneVolume, "compose.override.yaml": "name: shop\n", ".env": "COMPOSE_PROJECT_NAME=wiki\n"}
 	_, set, b := volumeProject(t, "docker", other, map[string]string{"COMPOSE_PROJECT_NAME": "Bank", "COMPOSE_ENV_FILES": "x", "COMPOSE_FILE": "y"})
-	if plain != set || strings.Contains(a+b, "project name") || strings.Contains(a+b, "override") {
+	if plain != set || strings.Contains(a+b, "project name") || strings.Contains(a+b, "--volumes:") {
 		t.Errorf("%s, %s\n%s\n%s", plain, set, a, b)
 	}
 }

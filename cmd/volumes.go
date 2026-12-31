@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"path/filepath"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/AngeloRubens/dock2nano/internal/interp"
+	"github.com/AngeloRubens/dock2nano/internal/textclean"
 )
 
 // The override files docker compose reads without -f, in its order (compose-go
@@ -88,22 +90,62 @@ func (a *App) unreadBesideF(file, dir string) []string {
 	}
 	const unread = " is not read, since -f is given; docker compose without -f reads it, and it can change the project name and add services that mount a volume"
 	var out []string
-	if _, ok := a.LookupEnv("COMPOSE_FILE"); ok {
-		out = append(out, "COMPOSE_FILE of the environment"+unread)
+	for _, item := range a.besideFiles(dir) {
+		out = append(out, item+unread)
 	}
-	// an .env that cannot be taken is not reported here: it does not refuse the volume with -f
+	return out
+}
+
+// besideFiles names what docker compose without -f takes into account beside a default file:
+// COMPOSE_FILE and the override file. An .env that cannot be taken is not reported here.
+func (a *App) besideFiles(dir string) []string {
+	var out []string
+	if _, ok := a.LookupEnv("COMPOSE_FILE"); ok {
+		out = append(out, "COMPOSE_FILE of the environment")
+	}
+	// an .env that cannot be taken does not refuse the volume with -f
 	kvs, _, _ := a.projectDotEnv(dir)
 	if slices.ContainsFunc(kvs, func(kv interp.KV) bool { return kv.Name == "COMPOSE_FILE" && kv.Set }) {
-		out = append(out, "COMPOSE_FILE of the .env file"+unread)
+		out = append(out, "COMPOSE_FILE of the .env file")
 	}
 	for _, name := range dockerOverrideNames {
 		if _, err := a.Stat(filepath.Join(dir, name)); err == nil {
 			// docker compose takes the first one only
-			out = append(out, "the override file "+name+unread)
+			out = append(out, "the override file "+name)
 			break
 		}
 	}
 	return out
+}
+
+// warnIgnoredFiles says on standard error which files and settings of docker compose the tool
+// does not read. file is the name of the compose file it read. said is what --volumes has
+// printed already: what is named there is not said a second time.
+func (a *App) warnIgnoredFiles(o *options, file, dir, said string) {
+	if len(o.earlierFiles) > 0 {
+		var names []string
+		for _, f := range o.earlierFiles {
+			names = append(names, textclean.Clean(f, false))
+		}
+		fmt.Fprintf(a.Stderr, "warning: several -f: not read: %s; docker compose merges all of them, the tool reads only the last one, %s\n", strings.Join(names, ", "), textclean.Clean(o.file, false))
+		return
+	}
+	if o.file != "" && !slices.Contains(composeNames, file) {
+		return
+	}
+	for _, item := range a.besideFiles(dir) {
+		if strings.Contains(said, item) {
+			continue
+		}
+		why := "the tool reads only " + file + ", while docker compose takes the files that COMPOSE_FILE names"
+		if strings.HasPrefix(item, "the override file ") {
+			why = "the tool reads only " + file + ", while docker compose without -f also merges the override file (unless COMPOSE_FILE is set)"
+		}
+		if o.file != "" {
+			why = "since -f is given; docker compose without -f reads it"
+		}
+		fmt.Fprintf(a.Stderr, "warning: %s is not read: %s\n", item, why)
+	}
 }
 
 // normalProjectName is a project name as docker compose makes it: lower case, only a-z, 0-9,

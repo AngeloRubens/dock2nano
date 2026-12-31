@@ -51,6 +51,8 @@ The tool is the binary built from this repository (see section 2). Run "dock2nan
 
 Without -f the tool looks in the current directory for compose.yaml, compose.yml, docker-compose.yml, docker-compose.yaml, in this order, which is the one of docker compose. When more than one of them is there, it prints on standard error which one it uses and which ones it ignores.
 
+The tool reads one compose file and does not merge others. It prints a warning on standard error for what docker compose would read and the tool does not: an override file beside the compose file (compose.override.yml or .yaml, docker-compose.override.yml or .yaml), COMPOSE_FILE set in the environment or in the .env file, and, when -f is given more than once, every file but the last one. With -f, the override file and COMPOSE_FILE are warned about only when the file has one of the default names. With --volumes, what the messages about volumes already name is not said a second time. Nothing of these files is converted.
+
 ### What it prints and what you run
 
 At the end the tool prints the report, then "Written:" and "Next steps:". This is the real ending of a report of a CI row (the WildFly row, home /home/runner):
