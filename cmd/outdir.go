@@ -69,7 +69,7 @@ func realPath(p string) string {
 
 // within is p relative to dir, with slashes, when p is dir or inside it, links followed.
 func within(dir, p string) (string, bool) {
-	rel, err := filepath.Rel(realPath(dir), realPath(p))
+	rel, err := filepath.Rel(dir, p)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return "", false
 	}
