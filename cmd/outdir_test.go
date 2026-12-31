@@ -294,7 +294,7 @@ func TestNoteOfTheBuildContextNamesTheScripts(t *testing.T) {
 	for label, c := range map[string]struct {
 		ignore, want string
 	}{
-		"nothing excluded":     {"", "add compose.yaml, create-volumes.sh to "},
+		"nothing excluded":    {"", "add compose.yaml, create-volumes.sh to "},
 		"compose.yaml is not": {"compose.yaml\n", "add create-volumes.sh to "},
 	} {
 		t.Run(label, func(t *testing.T) {
