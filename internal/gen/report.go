@@ -58,9 +58,4 @@ func Render(items []plan.Item) string {
 }
 
 // listed joins names with commas and stops after maxListed of them.
-func listed(names []string) string {
-	if len(names) <= maxListed {
-		return strings.Join(names, ", ")
-	}
-	return fmt.Sprintf("%s and %d more", strings.Join(names[:maxListed], ", "), len(names)-maxListed)
-}
+func listed(names []string) string { return spec.Listed(names) }

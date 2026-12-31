@@ -3,18 +3,16 @@
 // service, the compose.yaml that "ops compose up" reads, and a report.
 //
 // The rules are generic. Nothing is decided by the name of a program or of an
-// image; the one place that looks at the name of the program to add something
-// is the dotnet note (hub rows are chosen for a program, and that is another
-// matter). Whatever does not convert is written to the report with its key
-// and the reason, and is never dropped in silence. What comes out is what was
-// observed, to be reviewed; Render says so on its first line.
+// image; what looks at a program to add a note is a card under internal/spec
+// (cards.go; hub rows are chosen for a program, and that is another matter).
+// Whatever does not convert is written to the report with its key and the
+// reason, and is never dropped in silence. What comes out is what was observed,
+// to be reviewed; Render says so on its first line.
 package gen
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -39,7 +37,7 @@ import (
 )
 
 // maxListed is how many names a report line lists before "and N more".
-const maxListed = 20
+const maxListed = spec.MaxListed
 
 // maxPkgLen is the longest package name: a tap device is named after it.
 const maxPkgLen = 15
@@ -979,46 +977,6 @@ func variableNote(u string) (string, bool) {
 	return what, ok && what != ""
 }
 
-// isDotnet says whether the program of the observation is the .NET host (dotnet), or a file under
-// the directories where the images of Microsoft put the runtime, or the package has libcoreclr.so
-// beside the program or in a shared framework directory. An app that has libcoreclr.so beside it
-// or in a shared framework directory is seen; a single-file bundle with no libcoreclr.so in the
-// package is not.
-func isDotnet(obs *observe.Result) bool {
-	if path.Base(obs.Program) == "dotnet" {
-		return true
-	}
-	for _, dir := range []string{"/usr/share/dotnet/", "/usr/lib/dotnet/"} {
-		if strings.HasPrefix(obs.Program, dir) {
-			return true
-		}
-	}
-	if obs.Sysroot == "" {
-		return false
-	}
-	// the root does not follow a link out of the sysroot (an absolute link would lead to the
-	// files of this machine)
-	r, err := os.OpenRoot(obs.Sysroot)
-	if err != nil {
-		return false
-	}
-	defer r.Close()
-	// the runtime library is beside the program, or in a shared framework directory of the package
-	if rel := path.Join(strings.TrimPrefix(path.Dir(obs.Program), "/"), "libcoreclr.so"); filepath.IsLocal(filepath.FromSlash(rel)) {
-		if _, err := r.Lstat(filepath.FromSlash(rel)); err == nil {
-			return true
-		}
-	}
-	for _, base := range []string{"usr/share/dotnet", "usr/lib/dotnet", "usr/lib64/dotnet", "opt/dotnet"} {
-		// the pattern is relative to the sysroot, so that the path of the sysroot is never a pattern
-		pat := path.Join(base, "shared", "Microsoft.NETCore.App", "*", "libcoreclr.so")
-		if m, err := fs.Glob(r.FS(), pat); err == nil && len(m) > 0 {
-			return true
-		}
-	}
-	return false
-}
-
 func (g *generator) observed(s *compose.Service, obs *observe.Result, pkg string) {
 	if obs.LocalNames {
 		g.add(s.Name, plan.Note, "hosts", "the /etc/hosts of the container is not carried (docker writes it for that container); the package gets one that names localhost")
@@ -1032,9 +990,7 @@ func (g *generator) observed(s *compose.Service, obs *observe.Result, pkg string
 		}
 		g.add(s.Name, plan.Note, "hostname", fmt.Sprintf("the machine is named %s: the package gets /etc/hostname %s and an /etc/hosts with a line naming it on 127.0.0.1. %s: peers reach it as %s.service (and %s with an ops that includes nanovms/ops#1815)%s, which the DNS of ops answers with the address of the machine, so a program configured with that name does not find loopback behind it. Without the file nanos names the guest after its address (192-168-33-209) and nothing resolves that name, and a program that looks up its own host name (WildFly in InetAddress.getLocalHost(), ASP.NET in Dns.GetHostEntry) fails. The other way round: a program that announces the address of its own host name (Cassandra with listen_address unset, the default advertised listener of Kafka, the node names of RabbitMQ and Hazelcast) is expected to announce loopback or %s with no error, where before it failed loudly with UnknownHostException; set its advertised address to %s.service. The name %s itself was not measured; the measured rows used the name of the service. Not measured either: naming the machine %s.service with no line in /etc/hosts", obs.HostnameMade, obs.HostnameMade, who, pkg, pkg, dns, obs.HostnameMade, pkg, obs.HostnameMade, pkg))
 	}
-	if isDotnet(obs) {
-		g.add(s.Name, plan.Note, "dotnet", "the program is a .NET one: in the 9 measured rows (the ASP.NET sample, with DOTNET_EnableWriteXorExecute=0 DOTNET_TieredCompilation=0 DOTNET_TieredPGO=0 DOTNET_gcConcurrent=0 DOTNET_gcServer=0, kvm, and the library or the framework directory copied into the package) 3 started the server, 5 stopped with signal 11 (a page fault in the CLR) and 1 did neither; only one row answered 200. A library that the CLR loads only when an exception is thrown (Microsoft.AspNetCore.Diagnostics.Abstractions.dll) is not carried unless the observation reaches that path. The start is not reliable: review the output")
-	}
+	g.report(dotnetCard, s, obs)
 	if obs.TmpMade {
 		g.add(s.Name, plan.Note, "tmp", "the package carries an empty /tmp: nanos has none, and a program that makes a temporary file there stops at the first try (PHP: OPcache makes its lock file there, and php -S, php-fpm and apache with mod_php end with \"Unable to create lock file: No such file or directory\" without it)")
 	}
@@ -1099,17 +1055,16 @@ func (g *generator) observed(s *compose.Service, obs *observe.Result, pkg string
 	if obs.Vanished > 0 {
 		g.add(s.Name, plan.Note, "vanished", fmt.Sprintf("%d files that the program created while it ran were gone when the observation ended (temporary files); they are not in the package", obs.Vanished))
 	}
-	launcher := g.launcherNote(s, obs)
+	launcher := g.report(launcherCard, s, obs)
 	g.passedOverNote(s, obs)
 	if obs.JDKLibs > 0 {
 		g.add(s.Name, plan.Note, "jdk native libraries", fmt.Sprintf("the .so files of the JDK that the observation did not open are carried too (%s; %d files in all) because a code path that the observation did not run can load another one (measured: libextnet.so with Netty on Halo). --no-jdk-libs carries only the ones that were opened", obs.JDKLibDir, obs.JDKLibs))
 	}
-	supervisor := g.supervisorNote(s, obs)
-	if trace.IsInit(obs.Program) {
-		g.add(s.Name, plan.Unsupported, "init kept", fmt.Sprintf("the program is an init (%s): the observation kept it as the program: it found no single program that the init had started and that was still running (the container may have stopped, or the init started none or several). An init starts its program as a child process, which nanos cannot do, so the package may not start. Run the program the init starts directly: command: in the compose file, or --command SERVICE=CMD with the entrypoint of the image removed (entrypoint: [] in the compose file)", path.Base(obs.Program)))
+	supervisor := g.report(supervisorCard, s, obs)
+	if g.report(initCard, s, obs) {
 		supervisor = true
 	}
-	g.childLauncherNote(s, obs, supervisor)
+	launcherChildren.ReportChildren(subject(s, obs), supervisor, g)
 	if obs.Children > 0 {
 		msg := fmt.Sprintf("the program started %d child processes while it was observed (fork/clone); nanos runs a single process and has no fork, so the program may not start or may not work; threads are fine. Many servers have an option to run in one process (for example no master process); see the documentation of the program", obs.Children)
 		if launcher {
@@ -1298,141 +1253,25 @@ func derefWords(w *[]string) []string {
 	return *w
 }
 
-// maxImageFile is the largest file of the image that is read here (package.json, .npmrc).
-const maxImageFile = 1 << 20
-
-// launcherNote says, for a program that is a package manager launcher (npm, npx, yarn, pnpm), that
-// it cannot run on nanos as it is: it starts the script as a child process, and nanos has no fork.
-// When the script is named and package.json was carried with the package, the command of the script
-// is quoted. Nothing is changed. It tells whether it added the item.
-func (g *generator) launcherNote(s *compose.Service, obs *observe.Result) bool {
-	name, rest, ok := trace.Launcher(obs.Program, obs.Argv)
-	if !ok {
-		return false
-	}
-	verb := "is"
-	if runsThroughShell(obs) {
-		verb = "runs"
-	}
-	msg := fmt.Sprintf("the observed program %s %s, a launcher that starts your command as a child process; nanos has no fork, so it cannot run on nanos as it is", verb, name)
-	advice := "if the script runs a single node program, run that program directly (node <file>) and give it to the image as its command; a script that starts other launchers or several commands needs the same at each step"
-	if name == "npx" || name == "pnpx" {
-		advice = "if the package it runs is a single node program, run its file directly (node <file>) and give it to the image as its command"
-	}
-	script, elsewhere, viaRun := trace.ScriptRun(name, rest)
-	switch {
-	case script == "":
-		msg += ". " + advice
-	case elsewhere:
-		msg += fmt.Sprintf(". It was asked to run the script %q of another package or directory (an option of the command line points there), which was not read. %s", script, advice)
-	default:
-		_, state := packageScript(obs.Sysroot, obs.WorkingDir, script)
-		const option = "; if that word is the value of an option, it is not a script"
-		switch {
-		case state == scriptFound:
-			msg += fmt.Sprintf(". It was asked to run the package.json script %q: read its command in package.json, under scripts. %s", script, advice)
-		case state == scriptMissing && name == "npm" && script == "start":
-			msg += ". npm start was asked and package.json has no start script: npm then runs node server.js if that file exists; run that directly"
-		case state == scriptMissing && name == "npm" && script == "restart":
-			msg += ". npm restart was asked and package.json has no restart script: npm then runs its stop and start scripts. " + advice
-		case state == scriptMissing && name == "npm":
-			msg += fmt.Sprintf(". It was asked to run the script %q, which package.json does not have: npm run fails for it%s", script, option)
-		case state == scriptMissing && script == "start":
-			msg += fmt.Sprintf(". It was asked to run the script \"start\", which package.json does not have: %s then may run node server.js if that file exists%s", name, option)
-		case state == scriptMissing && name == "pnpm" && viaRun:
-			msg += fmt.Sprintf(". It was asked to run the script %q, which package.json does not have: pnpm run fails for it%s", script, option)
-		case state == scriptMissing && name == "pnpm":
-			msg += fmt.Sprintf(". It was asked to run the script %q, which package.json does not have: pnpm then falls back to running a command of that name (pnpm exec)%s", script, option)
-		case state == scriptMissing:
-			msg += fmt.Sprintf(". It was asked to run the script %q, which package.json does not have: %s then runs the binary of that name from node_modules/.bin if there is one%s", script, name, option)
-		default:
-			msg += fmt.Sprintf(". It was asked to run the package.json script %q, which could not be read from the files of the package: read it in package.json. %s", script, advice)
-		}
-	}
-	if name == "npm" && script != "" && !elsewhere && obs.StoppedEarly && obs.ExitCode == 0 && obs.Children == 0 && npmrcIgnoresScripts(obs.Sysroot, obs.WorkingDir) {
-		msg += ". Give the image the node program as its command (node <file>), which nanos needs anyway. The container also stopped with status 0 before the end of the observation and npm started no child process, and the .npmrc of the working directory sets ignore-scripts=true: npm 6 and older skip even npm start when it does, which is the likely reason (it was seen with npm 6.14.13, where the same image also exits with status 0 under plain Docker). The setting may be there on purpose, so it is not the fix"
-	}
-	g.add(s.Name, plan.Unsupported, "launcher", msg)
-	return true
-}
-
-// runsThroughShell tells whether the observed program is a shell (or busybox) that runs the
-// launcher, as against the launcher itself.
-func runsThroughShell(obs *observe.Result) bool {
-	for _, p := range []string{obs.Program, firstArg(obs.Argv)} {
-		switch path.Base(p) {
-		case "sh", "bash", "dash", "ash", "zsh", "ksh", "mksh", "busybox":
-			return true
-		}
-	}
-	return false
-}
-
-func firstArg(argv []string) string {
-	if len(argv) == 0 {
-		return ""
-	}
-	return argv[0]
-}
-
-// passedLauncher says whether one of the labels of the commands passed over is a package manager
-// launcher (npm, npx, yarn, pnpm, corepack): a plain shell or an init is not one.
-func passedLauncher(labels []string) bool {
-	for _, l := range labels {
-		name, _, _ := strings.Cut(l, " ")
-		if trace.IsLauncherName(name) {
-			return true
-		}
-	}
-	return false
-}
-
 // passedOverNote says what the observation passed over: the commands the image starts (a launcher,
-// the shells around it) and the package runs the program the launcher started, which is a different
-// thing. The commands are named, never printed: the arguments of a command line are user text, and
-// the report points to where the original is. An Unsupported item says which commands ran before
-// the program or beside it and are not run by the package.
+// the shells around it, an init, a JVM) and the package runs the program they started, which is a
+// different thing. An Unsupported item says which commands ran before the program or beside it
+// and are not run by the package.
 func (g *generator) passedOverNote(s *compose.Service, obs *observe.Result) {
 	const where = "Read the original commands in the CMD or ENTRYPOINT of the Dockerfile and in the scripts of package.json"
-	var passed []string
-	for _, l := range obs.PassedOver {
-		// the JVMs passed over (and the helper that starts the second) have a note of their own
-		if obs.PassedJVM && (l == "java" || l == "jspawnhelper") {
-			continue
-		}
-		if !trace.IsInit(l) {
-			passed = append(passed, l)
-		}
-	}
-	if len(passed) > 0 {
-		launcher := passedLauncher(passed)
-		started := "they started"
-		if launcher {
-			started = "the launcher started"
-		}
-		msg := fmt.Sprintf("the commands passed over were %s (outermost first), and the package runs the command %s (in package.manifest).", cappedJoin(runsCounted(passed), ", then "), started)
-		if launcher {
-			msg += " The npm_* variables are kept as observed, and what the launcher did around the command is lost: the pre and post scripts, if the launcher runs them, and the signals it passes to the command."
-		}
-		g.add(s.Name, plan.Note, "launcher passed over", msg+" "+where)
-	}
-	for _, l := range obs.PassedOver {
-		if trace.IsInit(l) {
-			g.add(s.Name, plan.Note, "init passed over", fmt.Sprintf("the image starts the program through an init (%s), which starts it as a child process and waits for it. nanos has no fork, so the init cannot run there: the package runs the program the init started, directly (in package.manifest). A single process has no zombies to collect, and the signals the init forwards are not forwarded", l))
-			break
-		}
-	}
+	launcherPassedOver.ReportPassedOver(subject(s, obs), g)
+	initPassedOver.ReportPassedOver(subject(s, obs), g)
 	if obs.PassedJVM {
 		g.add(s.Name, plan.Note, "jvm passed over", "the image starts a JVM that only starts the program as a second JVM and waits for it (a JVM of a known launcher, as the command line client of GlassFish). nanos has no fork, so the first JVM cannot start the second: the package runs the second JVM, the program the first one started, directly (in package.manifest). What the first JVM did besides starting it (waiting, and the checks of its own) is not run")
 	}
 	if len(obs.Beside) > 0 {
-		g.add(s.Name, plan.Unsupported, "also ran beside the program", fmt.Sprintf("the image starts the program under a shell that ran more than one program, and the observation took the one nearest to the shell (the branch the shell forked last, at equal distance) for the program. These ran beside it and are not run by the package: %s. If one of them is the program, say it with command: or --command; a worker and a server are two services.%s %s", listed(distinctCounted(obs.Beside)), pipelineSaid(obs.BesideNear), where))
+		g.add(s.Name, plan.Unsupported, "also ran beside the program", fmt.Sprintf("the image starts the program under a shell that ran more than one program, and the observation took the one nearest to the shell (the branch the shell forked last, at equal distance) for the program. These ran beside it and are not run by the package: %s. If one of them is the program, say it with command: or --command; a worker and a server are two services.%s %s", listed(spec.DistinctCounted(obs.Beside)), pipelineSaid(obs.BesideNear), where))
 	}
 	if len(obs.BeforeWaiter) > 0 {
-		g.add(s.Name, plan.Unsupported, "program is a waiter", fmt.Sprintf("the program the observation found is %s, a command that only waits or copies: the shell of the image started the programs below and then ran it as its last command, and the package would run the wait, not them: %s. The server is probably one of them: say it with command: or --command. %s", waiterName(obs), listed(distinctCounted(obs.BeforeWaiter)), where))
+		g.add(s.Name, plan.Unsupported, "program is a waiter", fmt.Sprintf("the program the observation found is %s, a command that only waits or copies: the shell of the image started the programs below and then ran it as its last command, and the package would run the wait, not them: %s. The server is probably one of them: say it with command: or --command. %s", waiterName(obs), listed(spec.DistinctCounted(obs.BeforeWaiter)), where))
 	}
 	if len(obs.NotRun) > 0 {
-		g.add(s.Name, plan.Unsupported, "commands not run", fmt.Sprintf("these commands ran before the program or beside it, and ended: %s. A command whose output only set a variable ($(...), as hostname -i or id -u) needs nothing: its value is in the observed environment. A command with another effect is not run by the package: run it at build time, or as a separate one-shot service. %s", listed(distinctCounted(obs.NotRun)), where))
+		g.add(s.Name, plan.Unsupported, "commands not run", fmt.Sprintf("these commands ran before the program or beside it, and ended: %s. A command whose output only set a variable ($(...), as hostname -i or id -u) needs nothing: its value is in the observed environment. A command with another effect is not run by the package: run it at build time, or as a separate one-shot service. %s", listed(spec.DistinctCounted(obs.NotRun)), where))
 	}
 }
 
@@ -1452,197 +1291,6 @@ func pipelineSaid(near bool) string {
 		return ""
 	}
 	return " One of them ran at the same distance from the shell as the program, which was taken because it was forked last: a pipeline (\"a | b\") is not told from \"a & b\" here, so the program may be the reader of a pipeline."
-}
-
-// distinctCounted removes the repeats of a label, keeping the order of the first one, and says how
-// many there were: "sleep (x30)". A wait loop in an entrypoint makes hundreds of them.
-func distinctCounted(labels []string) []string {
-	var order []string
-	count := map[string]int{}
-	for _, l := range labels {
-		if count[l] == 0 {
-			order = append(order, l)
-		}
-		count[l]++
-	}
-	for i, l := range order {
-		if count[l] > 1 {
-			order[i] = fmt.Sprintf("%s (x%d)", l, count[l])
-		}
-	}
-	return order
-}
-
-// runsCounted does the same for the labels that repeat one after the other, which keeps the order
-// of a chain.
-func runsCounted(labels []string) []string {
-	var out []string
-	for i := 0; i < len(labels); {
-		j := i
-		for j < len(labels) && labels[j] == labels[i] {
-			j++
-		}
-		if j-i > 1 {
-			out = append(out, fmt.Sprintf("%s (x%d)", labels[i], j-i))
-		} else {
-			out = append(out, labels[i])
-		}
-		i = j
-	}
-	return out
-}
-
-// cappedJoin joins names with sep and stops after maxListed of them.
-func cappedJoin(names []string, sep string) string {
-	if len(names) <= maxListed {
-		return strings.Join(names, sep)
-	}
-	return fmt.Sprintf("%s and %d more", strings.Join(names[:maxListed], sep), len(names)-maxListed)
-}
-
-// childLauncherNote says that the program started a launcher as a child process: it is probably a
-// script of the image (a script is not told from a program by its name) that runs npm.
-func (g *generator) childLauncherNote(s *compose.Service, obs *observe.Result, supervisor bool) {
-	if len(obs.ChildLaunchers) == 0 {
-		return
-	}
-	who := "the program, a script of the image or an init,"
-	if supervisor {
-		who = "the program (an init or a supervisor)"
-	}
-	g.add(s.Name, plan.Unsupported, "launcher child", fmt.Sprintf("%s started %s as a child process, and a launcher cannot run on nanos (no fork). Run the node command it leads to directly. Read the command in the CMD or ENTRYPOINT of the Dockerfile", who, listed(distinctCounted(obs.ChildLaunchers))))
-}
-
-// supervisorNote says, for a program that is a supervisor (nodemon, pm2-runtime, ...), that it
-// starts the program of the user as a child process, and what to run instead. Nothing is passed over
-// for it by name: the report only says it. It tells whether it added the item.
-func (g *generator) supervisorNote(s *compose.Service, obs *observe.Result) bool {
-	name := trace.Supervisor(obs.Program, obs.Argv)
-	if name == "" {
-		return false
-	}
-	msg := name + " is a supervisor that starts your program as a child process; nanos has no fork, so it cannot run on nanos as it is. Run the program it supervises directly (for nodemon: node <file>)"
-	switch {
-	case trace.StartsEveryService(name):
-		msg = name + " is a process supervisor: it starts every service of the image (a web server, an ssh server, a cron) as child processes, and nanos has no fork, so it cannot run on nanos. Run the one server you need as the only process: give it as command: (and entrypoint: when the entrypoint of the image does not run its arguments) in the compose file, or with --command SERVICE=CMD. A program that itself starts workers (php-fpm, nginx) needs its own single-process option; see docs/limits.md, Process supervisors"
-	case trace.IsProcessSupervisor(name):
-		msg = name + " is taken for a tool of the s6 or runit suite, by its name: that suite starts the services of an image as child processes, and nanos has no fork, so the suite cannot run on nanos. The program to run is the service of the image, as the only process: give it as command: (and entrypoint: when the entrypoint of the image does not run its arguments) in the compose file, or with --command SERVICE=CMD; see docs/limits.md, Process supervisors"
-	}
-	if name == "concurrently" || name == "npm-run-all" || name == "run-p" || name == "run-s" {
-		msg += "; it starts several commands, which need a service each"
-	}
-	g.add(s.Name, plan.Unsupported, "supervisor", msg)
-	return true
-}
-
-const (
-	scriptUnreadable = iota
-	scriptMissing
-	scriptFound
-)
-
-// packageScript reads the command of a script from the package.json in the working directory of the
-// observed program, inside the sysroot: the path is resolved in the sysroot, where a link of the
-// image stays, and only a regular file of at most maxImageFile bytes is read. A file that cannot
-// be read or is not JSON is scriptUnreadable; a readable one without the script (or with an empty
-// one) is scriptMissing.
-func packageScript(sysroot, dir, script string) (string, int) {
-	data, ok := readImageFile(sysroot, dir, "package.json", maxImageFile)
-	if !ok {
-		return "", scriptUnreadable
-	}
-	var pkg struct {
-		Scripts map[string]string `json:"scripts"`
-	}
-	if json.Unmarshal(data, &pkg) != nil {
-		return "", scriptUnreadable
-	}
-	cmd, ok := pkg.Scripts[script]
-	if !ok || cmd == "" {
-		return "", scriptMissing
-	}
-	return cmd, scriptFound
-}
-
-// readImageFile reads the regular file name of directory dir of the image, from the sysroot. The
-// links of the image are followed inside the sysroot; os.Root refuses what still leads out of it (a
-// chain of links that InSysroot gave up on, a link to a path of this machine). A file larger than
-// limit, or one that cannot be read, gives false.
-func readImageFile(sysroot, dir, name string, limit int64) ([]byte, bool) {
-	if sysroot == "" {
-		return nil, false
-	}
-	inside := trace.InSysroot(sysroot, path.Join("/", dir, name))
-	root, err := os.OpenRoot(sysroot)
-	if err != nil {
-		return nil, false
-	}
-	defer root.Close()
-	f, err := root.Open(strings.TrimPrefix(inside, "/"))
-	if err != nil {
-		return nil, false
-	}
-	defer f.Close()
-	if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() {
-		return nil, false
-	}
-	data, err := io.ReadAll(io.LimitReader(f, limit+1))
-	if err != nil || int64(len(data)) > limit {
-		return nil, false
-	}
-	return data, true
-}
-
-// npmrcIgnoresScripts says whether the .npmrc of directory dir of the image sets ignore-scripts to
-// true, the way npm reads the file: a line "key = value" (a comment line, which starts with "#" or
-// ";", cannot name the key, so it needs no case of its own), a "#" or ";" after an unquoted value
-// starting a comment, a value that may be quoted, a key with no "=" that is true, 1, yes and
-// true in any case that count as true, the last line of the key winning, and the keys under a
-// [section] header not being the plain key. Only the .npmrc of the directory is read: not the
-// ignore_scripts spelling, not the variable npm_config_ignore_scripts, not the user or global npmrc,
-// and not the .npmrc of a directory an option of the command line points to.
-func npmrcIgnoresScripts(sysroot, dir string) bool {
-	data, ok := readImageFile(sysroot, dir, ".npmrc", maxImageFile)
-	if !ok {
-		return false
-	}
-	ignores, inSection := false, false
-	for _, line := range strings.Split(string(data), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		if line[0] == '[' {
-			inSection = true
-			continue
-		}
-		if inSection {
-			continue
-		}
-		key, value, found := strings.Cut(line, "=")
-		if strings.TrimSpace(key) != "ignore-scripts" {
-			continue
-		}
-		if !found {
-			ignores = true
-			continue
-		}
-		value = strings.TrimSpace(value)
-		if value != "" && (value[0] == '"' || value[0] == '\'') {
-			if end := strings.IndexByte(value[1:], value[0]); end >= 0 {
-				value = value[1 : 1+end]
-			}
-		} else if i := strings.IndexAny(value, ";#"); i >= 0 {
-			value = strings.TrimSpace(value[:i])
-		}
-		switch strings.ToLower(value) {
-		case "true", "1", "yes":
-			ignores = true
-		default:
-			ignores = false
-		}
-	}
-	return ignores
 }
 
 // nameTokens splits a value into the words a service name can be found among.

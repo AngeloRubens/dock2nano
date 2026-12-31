@@ -13,6 +13,7 @@ import (
 	"github.com/AngeloRubens/dock2nano/internal/hub"
 	"github.com/AngeloRubens/dock2nano/internal/observe"
 	"github.com/AngeloRubens/dock2nano/internal/plan"
+	"github.com/AngeloRubens/dock2nano/internal/spec"
 	"github.com/AngeloRubens/dock2nano/internal/spec/postgres"
 )
 
@@ -369,7 +370,7 @@ func ApplyHubWhole(u HubUse, obs *observe.Result) []plan.Item {
 		u.item(plan.Note, "hub result", "not run by this conversion; see the runs in the hub entrypoint item"),
 	}
 	if len(beside) > 0 {
-		items = append(items, u.item(plan.Unsupported, "also ran beside", "these programs ran beside the program of your image, under the same shell, and are not in the package of the hub (it holds the one program of the hub build): "+listed(distinctCounted(beside))))
+		items = append(items, u.item(plan.Unsupported, "also ran beside", "these programs ran beside the program of your image, under the same shell, and are not in the package of the hub (it holds the one program of the hub build): "+listed(spec.DistinctCounted(beside))))
 	}
 	if len(droppedArgs) > 0 && !slices.Equal(droppedArgs, argsAfterName(m.Args)) {
 		items = append(items, u.item(plan.Unsupported, "hub arguments", "the arguments of the program of your image and compose file are not used, the package starts with its own ("+strings.Join(m.Args, " ")+"); "+fmt.Sprintf("%d %s dropped, not printed: they can hold a secret", len(droppedArgs), plural(len(droppedArgs), "argument was", "arguments were"))))

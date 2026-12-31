@@ -10,7 +10,7 @@ Requires make a cycle. A card whose Requires is off is off too (Registry.Active)
 
 Rule of every step: no behaviour changes. The package has no concrete card; each card is a package
 under internal/spec: apache (step 6), django, uvicorn and gunicorn (step 7), nginx and postgres
-(step 8). The golden files of step 0 are unchanged and must stay so. cmd/convert.go calls the
+(step 8), dotnet, nodelaunchers, supervisors and inits (step 9). The golden files of step 0 are unchanged and must stay so. cmd/convert.go calls the
 package for ApplyStart (see below) and the cards for the start plan, cmd/hub.go the cards of the
 hub step, and internal/gen uses StartPlan for the suggestion of the report.
 
@@ -179,3 +179,24 @@ observed again, the hub step sees the second observation).
 hubCards of cmd is built when the package is initialised, and postgres.Card() panics when the table
 of required builds cannot be read or has no row for postgres, so a bad table stops the tool at
 start, whatever the command.
+
+## The report-only cards dotnet, node-launchers, supervisors and init (step 9)
+
+Four cards that only add notes to the report: internal/spec/dotnet, nodelaunchers, supervisors and
+inits. Their code was in internal/gen/gen.go; no byte of the report changed. internal/gen lists them
+in cards.go and calls each one at the place its items have in the report, because a card can have
+more than one place, so there are three interfaces:
+
+- Reporter: the note about the observed program (.NET, launcher, supervisor, init kept).
+- PassedOverReporter: what the observation passed over (launcher passed over, init passed over).
+- ChildReporter: the launcher that the program started as a child; internal/gen tells it whether
+  the program is an init or a supervisor, which two other cards have told.
+
+The generator is the Sink of the cards, and tells that a card spoke from the number of items.
+spec.Listed, spec.DistinctCounted and spec.MaxListed are shared by the cards and internal/gen.
+
+Not moved: which program is a launcher, a supervisor or an init stays in internal/trace, because the
+choice of the program needs it and trace cannot import a card (spec imports observe, which imports
+trace). The lists of their names stay there too and are not in hints/programs.yaml. The notes "jvm
+passed over", "also ran beside the program", "program is a waiter", "commands not run" and "jdk
+native libraries" stay in internal/gen: they belong to none of these four.

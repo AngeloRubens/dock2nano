@@ -3,7 +3,7 @@
 // A card says what a specialization applies to, in which phase it acts, what must come before
 // it, and what it does not convert (docs/spec.md). This package has no concrete card: each card is a package
 // under it (apache; django, uvicorn and gunicorn, the three Python ones, which share pyserver;
-// nginx; postgres).
+// nginx; postgres; and the report-only dotnet, nodelaunchers, supervisors and inits).
 //
 // Import rule: spec imports compose, docker, observe and plan, and never cmd or gen. A type that
 // gen would need is defined here, and gen imports spec, so the cycle gen -> spec -> gen cannot
@@ -305,6 +305,30 @@ type Hubber interface {
 // Reporter adds notes that are not a start mode (phase F7).
 type Reporter interface {
 	Report(s Subject, out Sink)
+}
+
+// PassedOverReporter adds the notes about the commands that the observation passed over for the
+// program they started (phase F7).
+type PassedOverReporter interface {
+	ReportPassedOver(s Subject, out Sink)
+}
+
+// ChildReporter adds the notes about what the program started as a child. supervised says that
+// the program is an init or a supervisor, which another card has told (phase F7).
+type ChildReporter interface {
+	ReportChildren(s Subject, supervised bool, out Sink)
+}
+
+// PassedOverReporter adds the notes about the commands that the observation passed over for the
+// program they started (phase F7).
+type PassedOverReporter interface {
+	ReportPassedOver(s Subject, out Sink)
+}
+
+// ChildReporter adds the notes about what the program started as a child. supervised says that
+// the program is an init or a supervisor, which another card has told (phase F7).
+type ChildReporter interface {
+	ReportChildren(s Subject, supervised bool, out Sink)
 }
 
 // Gapper declares what the card does not convert.
