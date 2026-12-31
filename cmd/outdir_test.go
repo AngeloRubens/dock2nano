@@ -164,7 +164,7 @@ func TestCarryCopiedLeavesTheFilesOfTheTool(t *testing.T) {
 			h.write("nanos/compose.yaml", "packages:\n  - pkg: a\n")
 			h.write("nanos/create-volumes.sh", "#!/bin/sh\n"+plan.VolumeScriptHeader+"\n")
 			h.write("nanos/notes.txt", "mine")
-			image := map[string]string{dest: "/", dest + "/nanos": "/"}
+			image := map[string]string{"/var": "/", dest: "/", dest + "/nanos": "/"}
 			for _, f := range []string{"/nanos/compose.yaml", "/nanos/create-volumes.sh", "/nanos/notes.txt"} {
 				image[dest+f] = "data"
 			}

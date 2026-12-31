@@ -972,7 +972,7 @@ func TestOutputAndNextSteps(t *testing.T) {
 	if got := h.wrote[0].Services[0].PackageName; got != pkg {
 		t.Fatalf("package name %q, want %q", got, pkg)
 	}
-	want := gen.Render(h.wrote[0].Report) + "\nWritten:\n  /w/" + pkg + "\n  " + composePath + "\n\nNext steps:\n  OPS_HOME=/home/u ops pkg get eyberg/ops-dns:0.0.1    (once, if you do not have it yet)\n  sudo env OPS_HOME=/home/u PATH=\"$PATH\" ops compose up -f " + composePath + "\n  to stop: (cd " + filepath.Dir(composePath) + " && sudo env OPS_HOME=/home/u PATH=\"$PATH\" ops compose down)    (ops compose down reads the compose.yaml of the current directory only, and deletes every local instance of that ops home, not only these)\n"
+	want := gen.Render(h.wrote[0].Report) + "\nWritten:\n  /w/" + pkg + "\n  " + composePath + "\n\nNext steps:\n  OPS_HOME=/home/u ops pkg get eyberg/ops-dns:0.0.1    (once, if you do not have it yet)\n  sudo env OPS_HOME=/home/u PATH=\"$PATH\" ops compose up -f " + composePath + "\n  to stop: (cd " + filepath.Dir(composePath) + " && sudo env OPS_HOME=/home/u PATH=\"$PATH\" ops compose down)    (run it before you convert again: ops finds the bridge by the content of compose.yaml. ops compose down reads the compose.yaml of the current directory only, and deletes every local instance of that ops home, not only these)\n"
 	if h.stdout.String() != want {
 		t.Fatalf("stdout:\n%s\nwant:\n%s", h.stdout, want)
 	}

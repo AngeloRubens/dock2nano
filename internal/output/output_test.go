@@ -978,12 +978,15 @@ func TestWriteWritesNoScriptForAServiceWithout(t *testing.T) {
 	}
 }
 
+// a script of an earlier run of the tool
+const oldScript = "#!/bin/sh\n" + plan.PostUpHeader + "\nold\n"
+
 func TestWriteRefusesToReplaceAScriptWithoutForceAndTouchesNothing(t *testing.T) {
 	dir := t.TempDir()
 	home := filepath.Join(dir, "home")
 	composePath := filepath.Join(dir, "compose.yaml")
 	script := filepath.Join(dir, "post-up-web.sh")
-	put(t, script, "mine\n", 0o644)
+	put(t, script, oldScript, 0o644)
 	src := filepath.Join(dir, "src")
 	put(t, filepath.Join(src, "web"), "b", 0o755)
 	renames := countRename(t)
@@ -995,7 +998,7 @@ func TestWriteRefusesToReplaceAScriptWithoutForceAndTouchesNothing(t *testing.T)
 	if *renames != 0 {
 		t.Errorf("the sysroot was moved %d times before the refusal, want 0: the refusal came late", *renames)
 	}
-	if exists(home) || exists(composePath) || read(t, script) != "mine\n" || !exists(filepath.Join(src, "web")) {
+	if exists(home) || exists(composePath) || read(t, script) != oldScript || !exists(filepath.Join(src, "web")) {
 		t.Errorf("something was touched: home %v compose %v script %q", exists(home), exists(composePath), read(t, script))
 	}
 }
@@ -1003,7 +1006,7 @@ func TestWriteRefusesToReplaceAScriptWithoutForceAndTouchesNothing(t *testing.T)
 func TestWriteForceReplacesTheScript(t *testing.T) {
 	dir := t.TempDir()
 	script := filepath.Join(dir, "post-up-web.sh")
-	put(t, script, "mine\n", 0o644)
+	put(t, script, oldScript, 0o644)
 	src := filepath.Join(dir, "src")
 	put(t, filepath.Join(src, "web"), "b", 0o755)
 	if _, err := Write(postUpPlan(src), Options{OpsHome: filepath.Join(dir, "home"), ComposePath: filepath.Join(dir, "compose.yaml"), Force: true}); err != nil {
