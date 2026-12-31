@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/AngeloRubens/dock2nano/internal/plan"
+	"github.com/AngeloRubens/dock2nano/internal/spec"
 )
 
 // kindOrder is the order in which Render prints the kinds: what needs
