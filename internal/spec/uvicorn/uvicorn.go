@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/AngeloRubens/dock2nano/internal/hub"
 	"github.com/AngeloRubens/dock2nano/internal/spec"
 	"github.com/AngeloRubens/dock2nano/internal/spec/pyserver"
 )
