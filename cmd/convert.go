@@ -585,7 +585,7 @@ func (a *App) nextSteps(home, composePath string, services []plan.Service) {
 		instance := strings.TrimSuffix(strings.TrimPrefix(s.PostUpFile, "post-up-"), ".sh")
 		fmt.Fprintf(a.Stdout, "  then, once %s is up: sudo --preserve-env=%s env %sPATH=\"$PATH\" sh %s    (ops compose does not run it; see the report for what it creates; sudo and OPS_HOME are for ops instance list and logs, and --preserve-env keeps the variables that the script reads, names only; export them first. Without root, give the address of the instance as its argument)\n", instance, keep, prefix, shellQuote(script))
 	}
-	fmt.Fprintf(a.Stdout, "  to stop: (cd %s && sudo env %sPATH=\"$PATH\" ops compose down)    (run it before you convert again: ops finds the bridge by the content of compose.yaml. ops compose down reads the compose.yaml of the current directory only, and deletes every local instance of that ops home, not only these)\n", shellQuote(filepath.Dir(composePath)), prefix)
+	fmt.Fprintf(a.Stdout, "  to stop: (cd %s && sudo env %sPATH=\"$PATH\" ops compose down)    (ops compose down reads the compose.yaml of the current directory only, and deletes every local instance of that ops home, not only these)\n", shellQuote(filepath.Dir(composePath)), prefix)
 }
 
 // shellQuote quotes s for a POSIX shell when it needs it.
