@@ -109,6 +109,13 @@ jobs:
           dnsip=$(grep -o 'assigned 192\.168\.33\.[0-9]*' /tmp/out/console-dns.txt | tail -1 | awk '{print $2}')
           dig +short +time=2 +tries=1 @$dnsip web.service | tee /tmp/out/dns-web.txt
           grep -qx "$web" /tmp/out/dns-web.txt
+      - name: convert again with a change while the instances are up
+        if: always()
+        run: |
+          cd /tmp/project/two-services
+          sha1sum nanos/compose.yaml; ls "$OPS_HOME/.ops/composes"
+          /tmp/d2n convert --ops-home "$OPS_HOME" --seconds 10 --force --service app > /tmp/out/report2.txt
+          sha1sum nanos/compose.yaml
       - name: down, with the printed line, from the project folder
         if: always()
         run: |
@@ -116,7 +123,7 @@ jobs:
           down=$(grep -m1 '^  to stop: ' /tmp/out/report.txt | sed 's/^ *to stop: //; s/    (ops compose down reads.*//')
           echo "$down"
           eval "$down" > /tmp/out/down.log 2>&1 || { cat /tmp/out/down.log; exit 1; }
-          tail -5 /tmp/out/down.log
+          cat /tmp/out/down.log
           sudo env OPS_HOME="$OPS_HOME" ops instance list
           if ip link show ops0; then echo "the bridge ops0 is still there"; exit 1; fi
           echo "DOWN ok: the bridge is gone"

@@ -1,0 +1,29 @@
+name: rt
+on: push
+permissions:
+  contents: read
+jobs:
+  t:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go test -count=1 -run 'TestReview' -v ./cmd || true
+      - name: context
+        run: |
+          go build -o /tmp/d2n .
+          mkdir -p /tmp/p /tmp/h && cd /tmp/p
+          printf 'FROM nginx:1.27-alpine\nCOPY . /app\nRUN echo expensive > /x\n' > Dockerfile
+          printf 'services:\n  web:\n    build: .\n' > docker-compose.yml
+          docker compose build -q; docker image inspect p-web --format 'BEFORE {{.Id}}'
+          docker compose build -q; docker image inspect p-web --format 'BEFORE-AGAIN {{.Id}}'
+          /tmp/d2n convert --ops-home /tmp/h --seconds 8 > /tmp/r1.txt 2> /tmp/e1.txt; echo "exit $?"
+          grep -niE 'nanos/|context|dockerignore' /tmp/r1.txt /tmp/e1.txt || true
+          docker compose build -q; docker image inspect p-web --format 'AFTER {{.Id}}'
+          docker run --rm p-web find /app
+          docker compose build --progress plain 2>&1 | grep -E 'CACHED|DONE' || true
+          /tmp/d2n convert --ops-home /tmp/h --seconds 8 --force --carry-copied > /tmp/r2.txt 2> /tmp/e2.txt; echo "exit $?"
+          find /tmp/h/.ops/local_packages -path '*app*'
+          grep -n nanos /tmp/r2.txt | cut -c1-300
