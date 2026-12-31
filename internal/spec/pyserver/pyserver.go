@@ -33,8 +33,11 @@ func WithPrefix(prefix []string, rest ...string) []string {
 	return append(out, rest...)
 }
 
-// Lookup finds the start mode of a program in the table (hub.StartModeFor).
+// Lookup finds the start mode of a program in the table. TableLookup is that of the binary.
 type Lookup func(program string) (hub.StartMode, bool)
+
+// TableLookup is the Lookup of the table that ships in the binary.
+func TableLookup(program string) (hub.StartMode, bool) { return hub.RowFor(program).Start() }
 
 // rowPrefix is what a key of the catalog of a start mode starts with.
 const rowPrefix = "single_process."

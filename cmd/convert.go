@@ -2083,7 +2083,7 @@ func startModeOf(p spec.StartPlan) *gen.StartMode {
 // program was observed with exactly the arguments the row names. It gives the command words.
 func addedStartMode(res *observe.Result) (*gen.StartMode, []string, hub.StartMode) {
 	name := path.Base(res.Program)
-	m, ok := hub.StartModeFor(name)
+	m, ok := hub.RowFor(name).Start()
 	if !ok || m.Command != "" || m.SuggestOnly || path.Base(res.Argv[0]) != name || !slices.Equal(res.Argv[1:], m.When) {
 		return nil, nil, hub.StartMode{}
 	}
@@ -2100,7 +2100,7 @@ func rewrittenStartMode(res *observe.Result) (*gen.StartMode, []string, hub.Star
 	if isScriptRunner(name) && len(argv) > 1 && !strings.HasPrefix(argv[1], "-") {
 		lead, argv, name = argv[:1], argv[1:], path.Base(argv[1])
 	}
-	m, ok := hub.StartModeFor(name)
+	m, ok := hub.RowFor(name).Start()
 	if !ok || m.Command != hub.StartCommandRewrite || m.Rewrite == nil {
 		return nil, nil, hub.StartMode{}, false
 	}

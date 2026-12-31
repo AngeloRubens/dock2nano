@@ -89,12 +89,12 @@ func TestRewriteRowIsChecked(t *testing.T) {
 
 func TestRewriteRowsOfTheShippedTable(t *testing.T) {
 	for _, name := range []string{"haproxy", "uwsgi"} {
-		m, ok := StartModeFor(name)
+		m, ok := RowFor(name).Start()
 		if !ok || m.Command != StartCommandRewrite || m.Rewrite == nil || m.Evidence == "" {
 			t.Fatalf("%s = %+v, %v", name, m, ok)
 		}
 	}
-	h, _ := StartModeFor("haproxy")
+	h, _ := RowFor("haproxy").Start()
 	if !slices.Contains(h.Entrypoints, "docker-entrypoint.sh") {
 		t.Errorf("haproxy entrypoints %q", h.Entrypoints)
 	}
@@ -102,12 +102,12 @@ func TestRewriteRowsOfTheShippedTable(t *testing.T) {
 	if !ok || !slices.Equal(got, []string{"-db", "-f", "/c.cfg"}) {
 		t.Errorf("haproxy rewrite = %q, %v", got, ok)
 	}
-	u, _ := StartModeFor("uwsgi")
+	u, _ := RowFor("uwsgi").Start()
 	got, ok = u.Rewrite.Apply([]string{"--http", "0.0.0.0:8080", "--master", "--processes", "2", "--wsgi-file", "app.py"})
 	if !ok || !slices.Equal(got, []string{"--http-socket", "0.0.0.0:8080", "--wsgi-file", "app.py", "--processes", "1", "--threads", "2"}) {
 		t.Errorf("uwsgi rewrite = %q, %v", got, ok)
 	}
-	if g, _ := StartModeFor("gunicorn"); !slices.Contains(g.Entrypoints, "gunicorn") {
+	if g, _ := RowFor("gunicorn").Start(); !slices.Contains(g.Entrypoints, "gunicorn") {
 		t.Errorf("gunicorn entrypoints %q", g.Entrypoints)
 	}
 }
@@ -115,7 +115,7 @@ func TestRewriteRowsOfTheShippedTable(t *testing.T) {
 // the uwsgi row: no option listed as taking a value is a flag of uwsgi, and none listed as a flag
 // takes a value; a flag that is in keep_values swallows the option after it
 func TestUwsgiRowFlagsAndValues(t *testing.T) {
-	u, ok := StartModeFor("uwsgi")
+	u, ok := RowFor("uwsgi").Start()
 	if !ok || u.Rewrite == nil {
 		t.Fatal("no uwsgi row")
 	}
@@ -257,7 +257,7 @@ func TestRewriteSubcommandEnvAndNotes(t *testing.T) {
 
 // the rows of the shipped table that carry the new fields
 func TestCeleryAndPumaRowsCarrySubcommandEnvAndNotes(t *testing.T) {
-	c, ok := StartModeFor("celery")
+	c, ok := RowFor("celery").Start()
 	if !ok || c.Rewrite == nil || c.Rewrite.Subcommand != "worker" || c.Rewrite.EnvPrefix != "CELERY_WORKER_" {
 		t.Fatalf("celery = %+v, %v", c, ok)
 	}
@@ -267,7 +267,7 @@ func TestCeleryAndPumaRowsCarrySubcommandEnvAndNotes(t *testing.T) {
 	if n := c.Rewrite.UnknownEnv([]string{"CELERY_WORKER_POOL=prefork", "CELERY_WORKER_CONCURRENCY=2"}); n != "" {
 		t.Errorf("celery pool and concurrency: %q", n)
 	}
-	p, ok := StartModeFor("puma")
+	p, ok := RowFor("puma").Start()
 	if !ok || p.Rewrite == nil || len(p.Rewrite.NotesFor([]string{"-C", "puma.rb"})) != 1 || len(p.Rewrite.NotesFor([]string{"--config=x.rb"})) != 1 || len(p.Rewrite.NotesFor([]string{"-w", "2"})) != 0 {
 		t.Errorf("puma notes: %+v", p)
 	}

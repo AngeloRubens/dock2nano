@@ -30,7 +30,7 @@ const Row = "single_process.gunicorn"
 
 // Card is the card of gunicorn.
 func Card() spec.Card {
-	return card(hub.StartModeFor)
+	return card(pyserver.TableLookup)
 }
 
 func card(lookup pyserver.Lookup) spec.Card {

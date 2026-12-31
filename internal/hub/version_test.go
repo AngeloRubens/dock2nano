@@ -312,11 +312,11 @@ func TestTheShippedTablesAreRead(t *testing.T) {
 	if got := requiredVersionEnv("nginx"); len(got) != 0 {
 		t.Errorf("version variables of nginx: %v", got)
 	}
-	sp, ok := SingleProcessFor("NGINX")
+	sp, ok := RowFor("NGINX").Config()
 	if !ok || sp.ConfigFlag != "-c" || len(sp.Settings) != 3 || sp.Settings[0] != (Setting{"master_process", "off"}) || sp.Settings[2] != (Setting{"worker_processes", "1"}) {
 		t.Errorf("nginx: %+v %v", sp, ok)
 	}
-	if _, ok := SingleProcessFor("other"); ok {
+	if _, ok := RowFor("other").Config(); ok {
 		t.Error("a program that is not in the table")
 	}
 }

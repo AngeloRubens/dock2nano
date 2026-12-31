@@ -18,7 +18,7 @@ func (tableCatalog) Has(key string) bool {
 	if !ok {
 		return false
 	}
-	_, ok = hub.StartModeFor(name)
+	_, ok = hub.RowFor(name).Start()
 	return ok
 }
 
@@ -65,7 +65,7 @@ func TestCardLinksToItsRowByTheMatch(t *testing.T) {
 		}
 	}
 	p, ok := planner1(t, c).PlanStart(gunicornSubject("PORT=5000"))
-	mode, has := hub.StartModeFor("gunicorn")
+	mode, has := hub.RowFor("gunicorn").Start()
 	if !ok || !has || p.Row != m.Row || p.Program != "gunicorn" || p.Evidence != mode.Evidence || !slices.Equal(p.Entry.Replace, mode.Entrypoints) || p.Kind != spec.Replace {
 		t.Fatalf("plan = %+v, %v", p, ok)
 	}

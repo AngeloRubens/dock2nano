@@ -64,7 +64,7 @@ const (
 // The second result tells whether the file was changed.
 func hubConfig(u HubUse, obs *observe.Result) ([]plan.Item, cfgState) {
 	program := path.Base(obs.Program)
-	sp, ok := hub.SingleProcessFor(program)
+	sp, ok := hub.RowFor(program).Config()
 	if !ok {
 		return []plan.Item{u.item(plan.Note, "hub config", "no directives that make "+program+" run as one process are known; its configuration was not changed")}, cfgNone
 	}

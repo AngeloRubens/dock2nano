@@ -89,13 +89,6 @@ func launcherFile(p string) string {
 	return ""
 }
 
-// interpreters are the programs that run a launcher: node and the shells. A shell may be the
-// busybox of an image of alpine, which is told by argv[0].
-var interpreters = map[string]bool{
-	"node": true, "nodejs": true, "sh": true, "bash": true, "dash": true, "ash": true,
-	"zsh": true, "ksh": true, "mksh": true,
-}
-
 // shellSet is the group interpreters.shells of hints/programs.yaml: the programs that are a shell.
 // It is read at the first use.
 var shellSet = sync.OnceValue(func() map[string]bool {
@@ -108,6 +101,10 @@ var shellSet = sync.OnceValue(func() map[string]bool {
 
 // isShell tells whether an interpreter that interpreterOf found is a shell.
 func isShell(interp string) bool { return shellSet()[interp] }
+
+// isInterpreter tells whether name is a program that runs a launcher: node and the shells. A shell
+// may be the busybox of an image of alpine, which is told by argv[0].
+func isInterpreter(name string) bool { return name == "node" || name == "nodejs" || isShell(name) }
 
 // nodeNoScript are the options of node that run code given on the command line, not a file.
 var nodeNoScript = map[string]bool{
@@ -155,7 +152,7 @@ func interpreterOf(program string, argv []string) (interp string, args []string)
 		args = args[1:]
 	}
 	for _, c := range []string{path.Base(program), path.Base(firstOf(argv))} {
-		if interpreters[c] {
+		if isInterpreter(c) {
 			interp = c
 			break
 		}
@@ -165,7 +162,7 @@ func interpreterOf(program string, argv []string) (interp string, args []string)
 	}
 	if interp == "busybox" {
 		// busybox sh -c "..."
-		if len(args) == 0 || !interpreters[path.Base(args[0])] {
+		if len(args) == 0 || !isInterpreter(path.Base(args[0])) {
 			return "", nil
 		}
 		interp, args = path.Base(args[0]), args[1:]

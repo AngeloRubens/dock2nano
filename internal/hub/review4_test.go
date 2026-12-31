@@ -10,7 +10,7 @@ import (
 // keep_values, so it swallows the next option: --master is then carried as its value and the
 // command keeps the master process.
 func TestUwsgiManageScriptNameIsAFlag(t *testing.T) {
-	u, ok := StartModeFor("uwsgi")
+	u, ok := RowFor("uwsgi").Start()
 	if !ok || u.Rewrite == nil {
 		t.Fatal("no uwsgi row")
 	}

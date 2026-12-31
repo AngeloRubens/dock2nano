@@ -28,7 +28,7 @@ func TestCardLinksToItsRowByTheMatch(t *testing.T) {
 		t.Fatalf("planners = %d", len(planners))
 	}
 	p, ok := planners[0].PlanStart(subject())
-	mode, has := hub.StartModeFor("uvicorn")
+	mode, has := hub.RowFor("uvicorn").Start()
 	if !ok || !has || p.Row != m.Row || p.Program != "uvicorn" || p.Evidence != mode.Evidence || p.Kind != spec.Replace || len(p.Words) == 0 || p.Skipped != "" || p.Assumed != "" {
 		t.Fatalf("plan = %+v, %v", p, ok)
 	}

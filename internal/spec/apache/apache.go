@@ -132,7 +132,7 @@ func Suggest(program string, argv []string) (spec.StartPlan, bool) {
 // row is a row of the table that ships in the binary. A row that is not there is a mistake of the
 // build, which the tests of the card catch.
 func row(program string) hub.StartMode {
-	m, ok := hub.StartModeFor(program)
+	m, ok := hub.RowFor(program).Start()
 	if !ok {
 		panic("apache: no row single_process." + program)
 	}

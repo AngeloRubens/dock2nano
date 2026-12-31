@@ -19,7 +19,7 @@ const Row = "single_process.django"
 
 // Card is the card of django.
 func Card() spec.Card {
-	return card(hub.StartModeFor)
+	return card(pyserver.TableLookup)
 }
 
 func card(lookup pyserver.Lookup) spec.Card {

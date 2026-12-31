@@ -21,7 +21,7 @@ func TestCardGivesTheRowToTheHubStepOfNginxOnly(t *testing.T) {
 	if len(hubbers) != 1 {
 		t.Fatalf("hubbers = %d", len(hubbers))
 	}
-	sp, ok := hub.SingleProcessFor("nginx")
+	sp, ok := hub.RowFor("nginx").Config()
 	if !ok {
 		t.Fatal("no row")
 	}

@@ -10,14 +10,13 @@ Rule of this step: no behaviour changes. Two groups moved so far: the interprete
 with a row of its own (puma run by ruby, celery by python), read by cmd/convert.go
 (isScriptRunner), and interpreters.shells (sh, bash, dash, ash, zsh, ksh, mksh), read by
 internal/trace/launcher.go (ShellCommand and Label, through isShell). Other lists that look the same
-(the shells of internal/trace/trace.go and internal/gen/gen.go, the interpreters and the script
-languages of launcher.go) are different sets and stay where they are until each is moved on its own.
+(the shells of internal/trace/trace.go and internal/spec/nodelaunchers, the script languages of
+launcher.go) are different sets and stay where they are until each is moved on its own.
 
 Label and ShellCommand were moved together because they were the same set of shells in the same file
-(launcher.go). The seven shells are still in two places: the group interpreters.shells and the local
-map interpreters of launcher.go (node, nodejs and the shells); launcherRaw takes every interpreter
-other than node and nodejs for a shell. TestShellsOfTheInterpreterMapAreTheGroup keeps the two equal,
-and the map can be derived from the group in a later step.
+(launcher.go). The interpreters of a launcher (launcherRaw) are node, nodejs and the shells of the
+group (isInterpreter); the local map that wrote the seven shells a second time is gone (step 10).
+TestInterpretersOfALauncher fails when the set changes.
 
 ## Format
 

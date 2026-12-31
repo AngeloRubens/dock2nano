@@ -135,16 +135,32 @@ func loadedTables() *Tables {
 	return tables
 }
 
-// SingleProcessFor returns what is known about a program, by the name of its
-// executable.
-// Only rows that set a configuration file are returned: a row that only has a start mode is for
-// StartModeFor.
-func SingleProcessFor(program string) (SingleProcess, bool) {
-	sp, ok := loadedTables().SingleProcess[strings.ToLower(program)]
-	if !ok || len(sp.Settings) == 0 {
+// Row is the row of the table of one program. The zero Row is that of a program with none: it
+// has neither a configuration nor a start mode.
+type Row struct {
+	// Program is the name of the program in lower case, the key of the row.
+	Program string
+	SingleProcess
+}
+
+// RowFor returns the row of a program, by the name of its executable, in any mix of upper and
+// lower case. The rows are read through Config and Start.
+func RowFor(program string) Row {
+	name := strings.ToLower(program)
+	sp, ok := loadedTables().SingleProcess[name]
+	if !ok {
+		return Row{}
+	}
+	return Row{Program: name, SingleProcess: sp}
+}
+
+// Config returns what is known about the configuration file of the program. It is false for a row
+// with no settings: a row that only has a start mode is for Start.
+func (r Row) Config() (SingleProcess, bool) {
+	if len(r.Settings) == 0 {
 		return SingleProcess{}, false
 	}
-	return sp, true
+	return r.SingleProcess, true
 }
 
 // ConfigPrograms are the programs whose row has settings for a configuration file, sorted.
@@ -183,14 +199,12 @@ const StartCommandSingleProcess = "single_process"
 // line rewritten by the rule start_rewrite of the row (options dropped, renamed or set).
 const StartCommandRewrite = "rewrite"
 
-// StartModeFor returns the start mode of a program, by the name of its executable.
-func StartModeFor(program string) (StartMode, bool) {
-	name := strings.ToLower(program)
-	sp, ok := loadedTables().SingleProcess[name]
-	if !ok || len(sp.StartArgs) == 0 && sp.StartCommand == "" {
+// Start returns the start mode of the program. It is false for a row with none.
+func (r Row) Start() (StartMode, bool) {
+	if len(r.StartArgs) == 0 && r.StartCommand == "" {
 		return StartMode{}, false
 	}
-	return StartMode{Program: name, Args: sp.StartArgs, When: sp.StartWhen, Evidence: sp.StartEvidence, SuggestOnly: sp.StartSuggestOnly, Command: sp.StartCommand, Rewrite: sp.StartRewrite, Entrypoints: sp.StartEntrypoints, EntrypointsStay: sp.StartEntrypointsStay}, true
+	return StartMode{Program: r.Program, Args: r.StartArgs, When: r.StartWhen, Evidence: r.StartEvidence, SuggestOnly: r.StartSuggestOnly, Command: r.StartCommand, Rewrite: r.StartRewrite, Entrypoints: r.StartEntrypoints, EntrypointsStay: r.StartEntrypointsStay}, true
 }
 
 // ReplacesEntrypoint tells whether a row of the table lists name as an entrypoint it replaces

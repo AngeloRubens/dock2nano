@@ -36,9 +36,6 @@ import (
 	"github.com/AngeloRubens/dock2nano/internal/trace"
 )
 
-// maxListed is how many names a report line lists before "and N more".
-const maxListed = spec.MaxListed
-
 // maxPkgLen is the longest package name: a tap device is named after it.
 const maxPkgLen = 15
 

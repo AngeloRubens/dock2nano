@@ -200,3 +200,14 @@ choice of the program needs it and trace cannot import a card (spec imports obse
 trace). The lists of their names stay there too and are not in hints/programs.yaml. The notes "jvm
 passed over", "also ran beside the program", "program is a waiter", "commands not run" and "jdk
 native libraries" stay in internal/gen: they belong to none of these four.
+
+## The old accessors (step 10)
+
+hub.SingleProcessFor and hub.StartModeFor are gone. hub.RowFor gives the row of a program, and the
+row gives its two views: Config (the settings of a configuration file) and Start (the start mode),
+with the same conditions as before. The local map of the interpreters of internal/trace/launcher.go
+is gone too: node, nodejs and the group interpreters.shells of the catalog.
+
+Still in place: cmd builds the plans of the rows that are data only (addedStartMode,
+rewrittenStartMode), since there is no card of the rewrite rows, and the cards libc and jvm (steps 3
+and 4) do not exist, so their code stays in cmd. trace.SingleProcess was already removed in step 7.

@@ -7,7 +7,7 @@ import (
 )
 
 func TestStartModeRowsOfTheShippedTable(t *testing.T) {
-	m, ok := StartModeFor("httpd")
+	m, ok := RowFor("httpd").Start()
 	if !ok || m.SuggestOnly || !slices.Equal(m.Args, []string{"-DONE_PROCESS"}) || !slices.Equal(m.When, []string{"-DFOREGROUND"}) {
 		t.Fatalf("httpd = %+v, %v", m, ok)
 	}
@@ -16,7 +16,7 @@ func TestStartModeRowsOfTheShippedTable(t *testing.T) {
 			t.Errorf("the evidence of httpd lacks %q: %q", id, m.Evidence)
 		}
 	}
-	a, ok := StartModeFor("apache2")
+	a, ok := RowFor("apache2").Start()
 	if !ok || a.SuggestOnly || a.Command != StartCommandRewrite || a.Rewrite == nil || !slices.Contains(a.EntrypointsStay, "docker-php-entrypoint") {
 		t.Fatalf("apache2 = %+v, %v", a, ok)
 	}
@@ -29,14 +29,14 @@ func TestStartModeRowsOfTheShippedTable(t *testing.T) {
 	if !ok || !slices.Contains(words, "APACHE_RUN_DIR=/var/run/apache2") || words[len(words)-2] != "-DONE_PROCESS" || words[len(words)-1] != "-DFOREGROUND" {
 		t.Errorf("apache2 words = %q, %v", words, ok)
 	}
-	if _, ok := StartModeFor("nginx"); ok {
+	if _, ok := RowFor("nginx").Start(); ok {
 		t.Errorf("nginx has no start mode")
 	}
 	// a row of the start mode is not one of configuration settings
-	if _, ok := SingleProcessFor("httpd"); ok {
+	if _, ok := RowFor("httpd").Config(); ok {
 		t.Errorf("httpd is a configuration row")
 	}
-	if _, ok := SingleProcessFor("nginx"); !ok {
+	if _, ok := RowFor("nginx").Config(); !ok {
 		t.Errorf("nginx lost its configuration row")
 	}
 }
@@ -67,7 +67,7 @@ func TestStartCommandRowsOfTheShippedTable(t *testing.T) {
 		"gunicorn": {"44808943029", "45003684361", "45234242043", "47304623700", "48385832820", "fastapi-gunicorn", "48594052185", "gunicorn-conf"},
 	}
 	for name, ids := range rows {
-		m, ok := StartModeFor(name)
+		m, ok := RowFor(name).Start()
 		if !ok || m.Command != StartCommandSingleProcess || m.SuggestOnly || len(m.Args) != 0 || len(m.When) != 0 {
 			t.Fatalf("%s = %+v, %v", name, m, ok)
 		}
@@ -77,16 +77,16 @@ func TestStartCommandRowsOfTheShippedTable(t *testing.T) {
 			}
 		}
 		// a row of the start mode is not one of configuration settings
-		if _, ok := SingleProcessFor(name); ok {
+		if _, ok := RowFor(name).Config(); ok {
 			t.Errorf("%s is a configuration row", name)
 		}
 	}
 	// uvicorn has a row since it was measured with workers and with the reloader
-	if m, ok := StartModeFor("uvicorn"); !ok || m.Command != StartCommandSingleProcess {
+	if m, ok := RowFor("uvicorn").Start(); !ok || m.Command != StartCommandSingleProcess {
 		t.Errorf("uvicorn = %+v, %v", m, ok)
 	}
 	// a server that was not measured has none
-	if _, ok := StartModeFor("hypercorn"); ok {
+	if _, ok := RowFor("hypercorn").Start(); ok {
 		t.Errorf("hypercorn has a start mode")
 	}
 }
@@ -111,7 +111,7 @@ func TestStartCommandRowIsChecked(t *testing.T) {
 }
 
 func TestNginxSettingsHaveEvidence(t *testing.T) {
-	sp, ok := SingleProcessFor("nginx")
+	sp, ok := RowFor("nginx").Config()
 	if !ok {
 		t.Fatal("nginx has no configuration row")
 	}

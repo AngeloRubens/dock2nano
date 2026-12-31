@@ -42,7 +42,7 @@ func (hubber) HubStep(_ spec.Subject, hc spec.HubCase) (spec.HubOutcome, bool) {
 	if strings.ToLower(hc.Program) != program {
 		return spec.HubOutcome{}, false
 	}
-	sp, ok := hub.SingleProcessFor(program)
+	sp, ok := hub.RowFor(program).Config()
 	if !ok {
 		return spec.HubOutcome{}, false
 	}
