@@ -242,7 +242,7 @@ func TestCarryCopiedOfTheOutputFolder(t *testing.T) {
 		"the file itself":       {df: "COPY nanos/compose.yaml /app/", files: []string{"/app/compose.yaml"}, path: "/app/compose.yaml"},
 		"excluded by ignore":    {df: "COPY * /app/", ignore: "nanos/\n", files: []string{"/app/compose.yaml"}, carried: true, path: "/app/compose.yaml"},
 		"ignore not known":      {df: "COPY . /app/", ignore: "*.log\n!a.log\n", files: []string{"/app/nanos/", tool}, carried: true, path: tool},
-		"nothing else there":    {df: "COPY nanos /x/", files: []string{"/x/", "/x/compose.yaml"}, path: "/x/compose.yaml"},
+		"nothing else there":    {df: "COPY nanos /var/www/", files: []string{"/var/", "/var/www/", "/var/www/compose.yaml"}, path: "/var/www/compose.yaml"},
 		"two sources, one path": {df: "COPY * /app/", files: []string{"/app/compose.yaml"}, carried: true, path: "/app/compose.yaml"},
 		"a file at that path":   {df: "COPY . /app/\nCOPY mine.yaml /app/nanos/compose.yaml", files: []string{"/app/nanos/", tool}, carried: true, path: tool},
 	} {
