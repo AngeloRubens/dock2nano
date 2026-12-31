@@ -642,7 +642,7 @@ func TestCarryCopiedClosesTheHelper(t *testing.T) {
 }
 
 func TestCarryCopiedWholeHubPackage(t *testing.T) {
-	items, err := (&App{}).carryCopied(context.Background(), &compose.Project{}, t.TempDir(), []*compose.Service{{Name: "web", Build: &compose.Build{}}},
+	items, err := (&App{}).carryCopied(context.Background(), &compose.Project{}, t.TempDir(), t.TempDir(), []*compose.Service{{Name: "web", Build: &compose.Build{}}},
 		map[string]gen.ServiceInput{"web": {HubWhole: true, Observed: &observe.Result{Sysroot: t.TempDir()}}}, nil, &runState{})
 	if err != nil || len(items) != 1 || items[0].Kind != plan.Unsupported || !strings.Contains(items[0].Message, "the package of the hub is used whole") {
 		t.Errorf("%+v %v", items, err)

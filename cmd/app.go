@@ -35,6 +35,10 @@ const defaultSeconds = 30
 // is not given, in the order of docker compose (compose-go DefaultFileNames).
 var composeNames = []string{"compose.yaml", "compose.yml", "docker-compose.yml", "docker-compose.yaml"}
 
+// defaultOutDir is where compose.yaml and the scripts go without -o, relative to the current
+// directory: a folder of their own, so that docker compose keeps reading the file of the user.
+const defaultOutDir = "nanos"
+
 // usageText is the help text; {tool} stands for ToolName.
 const usageText = `Usage:
   {tool} convert [flags]
@@ -57,8 +61,10 @@ Flags of convert:
                      of the Dockerfile
   --name NAME        service and project name with --dockerfile; default: the
                      name of the context directory
-  -o DIR             directory where compose.yaml goes; default: . (the input file
-                     is never overwritten, even with --force)
+  -o DIR             directory where compose.yaml and the scripts go, relative to the current
+                     directory; default: nanos (created if it is missing). Not the project
+                     directory, so that docker compose keeps reading your compose file.
+                     The input file is never overwritten, even with --force
   --ops-home DIR     like the OPS_HOME variable of ops: the folder that holds .ops;
                      default: $OPS_HOME, then the home folder of the user
   --seconds N        how long each service is observed; default: 30
@@ -66,8 +72,9 @@ Flags of convert:
                      a build argument for the Dockerfile of --dockerfile (can be repeated);
                      with a compose file the build arguments are given in it (build.args)
   --pull             pull the images that are missing on this machine
-  --force            replace package folders and a compose.yaml that exist (a create-volumes.sh
-                     that the tool did not write is never replaced)
+  --force            replace package folders, a compose.yaml of ops and the scripts of an earlier
+                     run (a compose.yaml that is not of ops, and a create-volumes.sh or post-up
+                     script that the tool did not write, are never replaced)
   --strict           exit with status 2 if the report has an unsupported item
   --volumes          keep the data of named volumes of the compose file in ops volumes: writes
                      Mounts in package.manifest and create-volumes.sh next to compose.yaml, which
@@ -443,7 +450,7 @@ func (a *App) parseConvert(args []string) (*options, error) {
 	set.StringVar(&o.dockerfile, "dockerfile", "", "")
 	set.StringVar(&o.context, "context", "", "")
 	set.StringVar(&o.name, "name", "", "")
-	set.StringVar(&o.out, "o", ".", "")
+	set.StringVar(&o.out, "o", defaultOutDir, "")
 	set.StringVar(&o.opsHome, "ops-home", "", "")
 	set.IntVar(&o.seconds, "seconds", defaultSeconds, "")
 	set.BoolVar(&o.pull, "pull", false, "")

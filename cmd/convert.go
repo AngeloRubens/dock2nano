@@ -54,7 +54,12 @@ func (a *App) convert(ctx context.Context, o *options) (int, error) {
 	if o.dockerfile != "" {
 		input = absPath(wd, o.dockerfile)
 	}
-	composePath := filepath.Join(absPath(wd, o.out), "compose.yaml")
+	outDir := absPath(wd, o.out)
+	// before anything is built: the write would fail only after the observations
+	if err := checkOutDir(outDir); err != nil {
+		return 0, err
+	}
+	composePath := filepath.Join(outDir, "compose.yaml")
 	// with --force too: the input would be lost
 	same := a.SameFile
 	if same == nil {
@@ -62,6 +67,9 @@ func (a *App) convert(ctx context.Context, o *options) (int, error) {
 	}
 	if same(input, composePath) {
 		return 0, fmt.Errorf("the compose file to write, %s, is the input file, which would be overwritten: give another directory with -o", composePath)
+	}
+	if err := checkOutputCompose(composePath); err != nil {
+		return 0, err
 	}
 	only, err := selection(project, o.services)
 	if err != nil {
@@ -425,7 +433,7 @@ func (a *App) convert(ctx context.Context, o *options) (int, error) {
 	// after every observation, and before the plan, so that the size of the volume counts the files
 	var carried []plan.Item
 	if o.carryCopied {
-		if carried, err = a.carryCopied(ctx, project, dir, ordered, inputs, skipped, rs); err != nil {
+		if carried, err = a.carryCopied(ctx, project, dir, filepath.Dir(composePath), ordered, inputs, skipped, rs); err != nil {
 			return 0, err
 		}
 	}
@@ -466,6 +474,7 @@ func (a *App) convert(ctx context.Context, o *options) (int, error) {
 		}
 	}
 	a.nextSteps(home, composePath, p.Services)
+	a.noteBuildContexts(composePath, written, ordered, rs)
 
 	if o.strict {
 		n := 0
@@ -548,7 +557,8 @@ func projectNameOf(dir string) string {
 // nextSteps prints what to run to start the result. The second command is the
 // form that the e2e job runs: ops compose creates network interfaces and
 // starts qemu, so it needs root, and root needs the OPS_HOME and the PATH of
-// the user. home and composePath are absolute.
+// the user. ops compose down has no -f and reads the compose.yaml of the current directory, so
+// it is run from the folder of composePath. home and composePath are absolute.
 func (a *App) nextSteps(home, composePath string, services []plan.Service) {
 	prefix := ""
 	if home != "" {
@@ -575,6 +585,7 @@ func (a *App) nextSteps(home, composePath string, services []plan.Service) {
 		instance := strings.TrimSuffix(strings.TrimPrefix(s.PostUpFile, "post-up-"), ".sh")
 		fmt.Fprintf(a.Stdout, "  then, once %s is up: sudo --preserve-env=%s env %sPATH=\"$PATH\" sh %s    (ops compose does not run it; see the report for what it creates; sudo and OPS_HOME are for ops instance list and logs, and --preserve-env keeps the variables that the script reads, names only; export them first. Without root, give the address of the instance as its argument)\n", instance, keep, prefix, shellQuote(script))
 	}
+	fmt.Fprintf(a.Stdout, "  to stop: (cd %s && sudo env %sPATH=\"$PATH\" ops compose down)    (run it before you convert again: ops finds the bridge by the content of compose.yaml. ops compose down reads the compose.yaml of the current directory only, and deletes every local instance of that ops home, not only these)\n", shellQuote(filepath.Dir(composePath)), prefix)
 }
 
 // shellQuote quotes s for a POSIX shell when it needs it.
@@ -620,7 +631,12 @@ func (a *App) load(o *options, wd string) (*compose.Project, string, error) {
 			}
 			// the compose.yaml that an earlier run wrote here is not an input
 			if compose.IsOpsFile(p) {
-				fmt.Fprintf(a.Stderr, "skipped %s: it is a compose file of ops (packages: and no services:), such as the one that %s writes\n", n, ToolName)
+				still := "; move or delete it if you do not need it"
+				// docker compose takes the first of these names that exists
+				if len(found) == 0 && !skipped && !a.mayHaveComposeFile(wd) {
+					still = "; docker compose run here without -f would still read it: move or delete it if you do not need it"
+				}
+				fmt.Fprintf(a.Stderr, "skipped %s: it is a compose file of ops (packages: and no services:), such as the one that an earlier run of %s wrote here%s\n", n, ToolName, still)
 				skipped = true
 				continue
 			}

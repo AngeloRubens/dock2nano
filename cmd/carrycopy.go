@@ -301,6 +301,89 @@ func (c copyContext) dests() []copyDest {
 	return out
 }
 
+// ownPaths are the paths of the image where a COPY or ADD of the context puts the files of
+// files, which are relative to the context, and where nothing else of dests is known to put a
+// file. A copy of another stage (--from) and a copy that renames a file are not followed: what
+// they put somewhere else is carried.
+func (c copyContext) ownPaths(files []string, dests []copyDest) []string {
+	var out []string
+	chain, _ := stageChain(c.in, c.image)
+	for i, st := range chain {
+		for ci, cp := range st.Copies {
+			if cp.From != "" || len(files) == 0 {
+				continue
+			}
+			var refs [][]int
+			if ci < len(st.CopyRefs) {
+				refs = st.CopyRefs[ci]
+			}
+			var destRefs []int
+			if n := len(cp.Sources); n < len(refs) {
+				destRefs = refs[n]
+			}
+			dest, _ := c.resolve(chain, i, cp.Line, cp.Dest, destRefs)
+			if dest == "" {
+				continue
+			}
+			for k, src := range cp.Sources {
+				var refAt []int
+				if k < len(refs) {
+					refAt = refs[k]
+				}
+				src, ok := c.expand(chain, i, cp.Line, src, refAt)
+				if !ok || strings.Contains(src, "://") {
+					continue
+				}
+				src = path.Clean("./" + strings.TrimLeft(src, "/"))
+				for _, f := range files {
+					// the source is f, a folder above it or a pattern that matches one of them
+					for m := f; ; m = path.Dir(m) {
+						if ok, _ := path.Match(src, m); ok || m == src {
+							rel := strings.TrimPrefix(f, m+"/")
+							switch {
+							case cp.Parents:
+								rel = f
+							case m == f:
+								rel = path.Base(f)
+							case m == ".":
+								rel = f
+							}
+							out = append(out, path.Join(dest, rel))
+							break
+						}
+						if m == "." {
+							break
+						}
+					}
+				}
+			}
+		}
+	}
+	// how many sources put a file at each path: a path that has more of them than of the
+	// files of the tool may hold the other one
+	all, mine, unsure := map[string]int{}, map[string]int{}, []string{}
+	for _, d := range dests {
+		if d.path == "" {
+			continue
+		}
+		if d.names == nil {
+			unsure = append(unsure, strings.TrimSuffix(d.path, "/")+"/")
+		}
+		for _, n := range d.names {
+			all[path.Join(d.path, n)]++
+		}
+	}
+	for _, p := range out {
+		mine[p]++
+	}
+	return slices.DeleteFunc(out, func(p string) bool {
+		// a destination that is the path itself is a file that another copy names
+		return all[p] > mine[p] ||
+			slices.ContainsFunc(dests, func(d copyDest) bool { return d.path == p && !strings.HasSuffix(d.written, "/") }) ||
+			slices.ContainsFunc(unsure, func(dir string) bool { return strings.HasPrefix(p, dir) })
+	})
+}
+
 func (c copyContext) resolve(chain []*dockerfile.Stage, i, line int, written string, refAt []int) (string, string) {
 	v, ok := c.expand(chain, i, line, written, refAt)
 	if !ok || v == "" {
@@ -620,7 +703,7 @@ func swapExcludes(homes []string) func(string) string {
 
 // carryCopied adds to the sysroot of each converted service what the COPY and
 // ADD of its Dockerfile put in the built image, and returns the report items.
-func (a *App) carryCopied(ctx context.Context, p *compose.Project, dir string, ordered []*compose.Service, inputs map[string]gen.ServiceInput, skipped map[string]string, rs *runState) ([]plan.Item, error) {
+func (a *App) carryCopied(ctx context.Context, p *compose.Project, dir, outDir string, ordered []*compose.Service, inputs map[string]gen.ServiceInput, skipped map[string]string, rs *runState) ([]plan.Item, error) {
 	var items []plan.Item
 	for _, s := range ordered {
 		si, ok := inputs[s.Name]
@@ -711,10 +794,20 @@ func (a *App) carryCopied(ctx context.Context, p *compose.Project, dir string, o
 			continue
 		}
 		carrier := &carry.Carrier{Source: src, Sysroot: si.Observed.Sysroot, Mounted: mountedFor(s)}
+		// what an earlier run of the tool wrote into the context is in the image too
+		own := cc.ownPaths(ownFiles(built.context, built.dockerfile, outDir), dests)
 		if first, ok := rs.firstImg[s.Name]; ok && first.image != image {
 			homes := rs.jvmHomes[s.Name]
 			carrier.Excluded = swapExcludes(homes)
 			add(plan.Note, key, "the JVM of the service was replaced by a glibc one: JAVA_HOME of the built image (%+q) and what else the replacement leaves out are not carried", strings.Join(homes, ", "))
+		}
+		if len(own) > 0 {
+			carrier.Own = func(p string) string {
+				if slices.Contains(own, p) {
+					return "it is a file that " + ToolName + " wrote into the build context"
+				}
+				return ""
+			}
 		}
 		// the links are judged once every destination is in the package, so the
 		// lines are written then
@@ -802,7 +895,7 @@ func carryLines(d copyDest, res carry.Result) []plan.Item {
 		add(plan.Note, "added "+empty+already)
 	case res.Present > 0:
 		add(plan.Note, fmt.Sprintf("nothing to add, %d files were in the package already", res.Present))
-	case len(res.Why) == 0:
+	case len(res.Why) == 0 && len(res.Notes) == 0:
 		add(plan.Note, "there is no file there")
 	}
 	if len(res.Notes) > 0 {
