@@ -16,7 +16,7 @@ The tool does not run ops. It prints the ops commands to run (below).
 
 ## Quick start
 
-From the directory of a docker-compose.yml (the tool looks for compose.yaml, compose.yml, docker-compose.yml, docker-compose.yaml, in this order, as docker compose does, and says which one it uses when there are several):
+From the directory of a docker-compose.yml (the tool looks for compose.yaml, compose.yml, docker-compose.yml, docker-compose.yaml, in this order, as docker compose does, and says which one it uses when there are several; it looks in the current directory only, not in the parent ones, and skips a compose file of ops such as the one of an earlier run):
 
     dock2nano convert
 

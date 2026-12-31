@@ -234,6 +234,8 @@ func newHarness(t *testing.T) *harness {
 	h.dock.events = &h.events
 	h.env = map[string]string{}
 	h.app = &App{Docker: h.dock, Stdout: h.stdout, Stderr: h.stderr}
+	// the writer of the tests writes nothing, so it cannot overwrite the input
+	h.app.SameFile = func(string, string) bool { return false }
 	h.app.Observe = func(ctx context.Context, o observe.Options) (*observe.Result, error) {
 		h.observed = append(h.observed, o)
 		h.events = append(h.events, "observe "+o.Image)

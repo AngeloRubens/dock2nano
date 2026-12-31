@@ -96,6 +96,16 @@ func (a *App) unreadBesideF(file, dir string) []string {
 	return out
 }
 
+// mayHaveComposeFile tells whether COMPOSE_FILE is set, in the environment or in the .env of
+// dir, or it cannot be known: docker compose may then take other files than the default ones.
+func (a *App) mayHaveComposeFile(dir string) bool {
+	if _, ok := a.LookupEnv("COMPOSE_FILE"); ok {
+		return true
+	}
+	kvs, _, why := a.projectDotEnv(dir)
+	return why != "" || slices.ContainsFunc(kvs, func(kv interp.KV) bool { return kv.Name == "COMPOSE_FILE" && kv.Set })
+}
+
 // besideFiles names what docker compose without -f takes into account beside a default file:
 // COMPOSE_FILE and the override file. An .env that cannot be taken is not reported here.
 func (a *App) besideFiles(dir string) []string {

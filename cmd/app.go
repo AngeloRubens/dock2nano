@@ -49,7 +49,7 @@ review it. What could not be converted is printed, never dropped in silence.
 Flags of convert:
   -f FILE            the compose file; default: the first of compose.yaml,
                      compose.yml, docker-compose.yml, docker-compose.yaml in the
-                     current directory, as docker compose takes it
+                     current directory only, in the order of docker compose
   --dockerfile FILE  convert one Dockerfile as a single service instead of a
                      compose file (cannot be used with -f)
   --context DIR      build context with --dockerfile; default: the directory
@@ -234,6 +234,9 @@ type App struct {
 	Getwd func() (string, error)
 	// Stat tells whether a path exists.
 	Stat func(string) (fs.FileInfo, error)
+	// SameFile tells whether the compose file to write is the input file; the default compares
+	// the files on disk. It goes with Write: a writer that writes nothing overwrites nothing.
+	SameFile func(input, output string) bool
 	// ReadFile reads a file, for env_file.
 	ReadFile func(string) ([]byte, error)
 	// composeEnv finds a variable for the values of the compose file of this
@@ -424,6 +427,10 @@ func (a *App) parseConvert(args []string) (*options, error) {
 	set.SetOutput(io.Discard)
 	// the last -f is the one read, as with a string flag; how many there were matters to --volumes
 	set.Func("f", "", func(v string) error {
+		// an empty one names no file
+		if v == "" {
+			return nil
+		}
 		if o.files > 0 {
 			o.earlierFiles = append(o.earlierFiles, o.file)
 		}

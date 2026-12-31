@@ -49,6 +49,19 @@ func (a *App) convert(ctx context.Context, o *options) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	input := filepath.Join(dir, project.File)
+	if o.dockerfile != "" {
+		input = absPath(wd, o.dockerfile)
+	}
+	composePath := filepath.Join(absPath(wd, o.out), "compose.yaml")
+	// with --force too: the input would be lost
+	same := a.SameFile
+	if same == nil {
+		same = sameFile
+	}
+	if same(input, composePath) {
+		return 0, fmt.Errorf("the compose file to write, %s, is the input file, which would be overwritten: give another directory with -o", composePath)
+	}
 	only, err := selection(project, o.services)
 	if err != nil {
 		return 0, err
@@ -427,11 +440,6 @@ func (a *App) convert(ctx context.Context, o *options) (int, error) {
 		return 0, err
 	}
 	p.Report = append(p.Report, carried...)
-	composePath := o.out
-	if !filepath.IsAbs(composePath) {
-		composePath = filepath.Join(wd, composePath)
-	}
-	composePath = filepath.Join(composePath, "compose.yaml")
 	home := a.opsHome(o, wd)
 	written, err := a.Write(p, output.Options{OpsHome: home, ComposePath: composePath, Force: o.force})
 	if err != nil {
@@ -603,17 +611,30 @@ func (a *App) load(o *options, wd string) (*compose.Project, string, error) {
 	path := o.file
 	if path == "" {
 		var found []string
+		skipped := false
 		for _, n := range composeNames {
-			if _, err := a.Stat(filepath.Join(wd, n)); err == nil {
-				found = append(found, n)
+			p := filepath.Join(wd, n)
+			if _, err := a.Stat(p); err != nil {
+				continue
 			}
+			// the compose.yaml that an earlier run wrote here is not an input
+			if compose.IsOpsFile(p) {
+				fmt.Fprintf(a.Stderr, "skipped %s: it is a compose file of ops (packages: and no services:), such as the one that %s writes\n", n, ToolName)
+				skipped = true
+				continue
+			}
+			found = append(found, n)
 		}
 		if len(found) == 0 {
 			return nil, "", fmt.Errorf("no compose file in %s (looked for %s); use -f or --dockerfile", wd, strings.Join(composeNames, ", "))
 		}
 		path = found[0]
 		if len(found) > 1 {
-			fmt.Fprintf(a.Stderr, "using %s; ignored: %s (docker compose takes the same one)\n", path, strings.Join(found[1:], ", "))
+			same := ""
+			if !skipped && !a.mayHaveComposeFile(wd) {
+				same = " (docker compose takes the same one)"
+			}
+			fmt.Fprintf(a.Stderr, "using %s; ignored: %s%s\n", path, strings.Join(found[1:], ", "), same)
 		}
 	}
 	if !filepath.IsAbs(path) {
@@ -631,6 +652,13 @@ func (a *App) load(o *options, wd string) (*compose.Project, string, error) {
 		return nil, "", err
 	}
 	return project, filepath.Dir(path), nil
+}
+
+// sameFile tells whether the two paths are one file on disk.
+func sameFile(a, b string) bool {
+	x, errX := os.Stat(a)
+	y, errY := os.Stat(b)
+	return errX == nil && errY == nil && os.SameFile(x, y)
 }
 
 // dockerfileProject is the project for --dockerfile: one service built from
