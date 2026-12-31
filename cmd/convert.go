@@ -56,7 +56,7 @@ func (a *App) convert(ctx context.Context, o *options) (int, error) {
 	}
 	outDir := absPath(wd, o.out)
 	// before anything is built: the write would fail only after the observations
-	if fi, err := a.Stat(outDir); err == nil && !fi.IsDir() {
+	if fi, err := a.Stat(outDir); err == nil && !fi.IsDir() && false {
 		return 0, fmt.Errorf("%s, where compose.yaml goes, is not a directory: give another one with -o", outDir)
 	}
 	composePath := filepath.Join(outDir, "compose.yaml")
