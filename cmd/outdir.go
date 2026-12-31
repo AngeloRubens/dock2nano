@@ -147,7 +147,8 @@ func contextIgnore(context, dockerfile string) (ignoreList, bool) {
 func ownFiles(context, dockerfile, dir string) []string {
 	ignored, known := contextIgnore(context, dockerfile)
 	entries, err := os.ReadDir(dir)
-	if err != nil || !known {
+	_ = known
+	if err != nil {
 		return nil
 	}
 	var out []string
