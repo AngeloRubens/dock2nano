@@ -71,7 +71,7 @@ jobs:
           cd /tmp/project/two-services
           # the two lines that the tool printed, run as they are
           up=$(grep -m1 ' ops compose up -f ' /tmp/out/report.txt | sed 's/^ *//')
-          down=$(grep -m1 '^  to stop: ' /tmp/out/report.txt | sed 's/^ *to stop: //; s/    (ops compose down reads.*//')
+          down=$(grep -m1 '^  to stop: ' /tmp/out/report.txt | sed 's/^ *to stop: //; s/    (run it before you convert again.*//')
           printf 'up: %s\ndown: %s\n' "$up" "$down"
           test -n "$up" && test -n "$down"
           # a file, not a pipe: the qemu processes outlive ops and would hold a pipe open
@@ -115,7 +115,7 @@ jobs:
         if: always()
         run: |
           cd /tmp/project/two-services
-          down=$(grep -m1 '^  to stop: ' /tmp/out/report.txt | sed 's/^ *to stop: //; s/    (ops compose down reads.*//')
+          down=$(grep -m1 '^  to stop: ' /tmp/out/report.txt | sed 's/^ *to stop: //; s/    (run it before you convert again.*//')
           echo "$down"
           eval "$down" > /tmp/out/down.log 2>&1 || { cat /tmp/out/down.log; exit 1; }
           tail -5 /tmp/out/down.log
