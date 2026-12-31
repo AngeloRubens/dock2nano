@@ -23,11 +23,12 @@ Written:
   /w/001_a
   /w/001_b
   /w/001_c
-  <DIR>/compose.yaml
+  <DIR>/nanos/compose.yaml
 
 Next steps:
   OPS_HOME=/home/u ops pkg get eyberg/ops-dns:0.0.1    (once, if you do not have it yet)
-  sudo env OPS_HOME=/home/u PATH="$PATH" ops compose up -f <DIR>/compose.yaml
+  sudo env OPS_HOME=/home/u PATH="$PATH" ops compose up -f <DIR>/nanos/compose.yaml
+  to stop: (cd <DIR>/nanos && sudo env OPS_HOME=/home/u PATH="$PATH" ops compose down)    (ops compose down reads the compose.yaml of the current directory only, and deletes every local instance of that ops home, not only these)
 === stderr ===
 pulling alpine:3.19
 a: observing alpine:3.19 for 30 seconds
@@ -186,7 +187,7 @@ service c sysroot /sysroots/redis:7
 [
   {
     "OpsHome": "/home/u",
-    "ComposePath": "<DIR>/compose.yaml",
+    "ComposePath": "<DIR>/nanos/compose.yaml",
     "Force": false
   }
 ]

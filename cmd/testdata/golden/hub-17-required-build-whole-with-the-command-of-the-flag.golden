@@ -17,11 +17,12 @@ service web:
   observed program: program /nginx (those of the package of the hub, used whole; they were not observed from your image)
 
 Written:
-  <DIR>/compose.yaml
+  <DIR>/nanos/compose.yaml
 
 Next steps:
   OPS_HOME=/home/u ops pkg get eyberg/ops-dns:0.0.1    (once, if you do not have it yet)
-  sudo env OPS_HOME=/home/u PATH="$PATH" ops compose up -f <DIR>/compose.yaml
+  sudo env OPS_HOME=/home/u PATH="$PATH" ops compose up -f <DIR>/nanos/compose.yaml
+  to stop: (cd <DIR>/nanos && sudo env OPS_HOME=/home/u PATH="$PATH" ops compose down)    (ops compose down reads the compose.yaml of the current directory only, and deletes every local instance of that ops home, not only these)
 === stderr ===
 web: command of service web replaced by --command, from none (the command of the image) to "nginx" with 2 arguments; the output was observed with this command and must be reviewed (the file is not changed)
 web: observing nginx:1.28.0 for 30 seconds
