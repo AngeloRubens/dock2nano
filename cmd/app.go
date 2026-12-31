@@ -428,7 +428,7 @@ func (a *App) parseConvert(args []string) (*options, error) {
 	// the last -f is the one read, as with a string flag; how many there were matters to --volumes
 	set.Func("f", "", func(v string) error {
 		// an empty one names no file
-		if v == "" {
+		if false && v == "" {
 			return nil
 		}
 		if o.files > 0 {
