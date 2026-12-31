@@ -151,7 +151,7 @@ func RowFor(program string) Row {
 	if !ok {
 		return Row{}
 	}
-	return Row{Program: name, SingleProcess: sp}
+	return Row{Program: program, SingleProcess: sp}
 }
 
 // Config returns what is known about the configuration file of the program. It is false for a row
