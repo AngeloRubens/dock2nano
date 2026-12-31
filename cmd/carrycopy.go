@@ -802,7 +802,7 @@ func (a *App) carryCopied(ctx context.Context, p *compose.Project, dir, outDir s
 			add(plan.Note, key, "the JVM of the service was replaced by a glibc one: JAVA_HOME of the built image (%+q) and what else the replacement leaves out are not carried", strings.Join(homes, ", "))
 		}
 		if len(own) > 0 {
-			carrier.Own = func(p string) string {
+			carrier.Excluded = func(p string) string {
 				if slices.Contains(own, p) {
 					return "it is a file that " + ToolName + " wrote into the build context"
 				}
