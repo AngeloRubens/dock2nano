@@ -274,7 +274,14 @@ func TestIgnoredComposeFilesAreWarned(t *testing.T) {
 			for n, s := range c.files {
 				files[n] = s
 			}
-			_, _, out := volumeProject(t, "docker", files, c.env, c.flags...)
+			_, _, all := volumeProject(t, "docker", files, c.env, c.flags...)
+			// the messages of the run, not the report, which gives the reason of each volume
+			out := ""
+			for _, l := range strings.Split(all, "\n") {
+				if strings.HasPrefix(l, "warning:") || strings.HasPrefix(l, "--volumes:") {
+					out += l + "\n"
+				}
+			}
 			for _, s := range c.once {
 				if n := strings.Count(out, s); n != 1 {
 					t.Errorf("%q said %d times:\n%s", s, n, out)
