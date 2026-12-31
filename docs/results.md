@@ -42,3 +42,17 @@ Only what was measured is listed. Anything not measured is "not run". Run ids ar
 | django, the printed command (--noreload) plus --exercise-cmd curl on /admin/login/, probe on / | answers 400 (probe Host is the guest address); with Host localhost on / the answer is 500 | 45234242043, 45363945649 | 2026-11-23 | FileNotFoundError django/views/templates/default_urlconf.html: the page of / was not observed, because the exercise requested /admin/login/. The observation must request the path that is later asked. With --exercise-host and the default request on / the answer is 200 (see above) |
 | flask (awesome-compose), original command | answers 200 | 45071130523 | 2026-11-22 | one run, no changes |
 | hub apache and php rows | not run | not run | not recorded | not in the table yet |
+
+## Runs that used ops release 0.1.47
+
+The workflows corpus.yml and corpus-compose.yml installed an ops built from 2177c549 and then ran "ops update", which replaced it with the latest release (docs/limits.md, "ip timeout from ops", bug of release 0.1.47 and earlier). So a run of those files does not by itself say that the pinned commit ran. The runs below show the release in their logs: a Go panic of ops with the source path /home/eyberg/go/src/github.com/nanovms/ops, where a build of the workflow has /tmp/ops-src, at a time when the latest release was 0.1.47. In them a "no address" or "up failed" result can come from the bug of the release, and was not run again here with the pinned build.
+
+| Run id | What the run is | Where the panic is |
+| --- | --- | --- |
+| 52573635333 | corpus, Java rows, Dockerfile and compose | job logs and row artifacts |
+| 52614574427 | corpus, rerun of rows of 52573635333 | row artifacts (up-attempt-1.log) |
+| 48882876131, 48888077654 | corpus-compose of corpus v4, harness history, not used as results | job logs |
+| 50255296561 | corpus-compose, camelbee (docs/jvm-glibc.md) | job log |
+| 46324979715, 46324981847, 48954394367, 48957600683 | corpus, docker build and convert only, no guest started | job logs ("ops compose down"); their results do not depend on which ops ran |
+
+For the other runs of these two workflows, among them those of corpus v1 and v3, the Dockerfile rows of v4 (48882784184, 48882794119, 48882804732, 48882818067) and the compose run of v4 (48895760806), the job logs have no line that says which binary ran and the row artifacts are no longer there. They are not marked either way: do not read them as measured with 2177c549.

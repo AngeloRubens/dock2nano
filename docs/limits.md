@@ -24,7 +24,7 @@ Each entry says whether it is a hard limit (it comes from nanos, ops or the natu
 | celery (prefork to solo), puma with -C, haproxy variants, haproxy, uwsgi, apache2 of the php images, uvicorn and gunicorn with an entrypoint or a configuration file: single-process start modes | rows of the table (rewrite, entrypoint replacement), measured; lighttpd and squid need none; node cluster, supervisord, php-fpm and gunicorn with a sync worker have none, declared | docs/acceptance.md (runs 48638265226, 48644013792, 48647240447, 48647314709, 48639193556) |
 | Code paths never run during the observation | hard limit of the method | tzdb.dat case |
 | JVM crashes with compiled code | open | petclinic, no run id recorded |
-| ops compose reports ip timeout although the guest has an address | gap in ops | runs recorded in the project notes only as a matrix |
+| ops compose reports ip timeout although the guest has an address | bug of ops release 0.1.47 and earlier (fixed in ops master); arp wrapper as workaround | run 53009045332 |
 | Hub postgres package has no entrypoint | gap | see manual-changes.md |
 | Init wrappers (tini, dumb-init) chosen as the program | gap, fixed | before: dashy run 45467614282 and verdaccio run 45462110286 (000 x24); after: run 45489113069 (200 on both) |
 | Process supervisors (s6-svscan, runsvdir, supervisord) | hard limit, one recipe measured | run 45489113069: gitea answers 200 with command gitea web; kanboard and wallos with php -S did not answer |
@@ -231,11 +231,29 @@ Evidence: petclinic-up workflow (2026-11-08); no run id recorded.
 
 ## ip timeout from ops
 
-Cause: ops often reports "ip timeout" although the guest has an address. Two causes were seen. The arp lookup missed a guest that had already printed its address (suspected cause stated in nanovms/ops#1803, not verified; the arp fix is nanovms/ops#1805, merged). On an Italian locale the ops regex needs the English "at" in the output of arp -a; with LC_ALL=C it works. The second one is not isolated from a temporary iptables accept on ops0 and is not reported to ops.
+Cause 1, a bug of ops release 0.1.47 and earlier. To find the address of a guest, ops takes its MAC address from the arguments of qemu, strips the leading zeros of every octet (formatOctet in provider/onprem/onprem_instance.go, read in the source of 0.1.47) and searches the output of "arp -a" for the result. The arp of Linux (net-tools) prints two digits per octet, so a guest whose MAC has an octet below 0x10 is not found. ops then prints "ip timeout" for it and leaves its address empty; when that guest is the dns instance, ops compose up panics in addDNS. With five random octets about 28% of guests are hit (1 - (15/16)^5, computed). Fixed in ops master by commit 987e075 (nanovms/ops#1805), which is not in 0.1.47. The manifest option exec_wait_for_ip4_secs does not help.
+
+"ops update" replaces the running ops binary with the latest release. An ops that you built from source is lost by it where the binary can be written, as /usr/local/bin can on a GitHub runner. Install your build again after "ops update", and check with sha256sum which binary you run ("ops version" of a build from source printed an empty version in the run below, the release prints 0.1.47).
+
+Measured: run 53009045332 (branch check/ip-wait-2, workflow ipwait, four compose projects, 8 trials per project and variant, a trial is ok when ops compose up ends with status 0, no panic and no "ip timeout"). The sha256 of /usr/local/bin/ops changed at "ops update" and "ops version" then printed 0.1.47. Trials ok: release 11 of 32; release with exec_wait_for_ip4_secs 60, 8 of 32; release with the arp wrapper below, 28 of 32; ops built from 2177c549, 30 of 32. With the release as it is, every lost guest whose MAC was read had an octet with a leading zero; for some lost guests the MAC was not read. The causes of the trials that failed with the wrapper and with the build are not established.
+
+Workaround for a released ops: an "arp" earlier in PATH that prints the MAC addresses the way ops searches for them. This is the script of .github/workflows/ipwait.yml of the branch check/ip-wait-2:
+
+    mkdir -p "$HOME/arp-shim"
+    cat > "$HOME/arp-shim/arp" <<'SHIM'
+    #!/bin/sh
+    # print each octet of a mac without its leading zeros, as ops 0.1.47 looks for it
+    /usr/sbin/arp "$@" | perl -pe 's/\b([0-9a-f]{2}(?::[0-9a-f]{2}){5})\b/join(":", map { (my $x = $_) =~ s{^0+}{}; $x } split(":", $1))/ge'
+    SHIM
+    chmod 755 "$HOME/arp-shim/arp"
+
+and run the printed command with that directory first in the PATH that it passes to sudo (PATH="$HOME/arp-shim:$PATH").
+
+Cause 2: on an Italian locale the ops regex needs the English "at" in the output of arp -a; with LC_ALL=C it works. This one was not isolated from a temporary iptables accept on ops0 and is not reported to ops.
 
 Kind: gap in ops.
 
-Also: ops compose up panics inside ops when the dns instance is late. The tool does not retry: it prints one ops compose up command (see the next steps it prints), so run it again if it fails. The CI workflows of the project run it up to three tries (docs/top30.md on the branch check/top30 records the tries per row that reached ops compose up).
+The tool does not retry: it prints one ops compose up command (see the next steps it prints), so run it again if it fails. The CI workflows of the project run it up to three tries (docs/top30.md on the branch check/top30 records the tries per row that reached ops compose up).
 
 ## Hub packages
 
@@ -402,7 +420,7 @@ Not known: why nanos uses NIO where docker uses epoll (the rows only show that i
 
 ## uname says Nanos: a JDK 8 does not start
 
-nanos answers "Nanos" as the sysname of uname unless the manifest has uname.sysname (src/unix/syscall.c of nanos). A JDK takes os.name from it. JDK 8 chooses its file system provider from os.name when it runs (sun.nio.fs.DefaultFileSystemProvider of openjdk/jdk8u: "Linux", or it throws AssertionError "Platform not recognized"), so no program of a JDK 8 starts; the tomcat-9-jre8 row ended this way (run 52573635333).
+nanos answers "Nanos" as the sysname of uname unless the manifest has uname.sysname (src/unix/syscall.c of nanos). A JDK takes os.name from it. JDK 8 chooses its file system provider from os.name when it runs (sun.nio.fs.DefaultFileSystemProvider of openjdk/jdk8u: "Linux", or it throws AssertionError "Platform not recognized"), so no program of a JDK 8 starts; the tomcat-9-jre8 row ended this way (run 52573635333, which ran ops release 0.1.47: docs/results.md).
 
 What the tool does: a package that has a file lib/rt.jar with <arch>/libjava.so or <arch>/server/libjvm.so beside it (the class library of a JDK 8 or older, in its JRE layout) gets "ManifestPassthrough": {"uname": {"sysname": "Linux"}}, and the report has an item "uname". Every program of that guest sees Linux. With an ops older than nanovms/ops#1816 the setting can also reach the services started after that one.
 

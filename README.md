@@ -9,7 +9,7 @@ What the tool writes is what it observed, not a proof that the program works on 
 ## Requirements
 
 - docker, running on the machine where you convert. The images are built and observed with docker.
-- ops, to run the result. For "ops compose" you need an ops built from master since commit 2177c54; what was measured: the CI of the project uses ops master 2177c54 (docs/results.md, ops#1816, run id not recorded), and a released ops was not measured with ops compose. Bare service names (db instead of db.service) in compose.yaml need ops master since 2177c54 (no release up to 0.1.47); with a released ops write <package>.service (see --short-names in the usage text and docs/limits.md, section "ops-dns answers only .service names").
+- ops, to run the result. For "ops compose" you need an ops built from master since commit 2177c54. Release 0.1.47 and earlier also have a bug that makes "ops compose up" report "ip timeout" for about 28% of the guests (computed): ops strips the leading zeros of the MAC address before searching "arp -a". It is fixed in ops master (nanovms/ops#1805), and "ops update" overwrites an ops you built yourself: install your build again after it. docs/limits.md, section "ip timeout from ops", has the measurement (run 53009045332) and an arp wrapper for a released ops. Bare service names (db instead of db.service) in compose.yaml need ops master since 2177c54 (no release up to 0.1.47); with a released ops write <package>.service (see --short-names in the usage text and docs/limits.md, section "ops-dns answers only .service names").
 - sudo to run "ops compose up" (it creates network interfaces and starts qemu).
 
 The tool does not run ops. It prints the ops commands to run (below).
@@ -279,7 +279,7 @@ internal/compose, internal/dockerfile, internal/docker, internal/interp, interna
 - Start-mode rules are spread over hints/, internal/hub, internal/spec and cmd/convert.go (cause: tool). Idea: one place for each rule, with a test for the consistency of the table.
 - internal/hub and cmd/hub.go: recipes are read from the hub at conversion time and are not pinned (cause: the ops hub, an external source, and the tool, which does not pin it). Idea: pin the digest, or record the recipe in the report as an input.
 - Failures on the nanos side: fork, FUTEX_REQUEUE, Alpine redis, .NET signal 11 (cause: nanos for fork and FUTEX_REQUEUE; for redis and .NET the cause is not known and may be in nanos or in the program). The tool can only report them better.
-- ip timeout from ops (cause: ops, see ops issues 1803 and 1805). The tool prints one "ops compose up" command and does not retry; idea: read the console before a restart. The diagnose package already recognizes the case.
+- ip timeout from ops (cause: ops, see ops issues 1803 and 1805; docs/limits.md, "ip timeout from ops"). The tool prints one "ops compose up" command and does not retry; idea: read the console before a restart. The diagnose package already recognizes the case.
 
 ## Measured results
 
