@@ -1,0 +1,79 @@
+name: opsnightly
+# one "ops compose up" with the nightly ops of the bucket, every guest with a MAC octet that has a leading zero
+on:
+  push:
+    branches: ['check/opsfix-nightly']
+permissions:
+  contents: read
+jobs:
+  up:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      OPS_HOME: /home/runner
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: qemu
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 qemu-utils iproute2 dnsutils dnsmasq >/dev/null
+      - name: nightly ops of the bucket
+        run: |
+          mkdir -p /tmp/ops-nightly
+          curl -fsSL -D /tmp/ops-nightly.headers -o /tmp/ops-nightly/ops https://storage.googleapis.com/cli/linux/release/nightly/ops
+          grep -i '^last-modified' /tmp/ops-nightly.headers
+          chmod 755 /tmp/ops-nightly/ops
+          sudo install /tmp/ops-nightly/ops /usr/local/bin/ops
+          ops version
+          sha256sum /usr/local/bin/ops
+          go version -m /usr/local/bin/ops | grep -E 'vcs\.' || echo "no vcs stamp"
+      - name: ops update (kernel), keep the release binary it installs, put the nightly back
+        run: |
+          ops update 2>&1 | tail -3
+          echo "after ops update:"; ops version; sha256sum /usr/local/bin/ops
+          mkdir -p /tmp/ops-rel && cp /usr/local/bin/ops /tmp/ops-rel/ops
+          sudo install /tmp/ops-nightly/ops /usr/local/bin/ops
+          echo "nightly put back:"; ops version; sha256sum /usr/local/bin/ops
+          ops pkg get eyberg/ops-dns:0.0.1
+      - name: convert
+        run: |
+          mkdir -p /tmp/out /tmp/project
+          go build -o /tmp/d2n .
+          cp -r examples/two-services /tmp/project/
+          cd /tmp/project/two-services
+          /tmp/d2n convert --ops-home "$OPS_HOME" --pull --seconds 20 > /tmp/out/report.txt
+          cat nanos/compose.yaml
+      - name: qemu wrapper that gives every guest a MAC with a leading zero
+        run: |
+          sudo tee /usr/local/bin/qemu-system-x86_64 >/dev/null <<'WRAP'
+          #!/usr/bin/env python3
+          import os, random, re, sys
+          def octet(lo, hi):
+              return "%02x" % random.randrange(lo, hi)
+          def mac(m):
+              return ",mac=7e:" + ":".join([octet(1, 16)] + [octet(16, 256) for _ in range(4)])
+          a = sys.argv[1:]
+          if any(",mac=" in x for x in a):
+              # ops reads the mac from the arguments of the running process: run with the new one
+              a = [re.sub(r",mac=[0-9a-fA-F:]+", mac, x) for x in a]
+          os.execv("/usr/bin/qemu-system-x86_64", ["qemu-system-x86_64"] + a)
+          WRAP
+          sudo chmod 755 /usr/local/bin/qemu-system-x86_64
+      - name: one compose up with the nightly, then one with the release as control
+        run: |
+          cd /tmp/project/two-services/nanos
+          for which in nightly rel; do
+            bin=/tmp/ops-$which/ops
+            echo "=== $which: $(sha256sum $bin)"; $bin version
+            rc=0
+            sudo env OPS_HOME="$OPS_HOME" PATH="$PATH" timeout 600 $bin compose up -f compose.yaml > /tmp/out/up-$which.log 2>&1 < /dev/null || rc=$?
+            echo "$which: compose up exit $rc"
+            grep -E '^booting|ip timeout|^panic:' /tmp/out/up-$which.log || true
+            echo "$which: ip timeout lines $(grep -c 'ip timeout' /tmp/out/up-$which.log), panic lines $(grep -c '^panic:' /tmp/out/up-$which.log)"
+            echo "$which: MACs of the running guests"; ps -ww -eo args= | grep '[q]emu-system' | grep -o 'mac=[0-9a-f:]*'
+            sudo env OPS_HOME="$OPS_HOME" $bin instance list 2>&1 | tee /tmp/out/instances-$which.txt
+            sudo env OPS_HOME="$OPS_HOME" $bin compose down > /dev/null 2>&1 < /dev/null || true
+            sudo pkill -9 -f '[q]emu-system' || true
+            sleep 5
+          done
