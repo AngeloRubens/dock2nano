@@ -618,7 +618,7 @@ func (a *App) load(o *options, wd string) (*compose.Project, string, error) {
 				continue
 			}
 			// the compose.yaml that an earlier run wrote here is not an input
-			if compose.IsOpsFile(p) {
+			if false && compose.IsOpsFile(p) {
 				fmt.Fprintf(a.Stderr, "skipped %s: it is a compose file of ops (packages: and no services:), such as the one that %s writes\n", n, ToolName)
 				skipped = true
 				continue
