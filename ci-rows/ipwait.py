@@ -59,7 +59,7 @@ def set_wait(secs):
 
 
 def cleanup():
-    sh("cd %s/compose && sudo env OPS_HOME=%s %s compose down" % (R, OPS_HOME, REL), 90)
+    sh("cd %s/compose && sudo env OPS_HOME=%s %s compose down > /tmp/down.log 2>&1 < /dev/null" % (R, OPS_HOME, REL), 90)
     sh("sudo pkill -9 -f qemu-system")
     sh("sudo ip neigh flush dev ops0")
     time.sleep(3)
@@ -78,8 +78,10 @@ def trial(i, name):
     sh("sudo rm -f /tmp/qemu-err.log; sudo rm -rf %s/.ops/images/dns" % OPS_HOME)
     path = ("/tmp/shim:" if shim else "") + os.environ["PATH"]
     t = time.time()
-    rc, log = sh("cd %s/compose && timeout 600 sudo env OPS_HOME=%s PATH='%s' %s compose up -f %s 2>&1"
-                 % (R, OPS_HOME, path, binary, COMPOSE), 660)
+    # into a file, not a pipe: the qemu processes keep the output of ops open after it ends
+    rc, _ = sh("cd %s/compose && timeout 600 sudo env OPS_HOME=%s PATH='%s' %s compose up -f %s > /tmp/up.log 2>&1 < /dev/null"
+               % (R, OPS_HOME, path, binary, COMPOSE), 660)
+    log = open("/tmp/up.log", errors="replace").read()
     took = time.time() - t
     time.sleep(20)  # a guest that was late has an address by now
     _, ps = sh("ps -ww -eo pid=,etimes=,args= | grep '[q]emu-system'")
