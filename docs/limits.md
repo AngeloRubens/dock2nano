@@ -93,7 +93,7 @@ Evidence: in run 47316208328 (branch check/libc-ab, row php-alpine, php -S on ph
 
 ## A Java image on Alpine (musl) with no glibc twin
 
-A JVM linked against musl does not start on nanos: the guest of camelbee/camelbee-generator:4.2.1 prints only argv[0] in a loop (run 50152145240). The image has no Alpine part in its tag, so the libc twin rule has nothing to look up. After that rule, a Java image (JAVA_HOME or JAVA_VERSION in its environment, or an entrypoint or command that runs java) that is still musl is replaced by a derived image: eclipse-temurin:MAJOR-jre (-jdk when the image has javac) with the WORKDIR and the paths named by the entrypoint, the command and the environment copied from the original, the user and group of the original created with the same uid and gid, and the environment (JAVA_HOME, JAVA_VERSION, and a PATH or LD_LIBRARY_PATH that holds only java and system entries are left out), WORKDIR, USER, EXPOSE, ENTRYPOINT and CMD of the original. --no-jvm-swap turns it off, and --no-libc-swap turns it off with the twin rule.
+A JVM linked against musl does not start on nanos: the guest of camelbee/camelbee-generator:4.2.1 prints only argv[0] in a loop (run 50152145240, ops release 0.1.47). The image has no Alpine part in its tag, so the libc twin rule has nothing to look up. After that rule, a Java image (JAVA_HOME or JAVA_VERSION in its environment, or an entrypoint or command that runs java) that is still musl is replaced by a derived image: eclipse-temurin:MAJOR-jre (-jdk when the image has javac) with the WORKDIR and the paths named by the entrypoint, the command and the environment copied from the original, the user and group of the original created with the same uid and gid, and the environment (JAVA_HOME, JAVA_VERSION, and a PATH or LD_LIBRARY_PATH that holds only java and system entries are left out), WORKDIR, USER, EXPOSE, ENTRYPOINT and CMD of the original. --no-jvm-swap turns it off, and --no-libc-swap turns it off with the twin rule.
 
 It is an approximation and says so on stderr and in the report: the JVM is not the one of the original (both versions are named), a native library of the application linked to musl will not load (the copied ELF files with a musl interpreter, or with musl in their name, are listed), and a file of the original outside the copied paths is not there. Not carried, and said in the report: certificates imported into the truststore of the image, HEALTHCHECK, STOPSIGNAL, labels, the LANG and LC_ALL of the base (they are in the derived image), the compose user: (not created), and the owner of the copied files (every one goes to the user of the image, root-owned files of the original included). The base tag (eclipse-temurin:21-jre) is floating. The JVM is judged musl by the interpreter of its java file, not by Alpine; the program of the start under /usr/local or /usr/share is copied; a link in JAVA_HOME is resolved, and a chain of more than 8 links or a cycle is left out with its reason; a start program that is a link in a system directory to a copied script is carried with ln -s; links inside a copied directory whose target is not copied are named (they are dangling or lead to a file of the base); the private tag of the original is removed only when the image has another name (a window remains between the check and the removal); a path that holds JAVA_HOME, or an environment variable that cannot be written safely, is not copied (the first stops the swap, the second is named in the report). When a step fails (the tag does not exist, a read or the build fails) the original image is kept and the warning says so. Measured: docs/jvm-glibc.md.
 
@@ -227,34 +227,54 @@ Cause: on nanos, JIT-compiled code crashed the JVM at random places in the petcl
 
 Kind: open, cause not isolated. Workaround is -Xint, manual.
 
-Evidence: petclinic-up workflow (2026-11-08); no run id recorded.
+Evidence: petclinic-up workflow (2026-11-08); no run id recorded. It ran ops release 0.1.47, not the pinned build (docs/results.md, "Runs that used ops release 0.1.47").
 
 ## ip timeout from ops
 
-Cause 1, a bug of ops release 0.1.47 and earlier. To find the address of a guest, ops takes its MAC address from the arguments of qemu, strips the leading zeros of every octet (formatOctet in provider/onprem/onprem_instance.go, read in the source of 0.1.47) and searches the output of "arp -a" for the result. The arp of Linux (net-tools) prints two digits per octet, so a guest whose MAC has an octet below 0x10 is not found. ops then prints "ip timeout" for it and leaves its address empty; when that guest is the dns instance, ops compose up panics in addDNS. With five random octets about 28% of guests are hit (1 - (15/16)^5, computed). Fixed in ops master by commit 987e075 (nanovms/ops#1805), which is not in 0.1.47. The manifest option exec_wait_for_ip4_secs does not help.
+Cause 1, a bug of ops release 0.1.47 and earlier. To find the address of a guest, ops takes its MAC address from the arguments of qemu, strips the leading zeros of every octet (formatOctet in provider/onprem/onprem_instance.go, read in the source of 0.1.47) and searches the output of "arp -a" for the result. The arp of Linux (net-tools) prints two digits per octet, so a guest whose MAC has an octet after the first below 0x10 is not found (a zero stripped from the first octet does no harm, since ops looks for a substring of the line). ops then prints "ip timeout" for it and leaves its address empty; when that guest is the dns instance, ops compose up panics in addDNS. The five octets after the first are random, so about 28% of guests are hit (1 - (15/16)^5, computed). Fixed in ops master by commit 987e075 (nanovms/ops#1805), which is not in 0.1.47. The manifest option exec_wait_for_ip4_secs does not help.
 
 "ops update" replaces the running ops binary with the latest release. An ops that you built from source is lost by it where the binary can be written, as /usr/local/bin can on a GitHub runner. Install your build again after "ops update", and check with sha256sum which binary you run ("ops version" of a build from source printed an empty version in the run below, the release prints 0.1.47).
 
 Measured: run 53009045332 (branch check/ip-wait-2, workflow ipwait, four compose projects, 8 trials per project and variant, a trial is ok when ops compose up ends with status 0, no panic and no "ip timeout"). The sha256 of /usr/local/bin/ops changed at "ops update" and "ops version" then printed 0.1.47. Trials ok: release 11 of 32; release with exec_wait_for_ip4_secs 60, 8 of 32; release with the arp wrapper below, 28 of 32; ops built from 2177c549, 30 of 32. With the release as it is, every lost guest whose MAC was read had an octet with a leading zero; for some lost guests the MAC was not read. The causes of the trials that failed with the wrapper and with the build are not established.
 
-You do not need to build ops to get the fix: ops publishes a nightly build of master at https://storage.googleapis.com/cli/linux/release/nightly/ops (darwin/release/nightly/ops and darwin/arm64/release/nightly/ops under the same address for macOS; only the linux one was run here). Download it, make it executable and put it in place of the release; "ops update" replaces it with the release like any other ops, so do it after "ops update" (the -n option of ops selects the nanos nightly, not an ops nightly).
+You do not need to build ops to get the fix: ops publishes a nightly build of master for Linux on x86-64. Download it into a new directory, check that it runs, keep a copy of the ops you have and put the nightly in its place (when no ops is in PATH, the path is the one the installer of ops.city uses, $HOME/.ops/bin/ops). "ops update" replaces it with the release like any other ops, so do this after "ops update" (the -n option of ops selects the nanos nightly, not an ops nightly). macOS does not need it for this bug: its arp prints the octets without leading zeros, which is what ops looks for (read in the source, not run).
 
-    curl -fsSL -o ops https://storage.googleapis.com/cli/linux/release/nightly/ops
-    sudo install ops "$(command -v ops)"
+```sh
+dir=$(mktemp -d)
+curl -fsSL -o "$dir/ops" https://storage.googleapis.com/cli/linux/release/nightly/ops
+chmod +x "$dir/ops"
+"$dir/ops" version
+dst=$(command -v ops || echo "$HOME/.ops/bin/ops")
+mkdir -p "$(dirname "$dst")"
+as=; [ -w "$(dirname "$dst")" ] || as=sudo
+if [ -e "$dst" ]; then $as cp "$dst" "$dst.old"; fi
+$as install "$dir/ops" "$dst"
+```
 
 Measured: run 53026176490 (branch check/opsfix-nightly, the nightly of 31 December 2026, built from ops bc558fd, sha256 0f03270687a4d3d396acac160174125fbd36489edd8e35a739ae071f6a037258; its "ops version" printed an empty version), examples/two-services, every guest given a MAC with a leading zero by a qemu wrapper. One "ops compose up" with the nightly: exit 0, no "ip timeout", dns, app and web listed with an address. One with release 0.1.47 on the same files, as control: "ip timeout" for dns and app, then the panic. The nightly changes every day and another one was not measured; the workflows of the project keep building the pinned commit.
 
-Workaround for a released ops: an "arp" earlier in PATH that prints the MAC addresses the way ops searches for them. This is the script of .github/workflows/ipwait.yml of the branch check/ip-wait-2:
+Workaround for a released ops: an "arp" earlier in PATH that prints the MAC addresses the way ops searches for them. It needs arp (package net-tools) and perl. The filter is the one of .github/workflows/ipwait.yml of the branch check/ip-wait-2; the script looks up where arp is instead of naming /usr/sbin/arp.
 
-    mkdir -p "$HOME/arp-shim"
-    cat > "$HOME/arp-shim/arp" <<'SHIM'
-    #!/bin/sh
-    # print each octet of a mac without its leading zeros, as ops 0.1.47 looks for it
-    /usr/sbin/arp "$@" | perl -pe 's/\b([0-9a-f]{2}(?::[0-9a-f]{2}){5})\b/join(":", map { (my $x = $_) =~ s{^0+}{}; $x } split(":", $1))/ge'
-    SHIM
-    chmod 755 "$HOME/arp-shim/arp"
+```sh
+real=$(PATH="$PATH:/usr/sbin:/sbin" command -v arp)
+if [ -z "$real" ] || ! command -v perl >/dev/null; then
+  echo "the wrapper needs arp (package net-tools) and perl" >&2
+elif [ "$real" = "$HOME/arp-shim/arp" ]; then
+  echo "$HOME/arp-shim is already in PATH: take it out and run this again" >&2
+else
+  mkdir -p "$HOME/arp-shim"
+  {
+    printf '#!/bin/sh\nreal="%s"\n' "$real"
+    cat <<'SHIM'
+# print each octet of a mac without its leading zeros, as ops 0.1.47 looks for it
+"$real" "$@" | perl -pe 's/\b([0-9a-f]{2}(?::[0-9a-f]{2}){5})\b/join(":", map { (my $x = $_) =~ s{^0+}{}; $x } split(":", $1))/ge'
+SHIM
+  } > "$HOME/arp-shim/arp"
+  chmod 755 "$HOME/arp-shim/arp"
+fi
+```
 
-and run the printed command with that directory first in the PATH that it passes to sudo (PATH="$HOME/arp-shim:$PATH").
+Then run the printed command with that directory first in the PATH that it passes to sudo (PATH="$HOME/arp-shim:$PATH").
 
 Cause 2: on an Italian locale the ops regex needs the English "at" in the output of arp -a; with LC_ALL=C it works. This one was not isolated from a temporary iptables accept on ops0 and is not reported to ops.
 

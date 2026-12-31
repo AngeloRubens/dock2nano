@@ -2,6 +2,7 @@ Corpus results: Dockerfile rows of testdata/official/rows.tsv, one try per row
 
 Source: runs of .github/workflows/corpus.yml on the branch check/corpus-1 of the fork (tries=1, kvm=true, 150 seconds of probe per row, convert with --seconds 90): 46303111647, 46303123092, 46303133470, 46303143935.
 The CORPUS lines were read from the small artifacts corpus-line-NAME of each run, the warnings from corpus-NAME/convert.stderr, the causes from docker-build.log, console-final.txt and verify-out/up-attempt-1.log of each row.
+These runs used ops release 0.1.47 for "ops compose", not the pinned 2177c549 (docs/results.md, "Runs that used ops release 0.1.47").
 One try per row is an outcome, not a rate. A probe is a status or an open port: it does not say that the program works. No row was run again; the only row that shows an infrastructure flake is solr-9 (see the note). The 125 jobs of the four dispatches all finished green (the row jobs do not fail on a row result).
 The "warnings" column counts the pre-build warnings (ARG, SRC, ENTRYPOINT, LOOPBACK) read again from convert.stderr. The N of the CORPUS line itself, in the runs above, counted every warning line of convert including the notes of the observation, so it is higher; the workflow was not rerun after the fix of that count.
 "up" is ok when verify.sh ended ok or the console of the instance shows an address (assigned 192.168.33.N); it means the guest booted and got an address, not that the program works.

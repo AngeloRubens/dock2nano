@@ -47,7 +47,7 @@ When any step fails (the tag is missing or cannot be looked up, a file cannot be
 
 ## Evidence
 
-All in GitHub Actions on the fork, workflow survey-run, branch check/jvm-ab, plain image camelbee/camelbee-generator:4.2.1 in a compose file (no Dockerfile), ops a52795e and the nightly nanos kernel, as in the earlier camelbee runs.
+All in GitHub Actions on the fork, workflow survey-run, branch check/jvm-ab, plain image camelbee/camelbee-generator:4.2.1 in a compose file (no Dockerfile), ops release 0.1.47 (the workflow built a52795e and "ops update" replaced it: docs/results.md, "Runs that used ops release 0.1.47"; both arms of each A/B had the same ops) and the nightly nanos kernel, as in the earlier camelbee runs.
 
 Run 50251194739 (branch check/jvm-ab, commit 0861fd8, tool built from the code of e5523b7), two jobs of the same image and the same ops, one try each:
 
@@ -60,14 +60,14 @@ Row camelbee-compose of testdata/official/rows.tsv (compose file examples/camelb
 
 Unit tests: internal/jvmswap (version, trigger words, paths, user and group, environment, Dockerfile text, ELF), internal/docker (reading the files of an image), cmd (trigger matrix, the swap with a fake docker and fake files, failure paths). Each was shown red with the change reverted (docs/coverage.md, round JVM).
 
-Run 50267086856 (branch check/jvm2-ab, same method as run 50251194739: workflow survey-run, plain image in a compose file, ops a52795e, nightly kernel, tool built from the code of 8ba60e6, the review-fix head), two jobs, one try each:
+Run 50267086856 (branch check/jvm2-ab, same method as run 50251194739: workflow survey-run, plain image in a compose file, ops release 0.1.47, nightly kernel, tool built from the code of 8ba60e6, the review-fix head), two jobs, one try each:
 
 - default flags (job 155039722958): convert exit status 0, one swap note on stderr (the derived image dock2nano/jvm/svc:ff253bc21b76, built with COPY from the private tag of the image ID, on real docker); the guest answers HTTP 200 on 8090 (RESULT: answers HTTP 200).
 - --no-jvm-swap (job 155039722640): convert exit status 0, no swap note; no answer on 8090 in 15 minutes, the guest prints "javajava..." (RESULT: no answer on 8090 after 15 minutes).
 
 The first A/B of this round, run 50262599369 (the code of 142d4ad, COPY --from=sha256:ID), is a failure of the fix, not of the idea: docker build said "pull access denied" for the image ID in COPY --from, the swap failed as designed (the original kept, the warning on stderr), the default job did not answer on 8090 and the --no-jvm-swap job did not either. The fix is the private tag of the ID (docker image tag), which the run above used. The step "investigate" of the workflow failed in the job of the default flags, as in run 50251194739 (the older diagnosis step, not used by this survey).
 
-Run 50276257452 (branch check/jvm3-ab, same method as run 50267086856: workflow survey-run, plain image in a compose file, ops a52795e, nightly kernel, tool built from the code of 986eafe, the code head of round JVM 3; the commits after it change only docs), two jobs, one try each:
+Run 50276257452 (branch check/jvm3-ab, same method as run 50267086856: workflow survey-run, plain image in a compose file, ops release 0.1.47, nightly kernel, tool built from the code of 986eafe, the code head of round JVM 3; the commits after it change only docs), two jobs, one try each:
 
 - default flags (job 155070860237): convert exit status 0, one swap note on stderr; the guest answers HTTP 200 on 8090 (RESULT: answers HTTP 200).
 - --no-jvm-swap (job 155070860812): convert exit status 0, no swap note; no answer on 8090 in 15 minutes (RESULT: no answer on 8090 after 15 minutes).

@@ -235,6 +235,10 @@ func TestNoBootNeedsAnEmptyConsole(t *testing.T) {
 	if len(got) != 1 || !strings.Contains(got[0].Advice, "kvm") || !strings.Contains(got[0].Advice, "nanos") {
 		t.Errorf("%+v", got)
 	}
+	// the ip timeout of the releases is a bug of ops: the advice names them
+	if len(got) == 1 && (!strings.Contains(got[0].Advice, "0.1.47 and earlier") || !strings.Contains(got[0].Advice, "leading zero")) {
+		t.Errorf("advice %q", got[0].Advice)
+	}
 	// the file holds only lines of ops: the rule must not claim that the guest printed nothing
 	if strings.Contains(got[0].Meaning, "printed nothing") || !strings.Contains(got[0].Meaning, "only lines of ops") || !strings.Contains(got[0].Advice, "ops instance logs") {
 		t.Errorf("meaning %q, advice %q", got[0].Meaning, got[0].Advice)

@@ -19,7 +19,7 @@ It does not:
 - guarantee zero impact. Zero impact on your Dockerfile and compose file (you do not change them) is the aim; it is not guaranteed. Some programs need a flag of the tool (--command, --with, --exercise) or a change by hand (docs/manual-changes.md).
 - drop anything in silence. What it does not convert is printed in the report (unsupported items) or as a warning.
 
-What is not measured (stated here once, because it matters): the tool was tried on a limited set of programs (section 10), most of them in one or two CI runs, so the outcomes are not rates; the lowest --seconds that is enough for a program is not measured; behaviour on a released ops with "ops compose" is not measured (the CI uses ops master 2177c54); the cause of the signal 11 of .NET programs and of several JVM crashes is not known; what the observation did not run is not in the package.
+What is not measured (stated here once, because it matters): the tool was tried on a limited set of programs (section 10), most of them in one or two CI runs, so the outcomes are not rates; the lowest --seconds that is enough for a program is not measured; with a released ops, "ops compose" has the bug of section 11 ("ip timeout"), and many rows were measured with release 0.1.47 (docs/results.md); the cause of the signal 11 of .NET programs and of several JVM crashes is not known; what the observation did not run is not in the package.
 
 ## 2. Requirements
 
@@ -351,7 +351,7 @@ The console ends with "java.lang.UnsatisfiedLinkError: no extnet in system libra
 | signal11 | "*** signal 11 received" with "(Page fault)" and no "Now listening" | no |
 | dotnetmemory | "Failed to load System.Private.CoreLib.dll" followed by "Out Of Memory" | no: more memory is a try, not a measured fix |
 | hostname | java.net.UnknownHostException: HOST, or "HOST: Temporary failure in name resolution" | no: check etc/hostname and etc/hosts, or use PACKAGE.service |
-| noboot | the "ip timeout" line of ops and nothing else but other lines of ops (including "couldn't find mac" and "mac is an empty string"); the file holds only ops lines, so it says nothing of what the guest printed | no: give the console of ops instance logs instead; if that is empty too, check ops, nanos, kvm; run ops again |
+| noboot | the "ip timeout" line of ops and nothing else but other lines of ops (including "couldn't find mac" and "mac is an empty string"); the file holds only ops lines, so it says nothing of what the guest printed | no: give the console of ops instance logs instead; if that is empty too, check ops, nanos, kvm; with ops 0.1.47 and earlier see docs/limits.md, "ip timeout from ops", else run ops again |
 | gofork | "fork/exec PROGRAM: function not implemented" (Go) | no: the program starts a child process; no fork in nanos |
 | configmissing | "...: open /abs/path: no such file or directory" (Go) | yes, if the image has the path; if not, it is probably a bind mount of the compose file: convert with -f |
 | envinvalid | "Invalid environment variables: [" and the list of names | no: give the variables in the compose file |
@@ -448,7 +448,7 @@ From docs/top30.md, "Java and .NET again, with kvm and the fixes", the section "
 
 The Dockerfiles of payara and glassfish are the two written for the rows (ci-rows/payara and ci-rows/glassfish on the check branches). The rows with a build before docker build are described one by one in docs/prebuild/README.md and the files of that directory. The rows of run 46177990226 are the ones named in its jobs (halo-a, petclinic-kt-a, wildfly-a, glassfish-a, keycloak-a, openliberty-a, tomee-a, activemq-a, payara-a, helidon-a); one row each, so no rate.
 
-Not measured: rates of any row; the effect of --seconds on a given program; ops releases with ops compose; the Dockerfiles that are not in this table (docs/top30.md and docs/coverage.md list other programs, with their own outcomes).
+Not measured: rates of any row; the effect of --seconds on a given program; how many results of this section change with an ops that has the arp fix (docs/results.md, "Runs that used ops release 0.1.47"); the Dockerfiles that are not in this table (docs/top30.md and docs/coverage.md list other programs, with their own outcomes).
 
 ## 11. Troubleshooting
 

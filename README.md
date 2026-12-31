@@ -294,6 +294,8 @@ Head 9c7d6f1, run in GitHub Actions on the fork AngeloRubens/dock2nano. One line
 
 A started guest, an open port or a 2xx answer does not show that the application works.
 
+These rows ran "ops compose" with ops release 0.1.47, which loses the address of part of the guests (docs/results.md, "Runs that used ops release 0.1.47").
+
 The details of v4 are in docs/corpus-results-v4.md. The numbers for the current head are in this README and on the docs-site branch.
 
 ## Limits and what is not measured

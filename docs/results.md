@@ -5,8 +5,8 @@ Only what was measured is listed. Anything not measured is "not run". Run ids ar
 | Case | Outcome | Run id | Date | Remark |
 | --- | --- | --- | --- | --- |
 | compose parser, awesome-compose files | 39 of 39 parse | id not recorded | 2026-11-07 | parser only, no conversion |
-| petclinic (GlassFish, MySQL) with three hand changes | answers 200 (home, owner, petType, veterinarian) | id not recorded | 2026-11-08 | workflow petclinic-up, about 7 minutes startup |
-| petclinic without -Xint | red (JVM crash) | id not recorded | 2026-11-08 | 5 of 5 runs failed |
+| petclinic (GlassFish, MySQL) with three hand changes | answers 200 (home, owner, petType, veterinarian) | id not recorded | 2026-11-08 | workflow petclinic-up, about 7 minutes startup; ran ops release 0.1.47 (below) |
+| petclinic without -Xint | red (JVM crash) | id not recorded | 2026-11-08 | 5 of 5 runs failed; petclinic-up, ops release 0.1.47 (below) |
 | flask-redis | answers 200 | id not recorded | 2026-11-10 | needs dev/shm, debug=False, redis.service |
 | nginx-flask-mongo | backend and mongo work, nginx red | id not recorded | 2026-11-10 | nginx fails to resolve backend.service |
 | npm start images | red | id not recorded | 2026-11-10 | npm forks, lazy modules not carried |
@@ -45,14 +45,22 @@ Only what was measured is listed. Anything not measured is "not run". Run ids ar
 
 ## Runs that used ops release 0.1.47
 
-The workflows corpus.yml and corpus-compose.yml installed an ops built from 2177c549 and then ran "ops update", which replaced it with the latest release (docs/limits.md, "ip timeout from ops", bug of release 0.1.47 and earlier). So a run of those files does not by itself say that the pinned commit ran. The runs below show the release in their logs: a Go panic of ops with the source path /home/eyberg/go/src/github.com/nanovms/ops, where a build of the workflow has /tmp/ops-src, at a time when the latest release was 0.1.47. In them a "no address" or "up failed" result can come from the bug of the release, and was not run again here with the pinned build.
+Seven files built ops from a pinned commit and then ran "ops update" without installing the build again: the workflows corpus.yml, corpus-compose.yml, survey-run.yml, e2e.yml, petclinic-up.yml and verify-example.yml, and the template examples/ci/github-actions.yml. "ops update" replaces the build with the latest release, 0.1.47 at the time of all these runs. So where these files say or said that ops was 2177c549 or a52795e, the release ran "ops compose". Neither 0.1.47 nor a52795e has the arp fix (docs/limits.md, "ip timeout from ops"). The files now install the build again. compose-up.yml (since 2026-11-09), top30.yml and acceptance.yml already kept their build.
 
-| Run id | What the run is | Where the panic is |
-| --- | --- | --- |
-| 52573635333 | corpus, Java rows, Dockerfile and compose | job logs and row artifacts |
-| 52614574427 | corpus, rerun of rows of 52573635333 | row artifacts (up-attempt-1.log) |
-| 48882876131, 48888077654 | corpus-compose of corpus v4, harness history, not used as results | job logs |
-| 50255296561 | corpus-compose, camelbee (docs/jvm-glibc.md) | job log |
-| 46324979715, 46324981847, 48954394367, 48957600683 | corpus, docker build and convert only, no guest started | job logs ("ops compose down"); their results do not depend on which ops ran |
+That "ops update" replaces the build is printed by run 43440436471 (a variant of survey-run that installs it again): built sha256 8fd1e87d64dd318e, after "ops update" c17196d9656b72b8, which is the sha256 of release 0.1.47 printed by runs 53009045332 and 53026176490.
 
-For the other runs of these two workflows, among them those of corpus v1 and v3, the Dockerfile rows of v4 (48882784184, 48882794119, 48882804732, 48882818067) and the compose run of v4 (48895760806), the job logs have no line that says which binary ran and the row artifacts are no longer there. They are not marked either way: do not read them as measured with 2177c549.
+A "no address" or "up failed" result of the runs below can come from the bug of the release. None was run again with the pinned build.
+
+Shown by the logs:
+
+- A Go panic of ops with the source path /home/eyberg/go/src/github.com/nanovms/ops (a build of the workflow has /tmp/ops-src): 52573635333 (corpus, Java rows), 52614574427 (rerun of rows of it, in the row artifacts), 48882876131 and 48888077654 (corpus-compose of v4, harness history), 50255296561 (corpus-compose, camelbee). The same panic in "ops compose down" is in 46324979715, 46324981847, 48954394367 and 48957600683 (docker build and convert only, no guest started: their results do not depend on ops).
+- A panic at compose.go:197 in addDNS, recorded in the corpus documents. In 0.1.47 that line reads the answer of a request that failed; in 2177c549 waitForIP and addDNS return the error, and that panic cannot happen. Corpus v1: couchdb-335, flink-java17, nginx-unprivileged-alpine (run 46303123092) and redis-noble (46303143935). Corpus v3: sclorg-nginx-c9s (48811542412). Corpus v4: nginx-unprivileged-alpine (48882794119), quay-web (48882784184), influxdb3-core (48882818067) and flink-java17 (rerun 48895614237).
+
+Every job of a run takes the same steps, so this holds for all rows of these runs: corpus v1 (46303111647, 46303123092, 46303133470, 46303143935), corpus v3 (48811542412, 48811556533, 48811572399, 48811587334, reruns 48825043234 and 48830999200) and the Dockerfile rows of corpus v4 (48882784184, 48882794119, 48882804732, 48882818067, rerun 48895614237).
+
+By the steps of the workflow file at the head of the run (the logs print no line that names the binary):
+
+- corpus-compose: 48895760806 (the compose rows of v4).
+- survey-run: 43418241488, 50152145240, 50189101889, 50247873221, 50251194739, 50262599369, 50267086856, 50276257452, 50296365761 (camelbee runs of docs/jvm-glibc.md and docs/coverage.md, and the httpd run of docs/manual-changes.md). Run 43440436471, named beside 43418241488, installed its build again (ops 1183538, which has the fix).
+- petclinic-up: the rows of 2026-11-08 about petclinic in the table above (run id not recorded).
+- corpus at head 9c7d6f1 (check/corpus5-1) and its compose rows: the numbers of "Measured results" in README.md.
