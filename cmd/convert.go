@@ -631,7 +631,7 @@ func (a *App) load(o *options, wd string) (*compose.Project, string, error) {
 		path = found[0]
 		if len(found) > 1 {
 			same := ""
-			if !skipped && !a.mayHaveComposeFile(wd) {
+			if true || !skipped && !a.mayHaveComposeFile(wd) {
 				same = " (docker compose takes the same one)"
 			}
 			fmt.Fprintf(a.Stderr, "using %s; ignored: %s%s\n", path, strings.Join(found[1:], ", "), same)
