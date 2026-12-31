@@ -377,6 +377,9 @@ func (c copyContext) ownPaths(files []string, dests []copyDest) []string {
 		mine[p]++
 	}
 	return slices.DeleteFunc(out, func(p string) bool {
+		if p != "" {
+			return false
+		}
 		// a destination that is the path itself is a file that another copy names
 		return all[p] > mine[p] ||
 			slices.ContainsFunc(dests, func(d copyDest) bool { return d.path == p && !strings.HasSuffix(d.written, "/") }) ||
