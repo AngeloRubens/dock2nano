@@ -242,6 +242,7 @@ func TestCarryCopiedOfTheOutputFolder(t *testing.T) {
 		"the file itself":       {df: "COPY nanos/compose.yaml /app/", files: []string{"/app/compose.yaml"}, path: "/app/compose.yaml"},
 		"excluded by ignore":    {df: "COPY * /app/", ignore: "nanos/\n", files: []string{"/app/compose.yaml"}, carried: true, path: "/app/compose.yaml"},
 		"ignore not known":      {df: "COPY . /app/", ignore: "*.log\n!a.log\n", files: []string{"/app/nanos/", tool}, carried: true, path: tool},
+		"nothing else there":    {df: "COPY nanos /x/", files: []string{"/x/", "/x/compose.yaml"}, path: "/x/compose.yaml"},
 		"two sources, one path": {df: "COPY * /app/", files: []string{"/app/compose.yaml"}, carried: true, path: "/app/compose.yaml"},
 		"a file at that path":   {df: "COPY . /app/\nCOPY mine.yaml /app/nanos/compose.yaml", files: []string{"/app/nanos/", tool}, carried: true, path: tool},
 	} {
@@ -262,6 +263,9 @@ func TestCarryCopiedOfTheOutputFolder(t *testing.T) {
 			out, sys := carryContextWith(t, df, c.ignore, label == "two sources, one path", image)
 			if got := inSysroot(sys, c.path); got != c.carried {
 				t.Errorf("%s carried %v, want %v:\n%s", c.path, got, c.carried, out)
+			}
+			if strings.Contains(out, "there is no file there") {
+				t.Errorf("a file that is left out is said not to be there:\n%s", out)
 			}
 			if !c.carried && !strings.Contains(out, "wrote into the build context") {
 				t.Errorf("no note:\n%s", out)
