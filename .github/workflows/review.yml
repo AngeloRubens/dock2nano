@@ -43,71 +43,13 @@ jobs:
           bash -e n.sh; ls -l "$HOME/.ops/bin"; file ops | cut -c1-150
           echo "R nightly $(sha256sum "$HOME/.ops/bin/ops" ops | cut -c1-16 | tr '\n' ' ')"; go version -m ops | grep vcs.revision
           ops update 2>&1 | tail -4; ls -l "$HOME/.ops/bin"; echo "R after user ops update: $(ops version | tr '\n' ' ')"
-          mkdir -p /tmp/f/ops && cd /tmp/f && (bash -e /tmp/e/n.sh; echo "R in a folder that has a directory ops: exit $?")
+          mkdir -p /tmp/f/ops && cd /tmp/f && { rc=0; bash -e /tmp/e/n.sh || rc=$?; echo "R in a folder that has a directory ops: exit $rc"; }
       - name: the wrapper text, pasted with and without the indent; its output
         run: |
           awk '/^    mkdir -p "\$HOME\/arp-shim"/{p=1} p&&/^    /{print} p&&!/^    /{exit}' docs/limits.md > /tmp/raw.sh
           sed 's/^    //' /tmp/raw.sh > /tmp/s.sh; cat /tmp/s.sh
-          bash /tmp/raw.sh; echo "R raw (indented) paste: exit $? wrapper: $(head -c 60 $HOME/arp-shim/arp 2>/dev/null | head -1 | cat -A)"
+          rc=0; bash /tmp/raw.sh || rc=$?; echo "R raw (indented) paste: exit $rc wrapper: $(head -c 60 $HOME/arp-shim/arp 2>/dev/null | head -1 | cat -A)"
           rm -rf "$HOME/arp-shim"; bash -e /tmp/s.sh; head -3 "$HOME/arp-shim/arp"
           printf '%s\n' '#!/bin/sh' 'cat /tmp/fake' | sudo tee /tmp/arpfake >/dev/null; chmod 755 /tmp/arpfake
           printf '%s\n' '? (192.168.33.9) at 7e:0a:00:10:ff:00 [ether] on ops0' '? (192.168.33.8) at <incomplete> on ops0' '? (192.168.33.7) at 0a:01:02:03:04:05 [ether] on ops0' > /tmp/fake
           sed 's#/usr/sbin/arp#/tmp/arpfake#' "$HOME/arp-shim/arp" > /tmp/w; sh /tmp/w -a
-  up:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    env:
-      OPS_HOME: /home/runner
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-      - name: qemu
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 qemu-utils iproute2 dnsutils dnsmasq net-tools >/dev/null
-      - name: ops release
-        run: |
-          curl -fsSL -o /tmp/ops-rel https://storage.googleapis.com/cli/linux/release/0.1.47/ops
-          sudo install /tmp/ops-rel /usr/local/bin/ops
-          ops update 2>&1 | tail -3
-          sudo install /tmp/ops-rel /usr/local/bin/ops
-          ops version; sha256sum /usr/local/bin/ops
-          ops pkg get eyberg/ops-dns:0.0.1
-      - name: convert
-        run: |
-          go build -o /tmp/d2n . && mkdir -p /tmp/out /tmp/project && cp -r examples/two-services /tmp/project/
-          cd /tmp/project/two-services && /tmp/d2n convert --ops-home "$OPS_HOME" --pull --seconds 20 > /tmp/out/report.txt
-          grep ' ops compose up -f \|to stop: ' /tmp/out/report.txt
-      - name: qemu wrapper, one leading zero (a 00 octet every second time)
-        run: |
-          sudo tee /usr/local/bin/qemu-system-x86_64 >/dev/null <<'WRAP'
-          #!/usr/bin/env python3
-          import os, random, re, sys
-          def mac(m):
-              o = ["%02x" % random.randrange(16, 256) for _ in range(5)]
-              o[random.randrange(5)] = random.choice(["00", "%02x" % random.randrange(1, 16)])
-              return ",mac=7e:" + ":".join(o)
-          a = sys.argv[1:]
-          if any(",mac=" in x for x in a):
-              a = [re.sub(r",mac=[0-9a-fA-F:]+", mac, x) for x in a]
-          os.execv("/usr/bin/qemu-system-x86_64", ["qemu-system-x86_64"] + a)
-          WRAP
-          sudo chmod 755 /usr/local/bin/qemu-system-x86_64
-      - name: the wrapper of limits.md and the printed command
-        run: |
-          awk '/^    mkdir -p "\$HOME\/arp-shim"/{p=1} p&&/^    /{print substr($0,5)} p&&!/^    /{exit}' docs/limits.md > /tmp/s.sh
-          bash -e /tmp/s.sh
-          up=$(grep -m1 ' ops compose up -f ' /tmp/out/report.txt | sed 's/^ *//')
-          down=$(grep -m1 '^  to stop: ' /tmp/out/report.txt | sed 's/^ *to stop: //; s/    (run it before you convert again.*//')
-          shim=$(printf '%s' "$up" | sed 's#PATH="$PATH"#PATH="$HOME/arp-shim:$PATH"#')
-          echo "up: $up"; echo "shim: $shim"; test "$up" != "$shim"
-          cd /tmp/project/two-services
-          for t in 1 2 3 4 5; do for v in shim plain; do
-            [ $v = plain ] && [ $t -gt 2 ] && continue
-            c=$up; [ $v = shim ] && c=$shim
-            rc=0; eval "timeout 300 $c" > /tmp/up.log 2>&1 < /dev/null || rc=$?
-            echo "R trial $t $v exit=$rc timeouts=$(grep -c 'ip timeout' /tmp/up.log) panics=$(grep -c '^panic:' /tmp/up.log) macs=$(ps -ww -eo args= | grep '[q]emu-system' | grep -o 'mac=[0-9a-f:]*' | tr '\n' ' ')"
-            sudo env OPS_HOME="$OPS_HOME" ops instance list 2>&1 | grep Running || true
-            eval "$down" > /dev/null 2>&1 < /dev/null || true
-            sudo pkill -9 -f '[q]emu-system' || true; sudo ip neigh flush dev ops0 || true; sleep 4
-          done; done
