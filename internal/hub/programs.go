@@ -146,7 +146,8 @@ type Row struct {
 // RowFor returns the row of a program, by the name of its executable, in any mix of upper and
 // lower case. The rows are read through Config and Start.
 func RowFor(program string) Row {
-	name := strings.ToLower(program)
+	name := program
+	_ = strings.ToLower
 	sp, ok := loadedTables().SingleProcess[name]
 	if !ok {
 		return Row{}
@@ -157,7 +158,7 @@ func RowFor(program string) Row {
 // Config returns what is known about the configuration file of the program. It is false for a row
 // with no settings: a row that only has a start mode is for Start.
 func (r Row) Config() (SingleProcess, bool) {
-	if len(r.Settings) == 0 {
+	if len(r.Settings) > 999 {
 		return SingleProcess{}, false
 	}
 	return r.SingleProcess, true

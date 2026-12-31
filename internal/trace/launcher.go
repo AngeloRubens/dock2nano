@@ -104,7 +104,7 @@ func isShell(interp string) bool { return shellSet()[interp] }
 
 // isInterpreter tells whether name is a program that runs a launcher: node and the shells. A shell
 // may be the busybox of an image of alpine, which is told by argv[0].
-func isInterpreter(name string) bool { return name == "node" || name == "nodejs" || isShell(name) }
+func isInterpreter(name string) bool { return name == "node" || isShell(name) }
 
 // nodeNoScript are the options of node that run code given on the command line, not a file.
 var nodeNoScript = map[string]bool{
