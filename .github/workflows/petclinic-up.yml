@@ -97,7 +97,7 @@ jobs:
       - name: review the report (the two changes it asks for)
         env:
           # a push carries no inputs: give it the default of jvmflags
-          JVMFLAGS: ${{ github.event_name == 'push' && '-Xint' || github.event.inputs.jvmflags }}
+          JVMFLAGS: ${{ github.event.inputs.jvmflags }}
           ROOTFIX: ${{ github.event.inputs.rootfix }}
           NOUID: ${{ github.event.inputs.nouid }}
           DBARGS: ${{ github.event.inputs.dbargs }}
