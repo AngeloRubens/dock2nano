@@ -393,7 +393,7 @@ Details and evidence in docs/limits.md.
 - The observation sees only what runs: code that is not run during the observation is not carried ("Code never run during the observation"); use --exercise, --exercise-cmd and --seconds to make the program run more.
 - Volumes are not converted unless --volumes keeps named ones (section 11); networks, replicas and healthchecks are not converted (printed in the report).
 - Programs run as root on nanos; uid and gid are set in the manifest only for a nanos that reads them (release 0.1.56 does not).
-- JIT crashes of the JVM on nanos (petclinic) are open; the workaround is -Xint by hand.
+- With compiled code the petclinic application crashes or fails to deploy on nanos; the cause is open and the workaround is -Xint by hand.
 - ip timeout from ops can appear although the guest has an address. With release 0.1.47 and earlier it is a bug of ops (docs/limits.md, "ip timeout from ops"): use the nightly ops or one built from master, install it again after "ops update", or use the arp wrapper of that section.
 
 ## 10. Programs tried

@@ -7,7 +7,7 @@ The goal is zero changes by the user. These are the hand changes that were still
 | Case | Change | Status |
 | --- | --- | --- |
 | fastapi | command uvicorn added to the compose file before the conversion | tool option: convert --command 'api=uvicorn app.main:app --host 0.0.0.0 --port 8000' (the file stays unchanged); the user has to give it, the tool does not guess it |
-| petclinic | mysqld args --user=root --skip-name-resolve | manual |
+| petclinic | mysqld args --skip-name-resolve (and --user=root only with a kernel that does not read uid and gid from the manifest) | manual |
 | petclinic | domain.xml serverName db changed to db.service | manual; the bare name db resolves with an ops that includes nanovms/ops#1815, without any flag; with a released ops db.service is still needed (read from the 0.1.47 source, not run) |
 | petclinic | JVM -Xint | manual |
 | petclinic | schema shipped as initdb/schema.sql | example file, manual |
@@ -33,11 +33,11 @@ Status (older text, kept): manual. The real feature is a tool option that overri
 
 ## petclinic (GlassFish and MySQL)
 
-The converted packages run on nanos once three changes are made in the review step (workflow petclinic-up, about 7 minutes of startup; home, owner, petType and veterinarian pages answered 200 with no SQL errors; 2026-11-08, no run id recorded; with ops release 0.1.47: docs/results.md, "Runs that used ops release 0.1.47").
+The converted packages run on nanos once three changes are made in the review step (workflow petclinic-up, about 7 minutes of startup; home, owner, petType and veterinarian pages answered 200 with no SQL errors; 2026-11-08, no run id recorded; with ops release 0.1.47: docs/results.md, "Runs that used ops release 0.1.47"). Run again with ops 2177c549 and the nightly kernel: the same pages answered 200 (runs 53120401793, 5 of 5, and 53182669005).
 
-1. mysqld arguments --user=root --skip-name-resolve. Reason: nanos runs as root and mysqld refuses root.
+1. mysqld argument --skip-name-resolve. Reason: mysqld looks up the names of its clients and the DNS of ops compose does not answer. --user=root is needed only with a kernel that does not read uid and gid from the manifest (mysqld refuses root); the runs 53120401793 and 53182669005 did not use it.
 2. domain.xml serverName db changed to db.service. Reason: a service named db is db.service on ops. Since then the bare name db resolves with an ops that includes nanovms/ops#1815, without any flag; with a released ops db.service is still needed (read from the 0.1.47 source, not run). Not re-run on petclinic.
-3. JVM option -Xint. Reason: compiled code crashed the JVM at random places on nanos (5 of 5 runs without -Xint failed).
+3. JVM option -Xint. Reason: without it the application crashes or fails to deploy on nanos (5 of 5 runs without -Xint failed; again 0 of 4 valid trials in run 53120401793, and run 53182669373). Why compiled code fails on nanos is not established.
 
 Also: the app creates its tables on asadmin deploy, after the db package is copied, so the schema is shipped as examples/petclinic-glassfish/initdb/schema.sql.
 

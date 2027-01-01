@@ -39,18 +39,19 @@ Verified (GitHub Actions, run of .github/workflows/petclinic-up.yml)
   - This needed three changes made by hand after the conversion, each one named
     by the report or by the console (they are in the "review the report" step
     of petclinic-up.yml):
-      1. mysqld refuses to run as root and nanos runs everything as root: the
-         arguments of the db package get --user=root. The report says: "the
-         program ran as uid 999 ... a program that refuses to run as root ...
-         may not work".
-      2. mysqld looks up the name of each client; the DNS of "ops compose"
+      1. mysqld looks up the name of each client; the DNS of "ops compose"
          does not answer it and the connection of GlassFish fails ("Communications
          link failure"): --skip-name-resolve.
-      3. In the JDBC pool of GlassFish (domain.xml in the sysroot of the
+      2. In the JDBC pool of GlassFish (domain.xml in the sysroot of the
          petclinic package) the host db became db.service: on ops a service is
          reached as <pkg>.service, which the report notes.
-  - The JVM crashes at random places (SIGSEGV in compiled code or in libjvm)
-    on nanos unless it runs with -Xint (interpreter only). With the database up,
+      3. The JVM option -Xint (below).
+    --user=root for mysqld is not one of them: the tool writes uid and gid
+    into the manifest and the nightly nanos kernel reads them. It is needed
+    only with a kernel that does not (input rootfix, default false).
+  - Without -Xint (interpreter only) the application crashes or fails to
+    deploy on nanos (SIGSEGV in compiled code or in libjvm, or "Application
+    deployment failed"). The cause is not established. With the database up,
     5 of 5 runs with the default options crashed (4) or failed to start (1), and
     so did the runs with -XX:TieredStopAtLevel=1 and with -Xshare:off; 5 of 5
     runs with -Xint kept running. Fewer CPUs did not help. -Xint is added to

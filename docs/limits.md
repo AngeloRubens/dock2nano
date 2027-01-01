@@ -23,7 +23,7 @@ Each entry says whether it is a hard limit (it comes from nanos, ops or the natu
 | gunicorn, npm, nodemon fork or spawn processes | hard limit, partly a gap | run 44808943029, no run id recorded for npm and nodemon |
 | celery (prefork to solo), puma with -C, haproxy variants, haproxy, uwsgi, apache2 of the php images, uvicorn and gunicorn with an entrypoint or a configuration file: single-process start modes | rows of the table (rewrite, entrypoint replacement), measured; lighttpd and squid need none; node cluster, supervisord, php-fpm and gunicorn with a sync worker have none, declared | docs/acceptance.md (runs 48638265226, 48644013792, 48647240447, 48647314709, 48639193556) |
 | Code paths never run during the observation | hard limit of the method | tzdb.dat case |
-| JVM crashes with compiled code | open | petclinic, no run id recorded |
+| JVM crashes with compiled code | open | petclinic, runs 53120401793, 53182669005, 53182669373 |
 | ops compose reports ip timeout although the guest has an address | bug of ops release 0.1.47 and earlier (fixed in ops master); arp wrapper as workaround | run 53009045332 |
 | Hub postgres package has no entrypoint | gap | see manual-changes.md |
 | Init wrappers (tini, dumb-init) chosen as the program | gap, fixed | before: dashy run 45467614282 and verdaccio run 45462110286 (000 x24); after: run 45489113069 (200 on both) |
@@ -61,9 +61,9 @@ Cause: a nanos that does not read the user from the manifest runs the program as
 
 Kind: hard limit of an older nanos, a gap of the tool closed for a nanos that reads uid and gid from the manifest (nanovms/nanos#2189, in master since 2026-10-31 and not in release 0.1.56, as the comment in internal/gen/gen.go says).
 
-Evidence: found while converting petclinic (project notes, 2026-11-08). No run id recorded for that case.
+Evidence: found while converting petclinic (project notes, 2026-11-08). No run id recorded for that case. In runs 53120401793 and 53182669005 (petclinic-up, nanos nightly) mysqld started with uid and gid from the manifest and without --user=root.
 
-What the tool does now (internal/gen/gen.go, function identity): when the observation read a user other than root, or, when it could not, a numeric USER of the compose file or the image, the tool writes uid and gid into the manifest of the package (strings, at the root of the manifest) and prints the report item "approximated user" with the uid and gid and the sentence that an older nanos runs the program as root. When the user could not be read and the file or image names a user that is not numeric, the item is "unsupported user" (the user is not applied). The mysqld case: the tool adds no --user=root or any other argument of mysqld (nothing in internal/gen does), so with a nanos that does not read the manifest uid the option is still a manual change (docs/manual-changes.md, petclinic); the mysqld case was not run again after the uid and gid were written to the manifest, so whether mysqld starts with them is not measured here.
+What the tool does now (internal/gen/gen.go, function identity): when the observation read a user other than root, or, when it could not, a numeric USER of the compose file or the image, the tool writes uid and gid into the manifest of the package (strings, at the root of the manifest) and prints the report item "approximated user" with the uid and gid and the sentence that an older nanos runs the program as root. When the user could not be read and the file or image names a user that is not numeric, the item is "unsupported user" (the user is not applied). The mysqld case: the tool adds no --user=root or any other argument of mysqld (nothing in internal/gen does), so with a nanos that does not read the manifest uid the option is still a manual change (docs/manual-changes.md, petclinic); with the nightly kernel mysqld starts with the uid and gid of the manifest and no --user=root (run 53182669005).
 
 ## FUTEX_REQUEUE missing in nanos
 
@@ -223,11 +223,11 @@ Readiness of a dependency: on a user network, a service started for the observat
 
 ## JVM crashes with compiled code
 
-Cause: on nanos, JIT-compiled code crashed the JVM at random places in the petclinic (GlassFish) case: 5 of 5 runs without -Xint failed. Java servers under emulation were also not stable: 12 Java servers started on CI but not stably (ActiveMQ, Helidon, WildFly sometimes crash).
+Cause: on nanos, JIT-compiled code crashed the JVM at random places in the petclinic (GlassFish) case: 5 of 5 runs without -Xint failed. With ops 2177c549 and the nightly kernel the application crashes or fails to deploy without -Xint (0 of 4 valid trials in run 53120401793, and run 53182669373) and answers 200 with it (5 of 5 in run 53120401793, and run 53182669005). Why compiled code fails on nanos is not established. Java servers under emulation were also not stable: 12 Java servers started on CI but not stably (ActiveMQ, Helidon, WildFly sometimes crash).
 
 Kind: open, cause not isolated. Workaround is -Xint, manual.
 
-Evidence: petclinic-up workflow (2026-11-08); no run id recorded. It ran ops release 0.1.47, not the pinned build (docs/results.md, "Runs that used ops release 0.1.47").
+Evidence: petclinic-up workflow (2026-11-08); no run id recorded. It ran ops release 0.1.47, not the pinned build (docs/results.md, "Runs that used ops release 0.1.47"). Later runs with ops 2177c549: 53120401793, 53182669005 and 53182669373.
 
 ## ip timeout from ops
 

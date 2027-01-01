@@ -94,7 +94,7 @@ jobs:
           find "$OPS_HOME/.ops/local_packages" -maxdepth 3 | head -20
           for m in "$OPS_HOME"/.ops/local_packages/*/*/package.manifest; do echo "== $m"; head -c 3000 "$m"; echo; done
           du -sh "$OPS_HOME"/.ops/local_packages/*/*
-      - name: review the report (the two changes it asks for)
+      - name: review the report (three hand changes)
         env:
           # a push carries no inputs: give it the default of jvmflags
           JVMFLAGS: ${{ github.event_name == 'push' && '-Xint' || github.event.inputs.jvmflags }}
@@ -190,14 +190,14 @@ jobs:
           done
           app=$(ipof petclinic); db=$(ipof db)
           echo "petclinic=$app db=$db"
-          # up to ten minutes for the web application, then report what answers
+          # 120 tries, 15 seconds apart (half an hour or more), then report what answers
           for i in $(seq 1 120); do
             if [ -n "$app" ] && curl -s -m 5 -o /tmp/out/index.html -w '%{http_code}\n' "http://$app:8080/home.jsf" | tee /tmp/out/http-code.txt | grep -q '^[23]'; then break; fi
             sleep 15
             sudo env OPS_HOME="$OPS_HOME" ops instance logs petclinic > /tmp/out/console-petclinic.txt 2>&1 || true
           done
           failed=""
-          for u in home.jsf owner.jsf petType.jsf veterinarian.jsf; do echo "=== GET $u"; code=$(curl -s -m 120 -o /tmp/out/$u.html -w '%{http_code}' "http://$app:8080/$u" || true); echo "$code"; [ "$code" = 200 ] || failed="$failed $u=$code"; sed -e 's/<[^>]*>/ /g' /tmp/out/$u.html | tr -s ' \n' | head -c 2500; echo; done
+          for u in home.jsf owner.jsf petType.jsf veterinarian.jsf; do echo "=== GET $u"; rc=0; code=$(curl -s -m 120 -o /tmp/out/$u.html -w '%{http_code}' "http://$app:8080/$u") || rc=$?; echo "$code"; [ "$code" = 200 ] && [ "$rc" = 0 ] || failed="$failed $u=$code(curl=$rc)"; sed -e 's/<[^>]*>/ /g' /tmp/out/$u.html | tr -s ' \n' | head -c 2500; echo; done
           sudo env OPS_HOME="$OPS_HOME" ops instance logs petclinic > /tmp/out/console-petclinic.txt 2>&1 || true
           echo "=== errors in the console after the requests"; grep -n -B2 -A12 'Communications\|UnknownHost\|Access denied\|PersistenceException\|SQLException\|jakarta.persistence' /tmp/out/console-petclinic.txt | tail -60 | cut -c1-300
           echo "=== the database asked from this machine (db=$db)"
@@ -205,7 +205,7 @@ jobs:
             docker run --rm --entrypoint mysql mysql:8.4 -h "$db" -uroot -prootpass -e 'select 1 as ok; show tables' petclinic 2>&1 | head -12
             docker run --rm --entrypoint mysql mysql:8.4 -h "$db" -upetclinic -ppetclinic -e 'select 1 as ok_app_user' petclinic 2>&1 | head -4
           fi
-          echo "=== last answer"; cat /tmp/out/http-code.txt 2>/dev/null; head -c 600 /tmp/out/index.html 2>/dev/null
+          echo "=== last answer"; cat /tmp/out/http-code.txt 2>/dev/null; head -c 600 /tmp/out/index.html 2>/dev/null || true
           echo "=== console of petclinic, last 60 lines"; tail -60 /tmp/out/console-petclinic.txt | cut -c1-300
           echo "=== console of db, last 30 lines"; sudo env OPS_HOME="$OPS_HOME" ops instance logs db 2>&1 | tail -30 | cut -c1-300
           ps -eo args | grep '[q]emu-system' | cut -c1-500 | head -4
