@@ -27,8 +27,8 @@ Workflows
                                       "ops compose up" and reports how far it
                                       gets, on manual dispatch or on a commit
                                       message containing [petclinic-up]. It
-                                      asserts nothing: the output is the
-                                      finding.
+                                      fails when home, owner, petType or
+                                      veterinarian does not answer HTTP 200.
 
 Verified (GitHub Actions, run of .github/workflows/petclinic-up.yml)
   - The example runs with plain docker compose (petclinic-docker.yml): home,

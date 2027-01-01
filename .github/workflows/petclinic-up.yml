@@ -1,7 +1,7 @@
 name: petclinic-up
 # Converts examples/petclinic-glassfish, starts it with "ops compose up" and reports how far
-# it gets. No assertion on the result: the output is the finding. Runs on a push whose head
-# commit message contains [petclinic-up], and by hand.
+# it gets. The job fails when home, owner, petType or veterinarian does not answer HTTP 200.
+# Runs on a push whose head commit message contains [petclinic-up], and by hand.
 on:
   push:
   workflow_dispatch:
@@ -96,7 +96,8 @@ jobs:
           du -sh "$OPS_HOME"/.ops/local_packages/*/*
       - name: review the report (the two changes it asks for)
         env:
-          JVMFLAGS: ${{ github.event.inputs.jvmflags }}
+          # a push carries no inputs: give it the default of jvmflags
+          JVMFLAGS: ${{ github.event_name == 'push' && '-Xint' || github.event.inputs.jvmflags }}
           ROOTFIX: ${{ github.event.inputs.rootfix }}
           NOUID: ${{ github.event.inputs.nouid }}
           DBARGS: ${{ github.event.inputs.dbargs }}
@@ -195,7 +196,8 @@ jobs:
             sleep 15
             sudo env OPS_HOME="$OPS_HOME" ops instance logs petclinic > /tmp/out/console-petclinic.txt 2>&1 || true
           done
-          for u in home.jsf owner.jsf petType.jsf veterinarian.jsf; do echo "=== GET $u"; curl -s -m 120 -o /tmp/out/$u.html -w '%{http_code}\\n' "http://$app:8080/$u" || true; sed -e 's/<[^>]*>/ /g' /tmp/out/$u.html | tr -s ' \n' | head -c 2500; echo; done
+          failed=""
+          for u in home.jsf owner.jsf petType.jsf veterinarian.jsf; do echo "=== GET $u"; code=$(curl -s -m 120 -o /tmp/out/$u.html -w '%{http_code}' "http://$app:8080/$u" || true); echo "$code"; [ "$code" = 200 ] || failed="$failed $u=$code"; sed -e 's/<[^>]*>/ /g' /tmp/out/$u.html | tr -s ' \n' | head -c 2500; echo; done
           sudo env OPS_HOME="$OPS_HOME" ops instance logs petclinic > /tmp/out/console-petclinic.txt 2>&1 || true
           echo "=== errors in the console after the requests"; grep -n -B2 -A12 'Communications\|UnknownHost\|Access denied\|PersistenceException\|SQLException\|jakarta.persistence' /tmp/out/console-petclinic.txt | tail -60 | cut -c1-300
           echo "=== the database asked from this machine (db=$db)"
@@ -209,6 +211,8 @@ jobs:
           ps -eo args | grep '[q]emu-system' | cut -c1-500 | head -4
           ps aux | grep -c '[q]emu' || true
           free -m | head -2
+          # last, so that all of the above is printed and kept when a page did not answer
+          if [ -n "$failed" ]; then echo "::error::not HTTP 200:$failed"; exit 1; fi
       - name: artifacts
         if: always()
         uses: actions/upload-artifact@v4
