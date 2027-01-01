@@ -23,7 +23,7 @@ Each entry says whether it is a hard limit (it comes from nanos, ops or the natu
 | gunicorn, npm, nodemon fork or spawn processes | hard limit, partly a gap | run 44808943029, no run id recorded for npm and nodemon |
 | celery (prefork to solo), puma with -C, haproxy variants, haproxy, uwsgi, apache2 of the php images, uvicorn and gunicorn with an entrypoint or a configuration file: single-process start modes | rows of the table (rewrite, entrypoint replacement), measured; lighttpd and squid need none; node cluster, supervisord, php-fpm and gunicorn with a sync worker have none, declared | docs/acceptance.md (runs 48638265226, 48644013792, 48647240447, 48647314709, 48639193556) |
 | Code paths never run during the observation | hard limit of the method | tzdb.dat case |
-| JVM crashes with compiled code | open | petclinic, runs 53120401793, 53182669005, 53182669373 |
+| JVM crashes with compiled code | open | petclinic, runs 53120401793, 53182669005, 53182669373, 53188610505 |
 | ops compose reports ip timeout although the guest has an address | bug of ops release 0.1.47 and earlier (fixed in ops master); arp wrapper as workaround | run 53009045332 |
 | Hub postgres package has no entrypoint | gap | see manual-changes.md |
 | Init wrappers (tini, dumb-init) chosen as the program | gap, fixed | before: dashy run 45467614282 and verdaccio run 45462110286 (000 x24); after: run 45489113069 (200 on both) |
@@ -223,11 +223,11 @@ Readiness of a dependency: on a user network, a service started for the observat
 
 ## JVM crashes with compiled code
 
-Cause: on nanos, JIT-compiled code crashed the JVM at random places in the petclinic (GlassFish) case: 5 of 5 runs without -Xint failed. With ops 2177c549 and the nightly kernel the application crashes or fails to deploy without -Xint (0 of 4 valid trials in run 53120401793, and run 53182669373) and answers 200 with it in 7 of 8 trials (5 of 5 in run 53120401793, run 53182669005, second attempt of run 53188610505). The first attempt of run 53188610505 answered 404 with -Xint: the application was not deployed and the console had no error; cause not established. Why compiled code fails on nanos is not established. Java servers under emulation were also not stable: 12 Java servers started on CI but not stably (ActiveMQ, Helidon, WildFly sometimes crash).
+Cause: on nanos, without -Xint the application crashes or fails to deploy in the petclinic (GlassFish) case: 5 of 5 runs without -Xint failed, with JIT-compiled code crashing the JVM at random places. With ops 2177c549 and the nightly kernel the application crashes or fails to deploy without -Xint (0 of 4 valid trials in run 53120401793, and run 53182669373) and answers 200 with it in 7 of 8 trials (5 of 5 in run 53120401793, run 53182669005, second attempt of run 53188610505). All 7 packages made from the restarted server answered 200. The eighth trial (first attempt of run 53188610505, 404) is a conversion failure and not -Xint: the package was made from the first GlassFish start of start.sh, before deploy and restart. Why the first start was chosen is not established (probably the restart did not happen within --seconds 120). Why compiled code fails on nanos is not established. Java servers under emulation were also not stable: 12 Java servers started on CI but not stably (ActiveMQ, Helidon, WildFly sometimes crash).
 
 Kind: open, cause not isolated. Workaround is -Xint, manual.
 
-Evidence: petclinic-up workflow (2026-11-08); no run id recorded. It ran ops release 0.1.47, not the pinned build (docs/results.md, "Runs that used ops release 0.1.47"). Later runs with ops 2177c549: 53120401793, 53182669005 and 53182669373.
+Evidence: petclinic-up workflow (2026-11-08); no run id recorded. It ran ops release 0.1.47, not the pinned build (docs/results.md, "Runs that used ops release 0.1.47"). Later runs with ops 2177c549: 53120401793, 53182669005, 53182669373 and 53188610505.
 
 ## ip timeout from ops
 

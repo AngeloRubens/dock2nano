@@ -7,7 +7,7 @@ Only what was measured is listed. Anything not measured is "not run". Run ids ar
 | compose parser, awesome-compose files | 39 of 39 parse | id not recorded | 2026-11-07 | parser only, no conversion |
 | petclinic (GlassFish, MySQL) with three hand changes | answers 200 (home, owner, petType, veterinarian) | id not recorded | 2026-11-08 | workflow petclinic-up, about 7 minutes startup; ran ops release 0.1.47 (below) |
 | petclinic without -Xint | red (crashes or fails to deploy the application) | id not recorded | 2026-11-08 | 5 of 5 runs failed; petclinic-up, ops release 0.1.47 (below) |
-| petclinic with --skip-name-resolve, db.service and -Xint | answers 200 (home, owner, petType, veterinarian) | 53120401793 (5 of 5), 53182669005, 53188610505 (second attempt) | 2027-01-01 | petclinic-up, ops 2177c549, nanos nightly, no --user=root; 7 of 8 trials: the first attempt of 53188610505 answered 404, GlassFish started and the application was not deployed, with no error in the console; cause not established |
+| petclinic with --skip-name-resolve, db.service and -Xint | answers 200 (home, owner, petType, veterinarian) | 53120401793 (5 of 5), 53182669005, 53188610505 (second attempt) | 2027-01-01 | petclinic-up, ops 2177c549, nanos nightly, no --user=root; 7 of 8 trials; all 7 packages made from the restarted server answered 200. The other (first attempt of 53188610505, 404) is a conversion failure, not -Xint: the package was made from the first GlassFish start of start.sh, before deploy and restart. Why the first start was chosen is not established (probably the restart did not happen within --seconds 120) |
 | petclinic without -Xint | red (crashes or fails to deploy the application) | 53120401793 (0 of 4 valid trials), 53182669373 | 2027-01-01 | petclinic-up, ops 2177c549, nanos nightly; in 53120401793 three trials crashed, one failed to deploy and a fifth stopped in docker build; 53182669373 failed to deploy |
 | flask-redis | answers 200 | id not recorded | 2026-11-10 | needs dev/shm, debug=False, redis.service |
 | nginx-flask-mongo | backend and mongo work, nginx red | id not recorded | 2026-11-10 | nginx fails to resolve backend.service |
@@ -58,7 +58,7 @@ A "no address" or "up failed" result of the runs below can come from the bug of 
 | 53022007307 (corpus-compose) | tomee-compose | up failed, still "ip timeout" |
 | 53022004049 (corpus) | redis-74-debian | ok, TCP port open |
 | 53021943525 (survey-run, the 20 images of 43418241488) | httpd -DONE_PROCESS, the row of 43418241488 that the documents cite | HTTP 200 |
-| 53021943476 (petclinic-up, two attempts) | petclinic | compose up ok, red at the probe: no answer on 8080; run without -Xint (a push gave the workflow no JVM option). With -Xint the pages answer 200: 53120401793, 53182669005 |
+| 53021943476 (petclinic-up, two attempts) | petclinic | compose up ok, red at the probe: no answer on 8080; run without -Xint (a push gave the workflow no JVM option). With -Xint the pages answer 200: 53120401793, 53182669005. The package of the second attempt was made from the first GlassFish start, before deploy (same signature as the first attempt of 53188610505) |
 | 43440436471 (survey-run of 2026-11-13, ops 1183538) | httpd -DONE_PROCESS | no answer after 15 minutes |
 | 53009045332 (ipwait, 8 trials per project) | spring-brewery-compose, glassfish-petclinic-compose, c-spring-petclinic-micro-config, wildfly-quickstart-micrometer, rows of 52573635333 | 30 of 32 trials ok |
 

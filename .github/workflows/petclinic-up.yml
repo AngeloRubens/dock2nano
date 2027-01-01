@@ -27,7 +27,7 @@ on:
         required: false
         default: ''
       jvmflags:
-        description: 'extra JVM options for the petclinic package (space separated); -Xint because the compiled code crashes the JVM on nanos'
+        description: 'extra JVM options for the petclinic package (space separated); -Xint because without -Xint the application crashes or fails to deploy on nanos'
         required: false
         default: '-Xint'
 permissions:
@@ -205,7 +205,7 @@ jobs:
             docker run --rm --entrypoint mysql mysql:8.4 -h "$db" -uroot -prootpass -e 'select 1 as ok; show tables' petclinic 2>&1 | head -12
             docker run --rm --entrypoint mysql mysql:8.4 -h "$db" -upetclinic -ppetclinic -e 'select 1 as ok_app_user' petclinic 2>&1 | head -4
           fi
-          echo "=== last answer"; cat /tmp/out/http-code.txt 2>/dev/null; head -c 600 /tmp/out/index.html 2>/dev/null || true
+          echo "=== last answer"; cat /tmp/out/http-code.txt 2>/dev/null || true; head -c 600 /tmp/out/index.html 2>/dev/null || true
           echo "=== console of petclinic, last 60 lines"; tail -60 /tmp/out/console-petclinic.txt | cut -c1-300
           echo "=== console of db, last 30 lines"; sudo env OPS_HOME="$OPS_HOME" ops instance logs db 2>&1 | tail -30 | cut -c1-300
           ps -eo args | grep '[q]emu-system' | cut -c1-500 | head -4
