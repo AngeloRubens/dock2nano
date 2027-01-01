@@ -223,7 +223,7 @@ Readiness of a dependency: on a user network, a service started for the observat
 
 ## JVM crashes with compiled code
 
-Cause: on nanos, JIT-compiled code crashed the JVM at random places in the petclinic (GlassFish) case: 5 of 5 runs without -Xint failed. With ops 2177c549 and the nightly kernel the application crashes or fails to deploy without -Xint (0 of 4 valid trials in run 53120401793, and run 53182669373) and answers 200 with it (5 of 5 in run 53120401793, and run 53182669005). Why compiled code fails on nanos is not established. Java servers under emulation were also not stable: 12 Java servers started on CI but not stably (ActiveMQ, Helidon, WildFly sometimes crash).
+Cause: on nanos, JIT-compiled code crashed the JVM at random places in the petclinic (GlassFish) case: 5 of 5 runs without -Xint failed. With ops 2177c549 and the nightly kernel the application crashes or fails to deploy without -Xint (0 of 4 valid trials in run 53120401793, and run 53182669373) and answers 200 with it in 7 of 8 trials (5 of 5 in run 53120401793, run 53182669005, second attempt of run 53188610505). The first attempt of run 53188610505 answered 404 with -Xint: the application was not deployed and the console had no error; cause not established. Why compiled code fails on nanos is not established. Java servers under emulation were also not stable: 12 Java servers started on CI but not stably (ActiveMQ, Helidon, WildFly sometimes crash).
 
 Kind: open, cause not isolated. Workaround is -Xint, manual.
 

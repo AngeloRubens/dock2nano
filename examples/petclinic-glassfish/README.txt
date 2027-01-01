@@ -56,6 +56,9 @@ Verified (GitHub Actions, run of .github/workflows/petclinic-up.yml)
     so did the runs with -XX:TieredStopAtLevel=1 and with -Xshare:off; 5 of 5
     runs with -Xint kept running. Fewer CPUs did not help. -Xint is added to
     the arguments of the petclinic package in the same step. It is slow.
+    -Xint does not make every run succeed: with ops 2177c549, 7 of 8 answered
+    200 and one answered 404, the application not deployed and no error in the
+    console (first attempt of run 53188610505). The cause is not established.
   - The schema is shipped as initdb/schema.sql, mounted in
     /docker-entrypoint-initdb.d. The application creates its tables when it is
     deployed (asadmin deploy in start.sh), and the package of the database is

@@ -33,7 +33,7 @@ Status (older text, kept): manual. The real feature is a tool option that overri
 
 ## petclinic (GlassFish and MySQL)
 
-The converted packages run on nanos once three changes are made in the review step (workflow petclinic-up, about 7 minutes of startup; home, owner, petType and veterinarian pages answered 200 with no SQL errors; 2026-11-08, no run id recorded; with ops release 0.1.47: docs/results.md, "Runs that used ops release 0.1.47"). Run again with ops 2177c549 and the nightly kernel: the same pages answered 200 (runs 53120401793, 5 of 5, and 53182669005).
+The converted packages run on nanos once three changes are made in the review step (workflow petclinic-up, about 7 minutes of startup; home, owner, petType and veterinarian pages answered 200 with no SQL errors; 2026-11-08, no run id recorded; with ops release 0.1.47: docs/results.md, "Runs that used ops release 0.1.47"). Run again with ops 2177c549 and the nightly kernel: the same pages answered 200 (runs 53120401793, 5 of 5, 53182669005, and the second attempt of 53188610505; the first attempt answered 404 with the application not deployed, cause not established).
 
 1. mysqld argument --skip-name-resolve. Reason: mysqld looks up the names of its clients and the DNS of ops compose does not answer. --user=root is needed only with a kernel that does not read uid and gid from the manifest (mysqld refuses root); the runs 53120401793 and 53182669005 did not use it.
 2. domain.xml serverName db changed to db.service. Reason: a service named db is db.service on ops. Since then the bare name db resolves with an ops that includes nanovms/ops#1815, without any flag; with a released ops db.service is still needed (read from the 0.1.47 source, not run). Not re-run on petclinic.
