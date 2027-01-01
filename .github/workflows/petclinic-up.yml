@@ -37,6 +37,11 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[petclinic-up]')
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [asis, fix]
+        trial: [1, 2, 3, 4, 5]
     env:
       OPS_HOME: /home/runner
     steps:
@@ -96,7 +101,7 @@ jobs:
           du -sh "$OPS_HOME"/.ops/local_packages/*/*
       - name: review the report (the two changes it asks for)
         env:
-          JVMFLAGS: ${{ github.event.inputs.jvmflags }}
+          JVMFLAGS: ${{ matrix.variant == 'fix' && github.event_name == 'push' && '-Xint' || github.event.inputs.jvmflags }}
           ROOTFIX: ${{ github.event.inputs.rootfix }}
           NOUID: ${{ github.event.inputs.nouid }}
           DBARGS: ${{ github.event.inputs.dbargs }}
@@ -213,7 +218,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: petclinic-up
+          name: petclinic-up-${{ matrix.variant }}-${{ matrix.trial }}
           path: /tmp/out
       - name: down
         if: always()
