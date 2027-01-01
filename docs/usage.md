@@ -366,7 +366,7 @@ The workflows of this repository (.github/workflows):
 - integration.yml (on push, workflow_dispatch): go test -tags integration for internal/docker, internal/observe and cmd, with docker, and uploads the traces.
 - compose-up.yml, top30.yml, petclinic*.yml, survey*.yml, e2e.yml: convert real projects and, with ops, run them. compose-up.yml converts the docker/awesome-compose samples with --pull --seconds 90 (docs/coverage.md).
 
-The pattern of a row (top30.yml): build the tool, build ops from source (master 2177c549), "ops update" for the nanos kernel and the built ops installed again (ops update replaces it), convert, run the printed "ops compose up" command (up to three tries), find the address in "ops instance logs", probe the port, save console and report as artifacts, and for the rows with diag run diagnose.
+The pattern of a row (top30.yml): build the tool, build ops from source (master 2177c549), take the nanos kernels and the dns package with the action .github/actions/nanos-runtime (downloaded at most once a day and shared as an artifact; "ops update" is not used in CI, it downloads the whole ops binary at every run), convert, run the printed "ops compose up" command (up to three tries), find the address in "ops instance logs", probe the port, save console and report as artifacts, and for the rows with diag run diagnose.
 
 kvm (docs/top30.md): the runner of GitHub has /dev/kvm: a probe on the branch mut/kvmprobe (run 46149800711) showed /dev/kvm present, kvm_amd loaded, AMD EPYC 9V74, and qemu with accel=kvm answered "kvm support: enabled". The rows make it usable with a udev rule written by the workflow:
 

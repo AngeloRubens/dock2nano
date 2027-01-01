@@ -5,6 +5,7 @@ on:
   push:
   workflow_dispatch:
 permissions:
+  actions: read
   contents: read
 jobs:
   up:
@@ -36,15 +37,10 @@ jobs:
           go build -o /tmp/ops .
           sudo install /tmp/ops /usr/local/bin/ops
           ops version
+      - uses: ./.github/actions/nanos-runtime
       - name: kernel and boot image
         run: |
-          ops update 2>&1 | tail -5
-          # ops update replaces the ops binary too, with the latest release (up to 0.1.47 it lacks the fix of
-          # nanovms/ops#1805): put the one built from source back, and print which binary is used
-          sudo install /tmp/ops /usr/local/bin/ops
           ops version
-          sha256sum /tmp/ops /usr/local/bin/ops
-          cmp /tmp/ops /usr/local/bin/ops
           go version -m /usr/local/bin/ops | grep vcs.revision
       # as a user does it: from the project folder, with no -o
       - name: convert
@@ -74,7 +70,7 @@ jobs:
           find "$OPS_HOME/.ops/local_packages" -maxdepth 3 | head -20
           cat "$OPS_HOME"/.ops/local_packages/*/demo_web/package.manifest
       - name: dns package
-        run: ops pkg get eyberg/ops-dns:0.0.1
+        run: test -f "$OPS_HOME/.ops/packages/amd64/eyberg/ops-dns_0.0.1/package.manifest"
       - name: compose up
         timeout-minutes: 10
         run: |

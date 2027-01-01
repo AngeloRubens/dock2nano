@@ -31,6 +31,7 @@ on:
         required: false
         default: '-Xint'
 permissions:
+  actions: read
   contents: read
 jobs:
   up:
@@ -62,14 +63,14 @@ jobs:
           go build -o /tmp/ops .
           sudo install /tmp/ops /usr/local/bin/ops
           ops version
+      - uses: ./.github/actions/nanos-runtime
       - name: kernel and boot image
         env:
           NIGHTLY: ${{ github.event.inputs.nightly }}
         run: |
-          ops update 2>&1 | tail -5
           if [ "${NIGHTLY:-true}" = true ]; then
             mkdir -p /tmp/nightly
-            curl -fsSL https://storage.googleapis.com/nanos/release/nightly/nanos-nightly-linux.tar.gz | tar xz -C /tmp/nightly
+            tar xzf /tmp/nanos-nightly.tar.gz -C /tmp/nightly
             ls -la /tmp/nightly
             rel="$OPS_HOME/.ops/$(cat "$OPS_HOME/.ops/latest.txt")"
             ls -la "$rel"
@@ -78,12 +79,7 @@ jobs:
               [ -n "$src" ] && cp -f "$src" "$rel/$f" && echo "replaced $rel/$f from $src"
             done
           fi
-          # ops update replaces the ops binary too, with the latest release (up to 0.1.47 it lacks the fix of
-          # nanovms/ops#1805): put the one built from source back, and print which binary is used
-          sudo install /tmp/ops /usr/local/bin/ops
           ops version
-          sha256sum /tmp/ops /usr/local/bin/ops
-          cmp /tmp/ops /usr/local/bin/ops
           go version -m /usr/local/bin/ops | grep vcs.revision
       - name: convert
         run: |
@@ -151,7 +147,7 @@ jobs:
           sed -i 's/\(name="serverName" value="\)db"/\1db.service"/' "$dom"
           grep -n 'serverName' "$dom" | cut -c1-200
       - name: dns package
-        run: ops pkg get eyberg/ops-dns:0.0.1
+        run: test -f "$OPS_HOME/.ops/packages/amd64/eyberg/ops-dns_0.0.1/package.manifest"
       - name: compose up
         timeout-minutes: 10
         run: |

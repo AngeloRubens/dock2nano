@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
 
 jobs:
@@ -17,6 +18,8 @@ jobs:
           go-version-file: go.mod
       - name: docker version
         run: docker version
+      # a test reads the list of the hub: take the copy of the day
+      - uses: ./.github/actions/nanos-runtime
       - name: integration tests
         env:
           OBSERVE_TRACE_DIR: ${{ runner.temp }}/traces

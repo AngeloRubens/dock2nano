@@ -6,9 +6,19 @@ on:
   push:
   workflow_dispatch:
 permissions:
+  actions: read
   contents: read
 jobs:
+  runtime:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[compose-up]')
+    # one job fills the copy before the matrix, so that the jobs of the matrix do not download in parallel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/nanos-runtime
   up:
+    needs: runtime
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[compose-up]')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -71,25 +81,20 @@ jobs:
           git -C /tmp/ops-src merge-base --is-ancestor 987e075bbcc71e0384ec86edd2c79e1d908be8ff HEAD
           cd /tmp/ops-src && git rev-parse HEAD^ HEAD && git log --oneline | head -1
           go build -o /tmp/ops . && sudo install /tmp/ops /usr/local/bin/ops
+      - uses: ./.github/actions/nanos-runtime
       - name: nanos kernel (nightly, it reads uid and gid from the manifest)
         run: |
-          ops update 2>&1 | tail -3
           mkdir -p /tmp/nightly
-          curl -fsSL https://storage.googleapis.com/nanos/release/nightly/nanos-nightly-linux.tar.gz | tar xz -C /tmp/nightly
+          tar xzf /tmp/nanos-nightly.tar.gz -C /tmp/nightly
           rel="$OPS_HOME/.ops/$(cat "$OPS_HOME/.ops/latest.txt")"
           for f in kernel.img boot.img; do
             src=$(find /tmp/nightly -name "$f" | head -1)
             [ -n "$src" ] && cp -f "$src" "$rel/$f" && echo "replaced $f"
           done
-          # ops update replaces the ops binary too, with the latest release (up to 0.1.47 it lacks the fix of
-          # nanovms/ops#1805): put the one built from source back, and print which binary is used
-          sudo install /tmp/ops /usr/local/bin/ops
           ops version
-          sha256sum /tmp/ops /usr/local/bin/ops
-          cmp /tmp/ops /usr/local/bin/ops
           go version -m /usr/local/bin/ops | grep vcs.revision
           grep -c "not registered in the dns" /usr/local/bin/ops || true
-          ops pkg get eyberg/ops-dns:0.0.1
+          test -f "$OPS_HOME/.ops/packages/amd64/eyberg/ops-dns_0.0.1/package.manifest"
       - name: the compose file
         run: |
           git clone --depth 1 https://github.com/docker/awesome-compose /tmp/ac

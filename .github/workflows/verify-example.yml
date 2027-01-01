@@ -11,12 +11,15 @@ on:
     paths:
       - 'scripts/verify.sh'
       - 'scripts/test-verify.sh'
+      - 'scripts/nanos-runtime.sh'
+      - '.github/actions/nanos-runtime/**'
       - 'examples/ci/**'
       - 'cmd/diagnose.go'
       - 'internal/diagnose/**'
       - '.github/workflows/verify-example.yml'
   workflow_dispatch:
 permissions:
+  actions: read
   contents: read
 jobs:
   shellcheck:
@@ -27,7 +30,7 @@ jobs:
       - name: shellcheck
         run: |
           shellcheck --version
-          shellcheck -s bash scripts/verify.sh scripts/test-verify.sh
+          shellcheck -s bash scripts/verify.sh scripts/test-verify.sh scripts/nanos-runtime.sh
           echo "shellcheck clean"
   stubs:
     # no ops, no kvm: stub ops, dock2nano and curl in PATH; tests the retry and repair branches of verify.sh
@@ -102,8 +105,17 @@ jobs:
           echo "TEMPLATE convert step exit status with a failing convert: $rc"
           [ "$rc" != 0 ] || { echo "ASSERT FAILED: template convert: a failing convert did not fail the step"; exit 1; }
           echo "ASSERT ok: template convert: a failing convert fails the step"
+  runtime:
+    if: github.ref == 'refs/heads/feat/ci-example' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/mut/ci-rows') || github.event_name == 'workflow_dispatch'
+    # one job fills the copy before the rows, so that they do not download in parallel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/nanos-runtime
   row:
     if: github.ref == 'refs/heads/feat/ci-example' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/mut/ci-rows') || github.event_name == 'workflow_dispatch'
+    needs: runtime
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
@@ -153,24 +165,19 @@ jobs:
           cd /tmp/ops-src
           for i in 1 2 3; do go build -o /tmp/ops . && break; echo "go build of ops failed, try $i"; sleep 20; done
           test -x /tmp/ops && sudo install /tmp/ops /usr/local/bin/ops
+      - uses: ./.github/actions/nanos-runtime
       - name: nanos kernel (nightly)
         run: |
-          ops update 2>&1 | tail -3
           mkdir -p /tmp/nightly
-          curl -fsSL https://storage.googleapis.com/nanos/release/nightly/nanos-nightly-linux.tar.gz | tar xz -C /tmp/nightly
+          tar xzf /tmp/nanos-nightly.tar.gz -C /tmp/nightly
           rel="$OPS_HOME/.ops/$(cat "$OPS_HOME/.ops/latest.txt")"
           for f in kernel.img boot.img; do
             src=$(find /tmp/nightly -name "$f" | head -1)
             [ -n "$src" ] && cp -f "$src" "$rel/$f" && echo "replaced $f"
           done
-          # ops update replaces the ops binary too, with the latest release (up to 0.1.47 it lacks the fix of
-          # nanovms/ops#1805): put the one built from source back, and print which binary is used
-          sudo install /tmp/ops /usr/local/bin/ops
           ops version
-          sha256sum /tmp/ops /usr/local/bin/ops
-          cmp /tmp/ops /usr/local/bin/ops
           go version -m /usr/local/bin/ops | grep vcs.revision
-          ops pkg get eyberg/ops-dns:0.0.1
+          test -f "$OPS_HOME/.ops/packages/amd64/eyberg/ops-dns_0.0.1/package.manifest"
       - name: convert
         run: |
           set -o pipefail

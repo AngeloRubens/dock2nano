@@ -24,6 +24,7 @@ on:
         default: ''
 
 permissions:
+  actions: read
   contents: read
 
 env:
@@ -76,6 +77,9 @@ jobs:
             (cd /tmp/acceptance-baseline && go build -o /tmp/acceptance-runtime/d2n-baseline .)
             echo "$baseline" > /tmp/acceptance-runtime/baseline.sha
           fi
+      - uses: ./.github/actions/nanos-runtime
+        env:
+          OPS_HOME: /tmp/acceptance-runtime/home
       - name: Resolve runtime once for the matrix
         env:
           NANOS_SHA256: ${{ inputs.nanos_sha256 }}
@@ -88,15 +92,12 @@ jobs:
           git -C /tmp/acceptance-ops fetch -q --depth=1 https://github.com/nanovms/ops.git "$OPS_SHA"
           git -C /tmp/acceptance-ops checkout -q --detach "$OPS_SHA"
           (cd /tmp/acceptance-ops && go build -o "$runtime/ops" .)
-          # update also replaces the running ops executable. Bootstrap the kernel
-          # cache through a disposable copy, preserving the source-pinned binary.
           ops_hash=$(sha256sum "$runtime/ops" | cut -d' ' -f1)
-          cp "$runtime/ops" /tmp/acceptance-ops-bootstrap
-          /tmp/acceptance-ops-bootstrap update
-          printf '%s  %s\n' "$ops_hash" "$runtime/ops" | sha256sum -c -
           go version -m "$runtime/ops" > "$runtime/ops-build.txt"
           bash scripts/check-runtime.sh ops-build "$runtime/ops-build.txt" "$OPS_SHA"
-          curl --retry 3 -fsSL -D "$runtime/nanos-headers.txt" "$NANOS_URL" -o "$runtime/nanos.tar.gz"
+          # the nightly archive of the day, as nanos-runtime downloaded it
+          cp /tmp/nanos-nightly.tar.gz "$runtime/nanos.tar.gz"
+          cp /tmp/nanos-nightly-headers.txt "$runtime/nanos-headers.txt"
           sha256sum "$runtime/nanos.tar.gz" | cut -d' ' -f1 > "$runtime/nanos.sha"
           bash scripts/check-runtime.sh archive-pin "$(cat "$runtime/nanos.sha")" "$NANOS_SHA256"
           tar -xzf "$runtime/nanos.tar.gz" -C /tmp/acceptance-nightly
@@ -115,7 +116,6 @@ jobs:
           cp -p "${klib_dirs[0]}"/* "$OPS_HOME/.ops/$release/klibs/"
           (cd "$OPS_HOME/.ops/$release/klibs" && sha256sum -- * > "$runtime/klibs.sha")
           bash scripts/check-runtime.sh hash-list "$runtime/klibs.sha"
-          "$runtime/ops" pkg get "$DNS_PACKAGE"
           dns_dir="$OPS_HOME/.ops/packages/amd64/eyberg/ops-dns_0.0.1"
           test -d "$dns_dir"
           (cd "$dns_dir" && find . -type f -print0 | sort -z | xargs -0r sha256sum > "$runtime/dns-package.sha")

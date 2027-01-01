@@ -52,6 +52,21 @@ jobs:
         run: |
           curl -fsSL "https://raw.githubusercontent.com/$D2N_REPO/$D2N_REF/scripts/verify.sh" -o /tmp/verify.sh
           sudo install -m 755 /tmp/verify.sh "$VERIFY_SH"
+      # ops needs the release and nightly kernels of nanos and the dns package. Download them once a day, not at
+      # every job: nanos-runtime.sh is fetched from the same commit as the tool. "ops update" is not used, it
+      # downloads the whole ops binary (about 243 MB) at every run.
+      - name: runtime script
+        run: curl -fsSL "https://raw.githubusercontent.com/$D2N_REPO/$D2N_REF/scripts/nanos-runtime.sh" -o /tmp/nanos-runtime.sh
+      - name: the day
+        id: day
+        run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+      - name: kept runtime
+        id: runtime
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/nanos-runtime
+          key: nanos-runtime-${{ steps.day.outputs.day }}
+          restore-keys: nanos-runtime-
       - name: kvm
         run: |
           echo "kvm before: $(ls -l /dev/kvm 2>&1)"
@@ -86,23 +101,21 @@ jobs:
           for i in 1 2 3; do go build -o /tmp/ops . && break; echo "go build of ops failed, try $i"; sleep 20; done
           test -x /tmp/ops && sudo install /tmp/ops /usr/local/bin/ops
       - name: nanos kernel (nightly, it reads uid and gid from the manifest)
+        env:
+          FRESH: ${{ steps.runtime.outputs.cache-hit }}
         run: |
-          ops update 2>&1 | tail -3
+          # a copy of another day is completed (only the nightly kernel and the list of the hub are read again)
+          if [ "$FRESH" != true ]; then bash /tmp/nanos-runtime.sh fetch; fi
+          bash /tmp/nanos-runtime.sh install
           mkdir -p /tmp/nightly
-          curl -fsSL https://storage.googleapis.com/nanos/release/nightly/nanos-nightly-linux.tar.gz | tar xz -C /tmp/nightly
+          tar xzf /tmp/nanos-nightly.tar.gz -C /tmp/nightly
           rel="$OPS_HOME/.ops/$(cat "$OPS_HOME/.ops/latest.txt")"
           for f in kernel.img boot.img; do
             src=$(find /tmp/nightly -name "$f" | head -1)
             [ -n "$src" ] && cp -f "$src" "$rel/$f" && echo "replaced $f"
           done
-          # ops update replaces the ops binary too, with the latest release (up to 0.1.47 it lacks the fix of
-          # nanovms/ops#1805): put the one built from source back, and print which binary is used
-          sudo install /tmp/ops /usr/local/bin/ops
           ops version
-          sha256sum /tmp/ops /usr/local/bin/ops
-          cmp /tmp/ops /usr/local/bin/ops
           go version -m /usr/local/bin/ops | grep vcs.revision
-          ops pkg get eyberg/ops-dns:0.0.1
       - name: convert
         # EDIT: your compose file (-f) or your Dockerfile (--dockerfile and --context); read the report
         run: |
