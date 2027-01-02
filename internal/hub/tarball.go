@@ -116,8 +116,8 @@ var _ Source = (*Client)(nil)
 // digest does not match. With a CacheDir the tarball is kept there under its
 // digest and is not downloaded again; the kept file is checked at every use,
 // and one that does not match is removed and downloaded again. Keeping it is
-// optional: where the folder cannot be written (no space left, a quota), the
-// tarball is downloaded to TmpDir instead and is removed afterwards.
+// optional: where the folder cannot be written, the tarball goes to TmpDir and
+// is removed afterwards.
 func (c *Client) withTarball(ctx context.Context, p Package, fn func(f *os.File) error) error {
 	address, err := c.packageURL(p)
 	if err != nil {
@@ -125,123 +125,60 @@ func (c *Client) withTarball(ctx context.Context, p Package, fn func(f *os.File)
 	}
 	sum := strings.ToLower(p.SHA256)
 	kept := c.tarballPath(sum)
-	if kept != "" {
-		c.removeOldTemporaries(filepath.Dir(kept))
-	}
 	if f := openKept(kept, sum); f != nil {
 		defer f.Close()
 		return fn(f)
 	}
-	name := ""
-	if kept != "" && os.MkdirAll(filepath.Dir(kept), 0o700) == nil {
-		// the temporary file is beside the kept one, so that the rename is atomic
-		name, err = c.download(ctx, p, address, sum, filepath.Dir(kept))
-		var failed writeError
-		switch {
-		case err == nil:
-			if os.Rename(name, kept) == nil {
-				name = kept
-			}
-		case !errors.As(err, &failed):
-			return err
-		}
-	}
-	if name == "" {
-		if name, err = c.download(ctx, p, address, sum, c.TmpDir); err != nil {
-			return err
-		}
-	}
-	if name != kept {
-		defer os.Remove(name)
-	}
-	f, err := os.Open(name)
+	body, err := c.get(ctx, address)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-	return fn(f)
-}
-
-// writeError is a failure to write the downloaded tarball, as opposed to a
-// failure to download it.
-type writeError struct{ err error }
-
-func (e writeError) Error() string { return "writing the tarball: " + e.err.Error() }
-
-func (e writeError) Unwrap() error { return e.err }
-
-// fileWriter remembers the error of a write.
-type fileWriter struct {
-	w   io.Writer
-	err error
-}
-
-func (w *fileWriter) Write(b []byte) (int, error) {
-	n, err := w.w.Write(b)
-	if err != nil {
-		w.err = err
-	}
-	return n, err
-}
-
-// download gets the tarball of p into a new file of dir, checks it and returns
-// the name of the file. On an error no file is left.
-func (c *Client) download(ctx context.Context, p Package, address, sum, dir string) (name string, err error) {
-	body, err := c.get(ctx, address)
-	if err != nil {
-		return "", err
-	}
 	defer body.Close()
-	f, err := os.CreateTemp(dir, temporaryPrefix+"*.tar.gz")
-	if err != nil {
-		return "", writeError{err}
+	// the temporary file is beside the kept one, so that the rename is atomic
+	var f *os.File
+	if kept != "" && os.MkdirAll(filepath.Dir(kept), 0o700) == nil {
+		f, err = os.CreateTemp(filepath.Dir(kept), "hub-package-*.tar.gz")
 	}
-	defer func() {
-		if cerr := f.Close(); cerr != nil && err == nil {
-			err = writeError{cerr}
+	if f == nil {
+		kept = ""
+		if f, err = os.CreateTemp(c.TmpDir, "hub-package-*.tar.gz"); err != nil {
+			return err
 		}
-		if err != nil {
-			os.Remove(f.Name())
-			name = ""
-		}
-	}()
+	}
+	temporary := f.Name()
+	defer os.Remove(temporary)
+	defer func() { f.Close() }()
 	h := sha256.New()
-	out := &fileWriter{w: tarballWriter(f)}
-	n, err := io.Copy(io.MultiWriter(out, h), io.LimitReader(body, maxTarball+1))
-	switch {
-	case out.err != nil:
-		return "", writeError{out.err}
-	case err != nil:
-		return "", fmt.Errorf("downloading %s %s: %w", p.Ref(), p.Version, err)
-	case n > maxTarball:
-		return "", fmt.Errorf("the tarball of %s %s is larger than %d bytes", p.Ref(), p.Version, maxTarball)
-	case n == 0:
-		return "", fmt.Errorf("the tarball of %s %s is empty", p.Ref(), p.Version)
+	n, err := io.Copy(io.MultiWriter(f, h), io.LimitReader(body, maxTarball+1))
+	if err != nil {
+		return fmt.Errorf("downloading %s %s: %w", p.Ref(), p.Version, err)
+	}
+	if n > maxTarball {
+		return fmt.Errorf("the tarball of %s %s is larger than %d bytes", p.Ref(), p.Version, maxTarball)
+	}
+	if n == 0 {
+		return fmt.Errorf("the tarball of %s %s is empty", p.Ref(), p.Version)
 	}
 	if got := hex.EncodeToString(h.Sum(nil)); got != sum {
-		return "", fmt.Errorf("the tarball of %s %s has the digest %s, but the list of the hub says %s", p.Ref(), p.Version, got, sum)
+		return fmt.Errorf("the tarball of %s %s has the digest %s, but the list of the hub says %s", p.Ref(), p.Version, got, sum)
 	}
-	return f.Name(), nil
-}
-
-// temporaryPrefix starts the name of a tarball that is being downloaded.
-const temporaryPrefix = "hub-package-"
-
-// removeOldTemporaries removes from dir what downloads that were killed left:
-// temporary files older than a day, so that one still being written stays.
-func (c *Client) removeOldTemporaries(dir string) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return
-	}
-	for _, e := range entries {
-		if !strings.HasPrefix(e.Name(), temporaryPrefix) {
-			continue
+	if kept != "" {
+		// closed before the rename, which some systems refuse for an open file
+		if err := f.Close(); err != nil {
+			return err
 		}
-		if fi, err := e.Info(); err == nil && fi.Mode().IsRegular() && c.now().Sub(fi.ModTime()) > 24*time.Hour {
-			os.Remove(filepath.Join(dir, e.Name()))
+		name := temporary
+		if os.Rename(temporary, kept) == nil {
+			name = kept
+		}
+		if f, err = os.Open(name); err != nil {
+			return err
 		}
 	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	return fn(f)
 }
 
 // tarballPath is the place of the kept tarball that has the digest sum, or ""
