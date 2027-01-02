@@ -2,10 +2,13 @@ package hub
 
 import (
 	"context"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // downloads counts the tarballs that the fake hub has sent.
@@ -121,5 +124,100 @@ func TestOnlyACheckedTarballIsKept(t *testing.T) {
 	}
 	if _, err := f.keeping(t, file).FetchRecipe(context.Background(), good, nil); err != nil {
 		t.Errorf("with a cache folder that cannot be written: %v", err)
+	}
+}
+
+type fullDisk struct{}
+
+func (fullDisk) Write([]byte) (int, error) { return 0, errors.New("no space left on device") }
+
+func TestTarballThatCannotBeWrittenToTheCacheGoesToTmpDir(t *testing.T) {
+	f := newFakeHub(t)
+	p := f.add(pkg("eyberg", "nginx", "1.28.3", "x86_64"), nginxTarball(t))
+	dir := t.TempDir()
+	write := tarballWriter
+	t.Cleanup(func() { tarballWriter = write })
+	tarballWriter = func(file *os.File) io.Writer {
+		if filepath.Dir(file.Name()) == filepath.Join(dir, "tarballs") {
+			return fullDisk{}
+		}
+		return file
+	}
+	c := f.keeping(t, dir)
+	if _, err := c.FetchRecipe(context.Background(), p, nil); err != nil {
+		t.Fatalf("with a full cache: %v", err)
+	}
+	if got := keptFiles(t, dir); len(got) != 0 {
+		t.Errorf("left in the cache: %v", got)
+	}
+	if left, _ := os.ReadDir(c.TmpDir); len(left) != 0 {
+		t.Errorf("temporary files left: %v", left)
+	}
+	if n := f.downloads(); n != 2 {
+		t.Errorf("%d downloads", n)
+	}
+	// a disk that is full everywhere is an error, after one retry
+	tarballWriter = func(*os.File) io.Writer { return fullDisk{} }
+	if _, err := c.FetchRecipe(context.Background(), p, nil); err == nil || !strings.Contains(err.Error(), "no space left") {
+		t.Errorf("with a full disk: %v", err)
+	}
+	if n := f.downloads(); n != 4 {
+		t.Errorf("%d downloads", n)
+	}
+}
+
+func TestOldTemporariesOfTheCacheAreRemoved(t *testing.T) {
+	f := newFakeHub(t)
+	p := f.add(pkg("eyberg", "nginx", "1.28.3", "x86_64"), nginxTarball(t))
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "tarballs"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	old := filepath.Join(dir, "tarballs", "hub-package-1.tar.gz")
+	recent := filepath.Join(dir, "tarballs", "hub-package-2.tar.gz")
+	for _, name := range []string{old, recent} {
+		if err := os.WriteFile(name, []byte("part"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := time.Now().Add(-48 * time.Hour)
+	if err := os.Chtimes(old, before, before); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.keeping(t, dir).FetchRecipe(context.Background(), p, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Errorf("the old temporary is still there: %v", err)
+	}
+	if _, err := os.Stat(recent); err != nil {
+		t.Errorf("a recent temporary may be a download in progress: %v", err)
+	}
+}
+
+func TestADirectoryAtTheKeptPathDoesNotStopTheFetch(t *testing.T) {
+	f := newFakeHub(t)
+	p := f.add(pkg("eyberg", "nginx", "1.28.3", "x86_64"), nginxTarball(t))
+	dir := t.TempDir()
+	name := filepath.Join(dir, "tarballs", p.SHA256+".tar.gz")
+	if err := os.MkdirAll(filepath.Join(name, "inside"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	c := f.keeping(t, dir)
+	if _, err := c.FetchRecipe(context.Background(), p, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := keptFiles(t, dir); len(got) != 1 {
+		t.Errorf("temporary files left beside the directory: %v", got)
+	}
+	// once the directory is gone the file is kept
+	if err := os.RemoveAll(name); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.FetchRecipe(context.Background(), p, nil); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Stat(name); err != nil || !fi.Mode().IsRegular() {
+		t.Errorf("not kept: %v", err)
 	}
 }

@@ -8,8 +8,17 @@ permissions:
   actions: read
   contents: read
 jobs:
+  runtime:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[survey]')
+    # one job fills the copy before the matrix, so that the jobs of the matrix do not download in parallel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/nanos-runtime
   image:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[survey]')
+    needs: runtime
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -33,6 +42,7 @@ jobs:
           - prom/prometheus:v2.54.1
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/nanos-runtime
       - uses: ./.github/actions/hub-tarballs
         with:
           mode: restore

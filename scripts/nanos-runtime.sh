@@ -17,10 +17,14 @@
 #            files also when the release changed). When that fails and a complete older copy is there, the
 #            older copy is used, with a warning. Writes fetched=true or false to GITHUB_OUTPUT.
 #   install  put the copy into OPS_HOME (default HOME) and the list of the hub where dock2nano keeps it;
-#            the nightly archive goes to /tmp/nanos-nightly.tar.gz
+#            the nightly archive goes to NANOS_NIGHTLY_DIR (default /tmp) as nanos-nightly.tar.gz
 #   install-hub FILE  put only FILE, a list of the hub, where dock2nano keeps it
-#   tarballs-restore  put the package tarballs of the hub that earlier jobs uploaded where dock2nano keeps them
-#   tarballs-new      list and link the tarballs that were not there after tarballs-restore
+#   tarballs-restore  put the package tarballs of the hub that earlier jobs uploaded where dock2nano keeps
+#            them; one whose sha256 is not its name is left out
+#   tarballs-new      link the tarballs that were not there after tarballs-restore (dir_new, new=true) and the
+#            set to publish (dir_all, publish=true). The set leaves out the digests that the list of the hub
+#            no longer names and, above HUB_TARBALLS_MAX_BYTES (default 3 GiB), the oldest. publish=false
+#            when the shared set could not be read, so that a smaller one does not replace it.
 #   pins     print OPS_SHA, DNS_PACKAGE and NANOS_URL; ops-sha and dns-package print one value
 #   has-dns  succeed when OPS_HOME holds the dns package
 #
@@ -192,12 +196,15 @@ fetch() {
   output fetched=true
 }
 
+# the name that internal/hub gives the copy of the list
+hub_list() {
+  echo "$cache/hub-manifest-v2-$(printf '%s' "$hub_url" | sha256sum | cut -c1-8).json"
+}
+
 install_hub() { # file
-  local sum
-  # the name that internal/hub gives the copy of the list; the date is now, so it is not read again
-  sum=$(printf '%s' "$hub_url" | sha256sum | cut -c1-8)
   mkdir -p "$cache"
-  cp "$1" "$cache/hub-manifest-v2-$sum.json"
+  # the date is now, so it is not read again
+  cp "$1" "$(hub_list)"
 }
 
 install_copy() {
@@ -206,40 +213,92 @@ install_copy() {
   mkdir -p "$home/.ops"
   cp -a "$dir/.ops/." "$home/.ops/"
   install_hub "$dir/hub-manifest.json"
-  cp "$dir/nightly.tar.gz" /tmp/nanos-nightly.tar.gz
-  cp "$dir/nightly-headers.txt" /tmp/nanos-nightly-headers.txt
+  local out=${NANOS_NIGHTLY_DIR:-/tmp}
+  cp "$dir/nightly.tar.gz" "$out/nanos-nightly.tar.gz"
+  cp "$dir/nightly-headers.txt" "$out/nanos-nightly-headers.txt"
   echo "nanos-runtime: installed release $(cat "$home/.ops/latest.txt") into $home/.ops"
 }
 
 # the names that internal/hub gives the kept tarballs
 is_tarball() { [[ "$1" =~ ^[0-9a-f]{64}\.tar\.gz$ ]]; }
 
+has_digest() { # file named DIGEST.tar.gz
+  local name=${1##*/}
+  [ "$(sha256sum "$1" | cut -d' ' -f1)" = "${name%.tar.gz}" ]
+}
+
 tarballs_restore() {
-  local kept=$cache/tarballs found="" id="" f n=0 unpacked
+  local kept=$cache/tarballs found="" id="" f n=0 dropped=0 state=none unpacked
   mkdir -p "$kept"
-  found=$(newest_artifact "$tarballs_name") || echo "nanos-runtime: the list of artifacts could not be read"
+  if ! found=$(newest_artifact "$tarballs_name"); then
+    echo "nanos-runtime: the list of artifacts could not be read"
+    state=unreadable
+    found=""
+  fi
   if [ -n "$found" ]; then
     read -r id _ <<<"$found"
     unpacked=$(mktemp -d "$tmp/hub-tarballs.XXXXXX")
     if download_artifact "$id" "$unpacked.zip" && unzip -q -j "$unpacked.zip" -d "$unpacked"; then
+      state=read
       for f in "$unpacked"/*; do
-        # dock2nano checks the digest of each at every use
-        if [ -f "$f" ] && is_tarball "${f##*/}"; then mv "$f" "$kept/"; n=$((n + 1)); fi
+        if [ -f "$f" ] && is_tarball "${f##*/}"; then
+          if has_digest "$f"; then
+            mv "$f" "$kept/"
+            n=$((n + 1))
+          else
+            echo "nanos-runtime: left out ${f##*/}, its sha256 is another"
+            dropped=$((dropped + 1))
+          fi
+        fi
       done
     else
       echo "nanos-runtime: artifact $id could not be used"
+      state=unreadable
     fi
     rm -rf "$unpacked" "$unpacked.zip"
   fi
   (cd "$kept" && find . -maxdepth 1 -type f -printf '%f\n') >"$tmp/hub-tarballs.restored"
+  echo "$state $dropped" >"$tmp/hub-tarballs.state"
   echo "nanos-runtime: $n hub tarballs restored${id:+ from artifact $id}"
   output "dir=$kept"
 }
 
+# links into a folder the tarballs of the shared set; sets in_set and left_out
+build_set() { # folder
+  local kept=$cache/tarballs max=${HUB_TARBALLS_MAX_BYTES:-3221225472} list digests="" f size total=0
+  in_set=0
+  left_out=0
+  list=$(hub_list)
+  if [ -f "$list" ]; then
+    digests=$(jq -r '.Packages[].sha256 // empty | ascii_downcase' "$list") || digests=""
+  fi
+  # newest first, so that above the cap the oldest are left out
+  while read -r _ f; do
+    is_tarball "$f" || continue
+    if [ -n "$digests" ] && ! grep -qxF "${f%.tar.gz}" <<<"$digests"; then
+      echo "nanos-runtime: left out $f, the list of the hub no longer names it"
+      left_out=$((left_out + 1))
+      continue
+    fi
+    size=$(stat -c %s "$kept/$f")
+    if [ $((total + size)) -gt "$max" ]; then
+      echo "::warning::nanos-runtime: the hub tarballs are above $max bytes, left out $f"
+      left_out=$((left_out + 1))
+      continue
+    fi
+    ln "$kept/$f" "$1/" 2>/dev/null || cp "$kept/$f" "$1/"
+    total=$((total + size))
+    in_set=$((in_set + 1))
+  done < <(cd "$kept" && find . -maxdepth 1 -type f -printf '%T@ %f\n' | sort -rn)
+  echo "nanos-runtime: the set of hub tarballs takes $total bytes (cap $max)"
+}
+
 tarballs_new() {
-  local kept=$cache/tarballs new=$tmp/hub-new f n=0
-  rm -rf "$new"
-  mkdir -p "$new" "$kept"
+  local kept=$cache/tarballs new all f n=0 state=unreadable dropped=0 publish=false
+  new=$(mktemp -d "$tmp/hub-new.XXXXXX")
+  all=$(mktemp -d "$tmp/hub-set.XXXXXX")
+  mkdir -p "$kept"
+  if [ -f "$tmp/hub-tarballs.state" ]; then read -r state dropped <"$tmp/hub-tarballs.state"; fi
   for f in "$kept"/*; do
     if [ -f "$f" ] && is_tarball "${f##*/}" && ! grep -qxF "${f##*/}" "$tmp/hub-tarballs.restored" 2>/dev/null; then
       ln "$f" "$new/" 2>/dev/null || cp "$f" "$new/"
@@ -249,8 +308,16 @@ tarballs_new() {
   done
   echo "nanos-runtime: $n new hub tarballs"
   if [ "$n" -gt 0 ]; then output new=true; else output new=false; fi
+  # only files named by a digest go in the set
+  build_set "$all"
+  if [ "$state" = unreadable ]; then
+    echo "nanos-runtime: the shared set was not read, it is not replaced"
+  elif [ "$in_set" -gt 0 ] && [ $((n + dropped + left_out)) -gt 0 ]; then
+    publish=true
+  fi
+  output "publish=$publish"
   output "dir_new=$new"
-  output "dir_all=$kept"
+  output "dir_all=$all"
 }
 
 case "${1:-}" in

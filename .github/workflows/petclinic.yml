@@ -15,6 +15,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/nanos-runtime
       - uses: ./.github/actions/hub-tarballs
         with:
           mode: restore

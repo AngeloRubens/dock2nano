@@ -38,7 +38,7 @@ The output directory (VERIFY_OUT, default ./verify-out) holds up-attempt-N.log, 
 - "VERIFY_HOST" sets the HTTP "Host" header while the URL still determines where curl connects. For example, set it to a hostname in Django's "ALLOWED_HOSTS" when "PROBE" uses "@ip@". Use a hostname with an optional numeric port from 1 through 65535.
 - The HTTP variables are optional, and empty values act as unset. A TCP probe accepts a connection to an open port.
 - For the repair: VERIFY_PACKAGE (the package folder under $OPS_HOME/.ops/local_packages/amd64/; the folder is named PROJECT_SERVICE, so the pattern is like .../amd64/*_web; one glob, spaces are allowed, a newline is not; the first match that is a folder is used, a match that is a file is skipped) and VERIFY_IMAGE (the image convert built for that service).
-- The pins of ops and dock2nano.
+- The pins of ops (scripts/nanos-runtime.sh of D2N_REF names the commit) and dock2nano. D2N_REF must be a commit that holds scripts/nanos-runtime.sh.
 
 ## What it does not prove
 
@@ -54,6 +54,6 @@ Linux only: verify.sh uses setsid, GNU timeout and sudo kill on a process group.
 
 ## What is tested, and when
 
-scripts/nanos-runtime.sh is tested by scripts/test-nanos-runtime.sh (stub curl and ops: a miss, a fresh and an old copy, a broken, incomplete or foreign artifact, servers that are down or answer with a wrong file, and the set of hub packages), run by ci.yml on every push. The steps of the template that fetch the script, keep it with actions/cache and keep the hub packages are not run by any workflow.
+scripts/nanos-runtime.sh is tested by scripts/test-nanos-runtime.sh (stub curl and ops: a miss, a fresh and an old copy, a broken, incomplete or foreign artifact, servers that are down or answer with a wrong file, and the set of hub packages: checked, pruned, capped and not replaced when it could not be read), run by ci.yml on every push. The steps of the template that fetch the script, keep it with actions/cache and keep the hub packages are not run by any workflow.
 
 .github/workflows/ci.yml runs scripts/test-verify.sh (job test) and shellcheck on scripts/*.sh and the Python tests of the acceptance harness (job scripts) on every push. .github/workflows/verify-example.yml runs on a push to feat/ci-example, to main and to mut/ci-** branches when scripts/verify.sh, scripts/test-verify.sh, examples/ci, cmd/diagnose.go, internal/diagnose or the workflow change, and by hand. It has: shellcheck on the two scripts; stubs (scripts/test-verify.sh: fake ops, dock2nano and curl; the retry after a repair, the stop when nothing was repaired, the retry after a failed "ops compose up", HTTP assertions, and usage errors); template (the fetch step and the convert step of the template, run as written); and, on feat/ci-example, main, mut/ci-rows-* branches (mutation tests of these rows) and by hand only, two rows with the real ops and kvm (examples/two-services: one that answers, one with a wrong port that must end in VERIFY result=fail). A Go test (cmd/diagnose_test.go) reads the pattern of the summary line from scripts/verify.sh and checks it against what dock2nano diagnose prints.

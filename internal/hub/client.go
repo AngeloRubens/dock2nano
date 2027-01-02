@@ -28,6 +28,10 @@ const DefaultBaseURL = "https://repo.ops.city"
 // whose tarball is empty, and they carry this value.
 const emptySHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 
+// tarballWriter is what a downloaded tarball is written through; tests replace it
+// to make a write fail.
+var tarballWriter = func(f *os.File) io.Writer { return f }
+
 // maxManifest is the largest list of packages that is read.
 const maxManifest = 32 << 20
 

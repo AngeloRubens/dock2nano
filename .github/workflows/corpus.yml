@@ -85,9 +85,6 @@ jobs:
       matrix: ${{ fromJSON(needs.matrix.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/hub-tarballs
-        with:
-          mode: restore
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -95,6 +92,9 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
           df -h / | tail -1
+      - uses: ./.github/actions/hub-tarballs
+        with:
+          mode: restore
       - name: the tool
         run: for i in 1 2 3; do go build -o "$D2N" . && break; sleep 20; done; test -x "$D2N"
       - name: kvm

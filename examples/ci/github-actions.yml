@@ -24,6 +24,7 @@ jobs:
       # 40-character commit sha (git rev-parse HEAD of a checkout of dock2nano that you have read): the step
       # "check D2N_REF" stops the job for a branch, a tag or the placeholder, because raw.githubusercontent.com
       # and the Go module proxy can resolve a branch to different commits.
+      # The commit must also hold scripts/nanos-runtime.sh, which the step "runtime script" fetches.
       # D2N_REPO is the module path of dock2nano without github.com/ (go.mod: github.com/AngeloRubens/dock2nano),
       # because "go install github.com/$D2N_REPO@$D2N_REF" needs the module path. A fork under another owner
       # has another URL but the same module path: for a fork, clone it at the commit and run "go build" in it
@@ -98,10 +99,10 @@ jobs:
           echo "kvm after: $(ls -l /dev/kvm 2>&1)"
       - name: qemu
         run: sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 qemu-utils iproute2 dnsutils dnsmasq >/dev/null
-      - name: ops from source (nanovms/ops master 2177c549)
+      - name: ops from source (nanovms/ops, at the commit that nanos-runtime.sh names)
         run: |
           git clone https://github.com/nanovms/ops /tmp/ops-src
-          git -C /tmp/ops-src checkout 2177c549df3fab2662d6386042c74bec859275bd
+          git -C /tmp/ops-src checkout "$(bash /tmp/nanos-runtime.sh ops-sha)"
           # fails when the pinned commit lacks the arp fix of nanovms/ops#1805
           git -C /tmp/ops-src merge-base --is-ancestor 987e075bbcc71e0384ec86edd2c79e1d908be8ff HEAD
           cd /tmp/ops-src
