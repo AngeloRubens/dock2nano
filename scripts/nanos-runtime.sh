@@ -89,7 +89,7 @@ fetch_dns() {
     git -C "$src" fetch -q --depth=1 https://github.com/nanovms/ops.git "$ops_sha"
     git -C "$src" checkout -q FETCH_HEAD
     ops=$src/ops-bin
-    (cd "$src" && go build -o "$ops" .)
+    (cd "$src" && GOTOOLCHAIN=auto go build -o "$ops" .)
   fi
   OPS_HOME=$dir "$ops" pkg get "$dns_package" >/dev/null
   test -f "$dir/$dns_dir/package.manifest"
