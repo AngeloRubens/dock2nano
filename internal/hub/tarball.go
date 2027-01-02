@@ -111,25 +111,43 @@ type Source interface {
 
 var _ Source = (*Client)(nil)
 
-// withTarball downloads the tarball of p into a temporary file, checks its
-// digest against the list, and calls fn with the file. The file is removed
-// afterwards. Nothing is read from a tarball whose digest does not match.
+// withTarball calls fn with the tarball of p, open at its start, after its
+// digest was checked against the list. Nothing is read from a tarball whose
+// digest does not match. With a CacheDir the tarball is kept there under its
+// digest and is not downloaded again; the kept file is checked at every use,
+// and one that does not match is removed and downloaded again. Keeping it is
+// optional: where the folder cannot be written, the tarball goes to TmpDir and
+// is removed afterwards.
 func (c *Client) withTarball(ctx context.Context, p Package, fn func(f *os.File) error) error {
 	address, err := c.packageURL(p)
 	if err != nil {
 		return err
+	}
+	sum := strings.ToLower(p.SHA256)
+	kept := c.tarballPath(sum)
+	if f := openKept(kept, sum); f != nil {
+		defer f.Close()
+		return fn(f)
 	}
 	body, err := c.get(ctx, address)
 	if err != nil {
 		return err
 	}
 	defer body.Close()
-	f, err := os.CreateTemp(c.TmpDir, "hub-package-*.tar.gz")
-	if err != nil {
-		return err
+	// the temporary file is beside the kept one, so that the rename is atomic
+	var f *os.File
+	if kept != "" && os.MkdirAll(filepath.Dir(kept), 0o700) == nil {
+		f, err = os.CreateTemp(filepath.Dir(kept), "hub-package-*.tar.gz")
 	}
-	defer os.Remove(f.Name())
-	defer f.Close()
+	if f == nil {
+		kept = ""
+		if f, err = os.CreateTemp(c.TmpDir, "hub-package-*.tar.gz"); err != nil {
+			return err
+		}
+	}
+	temporary := f.Name()
+	defer os.Remove(temporary)
+	defer func() { f.Close() }()
 	h := sha256.New()
 	n, err := io.Copy(io.MultiWriter(f, h), io.LimitReader(body, maxTarball+1))
 	if err != nil {
@@ -141,13 +159,62 @@ func (c *Client) withTarball(ctx context.Context, p Package, fn func(f *os.File)
 	if n == 0 {
 		return fmt.Errorf("the tarball of %s %s is empty", p.Ref(), p.Version)
 	}
-	if got := hex.EncodeToString(h.Sum(nil)); got != strings.ToLower(p.SHA256) {
-		return fmt.Errorf("the tarball of %s %s has the digest %s, but the list of the hub says %s", p.Ref(), p.Version, got, strings.ToLower(p.SHA256))
+	if got := hex.EncodeToString(h.Sum(nil)); got != sum {
+		return fmt.Errorf("the tarball of %s %s has the digest %s, but the list of the hub says %s", p.Ref(), p.Version, got, sum)
+	}
+	if kept != "" {
+		// closed before the rename, which some systems refuse for an open file
+		if err := f.Close(); err != nil {
+			return err
+		}
+		name := temporary
+		if os.Rename(temporary, kept) == nil {
+			name = kept
+		}
+		if f, err = os.Open(name); err != nil {
+			return err
+		}
 	}
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
 	return fn(f)
+}
+
+// tarballPath is the place of the kept tarball that has the digest sum, or ""
+// when nothing is kept. The caller has checked that sum is a digest in hex.
+func (c *Client) tarballPath(sum string) string {
+	if c.CacheDir == "" {
+		return ""
+	}
+	return filepath.Join(c.CacheDir, "tarballs", sum+".tar.gz")
+}
+
+// openKept opens the kept tarball when it is a regular file of a size that is
+// downloaded and has the digest sum; a regular file that does not is removed.
+func openKept(name, sum string) *os.File {
+	if name == "" {
+		return nil
+	}
+	fi, err := os.Stat(name)
+	if err != nil || !fi.Mode().IsRegular() {
+		return nil
+	}
+	f, err := os.Open(name)
+	if err != nil {
+		return nil
+	}
+	h := sha256.New()
+	if fi.Size() <= maxTarball {
+		if _, err := io.Copy(h, f); err == nil && hex.EncodeToString(h.Sum(nil)) == sum {
+			if _, err := f.Seek(0, io.SeekStart); err == nil {
+				return f
+			}
+		}
+	}
+	f.Close()
+	os.Remove(name)
+	return nil
 }
 
 // capReader fails when more than n bytes are read through it.

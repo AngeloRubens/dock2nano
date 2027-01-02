@@ -16,6 +16,9 @@ jobs:
       OPS_HOME: /home/runner
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/hub-tarballs
+        with:
+          mode: restore
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -30,7 +33,7 @@ jobs:
         run: |
           git clone https://github.com/nanovms/ops /tmp/ops-src
           # pinned to ops master 2177c549, which has the arp fix of PR 1805
-          git -C /tmp/ops-src checkout 2177c549df3fab2662d6386042c74bec859275bd
+          git -C /tmp/ops-src checkout "$(bash "$GITHUB_WORKSPACE/scripts/nanos-runtime.sh" ops-sha)"
           # fails when the pinned commit lacks the arp fix of nanovms/ops#1805
           git -C /tmp/ops-src merge-base --is-ancestor 987e075bbcc71e0384ec86edd2c79e1d908be8ff HEAD
           cd /tmp/ops-src && git log --oneline | head -1
@@ -70,7 +73,7 @@ jobs:
           find "$OPS_HOME/.ops/local_packages" -maxdepth 3 | head -20
           cat "$OPS_HOME"/.ops/local_packages/*/demo_web/package.manifest
       - name: dns package
-        run: test -f "$OPS_HOME/.ops/packages/amd64/eyberg/ops-dns_0.0.1/package.manifest"
+        run: bash "$GITHUB_WORKSPACE/scripts/nanos-runtime.sh" has-dns
       - name: compose up
         timeout-minutes: 10
         run: |
@@ -128,3 +131,7 @@ jobs:
           sudo env OPS_HOME="$OPS_HOME" ops instance list
           if ip link show ops0; then echo "the bridge ops0 is still there"; exit 1; fi
           echo "DOWN ok: the bridge is gone"
+      - uses: ./.github/actions/hub-tarballs
+        if: always()
+        with:
+          mode: save

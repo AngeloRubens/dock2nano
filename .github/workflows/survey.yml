@@ -5,6 +5,7 @@ on:
   push:
   workflow_dispatch:
 permissions:
+  actions: read
   contents: read
 jobs:
   image:
@@ -32,6 +33,9 @@ jobs:
           - prom/prometheus:v2.54.1
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/hub-tarballs
+        with:
+          mode: restore
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -55,3 +59,19 @@ jobs:
             du -sh /tmp/home/.ops/local_packages/*/survey_svc 2>/dev/null | sed 's/^/package size: /'
           } >> "$GITHUB_STEP_SUMMARY"
           grep -q "exit status 0" /tmp/out/status.txt
+      - uses: ./.github/actions/hub-tarballs
+        if: always()
+        with:
+          mode: save
+          name: hub-new-${{ strategy.job-index }}
+  hub-keep:
+    # one set of the hub tarballs from what the jobs downloaded
+    needs: image
+    if: always() && needs.image.result != 'skipped'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/hub-tarballs
+        with:
+          mode: merge

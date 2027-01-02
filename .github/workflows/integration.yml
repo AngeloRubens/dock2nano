@@ -13,6 +13,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/hub-tarballs
+        with:
+          mode: restore
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -31,3 +34,7 @@ jobs:
           name: traces
           path: ${{ runner.temp }}/traces
           if-no-files-found: warn
+      - uses: ./.github/actions/hub-tarballs
+        if: always()
+        with:
+          mode: save

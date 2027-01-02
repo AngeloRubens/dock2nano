@@ -46,6 +46,9 @@ jobs:
           - {name: btcpay, repo: btcpayserver/btcpayserver, sha: 06ca9c21682fa87c3124bd2cf9c4e3cc7bee22f2, dockerfile: Dockerfile, context: ".", port: "49392", probe: http}
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/hub-tarballs
+        with:
+          mode: restore
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -58,7 +61,7 @@ jobs:
       - name: ops from source (nanovms/ops master 2177c549, with the arp fix of PR 1805 and PRs 1815-1818)
         run: |
           git clone https://github.com/nanovms/ops /tmp/ops-src
-          git -C /tmp/ops-src checkout 2177c549df3fab2662d6386042c74bec859275bd
+          git -C /tmp/ops-src checkout "$(bash "$GITHUB_WORKSPACE/scripts/nanos-runtime.sh" ops-sha)"
           # fails when the pinned commit lacks the arp fix of nanovms/ops#1805
           git -C /tmp/ops-src merge-base --is-ancestor 987e075bbcc71e0384ec86edd2c79e1d908be8ff HEAD
           cd /tmp/ops-src && git rev-parse HEAD^ HEAD && git log --oneline | head -1
@@ -75,7 +78,7 @@ jobs:
           done
           ops version
           go version -m /usr/local/bin/ops | grep vcs.revision
-          test -f "$OPS_HOME/.ops/packages/amd64/eyberg/ops-dns_0.0.1/package.manifest"
+          bash "$GITHUB_WORKSPACE/scripts/nanos-runtime.sh" has-dns
       - name: the row (source, docker build, convert, the printed commands, probe)
         env:
           NAME: ${{ matrix.name }}
@@ -149,7 +152,7 @@ jobs:
           echo "ROW printed pkg command: $pkgcmd"
           # the dns package is already there (nanos-runtime) and "ops pkg get" downloads it again: run the
           # printed line only when it names something else
-          if [[ "$pkgcmd" == *"ops pkg get eyberg/ops-dns:0.0.1" ]] && test -f "$OPS_HOME/.ops/packages/amd64/eyberg/ops-dns_0.0.1/package.manifest"; then
+          if [[ "$pkgcmd" == *"ops pkg get $(bash "$GITHUB_WORKSPACE/scripts/nanos-runtime.sh" dns-package)" ]] && bash "$GITHUB_WORKSPACE/scripts/nanos-runtime.sh" has-dns; then
             echo "ROW printed pkg command not run: the package is already there"
           elif [ -n "$pkgcmd" ]; then eval "$pkgcmd" 2>&1 | tail -2; fi
           upcmd=$(grep -m1 "ops compose up -f" "$R/report.txt" | sed -e 's/^ *//')
@@ -236,3 +239,19 @@ jobs:
           name: top30-${{ matrix.name }}
           path: /tmp/out/${{ matrix.name }}
           if-no-files-found: ignore
+      - uses: ./.github/actions/hub-tarballs
+        if: always()
+        with:
+          mode: save
+          name: hub-new-${{ strategy.job-index }}
+  hub-keep:
+    # one set of the hub tarballs from what the jobs downloaded
+    needs: row
+    if: always() && needs.row.result != 'skipped'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/hub-tarballs
+        with:
+          mode: merge

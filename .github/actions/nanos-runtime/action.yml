@@ -1,8 +1,8 @@
 name: nanos-runtime
 description: >
   The release and nightly nanos kernels, the common files of ops, the dns package and the list of the hub,
-  downloaded at most once a day and shared by all branches as an artifact (scripts/nanos-runtime.sh).
-  The job needs "permissions: actions: read".
+  kept as an artifact shared by all branches and fetched again when it is older than 24 hours
+  (scripts/nanos-runtime.sh). The job needs "permissions: actions: read".
 runs:
   using: composite
   steps:
@@ -11,15 +11,22 @@ runs:
       env:
         GH_TOKEN: ${{ github.token }}
       run: bash scripts/nanos-runtime.sh restore
-    - shell: bash
+    # the pinned ops may be built here, for the dns package: it needs the Go of go.mod
+    - if: steps.restore.outputs.fresh != 'true'
+      uses: actions/setup-go@v5
+      with:
+        go-version-file: go.mod
+        cache: false
+    - id: fetch
+      shell: bash
       if: steps.restore.outputs.fresh != 'true'
       run: bash scripts/nanos-runtime.sh fetch
     - uses: actions/upload-artifact@v4
-      if: steps.restore.outputs.fresh != 'true'
+      if: steps.fetch.outputs.fetched == 'true'
       # two jobs that both found nothing may upload at the same time: one copy is enough
       continue-on-error: true
       with:
-        name: nanos-runtime-v1
+        name: nanos-runtime-v2
         path: ${{ runner.temp }}/nanos-runtime.tar
         compression-level: 0
         retention-days: 30

@@ -93,8 +93,9 @@ type Client struct {
 	// HTTP sends the requests. Only GET is ever sent.
 	HTTP Doer
 
-	// CacheDir is where the list of packages is kept between runs. Empty
-	// keeps it only in memory.
+	// CacheDir is where the list of packages is kept between runs, and under
+	// tarballs/ the tarballs that were downloaded, by digest. Empty keeps the
+	// list only in memory and no tarball.
 	CacheDir string
 
 	// MaxAge is how long the copy on disk is used; zero means 24 hours.
@@ -106,8 +107,9 @@ type Client struct {
 	// ManifestTimeout bounds the read of the list; zero means 30 seconds.
 	ManifestTimeout time.Duration
 
-	// TmpDir is where a tarball is kept while it is checked; empty uses the
-	// temporary directory of the machine.
+	// TmpDir is where a tarball is kept while it is checked and read when it
+	// cannot be kept in CacheDir; empty uses the temporary directory of the
+	// machine.
 	TmpDir string
 
 	mu     sync.Mutex

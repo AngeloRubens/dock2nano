@@ -52,6 +52,9 @@ jobs:
           - {image: "elasticsearch:8.15.3", port: 9200, kind: tcp, env: "discovery.type=single-node"}
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/hub-tarballs
+        with:
+          mode: restore
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -61,7 +64,7 @@ jobs:
         run: |
           git clone https://github.com/nanovms/ops /tmp/ops-src
           # pinned to ops master 2177c549, which has the arp fix of PR 1805
-          git -C /tmp/ops-src checkout 2177c549df3fab2662d6386042c74bec859275bd
+          git -C /tmp/ops-src checkout "$(bash "$GITHUB_WORKSPACE/scripts/nanos-runtime.sh" ops-sha)"
           # fails when the pinned commit lacks the arp fix of nanovms/ops#1805
           git -C /tmp/ops-src merge-base --is-ancestor 987e075bbcc71e0384ec86edd2c79e1d908be8ff HEAD
           cd /tmp/ops-src && go build -o /tmp/ops . && sudo install /tmp/ops /usr/local/bin/ops
@@ -150,3 +153,19 @@ jobs:
         with:
           name: survey-run-${{ strategy.job-index }}
           path: /tmp/out
+      - uses: ./.github/actions/hub-tarballs
+        if: always()
+        with:
+          mode: save
+          name: hub-new-${{ strategy.job-index }}
+  hub-keep:
+    # one set of the hub tarballs from what the jobs downloaded
+    needs: image
+    if: always() && needs.image.result != 'skipped'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/hub-tarballs
+        with:
+          mode: merge

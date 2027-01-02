@@ -85,6 +85,9 @@ jobs:
       matrix: ${{ fromJSON(needs.matrix.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/hub-tarballs
+        with:
+          mode: restore
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -121,7 +124,7 @@ jobs:
       - name: ops from source (nanovms/ops master 2177c549)
         run: |
           git clone https://github.com/nanovms/ops /tmp/ops-src
-          git -C /tmp/ops-src checkout 2177c549df3fab2662d6386042c74bec859275bd
+          git -C /tmp/ops-src checkout "$(bash "$GITHUB_WORKSPACE/scripts/nanos-runtime.sh" ops-sha)"
           # fails when the pinned commit lacks the arp fix of nanovms/ops#1805
           git -C /tmp/ops-src merge-base --is-ancestor 987e075bbcc71e0384ec86edd2c79e1d908be8ff HEAD
           cd /tmp/ops-src
@@ -139,7 +142,7 @@ jobs:
           done
           ops version
           go version -m /usr/local/bin/ops | grep vcs.revision
-          test -f "$OPS_HOME/.ops/packages/amd64/eyberg/ops-dns_0.0.1/package.manifest"
+          bash "$GITHUB_WORKSPACE/scripts/nanos-runtime.sh" has-dns
       - name: source at the pinned sha
         env:
           REPO: ${{ matrix.repo }}
@@ -266,6 +269,12 @@ jobs:
           path: /tmp/line/${{ matrix.slug }}.txt
           if-no-files-found: ignore
           retention-days: 14
+      - uses: ./.github/actions/hub-tarballs
+        if: always()
+        with:
+          mode: save
+          name: hub-new-${{ strategy.job-index }}
+
   summary:
     needs: [matrix, row]
     if: always() && needs.matrix.outputs.count != '0'
@@ -293,3 +302,14 @@ jobs:
           open(os.environ["GITHUB_STEP_SUMMARY"], "a").write("\n".join(out) + "\n")
           print("\n".join(out))
           PY
+  hub-keep:
+    # one set of the hub tarballs from what the jobs downloaded
+    needs: row
+    if: always() && needs.row.result != 'skipped'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/hub-tarballs
+        with:
+          mode: merge

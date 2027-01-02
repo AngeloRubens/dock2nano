@@ -62,11 +62,18 @@ jobs:
         run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
       - name: kept runtime
         id: runtime
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/nanos-runtime
           key: nanos-runtime-${{ steps.day.outputs.day }}
           restore-keys: nanos-runtime-
+      - name: kept hub packages
+        id: tarballs
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/dock2nano/tarballs
+          key: hub-tarballs-
+          restore-keys: hub-tarballs-
       - name: kvm
         run: |
           echo "kvm before: $(ls -l /dev/kvm 2>&1)"
@@ -100,12 +107,19 @@ jobs:
           cd /tmp/ops-src
           for i in 1 2 3; do go build -o /tmp/ops . && break; echo "go build of ops failed, try $i"; sleep 20; done
           test -x /tmp/ops && sudo install /tmp/ops /usr/local/bin/ops
+      # saved right after the fetch, so that a job that fails later does not download again
+      - name: nanos runtime
+        if: steps.runtime.outputs.cache-hit != 'true'
+        id: fetch
+        run: bash /tmp/nanos-runtime.sh fetch
+      - name: keep the runtime
+        if: steps.fetch.outputs.fetched == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/nanos-runtime
+          key: nanos-runtime-${{ steps.day.outputs.day }}
       - name: nanos kernel (nightly, it reads uid and gid from the manifest)
-        env:
-          FRESH: ${{ steps.runtime.outputs.cache-hit }}
         run: |
-          # a copy of another day is completed (only the nightly kernel and the list of the hub are read again)
-          if [ "$FRESH" != true ]; then bash /tmp/nanos-runtime.sh fetch; fi
           bash /tmp/nanos-runtime.sh install
           mkdir -p /tmp/nightly
           tar xzf /tmp/nanos-nightly.tar.gz -C /tmp/nightly
@@ -122,6 +136,17 @@ jobs:
           set -o pipefail
           mkdir -p /tmp/out
           "$D2N" convert -f docker-compose.yml --ops-home "$OPS_HOME" -o /tmp/out --pull | tee /tmp/out/report.txt
+      # the packages of the hub that the conversion downloaded, by sha256
+      - name: hub packages by name
+        id: names
+        run: echo "sum=$(ls ~/.cache/dock2nano/tarballs 2>/dev/null | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - name: keep the hub packages
+        if: steps.tarballs.outputs.cache-matched-key != format('hub-tarballs-{0}', steps.names.outputs.sum)
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/dock2nano/tarballs
+          key: hub-tarballs-${{ steps.names.outputs.sum }}
       - name: verify
         env:
           VERIFY_OUT: /tmp/verify-out

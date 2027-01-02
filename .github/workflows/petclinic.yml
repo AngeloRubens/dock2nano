@@ -1,6 +1,7 @@
 name: petclinic
 
 permissions:
+  actions: read
   contents: read
 
 on:
@@ -14,6 +15,9 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/hub-tarballs
+        with:
+          mode: restore
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -61,3 +65,7 @@ jobs:
             /tmp/out
             /tmp/home/.ops/local_packages
           if-no-files-found: warn
+      - uses: ./.github/actions/hub-tarballs
+        if: always()
+        with:
+          mode: save

@@ -68,6 +68,9 @@ jobs:
           - {name: nginx-flask-mongo-plain, dir: nginx-flask-mongo, flags: "--short-names", probe: "web:80:http backend:9091:http mongo:27017:tcp"}
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/hub-tarballs
+        with:
+          mode: restore
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -76,7 +79,7 @@ jobs:
       - name: ops from source (nanovms/ops master 2177c549, with the arp fix of PR 1805 and PRs 1815-1818)
         run: |
           git clone https://github.com/nanovms/ops /tmp/ops-src
-          git -C /tmp/ops-src checkout 2177c549df3fab2662d6386042c74bec859275bd
+          git -C /tmp/ops-src checkout "$(bash "$GITHUB_WORKSPACE/scripts/nanos-runtime.sh" ops-sha)"
           # fails when the pinned commit lacks the arp fix of nanovms/ops#1805
           git -C /tmp/ops-src merge-base --is-ancestor 987e075bbcc71e0384ec86edd2c79e1d908be8ff HEAD
           cd /tmp/ops-src && git rev-parse HEAD^ HEAD && git log --oneline | head -1
@@ -94,7 +97,7 @@ jobs:
           ops version
           go version -m /usr/local/bin/ops | grep vcs.revision
           grep -c "not registered in the dns" /usr/local/bin/ops || true
-          test -f "$OPS_HOME/.ops/packages/amd64/eyberg/ops-dns_0.0.1/package.manifest"
+          bash "$GITHUB_WORKSPACE/scripts/nanos-runtime.sh" has-dns
       - name: the compose file
         run: |
           git clone --depth 1 https://github.com/docker/awesome-compose /tmp/ac
@@ -239,3 +242,19 @@ jobs:
       - name: down
         if: always()
         run: cd /tmp/out && sudo env OPS_HOME="$OPS_HOME" ops compose down 2>&1 | tail -3 || true
+      - uses: ./.github/actions/hub-tarballs
+        if: always()
+        with:
+          mode: save
+          name: hub-new-${{ strategy.job-index }}
+  hub-keep:
+    # one set of the hub tarballs from what the jobs downloaded
+    needs: up
+    if: always() && needs.up.result != 'skipped'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/hub-tarballs
+        with:
+          mode: merge
