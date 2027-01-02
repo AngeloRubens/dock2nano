@@ -1,0 +1,14 @@
+{
+  "Findings": [
+    {
+      "Kind": "noprocess",
+      "Line": 17,
+      "Evidence": "OSError: [Errno 38] Function not implemented",
+      "Path": "",
+      "Meaning": "the program starts a child process (fork, or posix_spawn of the JVM) and nanos runs one process with no fork: the call returns error 38, function not implemented (docs/limits.md, section \"No fork\"). SonarQube (Elasticsearch as a child), GlassFish (asadmin start-domain starts a second JVM) and gunicorn (workers) are known cases.",
+      "Advice": "Not repairable by copying a file. Run the program as one process. What the tool knows: --command SERVICE=COMMAND with the single-process command that the report prints for the development server of django, uvicorn with workers, gunicorn and apache2 (-DONE_PROCESS); the table of the JVM launchers (the report note \"jvm passed over\", GlassFish asadmin); the single_process table for nginx. SonarQube has no known single-process setting (docs/limits.md, section \"SonarQube starts a child process\", open). Observed in this console: gunicorn started with the worker class gevent, and it forks its workers. The report of convert prints a --command only for the worker classes of uvicorn; for another worker class it says only that a single-process server has to be chosen (docs/limits.md, section \"gunicorn, npm, nodemon\"). Which single-process server fits this application was not tried.",
+      "Repairable": false
+    }
+  ],
+  "Class": "output"
+}

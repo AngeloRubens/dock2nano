@@ -1,0 +1,8 @@
+[
+  {
+    "Service": "db",
+    "Kind": "note",
+    "Key": "hub config",
+    "Message": "no directives that make postgres run as one process are known; its configuration was not changed"
+  }
+]

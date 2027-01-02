@@ -1,0 +1,3 @@
+2026-11-28 20:07:03 ERR Failed to start the main Syncthing process (error="fork/exec /bin/syncthing: function not implemented" log.pkg=main)
+panic: Error starting the main Syncthing process
+

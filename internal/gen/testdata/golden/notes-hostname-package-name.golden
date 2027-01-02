@@ -1,0 +1,63 @@
+error: <none>
+{
+  "Arch": "amd64",
+  "Compose": {
+    "Packages": [
+      {
+        "Pkg": "web-app",
+        "Name": "proj_web_app",
+        "Local": true,
+        "Arch": "amd64",
+        "BaseVolumeSz": "256m"
+      }
+    ],
+    "DNSSearch": null
+  },
+  "Services": [
+    {
+      "Name": "web_app",
+      "PackageName": "proj_web_app",
+      "Sysroot": "/tmp/sys-web_app",
+      "Manifest": {
+        "Program": "/bin/web_app",
+        "Args": [
+          "/bin/web_app",
+          "-x"
+        ],
+        "RebootOnExit": false,
+        "BaseVolumeSz": "256m",
+        "DisableArgsCopy": true,
+        "RunConfig": {
+          "Ports": [],
+          "UDPPorts": []
+        },
+        "ManifestPassthrough": {
+          "cwd": "/"
+        }
+      },
+      "PostUp": "",
+      "PostUpFile": "post-up-web-app.sh",
+      "PostUpPreserve": null
+    }
+  ],
+  "Report": [
+    {
+      "Service": "web_app",
+      "Kind": "note",
+      "Key": "package name",
+      "Message": "service web_app is package web-app because a tap device name is at most 15 characters, a-z0-9-"
+    },
+    {
+      "Service": "web_app",
+      "Kind": "observed",
+      "Key": "program",
+      "Message": "program /bin/web_app and 1 arguments, which are in package.manifest (observed from the image; the choice of the program is an estimate)"
+    },
+    {
+      "Service": "web_app",
+      "Kind": "note",
+      "Key": "hostname",
+      "Message": "the machine is named web-app-host: the package gets /etc/hostname web-app-host and an /etc/hosts with a line naming it on 127.0.0.1. The name of the service (web_app) and its package name (web-app) are not mapped there: peers reach it as web-app.service (and web-app with an ops that includes nanovms/ops#1815) (the DNS of ops answers the package name, not the service name web_app), which the DNS of ops answers with the address of the machine, so a program configured with that name does not find loopback behind it. Without the file nanos names the guest after its address (192-168-33-209) and nothing resolves that name, and a program that looks up its own host name (WildFly in InetAddress.getLocalHost(), ASP.NET in Dns.GetHostEntry) fails. The other way round: a program that announces the address of its own host name (Cassandra with listen_address unset, the default advertised listener of Kafka, the node names of RabbitMQ and Hazelcast) is expected to announce loopback or web-app-host with no error, where before it failed loudly with UnknownHostException; set its advertised address to web-app.service. The name web-app-host itself was not measured; the measured rows used the name of the service. Not measured either: naming the machine web-app.service with no line in /etc/hosts"
+    }
+  ]
+}

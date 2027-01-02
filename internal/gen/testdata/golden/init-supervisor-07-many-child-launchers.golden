@@ -1,0 +1,62 @@
+error: <none>
+{
+  "Arch": "amd64",
+  "Compose": {
+    "Packages": [
+      {
+        "Pkg": "web",
+        "Name": "proj_web",
+        "Local": true,
+        "Arch": "amd64",
+        "BaseVolumeSz": "256m"
+      }
+    ],
+    "DNSSearch": null
+  },
+  "Services": [
+    {
+      "Name": "web",
+      "PackageName": "proj_web",
+      "Sysroot": "<TEMP>/web",
+      "Manifest": {
+        "Program": "/entrypoint.sh",
+        "Args": [
+          "/entrypoint.sh"
+        ],
+        "RebootOnExit": false,
+        "BaseVolumeSz": "256m",
+        "DisableArgsCopy": true,
+        "RunConfig": {
+          "Ports": [],
+          "UDPPorts": []
+        },
+        "ManifestPassthrough": {
+          "cwd": "/usr/src/app"
+        }
+      },
+      "PostUp": "",
+      "PostUpFile": "post-up-web.sh",
+      "PostUpPreserve": null
+    }
+  ],
+  "Report": [
+    {
+      "Service": "web",
+      "Kind": "observed",
+      "Key": "program",
+      "Message": "program /entrypoint.sh (observed from the image; the choice of the program is an estimate)"
+    },
+    {
+      "Service": "web",
+      "Kind": "approximated",
+      "Key": "working_dir",
+      "Message": "cwd /usr/src/app is set in the package manifest (the working directory of the image, as observed)"
+    },
+    {
+      "Service": "web",
+      "Kind": "unsupported",
+      "Key": "launcher child",
+      "Message": "the program, a script of the image or an init, started npm (script \"s00\"), npm (script \"s01\"), npm (script \"s02\"), npm (script \"s03\"), npm (script \"s04\"), npm (script \"s05\"), npm (script \"s06\"), npm (script \"s07\"), npm (script \"s08\"), npm (script \"s09\"), npm (script \"s10\"), npm (script \"s11\"), npm (script \"s12\"), npm (script \"s13\"), npm (script \"s14\"), npm (script \"s15\"), npm (script \"s16\"), npm (script \"s17\"), npm (script \"s18\"), npm (script \"s19\") and 5 more as a child process, and a launcher cannot run on nanos (no fork). Run the node command it leads to directly. Read the command in the CMD or ENTRYPOINT of the Dockerfile"
+    }
+  ]
+}

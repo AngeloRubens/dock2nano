@@ -1,0 +1,3 @@
+write-tree	TestGoldenWriteTree
+write-tree-hub-package	TestGoldenWriteTreeHubPackage
+write-tree-three-services	TestGoldenWriteTreeThreeServices

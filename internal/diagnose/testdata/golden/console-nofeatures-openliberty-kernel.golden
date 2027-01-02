@@ -1,0 +1,14 @@
+{
+  "Findings": [
+    {
+      "Kind": "nofeatures",
+      "Line": 10,
+      "Evidence": "[AUDIT   ] CWWKF0012I: The server installed the following features: [].",
+      "Path": "",
+      "Meaning": "the Liberty server started and installed no features (the list is empty): it opens no port, because the endpoints it would serve are features.",
+      "Advice": "Not repairable by copying a file. The kernel images of Liberty (kernel in the tag) contain no features; the Dockerfile that builds on them installs them (installUtility or featureUtility) or the server.xml lists features the image does not have (the console may show CWWKF0001E for one). Use a Liberty image with the features, or an image whose Dockerfile installs them. Seen in the openliberty-kernel-ubi17 and wlp-ga-kernel-ubi21 rows of the corpus.",
+      "Repairable": false
+    }
+  ],
+  "Class": "output"
+}

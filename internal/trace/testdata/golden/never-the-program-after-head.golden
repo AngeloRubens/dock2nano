@@ -1,0 +1,21 @@
+{
+  "Exec": {
+    "Pid": "8",
+    "Path": "/usr/bin/head",
+    "Argv": [
+      "head",
+      "x"
+    ],
+    "Line": 4,
+    "PassedOver": null,
+    "JVMLauncher": false,
+    "NotRun": null,
+    "Beside": [
+      "java -jar app.jar"
+    ],
+    "BesideNear": true,
+    "BeforeWaiter": null,
+    "ChildLaunchers": null
+  },
+  "Ok": true
+}

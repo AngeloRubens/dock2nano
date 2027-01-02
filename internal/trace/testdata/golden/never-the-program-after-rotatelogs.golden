@@ -1,0 +1,22 @@
+{
+  "Exec": {
+    "Pid": "7",
+    "Path": "/opt/java/bin/java",
+    "Argv": [
+      "java",
+      "-jar",
+      "app.jar"
+    ],
+    "Line": 2,
+    "PassedOver": null,
+    "JVMLauncher": false,
+    "NotRun": null,
+    "Beside": [
+      "rotatelogs"
+    ],
+    "BesideNear": false,
+    "BeforeWaiter": null,
+    "ChildLaunchers": null
+  },
+  "Ok": true
+}

@@ -1,0 +1,4 @@
+{"time":"2026-11-28T20:09:33.179909783Z","level":"INFO","msg":"lock backend initialized","logger":"lock","driver":"memory"}
+handle_serve_command: Function call error:
+	serve error from the plugin *jobs.Plugin stopping execution, error: jobs_plugin_serve: WorkerAllocate:
+	static_pool_allocate_workers: fork/exec /usr/local/bin/php: function not implemented

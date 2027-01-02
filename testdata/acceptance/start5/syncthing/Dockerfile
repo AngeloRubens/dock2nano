@@ -1,0 +1,3 @@
+FROM syncthing/syncthing:2
+ENV STGUIADDRESS=0.0.0.0:8384
+EXPOSE 8384

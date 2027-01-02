@@ -1,0 +1,18 @@
+{
+  "Exec": {
+    "Pid": "7",
+    "Path": "/srv/other",
+    "Argv": [
+      "other"
+    ],
+    "Line": 5,
+    "PassedOver": null,
+    "JVMLauncher": false,
+    "NotRun": null,
+    "Beside": null,
+    "BesideNear": false,
+    "BeforeWaiter": null,
+    "ChildLaunchers": null
+  },
+  "Ok": true
+}

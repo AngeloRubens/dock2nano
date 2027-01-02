@@ -1,0 +1,68 @@
+error: <none>
+{
+  "Arch": "amd64",
+  "Compose": {
+    "Packages": [
+      {
+        "Pkg": "web",
+        "Name": "proj_web",
+        "Local": true,
+        "Arch": "amd64",
+        "BaseVolumeSz": "256m"
+      }
+    ],
+    "DNSSearch": null
+  },
+  "Services": [
+    {
+      "Name": "web",
+      "PackageName": "proj_web",
+      "Sysroot": "<TEMP>/web",
+      "Manifest": {
+        "Program": "/app/Web",
+        "Args": [
+          "/app/Web"
+        ],
+        "RebootOnExit": false,
+        "BaseVolumeSz": "256m",
+        "DisableArgsCopy": true,
+        "RunConfig": {
+          "Ports": [],
+          "UDPPorts": []
+        },
+        "ManifestPassthrough": {
+          "cwd": "/usr/src/app"
+        }
+      },
+      "PostUp": "",
+      "PostUpFile": "post-up-web.sh",
+      "PostUpPreserve": null
+    }
+  ],
+  "Report": [
+    {
+      "Service": "web",
+      "Kind": "observed",
+      "Key": "program",
+      "Message": "program /app/Web (observed from the image; the choice of the program is an estimate)"
+    },
+    {
+      "Service": "web",
+      "Kind": "approximated",
+      "Key": "working_dir",
+      "Message": "cwd /usr/src/app is set in the package manifest (the working directory of the image, as observed)"
+    },
+    {
+      "Service": "web",
+      "Kind": "note",
+      "Key": "hosts",
+      "Message": "the /etc/hosts of the container is not carried (docker writes it for that container); the package gets one that names localhost"
+    },
+    {
+      "Service": "web",
+      "Kind": "note",
+      "Key": "tmp",
+      "Message": "the package carries an empty /tmp: nanos has none, and a program that makes a temporary file there stops at the first try (PHP: OPcache makes its lock file there, and php -S, php-fpm and apache with mod_php end with \"Unable to create lock file: No such file or directory\" without it)"
+    }
+  ]
+}

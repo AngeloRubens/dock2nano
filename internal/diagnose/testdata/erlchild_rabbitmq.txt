@@ -1,0 +1,6 @@
+[0.350429] getsockopt unimplemented: fd 17, level 0, optname 1
+[0.520875] getsockopt unimplemented: fd 17, level 0, optname 1
+[0.865599] getsockopt unimplemented: fd 17, level 0, optname 1
+Failed to write to erl_child_setup: 32
+
+Crash dump is being written to: erl_crash.dump...done

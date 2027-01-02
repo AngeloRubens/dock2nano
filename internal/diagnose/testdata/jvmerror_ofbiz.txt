@@ -1,0 +1,36 @@
+Config.java using configuration file start.properties
+Set OFBIZ_HOME to - /ofbiz
+Exception in thread "main" java.lang.NoClassDefFoundError: org/apache/xerces/parsers/DOMParser
+	at org.apache.ofbiz.base.component.ComponentLoaderConfig.parseDocumentFromUrl(ComponentLoaderConfig.java:165)
+	at org.apache.ofbiz.base.component.ComponentLoaderConfig.getComponentsFromConfig(ComponentLoaderConfig.java:79)
+	at org.apache.ofbiz.base.component.ComponentLoaderConfig.getRootComponents(ComponentLoaderConfig.java:69)
+	at org.apache.ofbiz.base.container.ComponentContainer.init(ComponentContainer.java:75)
+	at org.apache.ofbiz.base.container.ComponentContainer.init(ComponentContainer.java:58)
+	at org.apache.ofbiz.base.container.ContainerLoader.load(ContainerLoader.java:65)
+	at org.apache.ofbiz.base.start.StartupControlPanel.loadContainers(StartupControlPanel.java:144)
+	at org.apache.ofbiz.base.start.StartupControlPanel.start(StartupControlPanel.java:68)
+	at org.apache.ofbiz.base.start.Start.main(Start.java:96)
+Caused by: java.lang.ClassNotFoundException: org.apache.xerces.parsers.DOMParser
+	at java.base/jdk.internal.loader.BuiltinClassLoader.loadClass(BuiltinClassLoader.java:580)
+	at java.base/java.lang.ClassLoader.loadClass(ClassLoader.java:490)
+	... 9 more
+2026-12-11T15:45:52.164063586Z Thread-0 ERROR Cannot start ShutdownCallbackRegistry, already shutting down.
+Exception in thread "Thread-0" java.lang.ExceptionInInitializerError
+	at org.apache.ofbiz.base.util.Debug.<clinit>(Debug.java:58)
+	at org.apache.ofbiz.base.container.ContainerLoader.unload(ContainerLoader.java:163)
+	at org.apache.ofbiz.base.start.StartupControlPanel.shutdownServer(StartupControlPanel.java:110)
+	at org.apache.ofbiz.base.start.StartupControlPanel.lambda$start$0(StartupControlPanel.java:63)
+	at java.base/java.lang.Thread.run(Thread.java:1474)
+Caused by: java.lang.IllegalStateException: Shutdown in progress
+	at java.base/java.lang.ApplicationShutdownHooks.add(ApplicationShutdownHooks.java:67)
+	at java.base/java.lang.Runtime.addShutdownHook(Runtime.java:230)
+	at org.apache.logging.log4j.core.util.DefaultShutdownCallbackRegistry.addShutdownHook(DefaultShutdownCallbackRegistry.java:164)
+	at org.apache.logging.log4j.core.util.DefaultShutdownCallbackRegistry.start(DefaultShutdownCallbackRegistry.java:150)
+	at org.apache.logging.log4j.core.impl.Log4jContextFactory.initializeShutdownCallbackRegistry(Log4jContextFactory.java:133)
+	at org.apache.logging.log4j.core.impl.Log4jContextFactory.<init>(Log4jContextFactory.java:96)
+	at org.apache.logging.log4j.core.impl.Log4jContextFactory.<init>(Log4jContextFactory.java:61)
+	at org.apache.logging.log4j.util.LazyUtil$SafeLazy.value(LazyUtil.java:113)
+	at org.apache.logging.log4j.util.Lazy.get(Lazy.java:40)
+	at org.apache.logging.log4j.core.impl.Log4jProvider.getLoggerContextFactory(Log4jProvider.java:97)
+	at org.apache.logging.log4j.LogManager.<clinit>(LogManager.java:63)
+	... 5 more

@@ -1,0 +1,30 @@
+=== home/ -rwxr-xr-x
+=== home/.ops/ -rwxr-xr-x
+=== home/.ops/local_packages/ -rwxr-xr-x
+=== home/.ops/local_packages/amd64/ -rwxr-xr-x
+=== home/.ops/local_packages/amd64/web/ -rwxr-xr-x
+=== home/.ops/local_packages/amd64/web/package.manifest -rw-------
+{
+  "Program": "/web",
+  "RebootOnExit": false,
+  "RunConfig": {
+    "Ports": [],
+    "UDPPorts": []
+  }
+}
+=== home/.ops/local_packages/amd64/web/sysroot/ -rwxr-xr-x
+=== home/.ops/local_packages/amd64/web/sysroot/web -rwxr-xr-x
+web
+=== out/ -rwxr-xr-x
+=== out/compose.yaml -rw-r--r--
+packages:
+  - pkg: eyberg/ops-dns:0.0.1
+    name: ops-dns
+  - pkg: web
+    name: web
+    local: true
+    arch: amd64
+  - pkg: eyberg/nginx:1.28.3
+    name: proxy
+    arch: amd64
+    base_volume_sz: 200m

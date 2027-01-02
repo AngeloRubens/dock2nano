@@ -1,0 +1,14 @@
+{
+  "Findings": [
+    {
+      "Kind": "openfailed",
+      "Line": 1,
+      "Evidence": "nginx: [alert] could not open error log file: open() \"/var/log/nginx/error.log\" failed (2: No such file or directory)",
+      "Path": "/var/log/nginx/error.log",
+      "Meaning": "the program (nginx) could not open /var/log/nginx/error.log: the path does not exist in the guest.",
+      "Advice": "Not repaired by copying a file: a log path of the official images is a link to the console stream (/dev/stderr) or its directory is made at the start of the container, and the guest has neither. Seen in the nginx-unprivileged and nginx-hello-nonroot rows of the corpus (/var/log/nginx/error.log). Point the log at a path that exists in the package (error_log in nginx.conf), or make the directory; whether the program then starts was not tried here.",
+      "Repairable": false
+    }
+  ],
+  "Class": "output"
+}

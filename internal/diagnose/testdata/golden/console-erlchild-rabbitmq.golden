@@ -1,0 +1,14 @@
+{
+  "Findings": [
+    {
+      "Kind": "erlchild",
+      "Line": 4,
+      "Evidence": "Failed to write to erl_child_setup: 32",
+      "Path": "32",
+      "Meaning": "the Erlang runtime could not talk to its helper erl_child_setup (error 32); the runtime starts that helper as a child process and nanos runs one process with no fork (docs/limits.md, section \"No fork\"). That the missing fork is the cause is a reading of the message, not something the console says.",
+      "Advice": "Not repairable by copying a file. Erlang programs (RabbitMQ, CouchDB) need the runtime to run without the helper process; no such setting was tried here. Seen in the rabbitmq-management row of the corpus, which ends with a crash dump.",
+      "Repairable": false
+    }
+  ],
+  "Class": "output"
+}

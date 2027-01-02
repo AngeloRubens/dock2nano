@@ -1,0 +1,2 @@
+[2.090161] en1: assigned FE80::CC1E:F8FF:FEC7:2D18
+[3.129547] en1: assigned 192.168.33.68

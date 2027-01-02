@@ -1,0 +1,8 @@
+[
+  {
+    "Service": "db",
+    "Kind": "unsupported",
+    "Key": "hub config",
+    "Message": "the files carried from your image cannot be opened (open : no such file or directory); the directives master_process off; daemon off; worker_processes 1 were not applied"
+  }
+]

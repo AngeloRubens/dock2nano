@@ -1,0 +1,9 @@
+no sysroot in package
+spawning instance..
+couldn't find mac
+mac is an empty string
+couldn't find mac
+mac is an empty string
+couldn't find mac
+mac is an empty string
+ip timeout

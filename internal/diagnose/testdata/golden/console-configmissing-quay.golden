@@ -1,0 +1,14 @@
+{
+  "Findings": [
+    {
+      "Kind": "configmissing",
+      "Line": 1,
+      "Evidence": "time=\"2026-12-11T16:00:44Z\" level=fatal msg=\"open /quay-registry/conf/stack/config.yaml: no such file or directory\"",
+      "Path": "/quay-registry/conf/stack/config.yaml",
+      "Meaning": "the program opened /quay-registry/conf/stack/config.yaml while it started and the package does not have it.",
+      "Advice": "Give --package and --image with --repair to copy the file from the image to the same path in the package, then run ops again. If the repair says that the image does not have the path, the file is probably not part of the image: it is a bind mount or a volume of the compose file of the project (observed with glance, whose /app/config/glance.yml is bound from the project). Convert with the compose file (-f docker-compose.yml): a bind mount is converted by copying its files, and the report lists every volume of the service under volumes[N]; a named or anonymous volume is not kept (docs/limits.md, sections \"Volumes\" and \"Programs that need a config file, variables or another service\"). That the file is a mount is a likely cause, not something the console shows.",
+      "Repairable": true
+    }
+  ],
+  "Class": "output"
+}

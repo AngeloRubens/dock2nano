@@ -1,0 +1,7 @@
+# One service: a Quarkus application on an Alpine (musl) JVM that has no glibc twin
+# (docs/jvm-glibc.md). The file is not changed by the tool.
+services:
+  camelbee:
+    image: camelbee/camelbee-generator:4.2.1
+    ports:
+      - "8090:8090"

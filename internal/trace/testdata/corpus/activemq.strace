@@ -1,0 +1,4 @@
+9     execve("/usr/local/bin/entrypoint.sh", ["/usr/local/bin/entrypoint.sh", "activemq", "console"], 0x7ffd9c87dc50 /* 12 vars */) = 0
+9     clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7f947ce19a10) = 10
+10    +++ exited with 127 +++
+9     +++ exited with 127 +++

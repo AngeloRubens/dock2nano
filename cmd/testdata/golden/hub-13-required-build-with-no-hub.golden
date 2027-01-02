@@ -1,0 +1,68 @@
+=== args ===
+["convert" "--no-hub"]
+=== exit ===
+1
+=== stdout ===
+This is what was observed from the images and read from the compose file, not a guarantee: review it before you use it.
+
+service web:
+  unsupported service: nginx is in the table of builds that must be used whole (eyberg/nginx; a test row); --no-hub turns the hub off, so it cannot be converted; it is not converted
+=== stderr ===
+web: observing nginx:1.28.0 for 30 seconds
+dock2nano: no service could be converted: see the report
+=== plan ===
+(none written)
+=== sysroots at the write ===
+
+=== writer options ===
+null
+=== removed ===
+[
+  "<TEMP>/1"
+]
+=== observations ===
+[
+  {
+    "Image": "nginx:1.28.0",
+    "Pull": false,
+    "TargetExecutable": "",
+    "Entrypoint": [],
+    "Cmd": null,
+    "Args": null,
+    "ReadFiles": [
+      "/etc/apache2/envvars"
+    ],
+    "Env": null,
+    "WorkingDir": "",
+    "User": "",
+    "Binds": null,
+    "Network": "dock2nano-<NET>",
+    "NetworkAliases": [
+      "web"
+    ],
+    "Seconds": 30,
+    "Verbose": false,
+    "LogSet": true,
+    "ProbeSet": false,
+    "Exercise": null,
+    "ExerciseHost": "",
+    "ExerciseCmd": "",
+    "RunCommandSet": false,
+    "NoJDKLibs": false,
+    "KeepTrace": "",
+    "Hostname": "web",
+    "TakenNames": [
+      "web"
+    ],
+    "ServiceName": "web"
+  }
+]
+=== docker calls ===
+[
+  "has nginx:1.28.0",
+  "inspect nginx:1.28.0"
+]
+=== hub calls ===
+null
+=== nginx.conf at the writer ===
+

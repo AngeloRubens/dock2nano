@@ -1,0 +1,13 @@
+# Names and patterns that the decisions per program use, in groups with a
+# name. A group is a list of names or {pattern: regular expression}. Each use
+# points to the group it has today: the groups are not merged, because they
+# are different sets (see docs/catalog.md).
+interpreters:
+  # the interpreters whose first argument can be a script that has a row of its
+  # own (puma is run by ruby, celery by python); cmd/convert.go
+  script_runners: {pattern: '^(ruby[0-9.]*|perl|python[0-9.]*)$'}
+  # the programs that are a shell: the command line of one (-c) is read as a
+  # launcher or a command; internal/trace/launcher.go. Not the same set as the
+  # shells of internal/trace/trace.go or internal/spec/nodelaunchers. The
+  # interpreters of a launcher in launcher.go are these shells, node and nodejs.
+  shells: [sh, bash, dash, ash, zsh, ksh, mksh]

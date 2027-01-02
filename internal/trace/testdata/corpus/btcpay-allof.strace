@@ -1,0 +1,33 @@
+9     execve("/app/docker-entrypoint.sh", ["/app/docker-entrypoint.sh"], 0x7ffc78896f20 /* 12 vars */) = 0
+9     execve("/usr/local/sbin/bash", ["bash", "/app/docker-entrypoint.sh"], 0x7ffe57e5aef8 /* 12 vars */) = -1 ENOENT (No such file or directory)
+9     execve("/usr/local/bin/bash", ["bash", "/app/docker-entrypoint.sh"], 0x7ffe57e5aef8 /* 12 vars */) = -1 ENOENT (No such file or directory)
+9     execve("/usr/sbin/bash", ["bash", "/app/docker-entrypoint.sh"], 0x7ffe57e5aef8 /* 12 vars */) = -1 ENOENT (No such file or directory)
+9     execve("/usr/bin/bash", ["bash", "/app/docker-entrypoint.sh"], 0x7ffe57e5aef8 /* 12 vars */) = 0
+9     clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fcbb26f2a10) = 10
+10    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fcbb26f2a10) = 11
+10    clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fcbb26f2a10) = 12
+11    execve("/sbin/ip", ["/sbin/ip", "route"], 0x55d7e2665040 /* 15 vars */ <unfinished ...>
+11    <... execve resumed>)             = 0
+12    execve("/usr/bin/awk", ["awk", "/default/ { print $3 }"], 0x55d7e2665040 /* 15 vars */ <unfinished ...>
+12    <... execve resumed>)             = 0
+11    +++ exited with 0 +++
+12    +++ exited with 0 +++
+10    +++ exited with 0 +++
+9     execve("/usr/bin/dotnet", ["dotnet", "BTCPayServer.dll"], 0x55d7e2665040 /* 14 vars */) = 0
+9     clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7fb1b593b990, parent_tid=0x7fb1b593b990, exit_signal=0, stack=0x7fb1b493b000, stack_size=0xffff80, tls=0x7fb1b593b6c0} => {parent_tid=[19]}, 88) = 19
+9     clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7fb1b492b990, parent_tid=0x7fb1b492b990, exit_signal=0, stack=0x7fb1b392b000, stack_size=0xffff80, tls=0x7fb1b492b6c0} => {parent_tid=[20]}, 88) = 20
+9     clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7fb1b38df990, parent_tid=0x7fb1b38df990, exit_signal=0, stack=0x7fb1b28df000, stack_size=0xffff80, tls=0x7fb1b38df6c0} => {parent_tid=[21]}, 88) = 21
+9     clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7fb1b28de990, parent_tid=0x7fb1b28de990, exit_signal=0, stack=0x7fb1b18de000, stack_size=0xffff80, tls=0x7fb1b28de6c0} => {parent_tid=[22]}, 88) = 22
+9     clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7fb1b16e1990, parent_tid=0x7fb1b16e1990, exit_signal=0, stack=0x7fb1b1661000, stack_size=0x7ff80, tls=0x7fb1b16e16c0} => {parent_tid=[23]}, 88) = 23
+9     clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7fb1b1637990, parent_tid=0x7fb1b1637990, exit_signal=0, stack=0x7fb1b15b7000, stack_size=0x7ff80, tls=0x7fb1b16376c0} => {parent_tid=[24]}, 88) = 24
+9     clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7fb1b158d990, parent_tid=0x7fb1b158d990, exit_signal=0, stack=0x7fb1b150d000, stack_size=0x7ff80, tls=0x7fb1b158d6c0} => {parent_tid=[25]}, 88) = 25
+9     clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7fb1b14e3990, parent_tid=0x7fb1b14e3990, exit_signal=0, stack=0x7fb1b1463000, stack_size=0x7ff80, tls=0x7fb1b14e36c0} => {parent_tid=[26]}, 88) = 26
+9     clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7fb1b145e990, parent_tid=0x7fb1b145e990, exit_signal=0, stack=0x7fb1b045e000, stack_size=0xffff80, tls=0x7fb1b145e6c0} => {parent_tid=[27]}, 88) = 27
+9     clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7fb1aefff990, parent_tid=0x7fb1aefff990, exit_signal=0, stack=0x7fb1adfff000, stack_size=0xffff80, tls=0x7fb1aefff6c0} => {parent_tid=[28]}, 88) = 28
+9     clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7fb135500990, parent_tid=0x7fb135500990, exit_signal=0, stack=0x7fb134500000, stack_size=0xffff80, tls=0x7fb1355006c0} => {parent_tid=[35]}, 88) = 35
+9     clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f7072f03990, parent_tid=0x7f7072f03990, exit_signal=0, stack=0x7f7071f03000, stack_size=0xffff80, tls=0x7f7072f036c0} => {parent_tid=[36]}, 88) = 36
+9     clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f7071f02990, parent_tid=0x7f7071f02990, exit_signal=0, stack=0x7f7071ec2000, stack_size=0x3ff80, tls=0x7f7071f026c0} => {parent_tid=[37]}, 88) = 37
+36    clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f7071ec1990, parent_tid=0x7f7071ec1990, exit_signal=0, stack=0x7f7070ec1000, stack_size=0xffff80, tls=0x7f7071ec16c0} => {parent_tid=[38]}, 88) = 38
+35    clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f705ffff990, parent_tid=0x7f705ffff990, exit_signal=0, stack=0x7f705efff000, stack_size=0xffff80, tls=0x7f705ffff6c0} => {parent_tid=[39]}, 88) = 39
+9     clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f705effe990, parent_tid=0x7f705effe990, exit_signal=0, stack=0x7f705dffe000, stack_size=0xffff80, tls=0x7f705effe6c0} => {parent_tid=[40]}, 88) = 40
+9     clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7f705d251990, parent_tid=0x7f705d251990, exit_signal=0, stack=0x7f705c251000, stack_size=0xffff80, tls=0x7f705d2516c0} => {parent_tid=[41]}, 88) = 41

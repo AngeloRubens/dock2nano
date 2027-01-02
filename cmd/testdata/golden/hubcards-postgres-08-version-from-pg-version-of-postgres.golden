@@ -1,0 +1,182 @@
+=== args ===
+["convert"]
+=== exit ===
+0
+=== stdout ===
+This is what was observed from the images and read from the compose file, not a guarantee: review it before you use it.
+
+service db:
+  unsupported hub files: the configuration, extensions and data of your image are not carried: the package holds the files of the hub build, so your configuration files do not apply to it
+  unsupported hub credentials: in a CI run the hub package francescolavra/postgres 16.2 accepted the user postgres without a password (none was sent), whether or not POSTGRES_PASSWORD was set; the password of your image should not be taken to be in effect
+  unsupported hub entrypoint: the entrypoint of your image does not run with the package of the hub: POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_PASSWORD_FILE, POSTGRES_INITDB_ARGS and the files of /docker-entrypoint-initdb.d are ignored: no database, user, password or script. Run 44908630495 (francescolavra/postgres 16.2): the database "example" did not exist after the start, the backend of spring-postgres gave no answer (console: database "example" does not exist); after a CREATE DATABASE over the network it answered 200. Connect as the superuser, here postgres, with -d to an existing database (postgres and template1 exist in both packages, run 44910340290). No database has to be created: with neither POSTGRES_DB nor POSTGRES_USER set (or set to postgres) the entrypoint would use the database postgres, which exists in the package. This tool does not run these commands; the end of this item says whether it wrote a script for them. In francescolavra/postgres 16.2 a database named postgres exists, so psql -U postgres without -d connects (run 44908630495 ran psql -U postgres without -d; CREATE DATABASE worked). The superuser of eyberg/postgresql 11.3.0 is eyberg, the role postgres does not exist there (run 44909583390). The database has to exist before the application connects: in run 44908630495 the backend connected about 43 s after CREATE DATABASE (13:29:34.95; HikariPool-1 starting at 13:30:17.893) and ops compose up starts all instances together, so a sooner connection fails unless the application retries. A second boot of the same disk after an unclean stop did not start postgres: FATAL, pre-existing shared memory block (key 5432001 for eyberg/postgresql 11.3.0, key 896 for francescolavra/postgres 16.2) is still in use (run 44910340290, boot 2); it comes from the postmaster.pid left by the first boot, the file itself was not seen. Data kept across a restart was not measured, nor the database after ops compose builds the image again at each up. No script is written for it: the names this tool knows give nothing to create.
+  approximated hub package: this program must use the build of the hub whole (postgres starts a process per connection and nanos runs one process; the hub builds run it with threads). The package is francescolavra/postgres 16.2 (sha256 7a1fbdceb9f645836eaecae5e119fd99aa45068b1a3000f1d211e9b98b46fd2d, published by francescolavra), with its own files, program and arguments; the files observed from your image are not in it. Versions: the hub package has the same version as your image (16.2)
+  note user: the package of the hub runs as root in /; neither the compose file nor the image names another user or directory
+  note hub result: not run by this conversion; see the runs in the hub entrypoint item
+  note post-up script: no script post-up-db.sh is written: the names this tool knows give nothing to create
+  observed program: program /postgres and 2 arguments, which are in package.manifest (those of the package of the hub, used whole; they were not observed from your image)
+
+Written:
+  <DIR>/nanos/compose.yaml
+
+Next steps:
+  OPS_HOME=/home/u ops pkg get eyberg/ops-dns:0.0.1    (once, if you do not have it yet)
+  sudo env OPS_HOME=/home/u PATH="$PATH" ops compose up -f <DIR>/nanos/compose.yaml
+  to stop: (cd <DIR>/nanos && sudo env OPS_HOME=/home/u PATH="$PATH" ops compose down)    (run it before you convert again: ops finds the bridge by the content of compose.yaml. ops compose down reads the compose.yaml of the current directory only, and deletes every local instance of that ops home, not only these)
+=== stderr ===
+db: observing postgres:latest for 30 seconds
+=== plan 1 ===
+{
+  "Arch": "amd64",
+  "Compose": {
+    "Packages": [
+      {
+        "Pkg": "db",
+        "Name": "001_db",
+        "Local": true,
+        "Arch": "amd64",
+        "BaseVolumeSz": "256m"
+      }
+    ],
+    "DNSSearch": null
+  },
+  "Services": [
+    {
+      "Name": "db",
+      "PackageName": "001_db",
+      "Sysroot": "<TMPDIR>/dock2nano-hub-<RAND>",
+      "Manifest": {
+        "Program": "/postgres",
+        "Args": [
+          "./postgres",
+          "-D",
+          "db"
+        ],
+        "RebootOnExit": false,
+        "BaseVolumeSz": "256m",
+        "DisableArgsCopy": true,
+        "RunConfig": {
+          "Ports": [],
+          "UDPPorts": []
+        },
+        "ManifestPassthrough": {
+          "cwd": "/"
+        }
+      },
+      "PostUp": "",
+      "PostUpFile": "post-up-db.sh",
+      "PostUpPreserve": [
+        "PGHOST",
+        "POSTUP_TRIES"
+      ]
+    }
+  ],
+  "Report": [
+    {
+      "Service": "db",
+      "Kind": "observed",
+      "Key": "program",
+      "Message": "program /postgres and 2 arguments, which are in package.manifest (those of the package of the hub, used whole; they were not observed from your image)"
+    },
+    {
+      "Service": "db",
+      "Kind": "note",
+      "Key": "user",
+      "Message": "the package of the hub runs as root in /; neither the compose file nor the image names another user or directory"
+    },
+    {
+      "Service": "db",
+      "Kind": "approximated",
+      "Key": "hub package",
+      "Message": "this program must use the build of the hub whole (postgres starts a process per connection and nanos runs one process; the hub builds run it with threads). The package is francescolavra/postgres 16.2 (sha256 7a1fbdceb9f645836eaecae5e119fd99aa45068b1a3000f1d211e9b98b46fd2d, published by francescolavra), with its own files, program and arguments; the files observed from your image are not in it. Versions: the hub package has the same version as your image (16.2)"
+    },
+    {
+      "Service": "db",
+      "Kind": "unsupported",
+      "Key": "hub files",
+      "Message": "the configuration, extensions and data of your image are not carried: the package holds the files of the hub build, so your configuration files do not apply to it"
+    },
+    {
+      "Service": "db",
+      "Kind": "note",
+      "Key": "hub result",
+      "Message": "not run by this conversion; see the runs in the hub entrypoint item"
+    },
+    {
+      "Service": "db",
+      "Kind": "unsupported",
+      "Key": "hub credentials",
+      "Message": "in a CI run the hub package francescolavra/postgres 16.2 accepted the user postgres without a password (none was sent), whether or not POSTGRES_PASSWORD was set; the password of your image should not be taken to be in effect"
+    },
+    {
+      "Service": "db",
+      "Kind": "unsupported",
+      "Key": "hub entrypoint",
+      "Message": "the entrypoint of your image does not run with the package of the hub: POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_PASSWORD_FILE, POSTGRES_INITDB_ARGS and the files of /docker-entrypoint-initdb.d are ignored: no database, user, password or script. Run 44908630495 (francescolavra/postgres 16.2): the database \"example\" did not exist after the start, the backend of spring-postgres gave no answer (console: database \"example\" does not exist); after a CREATE DATABASE over the network it answered 200. Connect as the superuser, here postgres, with -d to an existing database (postgres and template1 exist in both packages, run 44910340290). No database has to be created: with neither POSTGRES_DB nor POSTGRES_USER set (or set to postgres) the entrypoint would use the database postgres, which exists in the package. This tool does not run these commands; the end of this item says whether it wrote a script for them. In francescolavra/postgres 16.2 a database named postgres exists, so psql -U postgres without -d connects (run 44908630495 ran psql -U postgres without -d; CREATE DATABASE worked). The superuser of eyberg/postgresql 11.3.0 is eyberg, the role postgres does not exist there (run 44909583390). The database has to exist before the application connects: in run 44908630495 the backend connected about 43 s after CREATE DATABASE (13:29:34.95; HikariPool-1 starting at 13:30:17.893) and ops compose up starts all instances together, so a sooner connection fails unless the application retries. A second boot of the same disk after an unclean stop did not start postgres: FATAL, pre-existing shared memory block (key 5432001 for eyberg/postgresql 11.3.0, key 896 for francescolavra/postgres 16.2) is still in use (run 44910340290, boot 2); it comes from the postmaster.pid left by the first boot, the file itself was not seen. Data kept across a restart was not measured, nor the database after ops compose builds the image again at each up. No script is written for it: the names this tool knows give nothing to create."
+    },
+    {
+      "Service": "db",
+      "Kind": "note",
+      "Key": "post-up script",
+      "Message": "no script post-up-db.sh is written: the names this tool knows give nothing to create"
+    }
+  ]
+}
+=== sysroots at the write ===
+service db sysroot <TMPDIR>/dock2nano-hub-<RAND>
+  postgres: "ELF"
+=== writer options ===
+null
+=== removed ===
+[
+  "<TEMP>/1",
+  "<TMPDIR>/dock2nano-hub-<RAND>"
+]
+=== observations ===
+[
+  {
+    "Image": "postgres:latest",
+    "Pull": false,
+    "TargetExecutable": "",
+    "Entrypoint": [],
+    "Cmd": null,
+    "Args": null,
+    "ReadFiles": [
+      "/etc/apache2/envvars"
+    ],
+    "Env": null,
+    "WorkingDir": "",
+    "User": "",
+    "Binds": null,
+    "Network": "dock2nano-<NET>",
+    "NetworkAliases": [
+      "db"
+    ],
+    "Seconds": 30,
+    "Verbose": false,
+    "LogSet": true,
+    "ProbeSet": false,
+    "Exercise": null,
+    "ExerciseHost": "",
+    "ExerciseCmd": "",
+    "RunCommandSet": false,
+    "NoJDKLibs": false,
+    "KeepTrace": "",
+    "Hostname": "db",
+    "TakenNames": [
+      "db"
+    ],
+    "ServiceName": "db"
+  }
+]
+=== docker calls ===
+[
+  "has postgres:latest",
+  "inspect postgres:latest"
+]
+=== hub calls ===
+[
+  "manifest",
+  "whole francescolavra/postgres 16.2"
+]
+=== nginx.conf at the writer ===
+

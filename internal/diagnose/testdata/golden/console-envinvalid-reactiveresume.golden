@@ -1,0 +1,14 @@
+{
+  "Findings": [
+    {
+      "Kind": "envinvalid",
+      "Line": 1,
+      "Evidence": "❌ Invalid environment variables: [",
+      "Path": "APP_URL,DATABASE_URL,AUTH_SECRET",
+      "Meaning": "the program checked its environment at the start and stopped: the variables it lists are missing or not valid (APP_URL, DATABASE_URL, AUTH_SECRET). It is the program that stopped, not nanos (docs/limits.md, section \"Programs that need a config file, variables or another service\").",
+      "Advice": "Not repairable by copying a file. Give the variables in the environment of the service in the compose file of the project and convert with it (-f); the values are the user's, the tool does not make them up. A variable that names another service (a database address) needs that service next to it; whether the program then starts was not measured here.",
+      "Repairable": false
+    }
+  ],
+  "Class": "output"
+}

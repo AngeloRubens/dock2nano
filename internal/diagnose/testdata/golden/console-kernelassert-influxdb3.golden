@@ -1,0 +1,14 @@
+{
+  "Findings": [
+    {
+      "Kind": "kernelassert",
+      "Line": 11,
+      "Evidence": "assertion buffer_extend(b, readlen) failed at /home/circleci/project/src/unix/exec.c:484 (IP 0xffffffffeee9f408) in elf_check_extend()",
+      "Path": "/home/circleci/project/src/unix/exec.c:484",
+      "Meaning": "the kernel of the guest stopped on a failed assertion (buffer_extend(b, readlen)) at /home/circleci/project/src/unix/exec.c:484. It is a crash of the kernel, not of the program; its cause is not known.",
+      "Advice": "Not repairable. Run ops again, with the newer nanos kernel if there is one, and report the line to nanos with the package. Seen in the influxdb3-core row of the corpus (exec.c, elf_check_extend, while the kernel read the ELF of the program).",
+      "Repairable": false
+    }
+  ],
+  "Class": "output"
+}

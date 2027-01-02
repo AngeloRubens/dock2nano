@@ -1,0 +1,14 @@
+{
+  "Error": "<none>",
+  "Decisions": [
+    {
+      "Line": 1,
+      "Base": "golang:1.22-alpine",
+      "Twin": "",
+      "Note": "alpine stage kept: the builder was kept because its output is copied into a stage FROM gcr.io/distroless/static (exact prefix), which has no libc to link against",
+      "Kind": ""
+    }
+  ],
+  "Unknown": null,
+  "Rewritten": "FROM golang:1.22-alpine AS build\nRUN go build -o /app .\nFROM gcr.io/distroless/static:nonroot\nCOPY --from=build /app /app\n"
+}

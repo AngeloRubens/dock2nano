@@ -1,0 +1,25 @@
+❌ Invalid environment variables: [
+  {
+    expected: 'string',
+    code: 'invalid_type',
+    path: [ 'APP_URL' ],
+    message: 'Invalid input: expected string, received undefined'
+  },
+  {
+    expected: 'string',
+    code: 'invalid_type',
+    path: [ 'DATABASE_URL' ],
+    message: 'Invalid input: expected string, received undefined'
+  },
+  {
+    expected: 'string',
+    code: 'invalid_type',
+    path: [ 'AUTH_SECRET' ],
+    message: 'Invalid input: expected string, received undefined'
+  }
+]
+file:///app/node_modules/.pnpm/@t3-oss+env-core@0.13.11_typescript@7.0.2_zod@4.6.7/node_modules/@t3-oss/env-core/dist/index.js:32
+		throw new Error("Invalid environment variables");
+		      ^
+
+Error: Invalid environment variables

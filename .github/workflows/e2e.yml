@@ -1,0 +1,137 @@
+name: e2e
+# Converts examples/two-services and starts it with "ops compose up". It runs on
+# a push whose head commit message contains [e2e], and by hand.
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  up:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[e2e]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      OPS_HOME: /home/runner
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/hub-tarballs
+        with:
+          mode: restore
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: machine
+        run: |
+          ls -l /dev/kvm || echo "no /dev/kvm"
+          nproc; free -m; id
+          docker version --format '{{.Server.Version}}'
+      - name: qemu
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 qemu-utils iproute2 dnsutils dnsmasq >/dev/null
+      - name: ops from source
+        run: |
+          git clone https://github.com/nanovms/ops /tmp/ops-src
+          # pinned to ops master 2177c549, which has the arp fix of PR 1805
+          git -C /tmp/ops-src checkout "$(bash "$GITHUB_WORKSPACE/scripts/nanos-runtime.sh" ops-sha)"
+          # fails when the pinned commit lacks the arp fix of nanovms/ops#1805
+          git -C /tmp/ops-src merge-base --is-ancestor 987e075bbcc71e0384ec86edd2c79e1d908be8ff HEAD
+          cd /tmp/ops-src && git log --oneline | head -1
+          go build -o /tmp/ops .
+          sudo install /tmp/ops /usr/local/bin/ops
+          ops version
+      - uses: ./.github/actions/nanos-runtime
+      - name: kernel and boot image
+        run: |
+          ops version
+          go version -m /usr/local/bin/ops | grep vcs.revision
+      # as a user does it: from the project folder, with no -o
+      - name: convert
+        run: |
+          set -o pipefail
+          mkdir -p /tmp/out /tmp/project
+          go build -o /tmp/d2n .
+          cp -r examples/two-services /tmp/project/
+          cd /tmp/project/two-services
+          docker compose config > /tmp/out/docker-before.txt
+          /tmp/d2n convert --ops-home "$OPS_HOME" --pull --seconds 20 | tee /tmp/out/report.txt
+          cat nanos/compose.yaml
+          # docker compose still takes the file of the user
+          test ! -e compose.yaml
+          docker compose config > /tmp/out/docker-after.txt
+          diff /tmp/out/docker-before.txt /tmp/out/docker-after.txt
+          # a compose file of ops left in the project folder (as a run with -o . leaves it) is the
+          # one that docker compose takes, which is why the tool says to move it
+          cp nanos/compose.yaml compose.yaml
+          code=0; docker compose config > /tmp/out/docker-leftover.txt 2>&1 || code=$?
+          echo "docker compose config with a leftover: exit $code"; head -20 /tmp/out/docker-leftover.txt
+          grep -q 'compose\.yaml' /tmp/out/docker-leftover.txt
+          if cmp -s /tmp/out/docker-before.txt /tmp/out/docker-leftover.txt; then
+            echo "docker compose did not take the leftover compose.yaml"; exit 1
+          fi
+          rm compose.yaml
+          find "$OPS_HOME/.ops/local_packages" -maxdepth 3 | head -20
+          cat "$OPS_HOME"/.ops/local_packages/*/demo_web/package.manifest
+      - name: dns package
+        run: bash "$GITHUB_WORKSPACE/scripts/nanos-runtime.sh" has-dns
+      - name: compose up
+        timeout-minutes: 10
+        run: |
+          cd /tmp/project/two-services
+          # the two lines that the tool printed, run as they are
+          up=$(grep -m1 ' ops compose up -f ' /tmp/out/report.txt | sed 's/^ *//')
+          down=$(grep -m1 '^  to stop: ' /tmp/out/report.txt | sed 's/^ *to stop: //; s/    (run it before you convert again.*//')
+          printf 'up: %s\ndown: %s\n' "$up" "$down"
+          test -n "$up" && test -n "$down"
+          # a file, not a pipe: the qemu processes outlive ops and would hold a pipe open
+          # ops compose waits ten seconds for each address and panics when the dns one is late:
+          # try again, from a clean state
+          for attempt in 1 2 3; do
+            if eval "$up --show-debug" > /tmp/out/up.log 2>&1; then
+              break
+            fi
+            echo "ops compose up failed (attempt $attempt)"
+            grep -v "^no ip found\|^couldn't find mac\|^mac is an empty" /tmp/out/up.log | tail -8 | cut -c1-200
+            eval "$down" > /dev/null 2>&1 || true
+            sleep 5
+            test "$attempt" -lt 3
+          done
+          grep -v "^no ip found\|^couldn't find mac\|^mac is an empty" /tmp/out/up.log | cut -c1-300 | tail -40
+      - name: probe
+        if: always()
+        run: |
+          sleep 15
+          ip -br addr | head -20
+          sudo env OPS_HOME="$OPS_HOME" ops instance list 2>&1 | tee /tmp/out/instances.txt
+          for n in web app dns; do
+            echo "=== console of $n"
+            sudo env OPS_HOME="$OPS_HOME" ops instance logs $n 2>&1 | tail -25 | tee /tmp/out/console-$n.txt
+          done
+          ipof() { grep -o 'assigned 192\.168\.33\.[0-9]*' /tmp/out/console-$1.txt | tail -1 | awk '{print $2}'; }
+          web=$(ipof web); app=$(ipof app)
+          echo "web=$web app=$app"
+          ip neigh show dev ops0
+          for h in $web $app; do ping -c2 -W2 $h || echo "no ping to $h"; done
+          test -n "$web" && test -n "$app"
+          curl -fsS -m 10 "http://$web:8080/" | tee /tmp/out/web.txt
+          curl -fsS -m 10 "http://$app:8081/" | tee /tmp/out/app.txt
+          grep -qx "web ok" /tmp/out/web.txt
+          grep -qx "app ok" /tmp/out/app.txt
+          dnsip=$(grep -o 'assigned 192\.168\.33\.[0-9]*' /tmp/out/console-dns.txt | tail -1 | awk '{print $2}')
+          dig +short +time=2 +tries=1 @$dnsip web.service | tee /tmp/out/dns-web.txt
+          grep -qx "$web" /tmp/out/dns-web.txt
+      - name: down, with the printed line, from the project folder
+        if: always()
+        run: |
+          cd /tmp/project/two-services
+          down=$(grep -m1 '^  to stop: ' /tmp/out/report.txt | sed 's/^ *to stop: //; s/    (run it before you convert again.*//')
+          echo "$down"
+          eval "$down" > /tmp/out/down.log 2>&1 || { cat /tmp/out/down.log; exit 1; }
+          tail -5 /tmp/out/down.log
+          sudo env OPS_HOME="$OPS_HOME" ops instance list
+          if ip link show ops0; then echo "the bridge ops0 is still there"; exit 1; fi
+          echo "DOWN ok: the bridge is gone"
+      - uses: ./.github/actions/hub-tarballs
+        if: always()
+        with:
+          mode: save
