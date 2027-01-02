@@ -239,7 +239,7 @@ tarballs_restore() {
     read -r id _ <<<"$found"
     unpacked=$(mktemp -d "$tmp/hub-tarballs.XXXXXX")
     if download_artifact "$id" "$unpacked.zip" && unzip -q -j "$unpacked.zip" -d "$unpacked"; then
-      state=read
+      state="read"
       for f in "$unpacked"/*; do
         if [ -f "$f" ] && is_tarball "${f##*/}"; then
           if has_digest "$f"; then
